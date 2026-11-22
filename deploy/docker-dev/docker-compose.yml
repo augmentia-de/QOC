@@ -26,6 +26,11 @@ services:
       # subdirectories inside it.
       ENGINE_WORKSPACE: /app
       ENGINE_APPROVAL_BASE_URL: http://localhost:8070
+      # Ollama runs on the host at 127.0.0.1:11434. The ollama-bridge service
+      # exposes it on the Docker host gateway, so containers reach it via
+      # host.docker.internal:11434 (same port as on the host).
+      ENGINE_DECISION_BASE_URL: http://host.docker.internal:11434
+      TYPESAFE_BASE_URL: http://host.docker.internal:11434
       MAVEN_CONFIG: /home/ubuntu/.m2
       MAVEN_OPTS: -Duser.home=/home/ubuntu
       MAVEN_REPO: /home/ubuntu/.m2
@@ -43,3 +48,15 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     group_add:
       - "${DOCKER_GID:-983}"
+
+  # Bridges the host-loopback-only Ollama (127.0.0.1:11434) onto the Docker
+  # host gateway so qoc-dev can use http://host.docker.internal:11434 without
+  # changing Ollama's bind address or requiring root on the host.
+  ollama-bridge:
+    image: alpine/socat:latest
+    container_name: qoc-ollama-bridge
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "TCP-LISTEN:11434,bind=${OLLAMA_BRIDGE_IP:-172.17.0.1},fork,reuseaddr"
+      - "TCP:127.0.0.1:11434"

@@ -22,14 +22,15 @@ case "$ACTION" in
         docker build -f Dockerfile.dev -t qoc-engine:dev "$REPO_ROOT"
         ;;
     up)
-        echo "Starting qoc-dev (profile dev)..."
-        docker compose -f "$COMPOSE_FILE" up -d --build qoc-dev
+        echo "Starting qoc-dev (profile dev) + ollama-bridge..."
+        docker compose -f "$COMPOSE_FILE" up -d --build qoc-dev ollama-bridge
         echo "Container started. Logs: docker logs -f qoc-dev"
         echo "UI: http://localhost:8070"
+        echo "Ollama: http://host.docker.internal:11434 (bridged from host 127.0.0.1:11434)"
         ;;
     down)
-        echo "Stopping qoc-dev..."
-        docker compose -f "$COMPOSE_FILE" down qoc-dev
+        echo "Stopping qoc-dev + ollama-bridge..."
+        docker compose -f "$COMPOSE_FILE" down
         ;;
     logs)
         docker logs -f qoc-dev
