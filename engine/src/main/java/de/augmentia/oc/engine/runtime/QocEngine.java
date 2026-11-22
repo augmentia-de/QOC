@@ -93,6 +93,7 @@ public static record EngineConfig(
 
     private final Stores stores;
     private final ExtensionPorts extensionPorts;
+    public final de.augmentia.oc.engine.runtime.guardrail.GuardrailRegistry guardrailRegistry = new de.augmentia.oc.engine.runtime.guardrail.GuardrailRegistry();
     private final Clock clock;
     public de.augmentia.oc.engine.core.port.world.ToolTokenService toolTokenService =
             de.augmentia.oc.engine.core.port.world.ToolTokenService.disabled();
@@ -137,6 +138,15 @@ public static record EngineConfig(
 
     public de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore() {
         return extensionPorts.memory();
+    }
+
+    /** Resolve guardrail names from agent config to a Hooks instance. */
+    public de.augmentia.oc.engine.core.contract.tool.Hooks guardrailsFor(
+            java.util.List<String> inputNames, java.util.List<String> outputNames) {
+        java.util.List<String> all = new java.util.ArrayList<>();
+        if (inputNames != null) all.addAll(inputNames);
+        if (outputNames != null) all.addAll(outputNames);
+        return new de.augmentia.oc.engine.runtime.guardrail.GuardrailHooksAdapter(guardrailRegistry, all);
     }
 
     public de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel() {

@@ -1,6 +1,9 @@
-# Analysis: Hooks and Guardrails in QOC
+# Plan: Hooks and Guardrails Integration
 
-## 1. Existing Hooks
+> **Status:** Partially implemented (2026-11-22) — Phase 1 (Guardrail interface, built-in guardrails, registry, adapter) implemented. Phase 2-5 (per-agent wiring, DataPolicy in agent config, Verify-on-Stop in agent config, UI improvements) open.
+> **Goal:** Fix guardrails to be actually applied, create named guardrail registry, integrate DataPolicy and Verify-on-Stop into agent config.
+
+## 1. Current State: Existing Hooks
 
 ### 1.1 Tool-level Hooks (`Hooks` interface)
 
@@ -223,7 +226,38 @@ export type AgentForm = {
 | P4 | Improve UI: multi-select chips instead of comma-separated | Low |
 | P5 | Per-agent webhook configuration | High |
 
-## 5. Files to Change
+## 5. Implementation Plan
+
+### Phase 1 — Apply guardrails in the engine (P0) ✅ IMPLEMENTED
+1. Create `GuardrailConfig` record in `core/model/`
+2. Add `guardrailConfig` field to `AgentConfig` (QocEngine) and `EngineConfig.AgentConfig` (Quarkus)
+3. Wire guardrail names → implementations in `ToolRuntime` (before/after tool execution)
+4. Apply per-agent in `QocEngine.runPrompt()` (filter tools/output based on guardrail config)
+
+### Phase 2 — Named Guardrail Registry (P1) ✅ IMPLEMENTED
+1. Create `Guardrail` interface in `core/contract/tool/`
+2. Create built-in guardrails: `PiiRedactionGuardrail`, `SecretScanGuardrail`, `PathGuardGuardrail`
+3. Create `GuardrailRegistry` in `runtime/guardrail/`
+4. Register guardrails by name; resolve from agent config
+
+### Phase 3 — DataPolicy in Agent Config (P2)
+1. Add `dataPolicy` field to `AgentConfig` (QocEngine + Quarkus EngineConfig)
+2. Load rules from `DataPolicyRules` when config specifies a rules file
+3. Apply in `ToolRuntime` (already has dataPolicy field + setter)
+4. Wire in `Engine.start()` based on agent config
+
+### Phase 4 — Verify-on-Stop in Agent Config (P3)
+1. Move verify-on-stop from `NodeData` to `Agent` (with NodeData override)
+2. Already implemented on NodeData; add agent-level default
+3. UI: add verify-on-stop editor to agent config overlay
+
+### Phase 5 — UI Improvements (P4, P5)
+1. Replace comma-separated guardrails with multi-select chips
+2. Add DataPolicy rules table editor
+3. Add Verify-on-Stop rules editor
+4. Per-agent webhook URL input
+
+## 6. Files to Change
 
 ### Backend
 - `core/model/GuardrailConfig.java` (new)
