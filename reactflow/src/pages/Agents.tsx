@@ -6,7 +6,7 @@ import { AGENT_PRESETS } from './agentPresets.ts';
 
 const emptyAgent: AgentForm = {
   name: '', version: '1.0.0', category: '', model: '',
-  temperature: 0.3, maxTokens: 4096, topP: 1.0, tools: [], permissionRules: [], permissionPreset: '', guardrailsInput: '', guardrailsOutput: '',
+  temperature: 0.3, maxTokens: 4096, topP: 1.0, tools: [], permissionRules: [], permissionPreset: '', guardrailsInput: '', guardrailsOutput: '', dataPolicyRules: '',
   hooks: '', jsonOutput: false, active: true, ownerId: '',
   mode: 'all', skills: '', permissions: '', prompt: '', schema: '', requiresHITL: false,
   maxTurns: 10, maxCost: 1.0,
@@ -85,6 +85,7 @@ export default function Agents() {
     guardrailsInput: f.guardrailsInput.split(',').map((s) => s.trim()).filter(Boolean),
     guardrailsOutput: f.guardrailsOutput.split(',').map((s) => s.trim()).filter(Boolean),
     hooks: f.hooks.split(',').map((s) => s.trim()).filter(Boolean),
+    dataPolicyRules: f.dataPolicyRules || '',
     jsonOutput: f.jsonOutput,
     active: f.active,
     systemPrompt: f.prompt.trim() ? f.prompt : 'You are an agent. Use your available tools to fulfill the task.',
@@ -154,6 +155,7 @@ export default function Agents() {
       guardrailsInput: Array.isArray(a.guardrailsInput) ? a.guardrailsInput.join(', ') : '',
       guardrailsOutput: Array.isArray(a.guardrailsOutput) ? a.guardrailsOutput.join(', ') : '',
       hooks: Array.isArray(a.hooks) ? a.hooks.join(', ') : '',
+      dataPolicyRules: typeof a.dataPolicyRules === 'string' ? a.dataPolicyRules : '',
       mode: a.mode || 'all',
       skills: Array.isArray(a.skills) ? a.skills.join(', ') : '',
       ownerId: a.ownerId || '',

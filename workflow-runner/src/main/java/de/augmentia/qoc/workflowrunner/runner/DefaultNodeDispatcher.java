@@ -103,7 +103,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 String prefixedName = prefixedName(agentDef, agentRef);
                 QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName);
 
-                // Verify-on-Stop: convert NodeData.verifyOnStop (tool names) to VerifyRules.
+                // Verify-on-Stop: NodeData.verifyOnStop (tool names) overrides agent-level default.
                 List<String> verifyTools = node.data().verifyOnStop();
                 if (verifyTools != null && !verifyTools.isEmpty()) {
                     List<de.augmentia.oc.engine.core.eval.VerifyRule> rules = new java.util.ArrayList<>();
@@ -122,6 +122,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                                 config.jsonOutput(), config.responseSchema(), rules,
                                 config.dataPolicyRules());
                     }
+                } else if (config.verifyOnStop() != null && !config.verifyOnStop().isEmpty()) {
+                    // Agent-level default already present in config; keep as-is.
                 }
 
                 String nodeInput = input;

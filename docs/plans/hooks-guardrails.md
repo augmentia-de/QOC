@@ -1,6 +1,6 @@
 # Plan: Hooks and Guardrails Integration
 
-> **Status:** Partially implemented (2026-11-22) — Phase 1 (Guardrail interface, built-in guardrails, registry, adapter) implemented. Phase 2-5 (per-agent wiring, DataPolicy in agent config, Verify-on-Stop in agent config, UI improvements) open.
+> **Status:** Implemented (2026-11-22) — Phase 1-5: Guardrail interface, built-in guardrails, registry, adapter, per-agent wiring in `Engine.runPrompt` (CompositeHooks: global webhook + per-agent built-ins), DataPolicy from agent `dataPolicyRules` path applied to `ToolRuntime`, Verify-on-Stop node override with agent-level default slot, UI multi-select guardrails + DataPolicy path + hooks. Default webhook URL remains the global fallback.
 > **Goal:** Fix guardrails to be actually applied, create named guardrail registry, integrate DataPolicy and Verify-on-Stop into agent config.
 
 ## 1. Current State: Existing Hooks

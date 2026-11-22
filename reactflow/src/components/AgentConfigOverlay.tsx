@@ -21,6 +21,7 @@ export type AgentForm = {
   guardrailsInput: string;
   guardrailsOutput: string;
   hooks: string;
+  dataPolicyRules?: string;
   mode: string;
   skills: string;
   ownerId: string;
@@ -207,13 +208,44 @@ export function AgentConfigOverlay({ open, agent, onChange, onClose, onSave, onS
         </div>
 
         <div style={{ marginTop: 8, border: '1px solid #444', borderRadius: 4, padding: 8, background: '#252525' }}>
-          <div style={{ fontSize: 12, color: '#5bc0de', marginBottom: 4 }}>Guardrails (named, comma-separated)</div>
-          <div style={{ fontSize: 10, color: '#999', marginBottom: 6 }}>Available: pii-redaction, secret-scan, path-guard, prompt-injection-check</div>
-          <label style={{ display: 'block', fontSize: 12 }}>Guardrails Input<br />
-            <input value={agent.guardrailsInput} onChange={(e) => onChange({ guardrailsInput: e.target.value })} placeholder="pii-redaction, secret-scan" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
-          <label style={{ display: 'block', fontSize: 12, marginTop: 4 }}>Guardrails Output<br />
-            <input value={agent.guardrailsOutput} onChange={(e) => onChange({ guardrailsOutput: e.target.value })} placeholder="pii-redaction, secret-scan" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
-          <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>Comma-separated list of guardrail names. Built-in: pii-redaction, secret-scan, path-guard, prompt-injection-check.</div>
+          <div style={{ fontSize: 12, color: '#5bc0de', marginBottom: 4 }}>Guardrails (multi-select)</div>
+          <div style={{ fontSize: 10, color: '#999', marginBottom: 6 }}>Built-in: pii-redaction, secret-scan, path-guard, prompt-injection-check. Global webhook guardrail (default URL) is always applied when configured.</div>
+          {(() => {
+            const BUILTIN = ['pii-redaction', 'secret-scan', 'path-guard', 'prompt-injection-check'];
+            const parse = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+            const serialize = (arr: string[]) => arr.join(', ');
+            const inputSel = parse(agent.guardrailsInput);
+            const outputSel = parse(agent.guardrailsOutput);
+            const toggle = (list: string[], name: string) =>
+              list.includes(name) ? list.filter((x) => x !== name) : [...list, name];
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div>
+                  <div style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>Input guardrails</div>
+                  {BUILTIN.map((g) => (
+                    <label key={g} style={{ display: 'block', fontSize: 12, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={inputSel.includes(g)}
+                        onChange={() => onChange({ guardrailsInput: serialize(toggle(inputSel, g)) })} /> {g}
+                    </label>
+                  ))}
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>Output guardrails</div>
+                  {BUILTIN.map((g) => (
+                    <label key={g} style={{ display: 'block', fontSize: 12, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={outputSel.includes(g)}
+                        onChange={() => onChange({ guardrailsOutput: serialize(toggle(outputSel, g)) })} /> {g}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+          <label style={{ display: 'block', fontSize: 12, marginTop: 8 }}>Hooks (comma)<br />
+            <input value={agent.hooks} onChange={(e) => onChange({ hooks: e.target.value })} placeholder="optional hook names" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
+          <label style={{ display: 'block', fontSize: 12, marginTop: 8 }}>Data Policy Rules (file path, optional)<br />
+            <input value={agent.dataPolicyRules || ''} onChange={(e) => onChange({ dataPolicyRules: e.target.value })} placeholder="/path/to/rules.json" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
+          <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>Default webhook URL (from engine config) is always applied when enabled. Per-agent override via hooks field.</div>
         </div>
         <label style={{ display: 'block', marginTop: 8 }}>Hooks (comma)<br />
           <input value={agent.hooks} onChange={(e) => onChange({ hooks: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>

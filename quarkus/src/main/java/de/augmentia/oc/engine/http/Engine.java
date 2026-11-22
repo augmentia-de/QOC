@@ -537,6 +537,8 @@ public String generateText(String prompt) {
     @Inject
     private Hooks toolHooks = noopHooks();
     @Inject
+    private de.augmentia.oc.engine.guardrail.GuardrailHooks guardrailHooks;
+    @Inject
     ToolAuthorizer toolAuthorizer;
     private ToolAuthorizer effectiveAuthorizer;
     @Inject
@@ -664,13 +666,11 @@ public String generateText(String prompt) {
             if (memoryMode) {
                 return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
             }
-            // Detect SQLite vs Postgres by driver/URL
-            String url = dataSource.getConnection().getMetaData().getURL();
-            if (url != null && url.contains("sqlite")) {
+            if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
                 return new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(dataSource);
             }
             return new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(dataSource);
-        } catch (java.sql.SQLException e) {
+        } catch (RuntimeException e) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Memory store creation failed: " + e.getMessage());
             return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
@@ -695,12 +695,11 @@ public String generateText(String prompt) {
             if (memoryMode) {
                 return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
             }
-            String url = dataSource.getConnection().getMetaData().getURL();
-            if (url != null && url.contains("sqlite")) {
+            if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
                 return new de.augmentia.oc.engine.adapter.sqlite.SqliteProvenanceStore(dataSource);
             }
             return new de.augmentia.oc.engine.adapter.sql.SqlProvenanceStore(dataSource);
-        } catch (java.sql.SQLException e) {
+        } catch (RuntimeException e) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Provenance store creation failed: " + e.getMessage());
             return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
@@ -1097,7 +1096,9 @@ commandLoader = new CommandLoader(workspacePath,
                                                 a.guardrailsOutput() == null ? java.util.List.of() : a.guardrailsOutput(),
                                                 a.hooks() == null ? java.util.List.of() : a.hooks(),
                                                 a.jsonOutput(),
-                                                schemaOpt);
+                                                schemaOpt,
+                                                java.util.List.of(),
+                                                a.dataPolicyRules() == null ? "" : a.dataPolicyRules());
                                     }
                                 }
                             }
@@ -2244,17 +2245,64 @@ commandLoader = new CommandLoader(workspacePath,
             agentToolSnapshot = new ToolSnapshot(filtered);
         }
 
+        // Resolve per-agent hooks: global webhook guardrail + built-in guardrails
+        // from the DB agent store (if this agent originates from there).
+        Hooks effectiveHooks = (guardrailHooks != null) ? guardrailHooks : toolHooks;
+        // Resolve per-agent built-in guardrails from the workflow agent store (if any).
+        de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent storeAgent = null;
+        try {
+            de.augmentia.qoc.workflowrunner.store.AgentStorePort store =
+                    workflowRecoveryInstance != null && workflowRecoveryInstance.isResolvable()
+                            ? workflowRecoveryInstance.get().agentStore : null;
+            if (store != null) {
+                storeAgent = store.get(agentName);
+                if (storeAgent == null) {
+                    for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand : store.listAll()) {
+                        if (cand == null) continue;
+                        if (agentName.equalsIgnoreCase(cand.id()) || agentName.equalsIgnoreCase(cand.name())
+                                || agentName.toLowerCase().contains(String.valueOf(cand.id()).toLowerCase())
+                                || agentName.toLowerCase().contains(String.valueOf(cand.name()).toLowerCase())) {
+                            storeAgent = cand; break;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {}
+        if (storeAgent != null) {
+            java.util.List<String> gi = storeAgent.guardrailsInput();
+            java.util.List<String> go = storeAgent.guardrailsOutput();
+            if ((gi != null && !gi.isEmpty()) || (go != null && !go.isEmpty())) {
+                Hooks builtIn = qocEngine.guardrailsFor(
+                        gi == null ? java.util.List.of() : gi,
+                        go == null ? java.util.List.of() : go);
+                effectiveHooks = new de.augmentia.oc.engine.guardrail.CompositeHooks(effectiveHooks, builtIn);
+            }
+        }
+
+        // Resolve data policy from the store agent's dataPolicyRules path (if any).
+        de.augmentia.oc.engine.core.contract.permission.DataPolicy resolvedDataPolicy = null;
+        if (storeAgent != null && storeAgent.dataPolicyRules() != null && !storeAgent.dataPolicyRules().isBlank()) {
+            try {
+                resolvedDataPolicy = de.augmentia.oc.engine.core.eval.DataPolicyRules.load(
+                        java.nio.file.Path.of(storeAgent.dataPolicyRules()));
+            } catch (RuntimeException ignored) {}
+        }
+
         if (resultSchema != null) {
             PermissionGate structuredGate = request -> {
                 if (!SubmitResult.TOOL_NAME.equals(request.action())) {
                     permissionGate.assertAllowed(request);
                 }
             };
-            runStep = new Step(provider, new ToolRuntime(agentToolSnapshot,
-                    effectiveAuthorizer, structuredGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds));
+            ToolRuntime rt = new ToolRuntime(agentToolSnapshot,
+                    effectiveAuthorizer, structuredGate, effectiveHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
+            if (resolvedDataPolicy != null) rt.setDataPolicy(resolvedDataPolicy);
+            runStep = new Step(provider, rt);
         } else if (agentToolSnapshot != runSnapshot) {
-            runStep = new Step(provider, new ToolRuntime(agentToolSnapshot,
-                    effectiveAuthorizer, permissionGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds));
+            ToolRuntime rt = new ToolRuntime(agentToolSnapshot,
+                    effectiveAuthorizer, permissionGate, effectiveHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
+            if (resolvedDataPolicy != null) rt.setDataPolicy(resolvedDataPolicy);
+            runStep = new Step(provider, rt);
         }
 
         // MODE-PLAN: log synthetic message when entering/leaving plan mode (PR-7).
