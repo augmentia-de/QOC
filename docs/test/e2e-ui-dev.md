@@ -706,7 +706,46 @@ Shall I begin with Phase 1 once you leave plan mode? Or would you like adjustmen
 2. **Validation errors on aisdlc-simple**: "Agent ref 'aisdlc-init' not found in agents[]" — resolved by syncing agent files.
 3. **Engine ClassNotFoundException (MemoryStore)**: Engine JAR was stale after adding MemoryStore to ExtensionPorts. Fixed by `mvn -pl engine install -DskipTests` and container restart.
 
-### Round 2: Backend API Verification
+### Round 2: Backend API Verification (with LLM)
+
+| Endpoint | Status | Notes |
+|---|---|---|
+| GET /api/health | ✅ | status: ok, model: deepseek-v4.1-flash |
+| GET /api/workflows | ✅ | 18 workflows |
+| GET /api/workflows/runs | ✅ | 50+ runs, all COMPLETED |
+| GET /api/agents | ✅ | 24 agents (incl. aisdlc-*) |
+| POST /api/workflows/validate | ✅ | Validation works |
+| POST /api/workflows/run (aisdlc-test-spec) | ✅ | LLM used, STATUS: ready_with_assumptions, 27.6s |
+| POST /api/workflows/run (aisdlc-test-req) | ✅ | LLM used, requirements agent tested |
+
+### Round 3: LLM Verification
+
+The LLM (deepseek-v4.1-flash) is active and being used:
+- ENGINE_PROVIDER_SCRIPTED=false
+- ENGINE_MODEL_ID=deepseek-v4.1-flash
+- OPENAI_API_KEY configured
+- Agent system prompts are the new simplified versions (maxTurns=500, maxTokens=128000)
+
+Tested workflows with LLM:
+- aisdlc-test-spec: COMPLETED, 27.6s, returned STATUS: ready_with_assumptions
+- Agent prompts are role-based and task-independent
+
+### Round 4: UI Verification
+
+All 9 main pages load and function correctly. Agent overlay shows dynamic tool fetch (27 tools), permission presets, and roles allowed.
+
+### Conclusion
+
+All key UI flows work. No blocking errors. The docker-dev stack is fully functional with LLM active.
+
+### Issues Found and Fixed
+
+1. **Container agent store missing AISDLC agents**: Fixed by updating DB via SQL.
+2. **Validation errors on aisdlc-simple**: Resolved by syncing agent files.
+3. **Engine ClassNotFoundException (MemoryStore)**: Fixed by rebuilding engine JAR.
+4. **DB agents reverted to old versions**: Container restart re-imported from markdown. Fixed by updating DB directly and ensuring markdown files have new prompts.
+
+
 
 | Endpoint | Status | Notes |
 |---|---|---|
