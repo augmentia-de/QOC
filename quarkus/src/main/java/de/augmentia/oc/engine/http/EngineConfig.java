@@ -742,7 +742,8 @@ public String workspace() { return workspace; }
                               List<String> toolAllow, List<String> toolDeny,
                               List<Rule> permissions, List<String> mcpServers,
                               List<String> rolesAllowed,
-                              List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop) {
+                              List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop,
+                              String dataPolicyRules) {
         public AgentConfig {
             if (name == null || name.isBlank()) name = "build";
             if (mode == null || mode.isBlank()) mode = "all";
@@ -753,6 +754,7 @@ public String workspace() { return workspace; }
             mcpServers = mcpServers == null ? List.of("*") : List.copyOf(mcpServers);
             rolesAllowed = normalizeRoles(name, rolesAllowed);
             verifyOnStop = verifyOnStop == null ? List.of() : List.copyOf(verifyOnStop);
+            if (dataPolicyRules == null) dataPolicyRules = "";
         }
 
         /**
@@ -801,7 +803,16 @@ public String workspace() { return workspace; }
                            List<String> toolAllow, List<String> toolDeny,
                            List<Rule> permissions, List<String> mcpServers,
                            List<String> rolesAllowed) {
-            this(name, system, hidden, mode, model, maxSteps, toolAllow, toolDeny, permissions, mcpServers, rolesAllowed, List.of());
+            this(name, system, hidden, mode, model, maxSteps, toolAllow, toolDeny, permissions, mcpServers, rolesAllowed, List.of(), "");
+        }
+
+        // backward-compatible constructor for callers that do not pass dataPolicyRules
+        public AgentConfig(String name, String system, boolean hidden, String mode, String model, int maxSteps,
+                           List<String> toolAllow, List<String> toolDeny,
+                           List<Rule> permissions, List<String> mcpServers,
+                           List<String> rolesAllowed,
+                           List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop) {
+            this(name, system, hidden, mode, model, maxSteps, toolAllow, toolDeny, permissions, mcpServers, rolesAllowed, verifyOnStop, "");
         }
 
         // backward-compatible constructor for callers that do not pass mode

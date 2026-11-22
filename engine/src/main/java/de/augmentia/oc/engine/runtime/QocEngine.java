@@ -862,7 +862,8 @@ public static record EngineConfig(
             java.util.List<String> hooks,
             boolean jsonOutput,
             de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> responseSchema,
-            java.util.List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop
+            java.util.List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop,
+            String dataPolicyRules
     ) {
         public AgentConfig {
             if (name == null) name = "wf:default:1.0.0";
@@ -873,6 +874,7 @@ public static record EngineConfig(
             if (hooks == null) hooks = java.util.List.of();
             if (responseSchema == null) responseSchema = de.augmentia.oc.engine.core.model.Option.none();
             if (verifyOnStop == null) verifyOnStop = java.util.List.of();
+            if (dataPolicyRules == null) dataPolicyRules = "";
         }
         public AgentConfig(String name, String model, double temperature, int maxTokens, double topP,
                            String systemPrompt, java.util.List<String> tools,
@@ -880,7 +882,7 @@ public static record EngineConfig(
                            java.util.List<String> hooks, boolean jsonOutput,
                            de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> responseSchema) {
             this(name, model, temperature, maxTokens, topP, systemPrompt, tools, guardrailsInput,
-                    guardrailsOutput, hooks, jsonOutput, responseSchema, java.util.List.of());
+                    guardrailsOutput, hooks, jsonOutput, responseSchema, java.util.List.of(), "");
         }
     }
 

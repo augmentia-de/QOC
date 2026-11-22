@@ -119,7 +119,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                                 config.name(), config.model(), config.temperature(), config.maxTokens(),
                                 config.topP(), config.systemPrompt(), config.tools(),
                                 config.guardrailsInput(), config.guardrailsOutput(), config.hooks(),
-                                config.jsonOutput(), config.responseSchema(), rules);
+                                config.jsonOutput(), config.responseSchema(), rules,
+                                config.dataPolicyRules());
                     }
                 }
 
@@ -775,7 +776,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
         if (a == null) {
             return new QocEngine.AgentConfig(prefixedName, null, 0.3, 4096, 1.0, null,
-                    List.of(), List.of(), List.of(), List.of(), false, schemaOpt);
+                    List.of(), List.of(), List.of(), List.of(), false, schemaOpt, java.util.List.of(), "");
         }
         return new QocEngine.AgentConfig(
             prefixedName,
@@ -789,7 +790,9 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             a.guardrailsOutput(),
             a.hooks(),
             a.jsonOutput(),
-            schemaOpt
+            schemaOpt,
+            java.util.List.of(),
+            a.dataPolicyRules() == null ? "" : a.dataPolicyRules()
         );
     }
 
@@ -884,7 +887,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 cfg.systemPrompt() == null ? "" : cfg.systemPrompt(),
                 null,
                 "", java.util.List.of("*"),
-                "all", java.util.List.of(), 10, 1.0, false, java.util.List.of());
+                "all", java.util.List.of(), 10, 1.0, false, java.util.List.of(), "");
     }
 
     private WorkflowDefinition.Node findNode(WorkflowDefinition def, String id) {

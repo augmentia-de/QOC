@@ -117,7 +117,8 @@ public class WorkflowGenerator {
                         a.maxTurns(),
                         a.maxCost(),
                         a.requiresHITL(),
-                        a.permissions() == null ? java.util.List.of() : a.permissions());
+                        a.permissions() == null ? java.util.List.of() : a.permissions(),
+                        a.dataPolicyRules() == null ? "" : a.dataPolicyRules());
                 agentStore.save(newId, persisted);
                 idMap.put(a.id(), newId);
                 newAgents.add(persisted);

@@ -225,7 +225,8 @@ public record WorkflowDefinition(
             int maxTurns,
             double maxCost,
             boolean requiresHITL,
-            List<de.augmentia.oc.engine.core.model.Rule> permissions
+            List<de.augmentia.oc.engine.core.model.Rule> permissions,
+            String dataPolicyRules
     ) {
         public Agent {
             if (id == null) id = "";
@@ -244,6 +245,7 @@ public record WorkflowDefinition(
             else rolesAllowed = List.copyOf(rolesAllowed);
             // rolesAllowed: null/empty => nobody (not all). "*" => all.
             if (mode == null || mode.isBlank()) mode = "all";
+            if (dataPolicyRules == null) dataPolicyRules = "";
             if (skills == null) skills = List.of();
             else skills = List.copyOf(skills);
             if (maxTurns < 0) maxTurns = 10;

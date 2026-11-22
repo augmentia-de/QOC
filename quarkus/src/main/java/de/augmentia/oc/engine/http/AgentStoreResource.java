@@ -192,7 +192,8 @@ public class AgentStoreResource {
                 a.mode() == null ? "all" : a.mode(),
                 a.skills() == null ? java.util.List.of() : a.skills(),
                 a.maxTurns(), a.maxCost(), a.requiresHITL(),
-                a.permissions() == null ? java.util.List.of() : a.permissions());
+                a.permissions() == null ? java.util.List.of() : a.permissions(),
+                a.dataPolicyRules() == null ? "" : a.dataPolicyRules());
     }
 
     private static Response badRequest(String message) {
