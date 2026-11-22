@@ -36,7 +36,7 @@
 |---|---|---|
 | Quality | `spec/qualitaet/README.md` | Engine coverage 80.26% (2026-11-22); engine/quarkus ArchUnit green, including the dedicated `core.wiring` rule (A2); POM gate not enforced |
 | Async Approvals | `plans/async-approval.md` | Phases 1+2+3 implemented; suspend/resume live |
-| Webhook Guardrail | `webhook.md` | Specification + service |
+| Webhook Guardrail | `security.md` | Specification + service |
 | GCP Auth0 | `deployment/03-gcp-auth0.md` | Auth0 on GCP (partial) |
 | A2A Server | `guides/a2a.md` | Opt-in server |
 | Saga orchestration (M5–M10) | `plans/saga-orchestration.md` | MVP (manual per-call undo) implemented; complete saga (scope, durable compensation, recovery, backup/restore, REST/UI) planned |

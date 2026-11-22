@@ -143,11 +143,9 @@ The operative, language-neutral specification. Source of truth.
 | `enterprise.md` | Extensions vs. OpenCode | Reference |
 | `enterprise.md` | Enterprise readiness (4 pillars) | Working |
 | `skill-loading.md` | Skill discovery, filtering, per-agent config | Implemented |
-| `context-build.md` | Context building, skill-permission gaps | Design draft |
 | `skill-loading.md` | Skill discovery and filtering | Implemented |
 | `optimization.md` | Prompt minimization, context economy | Design draft |
 | `understand.md` | LLM call flow & tool execution | Design note |
-| `webhook.md` | Webhook guardrail service | Partial |
 | `analysis/learnings/deepseek-harness.md` | Learnings from deepseek-harness | Working |
 | `guides/langchain4j.md` | LangChain4j usage/replacement potential | Working |
 | `skill-loading.md` | Skill loading | Implemented |
@@ -201,9 +199,7 @@ The operative, language-neutral specification. Source of truth.
 | `guides/Subagent-Delegation.md` | spec-only | Worker pool, routing (not implemented) |
 | `spec/qualitaet/` | partial | ArchUnit/JaCoCo gates |
 | `plans/async-approval.md` | partial | Async approvals (phases 1+2+3 implemented) |
-| `webhook.md` | partial | Webhook guardrail service |
 | `guides/a2a.md` | implemented | A2A client/server |
-| `context-build.md` | design draft | Context building, skill-permission gaps |
 | `optimization.md` | design draft | Prompt minimization (has corruption markers) |
 
 ---

@@ -47,7 +47,7 @@
 | Server/Serverless-Modi | [`guides/deployment-modes.md`](../guides/deployment-modes.md) | `spec-only` | Two modes + MCP tool (planned) |
 | AWS ECS minimal | [`deployment/04-aws-ecs-minimal.md`](../deployment/04-aws-ecs-minimal.md) | `implemented` | Test-Stack (ECS/Fargate/EFS/Neon) |
 | AWS Lambda Serverless | [`deployment/05-aws-lambda-serverless.md`](../deployment/05-aws-lambda-serverless.md) | `spec-only` | Lambda-specific (planned) |
-| Webhook Guardrail | [`webhook.md`](../webhook.md) | `partial` | Specification + service |
+| Webhook Guardrail | [`security.md`](../security.md) | `partial` | Specification + service |
 | SDLC-Workflow-Graph | [`engineering/Workflow-SDLC.md`](../engineering/Workflow-SDLC.md) | `working` | Complete definition (Nodes/Edges/Agents); migration plan Phase 1 (ConditionEvaluator) done 2026-11-14 |
 | Workflow engine | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | `workflow-runner`: graph compiler, executor, stores (memory/SQLite/Postgres), sub-workflows, context agents, node contracts, structured output, `verifyOnStop`, workflow generator |
 | Workflow UI | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | ReactFlow editor under `/workflow/`: workflows, runs, agents, MCP servers, settings, i18n, mobile |

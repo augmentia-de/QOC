@@ -2,7 +2,7 @@
 
 > **Status:** Implemented · 2026-10-30
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Related:** [`understand.md`](./understand.md), [`context-build.md`](./context-build.md),
+> **Related:** [`understand.md`](./understand.md), [`optimization.md`](./optimization.md),
 > [`optimization.md`](./optimization.md), [`spec/betrieb/02-skills.md`](./spec/betrieb/02-skills.md)
 
 ---

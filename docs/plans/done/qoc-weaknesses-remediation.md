@@ -318,7 +318,7 @@ code only has external webhook.
 - `quarkus/.../guardrail/GuardrailHooks.java`
 - `quarkus/.../guardrail/GuardrailRegistry.java`
 - `quarkus/.../guardrail/WebhookClient.java`
-- `docs/webhook.md`, `docs/security.md`
+- `docs/security.md`
 
 **Tests:**
 - Unit: block/rewrite/redact/ask.
@@ -437,8 +437,7 @@ missing).
 - Tests for plan validation.
 
 **Files:**
-- `docs/next/runtime-plan-adaptation.md`
-- `docs/plans/runtime-plan-adaptation.md`
+- `docs/plans/next/runtime-plan-adaptation.md`
 - new package `engine/.../runtime/adaptation/`
 
 **Acceptance:**

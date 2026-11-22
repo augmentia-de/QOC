@@ -328,8 +328,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
 - **OC:** no comparable runtime plan adaptation.
 - **QOC:** documents `RequirementChecker`, `AdaptationPlan`, `RuntimePlan`, `PlanValidator`,
   but not implemented in code.
-- **Evidence:** `docs/next/runtime-plan-adaptation.md`,
-  `docs/plans/runtime-plan-adaptation.md`
+- **Evidence:** `docs/plans/next/runtime-plan-adaptation.md`
 - **Status:** not implemented; do not sell as a finished extension.
 
 ### E21 – MCP OAuth server
