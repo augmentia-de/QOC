@@ -439,4 +439,32 @@ public class SessionResource {
                 .build();
     }
 
+
+    @GET
+    @Path("/session/{id}/provenance")
+    public Response provenance(@PathParam("id") String id,
+                               @QueryParam("messageId") String messageId) {
+        Response blocked = ExecutionGuards.registryBlocked(engine);
+        if (blocked != null) return blocked;
+        Response denied = accessGuard == null ? null : accessGuard.requireAccess(id);
+        if (denied != null) return denied;
+        if (engine.qocEngine() == null || engine.qocEngine().provenanceStore() == null) {
+            return Response.ok(java.util.List.of()).build();
+        }
+        try {
+            de.augmentia.oc.engine.core.model.SessionId sid = de.augmentia.oc.engine.core.model.SessionId.parse(id);
+            java.util.List<de.augmentia.oc.engine.core.model.ProvenanceRecord> records;
+            if (messageId != null && !messageId.isBlank()) {
+                records = engine.qocEngine().provenanceStore().byMessage(sid,
+                        de.augmentia.oc.engine.core.model.MessageId.parse(messageId));
+            } else {
+                records = engine.qocEngine().provenanceStore().bySession(sid, 50);
+            }
+            return Response.ok(records).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("_tag", "BadRequest", "message", e.getMessage())).build();
+        }
+    }
+
 }

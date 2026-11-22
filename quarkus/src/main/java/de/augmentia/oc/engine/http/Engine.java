@@ -626,6 +626,20 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
 
+    // Provenance (ext-02, optional)
+    @ConfigProperty(name = "engine.provenance.enabled", defaultValue = "false")
+    boolean provenanceEnabled;
+
+    @ConfigProperty(name = "engine.provenance.backend", defaultValue = "auto")
+    String provenanceBackend;
+
+    // Data Policy (ext-02, optional)
+    @ConfigProperty(name = "engine.datapolicy.enabled", defaultValue = "false")
+    boolean dataPolicyEnabled;
+
+    @ConfigProperty(name = "engine.datapolicy.rules", defaultValue = "")
+    java.util.Optional<String> dataPolicyRules;
+
     @ConfigProperty(name = "engine.decision.prompt-relation.enabled", defaultValue = "false")
     boolean decisionPromptRelationEnabled;
 
@@ -660,6 +674,49 @@ public String generateText(String prompt) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Memory store creation failed: " + e.getMessage());
             return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+        }
+    }
+
+    private de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
+        if (!provenanceEnabled) return null; // NoOpProvenanceStore via ExtensionPorts default
+        String backend = provenanceBackend == null ? "auto" : provenanceBackend.trim().toLowerCase();
+        if ("auto".equals(backend)) {
+            backend = memoryMode ? "memory" : "sql";
+        }
+        if ("memory".equals(backend) || "inmemory".equals(backend)) {
+            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+        }
+        if (dataSource == null) {
+            java.util.logging.Logger.getLogger(Engine.class.getName())
+                    .warning("Provenance backend 'sql' requested but no dataSource; falling back to in-memory");
+            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+        }
+        try {
+            if (memoryMode) {
+                return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+            }
+            String url = dataSource.getConnection().getMetaData().getURL();
+            if (url != null && url.contains("sqlite")) {
+                return new de.augmentia.oc.engine.adapter.sqlite.SqliteProvenanceStore(dataSource);
+            }
+            return new de.augmentia.oc.engine.adapter.sql.SqlProvenanceStore(dataSource);
+        } catch (java.sql.SQLException e) {
+            java.util.logging.Logger.getLogger(Engine.class.getName())
+                    .warning("Provenance store creation failed: " + e.getMessage());
+            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+        }
+    }
+
+    private de.augmentia.oc.engine.core.contract.permission.DataPolicy createDataPolicy() {
+        if (!dataPolicyEnabled) return null; // NoOpDataPolicy via ExtensionPorts default
+        String rulesPath = dataPolicyRules.orElse("");
+        if (rulesPath.isBlank()) return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
+        try {
+            return de.augmentia.oc.engine.core.eval.DataPolicyRules.load(java.nio.file.Path.of(rulesPath));
+        } catch (RuntimeException e) {
+            java.util.logging.Logger.getLogger(Engine.class.getName())
+                    .warning("DataPolicy rules load failed: " + e.getMessage());
+            return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
         }
     }
 
@@ -1080,14 +1137,14 @@ commandLoader = new CommandLoader(workspacePath,
                             }
                         }),
                 new de.augmentia.oc.engine.core.wiring.ExtensionPorts(
-                        null,
+                        createProvenanceStore(),
                         createMemoryStore(),
                         decisionEnabled
                                 ? new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
                                         decisionBaseUrl, decisionModel,
                                         decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries)
                                 : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel(),
-                        null));
+                        createDataPolicy()));
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);

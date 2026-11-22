@@ -1585,6 +1585,25 @@ public static record EngineConfig(
 
             String answer = sb.toString();
             if (answer.isBlank()) answer = "(no response)";
+            // Provenance capture (ext-02, optional, fail-open).
+            try {
+                de.augmentia.oc.engine.core.port.store.ProvenanceStore ps = extensionPorts.provenance();
+                if (ps != null && !(ps instanceof de.augmentia.oc.engine.core.noop.NoOpProvenanceStore)) {
+                    java.util.List<String> toolResultIds = new java.util.ArrayList<>();
+                    for (de.augmentia.oc.engine.core.contract.tool.ToolCall tc : recentToolCalls) {
+                        toolResultIds.add(tc.id().value());
+                    }
+                    ps.append(session, new de.augmentia.oc.engine.core.model.ProvenanceRecord(
+                            de.augmentia.oc.engine.core.model.MessageId.create(),
+                            java.util.List.of(),
+                            toolResultIds,
+                            java.util.List.of(),
+                            de.augmentia.oc.engine.core.model.Option.none(),
+                            "",
+                            clock.now()));
+                }
+            } catch (RuntimeException ignored) {
+            }
             try {
                 stores.journal().append(new de.augmentia.oc.engine.core.model.EventDraft(
                         session.value(), 1,
