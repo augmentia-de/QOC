@@ -784,3 +784,51 @@ All key UI flows work. No blocking errors. The docker-dev stack is functional.
 ### Issues Found and Fixed
 1. **Flyway migration 13/14 not applied**: DB was missing V13__provenance.sql and V14__memory.sql migrations. Fixed by applying migrations manually and inserting into flyway_schema_history.
 2. **CodeCache Out of Space**: JVM CodeCache too small. Fixed by adding .mvn/jvm.config with -XX:ReservedCodeCacheSize=512m.
+
+---
+
+## Decision Model + Agent Workflow Test (2026-11-22)
+
+### Workflow: `decision-agent-test`
+
+A workflow that uses the TypeSafe decision model (tev1:4b via Ollama) twice and an LLM agent:
+
+```
+start → classify1 (sentiment) → classify2 (topic) → agent (LLM) → end
+```
+
+### Configuration
+- **classify1**: choice question with options positive/negative/neutral, input = workflow input
+- **classify2**: choice question with options technical/business/general, input = workflow input
+- **agent**: build agent with system prompt to summarize input + classifications
+
+### Test Input
+"The new Quarkus framework is amazing and makes Java development much easier!"
+
+### Results
+
+| Node | Output | Margin | Low Margin? |
+|---|---|---|---|
+| classify1 (sentiment) | positive (99.29%) | 98.66% | No |
+| classify2 (topic) | general (36.42%) | 4.56% | Yes |
+| agent (LLM) | Analyzed low-confidence topic, noted ambiguity | — | — |
+
+### Key Observations
+
+1. **Sentiment classification**: High confidence (98.9%), clear positive sentiment. The decision model correctly identified the positive tone.
+
+2. **Topic classification**: Low confidence (4.6%), with nearly equal probabilities across all three options (36.4% general, 31.9% business, 31.7% technical). The `lowMargin` flag was correctly set to `true`, indicating the classification is uncertain.
+
+3. **LLM agent**: Received both classification results and produced a contextual response noting the low-confidence topic classification and asking what to do next.
+
+4. **Workflow execution**: All 5 nodes executed successfully (start, classify1, classify2, agent, end) in 4.2 seconds.
+
+### Explanation
+
+The workflow demonstrates the integration of:
+- **TypeSafe decision model** (tev1:4b, local Ollama) for fast, typed classifications
+- **LLM agent** (deepseek-v4.1-flash) for nuanced analysis and response generation
+- **Low-margin detection** to flag uncertain classifications for human review
+- **State passing** between nodes (classification results flow to the agent via workflow context)
+
+The decision model provides fast, deterministic classifications (milliseconds), while the LLM provides nuanced analysis. The `lowMargin` flag allows the workflow to branch or escalate when the decision model is uncertain.
