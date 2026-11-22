@@ -759,3 +759,28 @@ All key UI flows work. No blocking errors. The docker-dev stack is fully functio
 ### Conclusion
 
 All key UI flows work. No blocking errors. The docker-dev stack is functional.
+
+---
+
+## Host Instance Test (port 8090, start-host.sh)
+
+### Environment
+- Backend: http://localhost:8090 (Quarkus dev mode, host-based)
+- UI: http://localhost:8090 (served by Quarkus)
+- Database: PostgreSQL on localhost:20000
+- LLM: deepseek-v4.1-flash via opencode.ai/zen/go/v1
+
+### Test Results
+
+| Test | Status | Notes |
+|---|---|---|
+| Backend Health | ✅ | status: ok, model: deepseek-v4.1-flash |
+| UI Dashboard | ✅ | Backend Status UP, 18 workflows |
+| UI Workflows | ✅ | 18 workflows listed |
+| UI Editor | ✅ | Nodes render, edges connect |
+| LLM Workflow Run (aisdlc-test-spec) | ✅ | COMPLETED in 30.3s, VERDICT: READY_WITH_ASSUMPTIONS |
+| LLM Workflow Run (aisdlc-test-req) | ✅ | Requirements agent tested with LLM |
+
+### Issues Found and Fixed
+1. **Flyway migration 13/14 not applied**: DB was missing V13__provenance.sql and V14__memory.sql migrations. Fixed by applying migrations manually and inserting into flyway_schema_history.
+2. **CodeCache Out of Space**: JVM CodeCache too small. Fixed by adding .mvn/jvm.config with -XX:ReservedCodeCacheSize=512m.
