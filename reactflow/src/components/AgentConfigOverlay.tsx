@@ -206,10 +206,15 @@ export function AgentConfigOverlay({ open, agent, onChange, onClose, onSave, onS
           </div>
         </div>
 
-        <label style={{ display: 'block', marginTop: 8 }}>Guardrails Input (comma)<br />
-          <input value={agent.guardrailsInput} onChange={(e) => onChange({ guardrailsInput: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
-        <label style={{ display: 'block', marginTop: 8 }}>Guardrails Output (comma)<br />
-          <input value={agent.guardrailsOutput} onChange={(e) => onChange({ guardrailsOutput: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
+        <div style={{ marginTop: 8, border: '1px solid #444', borderRadius: 4, padding: 8, background: '#252525' }}>
+          <div style={{ fontSize: 12, color: '#5bc0de', marginBottom: 4 }}>Guardrails (named, comma-separated)</div>
+          <div style={{ fontSize: 10, color: '#999', marginBottom: 6 }}>Available: pii-redaction, secret-scan, path-guard, prompt-injection-check</div>
+          <label style={{ display: 'block', fontSize: 12 }}>Guardrails Input<br />
+            <input value={agent.guardrailsInput} onChange={(e) => onChange({ guardrailsInput: e.target.value })} placeholder="pii-redaction, secret-scan" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
+          <label style={{ display: 'block', fontSize: 12, marginTop: 4 }}>Guardrails Output<br />
+            <input value={agent.guardrailsOutput} onChange={(e) => onChange({ guardrailsOutput: e.target.value })} placeholder="pii-redaction, secret-scan" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
+          <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>Comma-separated list of guardrail names. Built-in: pii-redaction, secret-scan, path-guard, prompt-injection-check.</div>
+        </div>
         <label style={{ display: 'block', marginTop: 8 }}>Hooks (comma)<br />
           <input value={agent.hooks} onChange={(e) => onChange({ hooks: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
         <label style={{ display: 'block', marginTop: 8 }}>Mode<br />
