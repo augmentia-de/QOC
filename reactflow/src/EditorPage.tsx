@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { AgentConfigOverlay } from './components/AgentConfigOverlay.tsx';
+import { DecisionConfigOverlay, mcpArgsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
 import { useParams } from 'react-router-dom';
 import { useWorkflowStore } from './store/useWorkflowStore.ts';
 import {
@@ -181,6 +182,7 @@ export default function EditorPage() {
   const [agentJsonOutput, setAgentJsonOutput] = useState(false);
   const [agentSchema, setAgentSchema] = useState('');
   const [showAgentOverlay, setShowAgentOverlay] = useState(false);
+  const [showDecisionOverlay, setShowDecisionOverlay] = useState(false);
   const [agentName, setAgentName] = useState('');
   const [agentVersion, setAgentVersion] = useState('1.0.0');
   const [agentCategory, setAgentCategory] = useState('');
@@ -1084,30 +1086,17 @@ export default function EditorPage() {
             )}
             {selectedNode.type === 'classify' && (
               <div style={{ marginTop: 8 }}>
-                <label style={{ display: 'block', marginTop: 4 }}>Model Name<br />
-                  <input value={selectedNode.data?.mcpArgs?.modelName || selectedNode.data?.mcpArgs?.model || ''} onChange={(e) => {
-                    const args = { ...(selectedNode.data?.mcpArgs || {}) };
-                    args.modelName = e.target.value;
-                    updateSelected('mcpArgs', args);
-                  }} style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555' }} placeholder="jev-latest / jev-1.13.0" />
-                </label>
-                <label style={{ display: 'block', marginTop: 8 }}>Config (JSON): questions, thresholds, outputMapping, failMode, baseUrl, apiKey, timeoutSeconds, maxRetries<br />
-                  <textarea
-                    key={selectedNode.id}
-                    defaultValue={JSON.stringify(selectedNode.data?.mcpArgs || {}, null, 2)}
-                    onBlur={(e) => {
-                      try {
-                        const parsed = JSON.parse(e.target.value);
-                        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) updateSelected('mcpArgs', parsed);
-                      } catch { /* ignore invalid json */ }
-                    }}
-                    placeholder={'{\n  "questions": [\n    { "name": "team", "type": "choice", "text": "Which team?", "options": { "billing": "Payments", "support": "Usage" } }\n  ],\n  "thresholds": { "margin": 0.2 },\n  "outputMapping": { "team": "ticketTeam" },\n  "failMode": "open"\n}'}
-                    style={{ width: '100%', height: 160, background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11 }}
-                  />
-                </label>
-                <div style={{ fontSize: 10, color: '#999', marginTop: 4 }}>
+                <div style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>
                   Input kommt über Context-Refs (Inputs-Button). Ergebnis: chosen values in State + <code>low_margin</code> für guard-Nodes.
                 </div>
+                <button onClick={() => setShowDecisionOverlay(true)} style={{ padding: '6px 12px', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>
+                  ⚙ Decision Model Config
+                </button>
+                {selectedNode.data?.mcpArgs?.questions && (
+                  <div style={{ fontSize: 10, color: '#5bc0de', marginTop: 4 }}>
+                    {(selectedNode.data.mcpArgs.questions as any[]).length} question(s) configured
+                  </div>
+                )}
               </div>
             )}
             <div style={{ marginTop: 8 }}>
@@ -1185,6 +1174,15 @@ export default function EditorPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {showDecisionOverlay && selectedNode && selectedNode.type === 'classify' && (
+          <DecisionConfigOverlay
+            open={true}
+            mcpArgs={selectedNode.data?.mcpArgs || null}
+            onChange={(args) => updateSelected('mcpArgs', args)}
+            onClose={() => setShowDecisionOverlay(false)}
+          />
         )}
 
         {showAgentOverlay && selectedNode && (selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor') && (
