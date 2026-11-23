@@ -32,6 +32,9 @@ import de.augmentia.oc.engine.core.contract.permission.Reply;
 import de.augmentia.oc.engine.core.model.ProjectId;
 import de.augmentia.oc.engine.runtime.permission.engine.ReplyOutcome;
 import de.augmentia.oc.engine.core.model.SessionEvent;
+import de.augmentia.oc.engine.core.model.EventDraft;
+import de.augmentia.oc.engine.core.model.Seq;
+import de.augmentia.oc.engine.core.model.ShellInfo;
 import de.augmentia.oc.engine.core.port.store.ConversationStore;
 import de.augmentia.oc.engine.runtime.tool.fs.FileAccess;
 import de.augmentia.oc.engine.runtime.tool.fs.DeleteTool;
@@ -891,7 +894,9 @@ commandLoader = new CommandLoader(workspacePath,
         registry.register(GlobTool.definition(fs, access, permissionGate));
         registry.register(GrepTool.definition(fs, access, permissionGate, toolOutput));
         ProcessRunner processRunner = createProcessRunner(workspacePath);
-        processRegistry = new ProcessRegistry();
+        processRegistry = new ProcessRegistry(
+                snapshot -> publishShellLifecycle(snapshot, true),
+                snapshot -> publishShellLifecycle(snapshot, false));
         registry.register(ShellTool.definition(processRunner, workspacePath, workspacePath, null,
                 permissionGate, processRegistry));
         registry.register(ProcessTool.definition(processRegistry));
@@ -3648,6 +3653,28 @@ commandLoader = new CommandLoader(workspacePath,
         } catch (ReflectiveOperationException | LinkageError ignored) {
             LOG.debugf("Worktree addon not available: %s", ignored);
             return false;
+        }
+    }
+
+    private void publishShellLifecycle(ProcessRegistry.Snapshot snapshot, boolean started) {
+        if (snapshot == null || snapshot.session() == null) return;
+        try {
+            de.augmentia.oc.engine.core.model.SessionId sessionId = snapshot.session();
+            ShellInfo shell = new ShellInfo(snapshot.id(), snapshot.command(),
+                    snapshot.state().name().toLowerCase(), snapshot.exit());
+            SessionEvent event = started
+                    ? new SessionEvent.ShellStarted(sessionId, shell)
+                    : new SessionEvent.ShellEnded(sessionId, shell, snapshot.stdout());
+            Seq seq = journal.append(new EventDraft(sessionId.value(), 1, event));
+            String json = Json.encode(JsonValue.of(Map.of(
+                    "seq", JsonValue.of(seq.value()),
+                    "type", JsonValue.of(event.getClass().getSimpleName()),
+                    "version", JsonValue.of(1),
+                    "data", codec.encode(event),
+                    "created", JsonValue.of(java.time.Instant.now().toString()))));
+            eventBus.publishLive(sessionId.value(), json);
+        } catch (RuntimeException e) {
+            LOG.debugf("shell lifecycle publish failed: %s", e);
         }
     }
 

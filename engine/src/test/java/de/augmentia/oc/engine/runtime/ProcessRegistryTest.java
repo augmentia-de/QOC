@@ -69,6 +69,21 @@ class ProcessRegistryTest {
         registry.closeAll();
     }
 
+    @Test
+    void startedListenerIsCalledOnRegister() {
+        SessionId session = SessionId.create();
+        BlockingProcess process = new BlockingProcess();
+        AtomicInteger started = new AtomicInteger();
+        ProcessRegistry registry = new ProcessRegistry(snapshot -> started.incrementAndGet(), snapshot -> {});
+
+        String id = registry.register(session, "sleep 1", process.start(spec()));
+
+        assertThat(started).hasValue(1);
+        assertThat(registry.get(session, id).orElseThrow().running()).isTrue();
+        process.finish(0, "done");
+        registry.closeAll();
+    }
+
     private static ProcessRunner.ProcessSpec spec() {
         return new ProcessRunner.ProcessSpec(List.of("sh", "-c", "sleep 1"), Option.none(),
                 Map.of(), Option.none(), false);

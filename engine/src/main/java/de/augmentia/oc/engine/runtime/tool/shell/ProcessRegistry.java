@@ -58,18 +58,28 @@ public final class ProcessRegistry {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
-    private final Consumer<Snapshot> listener;
+    private final Consumer<Snapshot> startedListener;
+    private final Consumer<Snapshot> finishedListener;
 
     public ProcessRegistry() {
-        this(null);
+        this(null, null);
     }
 
     /**
-     * @param listener optional completion observer. It is called exactly once
-     *                 per process after the terminal state is visible.
+     * Backward-compatible constructor: only completion events are observed.
      */
-    public ProcessRegistry(Consumer<Snapshot> listener) {
-        this.listener = listener;
+    public ProcessRegistry(Consumer<Snapshot> finishedListener) {
+        this(null, finishedListener);
+    }
+
+    /**
+     * @param startedListener optional observer called once when registration starts
+     * @param finishedListener optional observer called once after terminal state
+     */
+    public ProcessRegistry(Consumer<Snapshot> startedListener,
+                           Consumer<Snapshot> finishedListener) {
+        this.startedListener = startedListener;
+        this.finishedListener = finishedListener;
     }
 
     /** Registers an already started handle and returns the stable process id. */
@@ -80,6 +90,13 @@ public final class ProcessRegistry {
         String id = "sh_" + UUID.randomUUID();
         Entry entry = new Entry(id, session, command == null ? "" : command, handle);
         entries.put(id, entry);
+        if (startedListener != null) {
+            try {
+                startedListener.accept(snapshot(entry));
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "background shell start listener failed for " + id, e);
+            }
+        }
         Thread.ofVirtual().name("qoc-shell-" + id).start(() -> watch(entry));
         return id;
     }
@@ -182,11 +199,11 @@ public final class ProcessRegistry {
             LOG.log(Level.FINE, "cannot close background shell " + entry.id, e);
         }
         entry.done.countDown();
-        if (listener != null) {
+        if (finishedListener != null) {
             try {
-                listener.accept(snapshot(entry));
+                finishedListener.accept(snapshot(entry));
             } catch (RuntimeException e) {
-                LOG.log(Level.WARNING, "background shell listener failed for " + entry.id, e);
+                LOG.log(Level.WARNING, "background shell finish listener failed for " + entry.id, e);
             }
         }
     }
