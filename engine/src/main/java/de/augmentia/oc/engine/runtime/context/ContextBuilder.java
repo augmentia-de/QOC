@@ -94,7 +94,31 @@ public final class ContextBuilder {
      * Returns defaults based on mode: "allow-all" or "least-privilege" (default).
      */
     public static List<Rule> defaults(String mode) {
+        return defaults(mode, (java.nio.file.Path) null);
+    }
+
+    /**
+     * Permission defaults, optionally loaded from a YAML file (see
+     * {@link PermissionDefaultsLoader}). Falls back to the hardcoded defaults
+     * when the file is missing or unreadable.
+     */
+    public static List<Rule> defaults(String mode, java.nio.file.Path yamlPath) {
+        Map<String, List<Rule>> loaded = PermissionDefaultsLoader.load(yamlPath);
+        if (loaded != null) {
+            String key = "allow-all".equalsIgnoreCase(mode) ? "allow-all" : "least-privilege";
+            List<Rule> rules = loaded.get(key);
+            if (rules != null && !rules.isEmpty()) return List.copyOf(rules);
+        }
         if ("allow-all".equalsIgnoreCase(mode)) return allowAllDefaults();
+        return leastPrivilegeDefaults();
+    }
+
+    public static List<Rule> leastPrivilegeDefaults(java.nio.file.Path yamlPath) {
+        Map<String, List<Rule>> loaded = PermissionDefaultsLoader.load(yamlPath);
+        if (loaded != null) {
+            List<Rule> rules = loaded.get("least-privilege");
+            if (rules != null && !rules.isEmpty()) return List.copyOf(rules);
+        }
         return leastPrivilegeDefaults();
     }
 
