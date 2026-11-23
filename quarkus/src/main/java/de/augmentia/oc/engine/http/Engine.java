@@ -645,7 +645,7 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.decision.prompt-relation.threshold", defaultValue = "0.7")
     double decisionPromptRelationThreshold;
 
-    private de.augmentia.oc.engine.core.port.store.MemoryStore createMemoryStore() {
+    public de.augmentia.oc.engine.core.port.store.MemoryStore createMemoryStore() {
         if (!memoryEnabled) return null; // NoOpMemoryStore via ExtensionPorts default
         String backend = memoryBackend == null ? "auto" : memoryBackend.trim().toLowerCase();
         if ("auto".equals(backend)) {
@@ -674,7 +674,7 @@ public String generateText(String prompt) {
         }
     }
 
-    private de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
+    public de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
         if (!provenanceEnabled) return null; // NoOpProvenanceStore via ExtensionPorts default
         String backend = provenanceBackend == null ? "auto" : provenanceBackend.trim().toLowerCase();
         if ("auto".equals(backend)) {
@@ -703,7 +703,7 @@ public String generateText(String prompt) {
         }
     }
 
-    private de.augmentia.oc.engine.core.contract.permission.DataPolicy createDataPolicy() {
+    public de.augmentia.oc.engine.core.contract.permission.DataPolicy createDataPolicy() {
         if (!dataPolicyEnabled) return null; // NoOpDataPolicy via ExtensionPorts default
         String rulesPath = dataPolicyRules.orElse("");
         if (rulesPath.isBlank()) return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
@@ -715,6 +715,23 @@ public String generateText(String prompt) {
             return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
         }
     }
+
+    private de.augmentia.oc.engine.core.wiring.ExtensionPorts buildExtensionPorts() {
+        de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder builder =
+                new de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder();
+        builder.provenance(createProvenanceStore());
+        builder.memory(createMemoryStore());
+        builder.decision(decisionEnabled
+                ? new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
+                        decisionBaseUrl, decisionModel,
+                        decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries)
+                : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel());
+        builder.dataPolicy(createDataPolicy());
+        return builder.build();
+    }
+
+    @jakarta.inject.Inject
+    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.port.ExtensionPortContributor> extensionPortContributors;
 
     @PostConstruct
     void wire() {
@@ -888,17 +905,11 @@ commandLoader = new CommandLoader(workspacePath,
         for (QuarkusToolContributor contributor : quarkusToolContributors) {
             contributor.register(registry, quarkusToolContext);
         }
-        String firecrawlKey = firecrawlApiKey == null ? "" : firecrawlApiKey.orElse("");
-        registerWebToolsIfAvailable(registry, firecrawlKey, firecrawlEndpoint);
-
+        // Web and worktree tools are now contributed by WebToolContributor
+        // and WorktreeToolContributor (CDI beans, build-time gated).
         // Email tools are contributed by EmailToolContributor (build-time gated).
         todoTool = new TodoTool();
         registry.register(TodoTool.definition(todoTool));
-        if (config != null && config.worktreeEnabled()
-                && registerWorktreeToolsIfAvailable(registry, processRunner, workspacePath)) {
-        } else {
-            LOG.info("worktree tools disabled: engine.worktree.enabled=false, or git is not available, or the workspace is not a git repository");
-        }
         int qMaxRetries = questionAutoRetry ? questionMaxRetries : 0;
         long qTimeout = questionTimeoutSeconds;
         allowAll = List.of(new Rule("*", "*", Effect.ALLOW));
@@ -1054,15 +1065,7 @@ commandLoader = new CommandLoader(workspacePath,
                                 LOG.warnf("MCP tool registration for QocEngine failed: %s", e.getMessage());
                             }
                         }),
-                new de.augmentia.oc.engine.core.wiring.ExtensionPorts(
-                        createProvenanceStore(),
-                        createMemoryStore(),
-                        decisionEnabled
-                                ? new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
-                                        decisionBaseUrl, decisionModel,
-                                        decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries)
-                                : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel(),
-                        createDataPolicy()));
+                buildExtensionPorts());
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);

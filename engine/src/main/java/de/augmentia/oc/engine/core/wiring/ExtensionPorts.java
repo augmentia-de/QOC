@@ -29,4 +29,36 @@ public record ExtensionPorts(
     public static ExtensionPorts defaults() {
         return new ExtensionPorts(null, null, null, null);
     }
+
+    /** Mutable builder for ExtensionPortContributor implementations. */
+    public static final class Builder {
+        private ProvenanceStore provenance = NoOpProvenanceStore.INSTANCE;
+        private MemoryStore memory = NoOpMemoryStore.INSTANCE;
+        private DecisionModel decision = new NoOpDecisionModel();
+        private DataPolicy dataPolicy = NoOpDataPolicy.INSTANCE;
+
+        public Builder provenance(ProvenanceStore store) {
+            this.provenance = (store == null) ? NoOpProvenanceStore.INSTANCE : store;
+            return this;
+        }
+
+        public Builder memory(MemoryStore store) {
+            this.memory = (store == null) ? NoOpMemoryStore.INSTANCE : store;
+            return this;
+        }
+
+        public Builder decision(DecisionModel model) {
+            this.decision = (model == null) ? new NoOpDecisionModel() : model;
+            return this;
+        }
+
+        public Builder dataPolicy(DataPolicy policy) {
+            this.dataPolicy = (policy == null) ? NoOpDataPolicy.INSTANCE : policy;
+            return this;
+        }
+
+        public ExtensionPorts build() {
+            return new ExtensionPorts(provenance, memory, decision, dataPolicy);
+        }
+    }
 }
