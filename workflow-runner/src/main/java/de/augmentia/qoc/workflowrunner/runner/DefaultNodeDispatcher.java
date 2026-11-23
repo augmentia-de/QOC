@@ -20,6 +20,7 @@ import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapsh
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
@@ -822,7 +823,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             Map<String, String> bomVersions = stringMap(optAny(opts, "bom_versions", "bomVersions"));
             String templateRootValue = str(optAny(opts,
                     "template_root", "templateRoot", "templates_path", "templatesPath",
-                    "template_dir", "templateDir", "template_path", "templatePath"), "");
+                    "template_dir", "templateDir", "template_path", "templatePath",
+                    "templates_dir", "templatesDir"), "");
+            if (templateRootValue.isBlank()) {
+                Path candidate = Path.of("./factory-data/templates");
+                if (Files.isDirectory(candidate)) templateRootValue = candidate.toString();
+            }
             Path templateRoot = templateRootValue.isBlank() ? null : Path.of(templateRootValue);
 
             Scaffolder.Result result = new Scaffolder().scaffold(
