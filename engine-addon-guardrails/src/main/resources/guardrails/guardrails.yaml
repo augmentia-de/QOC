@@ -1,0 +1,30 @@
+# Guardrail rules — Java Software Factory (QOC)
+# Loaded via FactoryData fallback chain (external dir -> classpath -> defaults).
+
+input:
+  - name: pii-redaction
+    type: regex
+    patterns:
+      - "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"
+      - "\\b\\d{3}[-.]?\\d{3}[-.]?\\d{4}\\b"
+      - "\\b\\d{3}-\\d{2}-\\d{4}\\b"
+    action: redact
+    replacement: "[REDACTED]"
+    message: "PII redacted from output"
+
+  - name: secret-scan
+    type: regex
+    patterns:
+      - "(?i)(api[_-]?key|password|secret|token|credential)\\s*[=:]\\s*['\"]?[^\\s'\"]{8,}"
+    action: redact
+    replacement: "[REDACTED-SECRET]"
+    message: "Potential secret redacted from output"
+
+output:
+  - name: pii-redaction
+    type: regex
+    patterns:
+      - "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"
+    action: redact
+    replacement: "[REDACTED-EMAIL]"
+    message: "PII redacted from output"

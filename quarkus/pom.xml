@@ -221,6 +221,11 @@
                     <artifactId>engine-addon-email</artifactId>
                     <version>${project.version}</version>
                 </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-guardrails</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
             </dependencies>
         </profile>
 
@@ -245,6 +250,42 @@
                 <dependency>
                     <groupId>de.augmentia.qoc</groupId>
                     <artifactId>engine-addon-memory</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-guardrails</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>native-full</id>
+            <dependencies>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-worktree</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-memory</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-email</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-guardrails</artifactId>
                     <version>${project.version}</version>
                 </dependency>
             </dependencies>

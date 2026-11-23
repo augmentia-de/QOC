@@ -5,21 +5,31 @@ import de.augmentia.oc.engine.core.contract.tool.Guardrail;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Registry that maps guardrail names to implementations.
- * Supports built-in guardrails and custom registrations.
+ * Guardrail families are contributed via {@link GuardrailContributor} and
+ * discovered with {@link ServiceLoader}; engine-addon-guardrails supplies the
+ * standard built-ins.
  */
 public final class GuardrailRegistry {
+
+    private static final Logger LOG = Logger.getLogger(GuardrailRegistry.class.getName());
 
     private final Map<String, Guardrail> guardrails = new ConcurrentHashMap<>();
 
     public GuardrailRegistry() {
-        // Register built-ins
-        for (String name : BuiltInGuardrails.availableNames()) {
-            Guardrail g = BuiltInGuardrails.byName(name);
-            if (g != null) guardrails.put(name, g);
+        for (GuardrailContributor contributor : ServiceLoader.load(GuardrailContributor.class)) {
+            if (contributor == null || !contributor.enabled()) continue;
+            try {
+                contributor.register(this);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "guardrail contributor failed: " + contributor.getClass().getName(), e);
+            }
         }
     }
 
