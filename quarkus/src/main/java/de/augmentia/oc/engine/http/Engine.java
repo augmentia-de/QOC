@@ -2483,6 +2483,12 @@ commandLoader = new CommandLoader(workspacePath,
             "read", "write", "edit", "delete", "patch", "glob", "grep", "shell",
             "worktree_create", "worktree_list", "worktree_remove");
     private final java.util.concurrent.Semaphore subagentSemaphore = new java.util.concurrent.Semaphore(MAX_CONCURRENT_SUBAGENTS);
+    /**
+     * Serializes the read-modify-write of parent token usage. Parallel
+     * subagents would otherwise overwrite each other's totals.
+     */
+    private final java.util.concurrent.locks.ReentrantLock subagentUsageLock =
+            new java.util.concurrent.locks.ReentrantLock();
 
     private static String providerErrorType(de.augmentia.oc.engine.core.contract.provider.FailureKind kind) {
         if (kind == null) return "provider.unknown";
@@ -2626,6 +2632,47 @@ commandLoader = new CommandLoader(workspacePath,
                 + (detail.isBlank() ? "" : ": " + detail));
     }
 
+    /**
+     * Adds the usage of a finished subagent to its parent session. The
+     * read-modify-write runs under a lock because a parallel batch can finish
+     * several children at the same time; without it the last writer wins and
+     * token totals drift.
+     */
+    private void accumulateSubagentUsage(SessionId parent, long inputTokens, long outputTokens) {
+        accumulateSubagentUsage(sessions, parent, inputTokens, outputTokens,
+                clock.now(), subagentUsageLock);
+    }
+
+    /**
+     * Testable core of {@link #accumulateSubagentUsage(SessionId, long, long)}.
+     * The caller supplies the shared lock so concurrent subagent runs cannot
+     * lose each other's token deltas.
+     */
+    static void accumulateSubagentUsage(SessionStore sessions, SessionId parent,
+                                        long inputTokens, long outputTokens,
+                                        java.time.Instant now,
+                                        java.util.concurrent.locks.Lock lock) {
+        if (sessions == null || parent == null || lock == null
+                || (inputTokens <= 0 && outputTokens <= 0)) {
+            return;
+        }
+        lock.lock();
+        try {
+            SessionInfo parentInfo = sessions.info(parent).orElse(null);
+            if (parentInfo == null) return;
+            sessions.put(new SessionInfo(parentInfo.id(), parentInfo.projectId(), parentInfo.location(),
+                    parentInfo.title(), parentInfo.agent(), parentInfo.model(), parentInfo.permissions(),
+                    parentInfo.cost(),
+                    TokenCount.of(parentInfo.tokens().input() + inputTokens,
+                            parentInfo.tokens().output() + outputTokens),
+                    parentInfo.created(), now,
+                    parentInfo.idle(), parentInfo.suspended(), parentInfo.resumeAttempts(),
+                    parentInfo.archived(), parentInfo.ownerId()));
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public SubagentRunner.SubagentResult runSubagent(SessionId parent, String agentName, String prompt, int depth,
                                                     de.augmentia.oc.engine.core.model.Principal principal) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
@@ -2695,17 +2742,8 @@ commandLoader = new CommandLoader(workspacePath,
                 result = runPrompt(child, subagentPrompt, agent, de.augmentia.oc.engine.core.model.Option.none(), principal);
                 requireSubagentCompleted(agentName, result);
 
-                // Token accumulation: add subagent usage to parent session
-                SessionInfo parentInfo = sessions.info(parent).orElse(null);
-                if (parentInfo != null) {
-                    sessions.put(new SessionInfo(parentInfo.id(), parentInfo.projectId(), parentInfo.location(),
-                            parentInfo.title(), parentInfo.agent(), parentInfo.model(), parentInfo.permissions(),
-                            parentInfo.cost(),
-                            TokenCount.of(parentInfo.tokens().input() + result.inputTokens(),
-                                    parentInfo.tokens().output() + result.outputTokens()),
-                            parentInfo.created(), clock.now(),
-                            parentInfo.idle(), parentInfo.suspended(), parentInfo.resumeAttempts(), parentInfo.archived(), parentInfo.ownerId()));
-                }
+                // Token accumulation: add subagent usage to parent session.
+                accumulateSubagentUsage(parent, result.inputTokens(), result.outputTokens());
 
                 String text = result.text() == null || result.text().isBlank()
                         ? "Subagent completed with no text output."

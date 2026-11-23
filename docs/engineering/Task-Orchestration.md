@@ -16,7 +16,7 @@ Already available:
 | Building block | File | What it can do |
 |---|---|---|
 | `BackgroundTasks` | `engine/.../runtime/tool/subagent/BackgroundTasks.java` | In-memory registry per parent: `create`, `succeed`, `fail`, `cancel`, `await`, `list`, `get` |
-| `SubagentTool` | `.../SubagentTool.java` | `background=true` → virtual thread; `tasks=[...]` → batch (`executeBatch`, sequential, fail-fast) |
+| `SubagentTool` | `.../SubagentTool.java` | `background=true` → virtual thread; `tasks=[...]` → batch (`executeBatch`, sequential/fail-fast by default; `parallel=true` → bounded fan-out with partial results) |
 | `SubagentSessionRegistry` | `.../SubagentSessionRegistry.java` | Parent→Child mapping |
 | HTTP Tasks | `HttpApi.java:513,525` | `GET /session/{id}/tasks`, `POST .../tasks/{taskId}/cancel` |
 | SSE | `Engine.java:2404/2437/2448/2454` | `SubagentStarted/Finished/Cancelled` |
@@ -92,10 +92,11 @@ cycles allowed.
 
 ### 3.3 Advantages over `executeBatch` (today)
 
-| `executeBatch` (today) | DAG scheduler (proposed) |
+| `executeBatch` (default) | DAG scheduler (proposed) |
 |---|---|
 | Strictly sequential | Parallel where possible |
 | Fail-fast (first error aborts everything) | Configurable: block or cancel |
+| `parallel=true`: bounded fan-out, partial results | same, plus dependencies |
 | No result passing | Result interpolation |
 | No dependencies | Explicit `dependsOn` |
 | Single tool call | Multiple tasks with quota |
@@ -401,7 +402,8 @@ execution thread.
 |---|---|---|
 | Background-task registry (in-memory) | ✅ | `BackgroundTasks.java` |
 | Virtual-thread execution | ✅ | `SubagentTool.java:183` |
-| Batch execution (sequential) | ✅ | `SubagentTool.executeBatch` |
+| Batch execution (sequential default) | ✅ | `SubagentTool.executeBatch` |
+| Parallel batch (opt-in) | ✅ | `SubagentTool.executeBatchParallel` |
 | Task status/wait/cancel/list | ✅ | `TaskTool.java` |
 | Parent/child tracking | ✅ | `SubagentSessionRegistry` |
 | Live events (start/finish/cancel) | ✅ | `Engine.java:2404-2454` |

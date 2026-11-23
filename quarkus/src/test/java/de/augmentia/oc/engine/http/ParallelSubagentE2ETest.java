@@ -9,7 +9,6 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -108,11 +107,6 @@ class ParallelSubagentE2ETest {
         }
     }
 
-    @BeforeEach
-    void reset() {
-        FakeLlm.coordinatorCalled = false;
-    }
-
     @Test
     void coordinatorRunsTwoResearchSubagentsAndAggregatesResults() {
         String session = given()
@@ -135,10 +129,30 @@ class ParallelSubagentE2ETest {
                 .contains("RESULT_B");
     }
 
+    @Test
+    void parallelBatchToolCallRunsBothResearchSubagents() {
+        String session = given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("agent", "coordinator"))
+                .post("/api/session")
+                .then().statusCode(200)
+                .extract().path("id");
+
+        String text = given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("text", "Run both research tasks as one parallel batch."))
+                .post("/api/session/" + session + "/prompt")
+                .then().statusCode(200)
+                .extract().path("text");
+
+        assertThat(text)
+                .contains("COORDINATOR_DONE")
+                .contains("RESULT_A")
+                .contains("RESULT_B");
+    }
+
     /** Deterministic OpenAI-compatible SSE provider for the parallel-subagent test. */
     static final class FakeLlm {
-
-        private static volatile boolean coordinatorCalled = false;
 
         static String respond(String body) {
             Result<JsonValue> parsed = Json.parse(body);
@@ -147,12 +161,17 @@ class ParallelSubagentE2ETest {
                 return text("PARSE_ERROR");
             }
             String system = "";
+            String user = "";
             List<String> toolContents = new ArrayList<>();
             if (root.values().get("messages") instanceof JsonValue.Arr messages) {
                 for (JsonValue item : messages.values()) {
                     if (!(item instanceof JsonValue.Obj message)) continue;
                     String role = string(message, "role");
                     if ("system".equals(role)) system = string(message, "content");
+                    if ("user".equals(role)) {
+                        String content = string(message, "content");
+                        if (content != null) user += content;
+                    }
                     if ("tool".equals(role)) {
                         String content = string(message, "content");
                         if (content != null) toolContents.add(content);
@@ -173,13 +192,15 @@ class ParallelSubagentE2ETest {
                     }
                     return text("COORDINATOR_PARTIAL: " + joined);
                 }
-                if (!coordinatorCalled) {
-                    coordinatorCalled = true;
-                    return toolCalls(List.of(
-                            toolCallArgs("subagent", "{\"agent\":\"research-a\",\"prompt\":\"find result A\"}"),
-                            toolCallArgs("subagent", "{\"agent\":\"research-b\",\"prompt\":\"find result B\"}")));
+                if (user.contains("batch")) {
+                    return toolCalls(List.of(toolCallArgs("subagent",
+                            "{\"parallel\":true,\"tasks\":["
+                                    + "{\"name\":\"first\",\"agent\":\"research-a\",\"prompt\":\"find result A\"},"
+                                    + "{\"name\":\"second\",\"agent\":\"research-b\",\"prompt\":\"find result B\"}]}")));
                 }
-                return text("COORDINATOR_DONE: NO_TOOL_RESULTS");
+                return toolCalls(List.of(
+                        toolCallArgs("subagent", "{\"agent\":\"research-a\",\"prompt\":\"find result A\"}"),
+                        toolCallArgs("subagent", "{\"agent\":\"research-b\",\"prompt\":\"find result B\"}")));
             }
 
             if (system.contains("research-a")) {

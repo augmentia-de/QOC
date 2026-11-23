@@ -407,6 +407,9 @@ curl -s -X POST .../api/session/$SID/permission/$REQ/reply \
 | M9-09 | subagent error | task `FAILED`, error visible |
 | M9-10 | delete parent session | child tasks terminated |
 | M9-11 | SSE `SubagentStarted/Finished` | events appear in order |
+| M9-12 | `subagent(tasks=[...])` without `parallel` | sequential, fail-fast |
+| M9-13 | `subagent(tasks=[...], parallel=true)` | bounded fan-out, partial results, declaration order |
+| M9-14 | parallel batch, all tasks fail | batch returned as `Failed` |
 
 ---
 

@@ -34,6 +34,7 @@ executions, sessions, and external triggers.
 |---|---|---|
 | `BackgroundTasks` | `engine/.../runtime/tool/subagent/BackgroundTasks.java:22` | In-memory registry per session; `create` (`:53`), `attach` (`:60`), `succeed` (`:68`), `fail` (`:80`), `cancel` (`:91`), `await` (`:115`), `closeSession` (`:130`), `closeAll` (`:144`). |
 | `SubagentTool.executeBackground` | `qoc/engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/SubagentTool.java:164` | Starts subagent on a virtual thread (`:183`), returns `taskId` immediately. |
+| `SubagentTool.executeBatchParallel` | `.../SubagentTool.java` | Opt-in `tasks[].parallel=true`: bounded fan-out (4), partial results, declaration order. |
 | `TaskTool` | `qoc/engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/TaskTool.java:32` | `status`/`wait`/`cancel`/`list`; `wait` recommends timeout ≥ 30 s (`:39`). |
 | Engine-Wiring | `quarkus/.../Engine.java:2249` | `MAX_CONCURRENT_SUBAGENTS = 4`, Semaphore (`:2252`), `tryAcquire(5 min)` (`:2370`). |
 | Task-Tracking | `Engine.java:2383-2384` | Synchronous subagents are also registered as tasks (`create`/`attach`). |

@@ -45,9 +45,11 @@ timeouts, and cost/token aggregation.
 
 ## 4. Current State
 
-- `subagent` tool: `agent`, `prompt`, `name`, `background`, `tasks[]`
+- `subagent` tool: `agent`, `prompt`, `name`, `background`, `parallel`, `tasks[]`
   (`SubagentTool`).
-- `tasks[]` is executed **sequentially** (`executeBatch`).
+- `tasks[]` is **sequential and fail-fast by default** (`executeBatch`).
+  With `parallel=true` it fans out concurrently and returns partial results
+  (`executeBatchParallel`, local cap 4, global subagent semaphore still applies).
 - `SubagentRunner` is a functional interface; the only implementation is
   `Engine.runSubagent` (in-process).
 - Depth limit: max. 2 (`Engine.runSubagent`); global semaphore for
@@ -231,6 +233,7 @@ Existing fields remain compatible. New optional fields:
   "timeoutMs": 600000,
   "agentConfig": "---\nname: inline\nmode: all\n---\n...",
   "background": false,
+  "parallel": true,
   "tasks": [
     {"name": "source-1", "agent": "web-researcher", "prompt": "URL A"},
     {"name": "source-2", "agent": "web-researcher", "prompt": "URL B"}
@@ -241,7 +244,9 @@ Existing fields remain compatible. New optional fields:
 - `worker`: explicit worker ID (takes precedence)
 - `capability`: pool selection by capability
 - `agentConfig`: worker runs `qoc_run_agent_with_config`
-- `tasks[]`: batch, executed in parallel
+- `parallel`: opt-in concurrent execution for `tasks[]`; default `false`
+  (sequential, fail-fast)
+- `tasks[]`: batch; with `parallel=true` fan-out with partial results
 - `background`: as today, but remote-capable
 
 ## 10. Routing
@@ -266,14 +271,19 @@ URLs or hosts.
 
 ## 11. Concurrency
 
-- `tasks[]` is executed in parallel.
+- `tasks[]` is sequential by default. `parallel=true` switches to a bounded
+  fan-out (`SubagentTool.MAX_PARALLEL_BATCH = 4`).
 - Limits:
   - global pool limit
   - `maxConcurrency` per worker
   - existing subagent semaphore for local runners
 - `background=true`: virtual thread waits on the remote call; `task` tool
   polls status.
-- Partial results: batch returns `ok|failed` per task.
+- Partial results: with `parallel=true` the batch returns `ok|failed` per task
+  in declaration order and keeps running after a single task fails. A batch
+  where **every** task fails is returned as `ToolOutcome.Failed`.
+- The parent token update is serialized so concurrent children cannot lose
+  each other's usage.
 - Timeouts per task; no unbounded runs.
 
 ## 12. Error Handling, Idempotency, Depth

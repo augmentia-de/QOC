@@ -1,7 +1,7 @@
 # Implementierungsplan: Parallele Tool-Ausführung & parallele Subagent-Ausführung
 
-> **Status:** Plan / Analyse, keine Implementierung  
-> **Datum:** 2026-11-22  
+> **Status:** Umgesetzt (2026-11-23) – siehe § 11  
+> **Datum:** 2026-11-22, Umsetzung 2026-11-23  
 > **Projekt:** `qoc`  
 > **Bezug:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/Async-use.md`,
 > `docs/engineering/Task-Orchestration.md`, bestehender E2E-Plan
@@ -293,34 +293,57 @@ Erst nach E2E- und Lasttests entscheiden, ob der Default geändert wird.
 
 ---
 
-## 8. Offene Entscheidungen
+## 8. Entscheidungen (umgesetzt)
 
-1. **Default von `parallel`:** `false` (empfohlen) oder `true`?
-2. **Rückgabe bei komplettem Batch-Fehler:** `ToolOutcome.Ok` mit
-   `failed=n` (empfohlen für Partial Results) oder `ToolOutcome.Failed`?
-3. **Batch-Limit:** globales Semaphore (4) allein oder zusätzliches lokales
-   Limit?
-4. **Konfigurierbarkeit:** Sollen `MAX_PARALLEL_TOOLS` und
-   `MAX_CONCURRENT_SUBAGENTS` in Phase 2 oder erst in Phase 4 konfigurierbar
-   werden?
-5. **DAG-Scheduler:** Wann wird `dependsOn`/Fan-in aus
-   `Task-Orchestration.md` umgesetzt? Nicht Teil dieses Plans.
+1. **Default von `parallel`:** `false`. Bestehende Aufrufer bleiben
+   sequentiell und fail-fast.
+2. **Rückgabe bei komplettem Batch-Fehler:** Alle Tasks fehlgeschlagen →
+   `ToolOutcome.Failed` (`batch_failed`); Teilfehler → `ToolOutcome.Ok` mit
+   `succeeded`/`failed`-Metadata.
+3. **Batch-Limit:** lokales `Semaphore(4)` (`MAX_PARALLEL_BATCH`) plus das
+   bestehende globale Subagent-Semaphore (4).
+4. **Konfigurierbarkeit:** `MAX_PARALLEL_TOOLS` und
+   `MAX_CONCURRENT_SUBAGENTS` bleiben vorerst hart kodiert (optionales WP 5).
+5. **DAG-Scheduler:** weiterhin nicht Teil dieses Plans.
 
 ---
 
 ## 9. Akzeptanzkriterien
 
-- [ ] `mvn test` in `qoc/` ist grün.
-- [ ] Ohne `parallel` verhält sich `tasks[]` exakt wie bisher
+- [x] `mvn test` in `qoc/` ist grün.
+- [x] Ohne `parallel` verhält sich `tasks[]` exakt wie bisher
       (sequentiell, fail-fast, stabile Reihenfolge).
-- [ ] Mit `parallel=true` laufen unabhängige Tasks nachweislich gleichzeitig
+- [x] Mit `parallel=true` laufen unabhängige Tasks nachweislich gleichzeitig
       (`maxActive > 1`).
-- [ ] Die Ausgabe bleibt index-stabil, unabhängig von der Fertigstellungsreihenfolge.
-- [ ] Ein fehlgeschlagener Task bricht die anderen im parallelen Modus nicht ab.
-- [ ] Das globale Subagent-Limit (4) wird nie überschritten.
-- [ ] Parent-Tokens sind bei parallelen Runs korrekt summiert.
-- [ ] Bestehende Tests und die 80-%-JaCoCo-Hürde bleiben erfüllt.
-- [ ] Doku beschreibt Default- und Opt-in-Verhalten korrekt.
+- [x] Die Ausgabe bleibt index-stabil, unabhängig von der Fertigstellungsreihenfolge.
+- [x] Ein fehlgeschlagener Task bricht die anderen im parallelen Modus nicht ab.
+- [x] Das globale Subagent-Limit (4) wird nie überschritten.
+- [x] Parent-Tokens sind bei parallelen Runs korrekt summiert.
+- [x] Bestehende Tests und die 80-%-JaCoCo-Hürde bleiben erfüllt.
+- [x] Doku beschreibt Default- und Opt-in-Verhalten korrekt.
+
+---
+
+## 11. Umsetzungsnachweis (2026-11-23)
+
+- `SubagentTool`: `parallel`-Schema, `executeBatchParallel`,
+  `MAX_PARALLEL_BATCH = 4`, Partial Results, index-stabile Ausgabe,
+  `background=false`-Pfad unverändert.
+- `Engine`: `accumulateSubagentUsage(...)` serialisiert den
+  Read-Modify-Write der Parent-Tokens über einen `ReentrantLock`.
+- Tests:
+  - `SubagentToolParallelBatchTest` (8 Tests: Parallelität, Reihenfolge,
+    Partial Failure, All-Fail, Permission, Default-Sequenz, Validierung,
+    Interrupt).
+  - `EngineSubagentUsageTest` (2 Tests: keine Lost Updates, No-Ops).
+  - `ParallelSubagentE2ETest` erweitert um `parallel=true`-Batch
+    (2 Tests).
+- Verifikation:
+  - `mvn test` (Root): BUILD SUCCESS.
+  - `mvn -pl engine verify`: 1332 Tests, 0 Failures, 9 skipped,
+    JaCoCo ≥ 80 %.
+  - Quarkus: 146 Tests, 0 Failures, 23 skipped.
+- Optionales WP 5 (konfigurierbare Caps, Metriken) bleibt offen.
 
 ---
 
