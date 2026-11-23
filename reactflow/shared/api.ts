@@ -176,7 +176,7 @@ export const Sessions = {
   }),
   interrupt: (id: string) => request('/session/' + encodeURIComponent(id) + '/interrupt', { method: 'POST' }),
   running: (id: string) => request('/session/' + encodeURIComponent(id) + '/running'),
-  messages: (id: string) => request('/session/' + encodeURIComponent(id) + '/messages'),
+  messages: (id: string, details = true) => request('/session/' + encodeURIComponent(id) + '/messages?details=' + (details ? 'true' : 'false')),
   permissions: (id: string, includeChildren = false) => request(
     '/session/' + encodeURIComponent(id) + '/permission' + query({ includeChildren }),
   ),

@@ -51,13 +51,14 @@ export default function ChatPage() {
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messageWindow, setMessageWindow] = useState(100)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('ready')
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [agent, setAgent] = useState('')
-  const [showDetails, setShowDetails] = useState(false)
-  const [showLlm, setShowLlm] = useState(false)
+  const [showDetails, setShowDetails] = useState(() => localStorage.getItem('qoc.showDetails') === 'true')
+  const [showLlm, setShowLlm] = useState(() => localStorage.getItem('qoc.showLlm') === 'true')
   const [events, setEvents] = useState<string[]>([])
   const [tasks, setTasks] = useState<TaskInfo[]>([])
   const [processes, setProcesses] = useState<ProcessInfo[]>([])
@@ -86,11 +87,12 @@ export default function ChatPage() {
   const questionTimerRef = useRef<number | null>(null)
   const sideRef = useRef<HTMLElement | null>(null)
 
-  const pushEvent = (text: string) => setEvents((prev) => [text, ...prev].slice(0, 10))
+  const pushEvent = (text: string) => setEvents((prev) => [text, ...prev].slice(0, 50))
   const addMessage = (role: ChatMessage['role'], text: string, time?: string): string => {
     const id = uid(); setMessages((prev) => [...prev, { id, role, text, time }]); return id
   }
   const updateMessage = (id: string, text: string) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, text } : m)))
+  const visibleMessages = messages.length <= messageWindow ? messages : messages.slice(messages.length - messageWindow)
 
   const closeSse = () => { sseRef.current?.close(); sseRef.current = null }
   const loadTasks = async (id: string): Promise<boolean> => {
@@ -154,20 +156,21 @@ export default function ChatPage() {
 
   const loadMessages = async (id: string) => {
     try {
-      const data = await Sessions.messages(id); const list = Array.isArray(data?.data) ? data.data : []
+      const data = await Sessions.messages(id, showDetails); const list = Array.isArray(data?.data) ? data.data : []
       const mapped: ChatMessage[] = []
       for (const item of list) {
         const message = item as { type?: string; text?: string; tools?: Array<{ name?: string; input?: unknown; result?: unknown }>; time?: string }
         const type = (message.type || '').toLowerCase()
         const role: ChatMessage['role'] = type.includes('user') ? 'user' : type.includes('assistant') ? 'assistant' : 'tool'
         mapped.push({ id: uid(), role, text: message.text || '', time: message.time })
-        if (Array.isArray(message.tools)) for (const tool of message.tools) {
+        if (showDetails && Array.isArray(message.tools)) for (const tool of message.tools) {
           let input = ''; try { input = typeof tool.input === 'string' ? tool.input : JSON.stringify(tool.input) } catch { input = String(tool.input) }
           mapped.push({ id: uid(), role: 'tool', text: '🔧 ' + (tool.name || '') + '(' + input + ')', time: message.time })
           mapped.push({ id: uid(), role: 'tool', text: '↳ ' + (tool.result || '(no result)'), time: message.time })
         }
       }
       setMessages(mapped)
+      setMessageWindow(100)
     } catch (e) { pushEvent('messages: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
@@ -383,8 +386,8 @@ export default function ChatPage() {
             ))
           })()}
         </select>
-        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showDetails} onChange={(e) => setShowDetails(e.target.checked)} /> Details</label>
-        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showLlm} onChange={(e) => { setShowLlm(e.target.checked); if (e.target.checked) layout.togglePanel('llm') }} /> LLM</label>
+        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showDetails} onChange={(e) => { setShowDetails(e.target.checked); localStorage.setItem('qoc.showDetails', String(e.target.checked)) }} /> Details</label>
+        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showLlm} onChange={(e) => { setShowLlm(e.target.checked); localStorage.setItem('qoc.showLlm', String(e.target.checked)); if (e.target.checked) layout.togglePanel('llm') }} /> LLM</label>
         <span style={{ fontSize: 12, color: '#999' }}>Status: <span style={{ color: statusColor }}>{status}</span></span>
         <span style={{ fontSize: 12, color: '#999' }}>Fragen: {questions.length}</span>
       </header>
@@ -398,12 +401,17 @@ export default function ChatPage() {
           </div>
           <Splitter orientation="horizontal" onDrag={(d) => setLastTaskH((h) => Math.max(40, h + d))} />
           <div className="chat-messages">
-            {messages.length === 0 ? <p style={{ color: '#999' }}>Keine Nachrichten.</p> : messages.map((m) => (
+            {messages.length === 0 ? <p style={{ color: '#999' }}>Keine Nachrichten.</p> : (
+              <>
+                {messages.length > visibleMessages.length ? <button onClick={() => setMessageWindow((w) => w + 100)} style={{ marginBottom: 8, fontSize: 11 }}>Ältere Nachrichten laden ({messages.length - visibleMessages.length})</button> : null}
+                {visibleMessages.map((m) => (
               <div key={m.id} className={'chat-msg ' + m.role} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
                 <div className="meta">{m.role} {m.time ? '· ' + m.time : ''}</div>
                 <div style={{ color: roleClass(m.role), whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />
               </div>
             ))}
+              </>
+            )}
           </div>
           <Splitter orientation="horizontal" onDrag={(d) => setInputH((h) => Math.max(40, h - d))} />
           <div className={'chat-inputbar' + (inputExpanded ? ' expanded' : '')} style={inputExpanded ? undefined : { height: inputH, flex: '0 0 auto' }}>

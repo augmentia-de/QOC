@@ -24,25 +24,27 @@ public class SessionMessageResource {
 
     @GET
     @Path("/session/{id}/messages")
-    public Response messages(@PathParam("id") String id) {
-        return messagesPage(id, null, null);
+    public Response messages(@PathParam("id") String id,
+                             @QueryParam("details") @DefaultValue("true") boolean details) {
+        return messagesPage(id, null, null, details);
     }
 
     @GET
     @Path("/session/{id}/message")
     public Response messagePage(@PathParam("id") String id,
                                 @QueryParam("limit") @DefaultValue("200") int limit,
-                                @QueryParam("cursor") String cursor) {
-        return messagesPage(id, limit, cursor);
+                                @QueryParam("cursor") String cursor,
+                                @QueryParam("details") @DefaultValue("true") boolean details) {
+        return messagesPage(id, limit, cursor, details);
     }
 
-    private Response messagesPage(String id, Integer limit, String cursor) {
+    private Response messagesPage(String id, Integer limit, String cursor, boolean details) {
         Response denied = accessGuard.requireAccess(id);
         if (denied != null) return denied;
         try {
             SessionId session = SessionId.parse(id);
             List<MessageDto> messages = engine.messages(session).stream()
-                    .map(SessionDtos::message).toList();
+                    .map(m -> SessionDtos.message(m, details)).toList();
             if (limit != null && limit > 0 && messages.size() > limit) {
                 messages = messages.subList(messages.size() - limit, messages.size());
             }

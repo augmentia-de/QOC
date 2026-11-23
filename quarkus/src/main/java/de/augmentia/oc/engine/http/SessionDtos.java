@@ -21,8 +21,12 @@ final class SessionDtos {
     }
 
     static MessageDto message(de.augmentia.oc.engine.core.model.Message message) {
+        return message(message, true);
+    }
+
+    static MessageDto message(de.augmentia.oc.engine.core.model.Message message, boolean includeTools) {
         List<ToolCardDto> tools = new ArrayList<>();
-        if (message instanceof de.augmentia.oc.engine.core.model.Message.AssistantMessage assistant) {
+        if (includeTools && message instanceof de.augmentia.oc.engine.core.model.Message.AssistantMessage assistant) {
             for (de.augmentia.oc.engine.core.model.Content content : assistant.content()) {
                 if (content instanceof de.augmentia.oc.engine.core.model.Content.ToolCardContent tcc) {
                     de.augmentia.oc.engine.core.model.ToolCard card = tcc.card();
