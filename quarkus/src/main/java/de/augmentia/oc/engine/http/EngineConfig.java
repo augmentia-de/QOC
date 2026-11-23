@@ -102,6 +102,22 @@ public class EngineConfig {
     @ConfigProperty(name = "engine.agent.default-roles", defaultValue = "admin")
     String agentDefaultRolesProperty;
 
+    @Inject
+    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./factory-data")
+    String factoryDataDirProperty;
+
+    @Inject
+    @ConfigProperty(name = "engine.agents.baseline-dir", defaultValue = "")
+    java.util.Optional<String> agentsBaselineDirProperty;
+
+    @Inject
+    @ConfigProperty(name = "engine.agents.build.path", defaultValue = "")
+    java.util.Optional<String> agentsBuildPathProperty;
+
+    @Inject
+    @ConfigProperty(name = "engine.agents.plan.path", defaultValue = "")
+    java.util.Optional<String> agentsPlanPathProperty;
+
     private String mode;
     private String role;
     private String agentSourceUrl;
@@ -688,7 +704,48 @@ public String workspace() { return workspace; }
         agentSkills.remove(mdAgent.name().toLowerCase(java.util.Locale.ROOT));
     }
 
+    /** Resolves the configured path for a baseline agent file. */
+    private java.nio.file.Path resolveBaselineAgentPath(String name) {
+        String configured = ("build".equalsIgnoreCase(name)
+                ? agentsBuildPathProperty.orElse("") : agentsPlanPathProperty.orElse("")).trim();
+        if (!configured.isBlank()) return java.nio.file.Path.of(configured);
+        String baselineDir = agentsBaselineDirProperty.orElse("").trim();
+        if (baselineDir.isBlank()) baselineDir = factoryDataDirProperty + "/agents";
+        String fileName = ("build".equalsIgnoreCase(name) ? "build.json" : "plan.json");
+        return java.nio.file.Path.of(baselineDir, fileName);
+    }
+
+    /** Loads a baseline agent from file, falling back to the Java default. */
+    private AgentConfig loadBaselineAgent(java.nio.file.Path path, java.util.function.Supplier<AgentConfig> fallback) {
+        try {
+            if (path != null && java.nio.file.Files.isRegularFile(path)) {
+                String content = java.nio.file.Files.readString(path);
+                Result<JsonValue> parsed = Json.parse(content);
+                if (parsed instanceof Result.Ok<JsonValue> ok && ok.value() instanceof JsonValue.Obj obj) {
+                    AgentConfig cfg = agentFromJson(obj);
+                    if (cfg.permissions().isEmpty()) {
+                        AgentConfig fb = fallback.get();
+                        cfg = new AgentConfig(cfg.name(), cfg.system(), cfg.hidden(), cfg.mode(), cfg.model(), cfg.maxSteps(),
+                                cfg.toolAllow(), cfg.toolDeny(), fb.permissions(), cfg.mcpServers(), cfg.rolesAllowed());
+                    }
+                    return cfg;
+                }
+            }
+        } catch (Exception e) {
+            LOG.warning("cannot load baseline agent from " + path + ": " + e.getMessage());
+        }
+        return fallback.get();
+    }
+
     private AgentConfig defaultBuildAgent() {
+        return loadBaselineAgent(resolveBaselineAgentPath("build"), this::defaultBuildAgentJava);
+    }
+
+    private AgentConfig defaultPlanAgent() {
+        return loadBaselineAgent(resolveBaselineAgentPath("plan"), this::defaultPlanAgentJava);
+    }
+
+    private AgentConfig defaultBuildAgentJava() {
         // The baseline build agent inherits the configured global default
         // (allow-all in dev, least-privilege in production). Its own rules are
         // appended after the global ones by Engine#agentProfile, so a hardcoded
@@ -711,7 +768,7 @@ public String workspace() { return workspace; }
     }
 
     /** Baseline plan agent: no edits except the plan directory. */
-    private AgentConfig defaultPlanAgent() {
+    private AgentConfig defaultPlanAgentJava() {
         List<Rule> rules = new ArrayList<>(ContextBuilder.leastPrivilegeDefaults());
         // Plan agent: edit stays deny (already in defaults), only plan directory allowed
         String planDir = planDirectory(workspace);
