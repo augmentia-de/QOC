@@ -1,5 +1,6 @@
 package de.augmentia.qoc.workflowrunner.runner;
 
+import de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 
@@ -45,5 +46,8 @@ public final class BuiltInNodeContributor implements NodeContributor {
         d.registerHandler("deterministic_scaffolder", d::handleScaffolder);
         d.registerHandler("node_deterministic_scaffolder", d::handleScaffolder);
         d.registerHandler("end", d::handleEnd);
+
+        // 6-stage verification gate nodes (Plan 3).
+        new GateNodeContributor().register(registry, dispatcher);
     }
 }
