@@ -436,8 +436,18 @@ public static record EngineConfig(
         // Wrap resilience components with the optional DecisionModel (fail-open).
         de.augmentia.oc.engine.core.port.runtime.DecisionModel dm =
                 extensionPorts == null ? null : extensionPorts.decision();
-        lDetector = new de.augmentia.oc.engine.runtime.resilience.DecisionLoopDetector(lDetector, dm);
-        triageSvc = new de.augmentia.oc.engine.runtime.resilience.DecisionTriageService(triageSvc, dm);
+        de.augmentia.oc.engine.runtime.resilience.DecisionSupport decisionSupport = null;
+        for (de.augmentia.oc.engine.runtime.resilience.DecisionSupport candidate
+                : java.util.ServiceLoader.load(de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
+            if (candidate != null && candidate.enabled()) {
+                decisionSupport = candidate;
+                break;
+            }
+        }
+        if (decisionSupport != null) {
+            lDetector = decisionSupport.wrapLoop(lDetector, dm);
+            triageSvc = decisionSupport.wrapTriage(triageSvc, dm);
+        }
 
         // ContextBuilder (without security — least-privilege defaults)
         de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =

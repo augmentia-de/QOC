@@ -41,5 +41,20 @@
             <artifactId>engine-addon-email</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
+            <artifactId>engine-addon-guardrails</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
+            <artifactId>engine-addon-undo</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
+            <artifactId>engine-addon-decision</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>
