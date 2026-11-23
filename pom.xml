@@ -17,6 +17,7 @@
         <module>engine-addon-worktree</module>
         <module>engine-addon-memory</module>
         <module>engine-addon-email</module>
+        <module>engine-all</module>
         <module>quarkus</module>
         <module>cli</module>
         <module>workflow-runner</module>

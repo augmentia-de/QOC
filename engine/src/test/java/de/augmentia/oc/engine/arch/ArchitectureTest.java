@@ -103,6 +103,17 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule noGenericExceptions = NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 
+    /**
+     * QocEngine must not statically reference any addon tool family so the
+     * core engine jar stays free of addon classes (native-core profile).
+     */
+    @ArchTest
+    static final ArchRule qocEngineDoesNotDependOnAddons = noClasses()
+            .that().haveFullyQualifiedName("de.augmentia.oc.engine.runtime.QocEngine")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "de.augmentia.oc.engine.runtime.tool.web..",
+                    "de.augmentia.oc.engine.runtime.tool.meta..");
+
     /** Top-level port types are interfaces; nested records are fine. */
     @ArchTest
     static final ArchRule portsAreInterfaces = noClasses()
