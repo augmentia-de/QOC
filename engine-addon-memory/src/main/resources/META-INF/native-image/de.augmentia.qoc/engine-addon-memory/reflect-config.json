@@ -1,0 +1,12 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.memory.MemoryWriteTool",
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.memory.MemoryQueryTool",
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  }
+]

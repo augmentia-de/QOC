@@ -626,6 +626,8 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.memory.enabled", defaultValue = "false")
     boolean memoryEnabled;
 
+    private de.augmentia.oc.engine.core.port.store.MemoryStore sharedMemoryStore;
+
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
 
@@ -648,6 +650,12 @@ public String generateText(String prompt) {
 
     @ConfigProperty(name = "engine.decision.prompt-relation.threshold", defaultValue = "0.7")
     double decisionPromptRelationThreshold;
+
+    /** Shared memory store instance (lazily created, used by tools and extension ports). */
+    public synchronized de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore() {
+        if (sharedMemoryStore == null) sharedMemoryStore = createMemoryStore();
+        return sharedMemoryStore;
+    }
 
     public de.augmentia.oc.engine.core.port.store.MemoryStore createMemoryStore() {
         if (!memoryEnabled) return null; // NoOpMemoryStore via ExtensionPorts default
@@ -720,7 +728,7 @@ public String generateText(String prompt) {
         de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder builder =
                 new de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder();
         builder.provenance(createProvenanceStore());
-        builder.memory(createMemoryStore());
+        builder.memory(memoryStore());
         builder.decision(decisionEnabled
                 ? new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
                         decisionBaseUrl, decisionModel,
@@ -943,7 +951,7 @@ commandLoader = new CommandLoader(workspacePath,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
                 ContextBuilder.defaults(permissionDefault));
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
-        if (contextBuilder != null && qocEngine != null) contextBuilder.setMemoryStore(qocEngine.memoryStore());
+        if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
 
         // Create QocEngine (BaseEngine) for workflow delegation
         // Use Quarkus's stores for QocEngine (shared data)
@@ -1114,17 +1122,24 @@ commandLoader = new CommandLoader(workspacePath,
                 preflightHttpCheckEnabled);
         errorClassifier = new de.augmentia.oc.engine.runtime.resilience.DefaultErrorClassifier(loopDetectionThreshold);
         retryPolicy = new de.augmentia.oc.engine.runtime.resilience.RetryPolicy.Default();
-        loopDetector = new de.augmentia.oc.engine.runtime.resilience.DecisionLoopDetector(
-                new de.augmentia.oc.engine.runtime.resilience.LoopDetector.Default(),
-                qocEngine.decisionModel());
+        de.augmentia.oc.engine.runtime.resilience.LoopDetector baseLoopDetector =
+                new de.augmentia.oc.engine.runtime.resilience.LoopDetector.Default();
+        de.augmentia.oc.engine.runtime.resilience.TriageService baseTriageService =
+                triageEnabled
+                        ? new de.augmentia.oc.engine.runtime.resilience.LlmTriageService(provider, modelRef)
+                        : new de.augmentia.oc.engine.runtime.resilience.NoOpTriageService();
+        de.augmentia.oc.engine.runtime.resilience.DecisionSupport decisionSupport =
+                discoverDecisionSupport();
+        if (decisionSupport != null) {
+            loopDetector = decisionSupport.wrapLoop(baseLoopDetector, qocEngine.decisionModel());
+            triageService = decisionSupport.wrapTriage(baseTriageService, qocEngine.decisionModel());
+        } else {
+            loopDetector = baseLoopDetector;
+            triageService = baseTriageService;
+        }
         if (permissionEngine != null) permissionEngine.setDecisionModel(qocEngine.decisionModel());
         webhookAlerter = new de.augmentia.oc.engine.runtime.resilience.WebhookAlerter.Default(webhookUrl, webhookFormat);
         modelRef = new ModelRef(ProviderId.create(), ModelId.create());
-        triageService = new de.augmentia.oc.engine.runtime.resilience.DecisionTriageService(
-                triageEnabled
-                        ? new de.augmentia.oc.engine.runtime.resilience.LlmTriageService(provider, modelRef)
-                        : new de.augmentia.oc.engine.runtime.resilience.NoOpTriageService(),
-                qocEngine.decisionModel());
         titleGenerator = new TitleGenerator(provider, modelRef);
         step = new Step(provider, toolRuntime);
         if (subagentTool != null) {
@@ -3511,6 +3526,19 @@ commandLoader = new CommandLoader(workspacePath,
         return new SandboxedProcessRunner(
                 new JdkProcessRunner(), mode, root, extra,
                 shellSandboxUid, gid, shellSandboxBwrap, allowlist);
+    }
+
+    /**
+     * Discovers the optional decision-model integration. The
+     * engine-addon-decision jar provides it; without the jar (native-core)
+     * resilience stays heuristic-only.
+     */
+    private static de.augmentia.oc.engine.runtime.resilience.DecisionSupport discoverDecisionSupport() {
+        for (de.augmentia.oc.engine.runtime.resilience.DecisionSupport support
+                : java.util.ServiceLoader.load(de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
+            if (support != null && support.enabled()) return support;
+        }
+        return null;
     }
 
     /**

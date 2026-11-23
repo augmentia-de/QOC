@@ -1,0 +1,33 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.contrib.WebToolContributor",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.web.WebFetchTool",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.web.SecureRestTool",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.adapter.net.JdkHttpTransport",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  }
+]

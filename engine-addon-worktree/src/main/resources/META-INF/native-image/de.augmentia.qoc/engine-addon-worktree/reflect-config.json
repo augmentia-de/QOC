@@ -1,0 +1,14 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.contrib.WorktreeToolContributor",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  }
+]

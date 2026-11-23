@@ -15,7 +15,8 @@ public class MemoryToolContributor implements QuarkusToolContributor {
     @Override
     public void register(ToolRegistry registry, QuarkusToolContext context) {
         if (!context.engine().memoryEnabled) return;
-        if (context.qocEngine() == null || context.qocEngine().memoryStore() == null) return;
+        de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore = context.engine().memoryStore();
+        if (memoryStore == null) return;
 
         try {
             Class<?> writeClass = Class.forName("de.augmentia.oc.engine.runtime.tool.memory.MemoryWriteTool");
@@ -24,9 +25,9 @@ public class MemoryToolContributor implements QuarkusToolContributor {
             Class<?> gateClass = Class.forName("de.augmentia.oc.engine.core.contract.permission.PermissionGate");
 
             Object writeDef = writeClass.getMethod("definition", storeClass, gateClass)
-                    .invoke(null, context.qocEngine().memoryStore(), context.permissionGate());
+                    .invoke(null, memoryStore, context.permissionGate());
             Object queryDef = queryClass.getMethod("definition", storeClass, gateClass)
-                    .invoke(null, context.qocEngine().memoryStore(), context.permissionGate());
+                    .invoke(null, memoryStore, context.permissionGate());
 
             registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) writeDef);
             registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) queryDef);

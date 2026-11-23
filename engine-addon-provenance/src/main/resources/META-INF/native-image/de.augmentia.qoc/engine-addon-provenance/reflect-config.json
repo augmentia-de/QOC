@@ -1,0 +1,7 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.adapter.sql.DefaultProvenanceStoreFactory",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.runtime.resilience.DefaultDecisionSupport",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  }
+]

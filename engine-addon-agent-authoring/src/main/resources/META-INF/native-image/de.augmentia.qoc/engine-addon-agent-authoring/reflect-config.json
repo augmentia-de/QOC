@@ -1,0 +1,17 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.agent.AgentAuthoringToolContributor",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.agent.AgentCreateTool",
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "de.augmentia.oc.engine.runtime.tool.agent.AgentListTool",
+    "allDeclaredMethods": true,
+    "allPublicMethods": true
+  }
+]
