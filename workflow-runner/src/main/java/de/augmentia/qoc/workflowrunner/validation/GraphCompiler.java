@@ -1,6 +1,7 @@
 package de.augmentia.qoc.workflowrunner.validation;
 
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 import de.augmentia.qoc.workflowrunner.runner.TemplateResolver;
 import de.augmentia.qoc.workflowrunner.runner.TopologicalSort;
 
@@ -24,10 +25,27 @@ import java.util.*;
  */
 public class GraphCompiler {
 
-    private static final Set<String> VALID_NODE_TYPES = Set.of(
+    /**
+     * Built-in node types. This set is the fallback: when a node registry is
+     * configured (see {@code NodeRegistryLoader}) the registry is authoritative
+     * and this set is not consulted.
+     */
+    private static final Set<String> BUILT_IN_NODE_TYPES = Set.of(
             "agent", "start", "decision", "loop", "fork", "join", "hitl", "subworkflow", "end",
             "mcp_call", "rest_call", "context_agent_executor", "compact",
             "guard", "inject", "classify");
+
+    /**
+     * Registry supplied by the host. {@code null} means "not configured" and
+     * keeps only the built-in node types valid.
+     *
+     * <p>A configured registry is <em>additive</em>: the built-in node types
+     * stay valid so existing workflows keep working, and every canonical
+     * registry ID plus its aliases becomes valid as well. That is what lets a
+     * contributed factory node appear in a graph without weakening the
+     * validation of the built-in kinds.</p>
+     */
+    private static volatile NodeRegistry nodeRegistry;
 
     /** Node types that require an agent (agentRef). */
     private static final Set<String> AGENT_NODE_TYPES =
@@ -44,6 +62,40 @@ public class GraphCompiler {
             "state.scope", "state.change.scope");
 
     public record ValidationResult(boolean valid, List<String> errors, String summary) {}
+
+    /**
+     * Installs the node registry used for node-type validation.
+     *
+     * @param registry the registry, or {@code null} to fall back to the built-in
+     *                 node types
+     */
+    public static void useNodeRegistry(NodeRegistry registry) {
+        nodeRegistry = (registry == null || registry.size() == 0) ? null : registry;
+    }
+
+    /** The registry currently in effect, or {@code null} when none is configured. */
+    public static NodeRegistry nodeRegistry() {
+        return nodeRegistry;
+    }
+
+    /** Node types accepted by the compiler (built-ins plus registry IDs/aliases). */
+    public static Set<String> validNodeTypes() {
+        NodeRegistry registry = nodeRegistry;
+        if (registry == null) return BUILT_IN_NODE_TYPES;
+        Set<String> types = new LinkedHashSet<>(BUILT_IN_NODE_TYPES);
+        types.addAll(registry.ids());
+        types.addAll(registry.aliases().keySet());
+        return Collections.unmodifiableSet(types);
+    }
+
+    /**
+     * Resolves a node type to its canonical form. Without a registry the input
+     * is returned unchanged.
+     */
+    public static String resolveNodeType(String type) {
+        NodeRegistry registry = nodeRegistry;
+        return registry == null || type == null ? type : registry.resolve(type);
+    }
 
     public static ValidationResult validate(WorkflowDefinition def) {
         return validate(def, Set.of());
@@ -76,7 +128,7 @@ public class GraphCompiler {
                 errors.add("Duplicate node ID: " + n.id());
             }
             nodeById.put(n.id(), n);
-            if (!VALID_NODE_TYPES.contains(n.type())) {
+            if (!validNodeTypes().contains(n.type())) {
                 errors.add("Invalid node type '" + n.type() + "' for node " + n.id());
             }
             // Agent nodes must have agentRef

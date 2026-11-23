@@ -37,6 +37,7 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
     private final WorkflowEventSink sink;
     private final Map<String, Integer> attempts = new HashMap<>();
     private final int maxNodeRepetitions;
+    private final WorkflowPolicyGate policyGate;
 
     public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher) {
         this(def, dispatcher, WorkflowEventSink.none(), 5);
@@ -49,10 +50,21 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
 
     public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher,
                                     WorkflowEventSink sink, int maxNodeRepetitions) {
+        this(def, dispatcher, sink, maxNodeRepetitions, null);
+    }
+
+    /**
+     * @param policyGate execution-policy gate evaluated before every node, or
+     *                   {@code null} to run without budget/fingerprint checks
+     */
+    public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher,
+                                    WorkflowEventSink sink, int maxNodeRepetitions,
+                                    WorkflowPolicyGate policyGate) {
         this.def = def;
         this.dispatcher = dispatcher;
         this.sink = sink == null ? WorkflowEventSink.none() : sink;
         this.maxNodeRepetitions = Math.max(1, maxNodeRepetitions);
+        this.policyGate = policyGate;
     }
 
     @Override
@@ -73,6 +85,24 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                 return new StepResult.WorkflowDone();
             }
             nodeId = override;
+        }
+
+        // Execution policy (Plan 0.4): budget and repeated-failure guard run
+        // before the node, so an exhausted run stops instead of starting work
+        // it will not be allowed to finish.
+        WorkflowPolicyGate.Verdict budget = policyGate == null
+                ? WorkflowPolicyGate.Verdict.CONTINUE
+                : policyGate.checkBudget(ctx);
+        if (budget == WorkflowPolicyGate.Verdict.ABORT_BUDGET) {
+            String message = "Execution budget exceeded before node '" + nodeId
+                    + "' (policy: global_limits)";
+            LOG.warn(message);
+            sink.nodeFailed(nodeId, new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                    "workflow-budget-exceeded", message), 1);
+            return new StepResult.Failed(
+                    new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
+                            de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.UNKNOWN),
+                    message);
         }
 
         // Circuit-Breaker: endlose Wiederholungen derselben Node abbrechen.
@@ -122,8 +152,27 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                         result.approvalUrl() == null ? "" : result.approvalUrl());
             }
             if (result.status() == NodeResult.Status.FAILED) {
-                SessionError error = new SessionError.Unknown("workflow-node",
-                        result.text().isBlank() ? "node failed" : result.text());
+                String failureText = result.text().isBlank() ? "node failed" : result.text();
+                // Repeated-failure guard (Plan 0.4): the same normalized failure
+                // signature in a row means retrying, so the run stops and asks
+                // for input instead of burning the remaining budget.
+                WorkflowPolicyGate.Verdict repeat = policyGate == null
+                        ? WorkflowPolicyGate.Verdict.CONTINUE
+                        : policyGate.recordFailure(ctx, nodeId,
+                                result.errorCode() == null ? null : result.errorCode().name(),
+                                result.errorFingerprint().isBlank() ? failureText : result.errorFingerprint());
+                if (repeat == WorkflowPolicyGate.Verdict.ABORT_REPEATED_FAILURE) {
+                    String message = "Repeated identical failure at node '" + nodeId
+                            + "'; aborting to ask for input: " + failureText;
+                    LOG.warn(message);
+                    sink.nodeFailed(nodeId, new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                            "workflow-repeated-failure", message), attempt);
+                    return new StepResult.Failed(
+                            new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
+                                    de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.UNKNOWN),
+                            message);
+                }
+                SessionError error = new SessionError.Unknown("workflow-node", failureText);
                 sink.nodeFailed(nodeId, error, attempt);
                 return new StepResult.Failed(
                         new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
@@ -134,6 +183,16 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
             Object output = (result.structured() != null && !result.structured().isEmpty())
                     ? WorkflowValues.canonical(result.structured())
                     : result.text();
+
+            // Envelope handoff validation (Plan 0.3): a node that emits a full
+            // workflow envelope (it declares schema_version/workflow_type) must
+            // satisfy the envelope schema before its values are piped on.
+            // Nodes that only emit a partial result are unaffected.
+            if (result.structured() != null && isEnvelope(result.structured())) {
+                de.augmentia.qoc.workflowrunner.validation.WorkflowEnvelopeValidator
+                        .validate(WorkflowValues.canonicalMap(result.structured()));
+            }
+
             ctx.setNodeOutput(nodeId, output);
             ctx.setState("lastResult", result.text());
             if (result.structured() != null && result.structured().containsKey("status")) {
@@ -147,6 +206,7 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                 }
             }
             ctx.setCurrentNodeId(nodeId);
+            if (policyGate != null) policyGate.recordSuccess(ctx);
 
             Map<String, Object> delta = delta(before, ctx.getWorkflowState());
             String outputText = result.text() == null ? "" : result.text();
@@ -199,6 +259,15 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
         }
 
         return outgoing.get(0).target();
+    }
+
+    /**
+     * A structured node output is treated as a workflow envelope when it carries
+     * the envelope discriminator fields. Partial results (the common case) are
+     * not validated against the envelope schema.
+     */
+    private static boolean isEnvelope(Map<String, Object> structured) {
+        return structured.containsKey("workflow_type") || structured.containsKey("schema_version");
     }
 
     private Map<String, Object> delta(Map<String, Object> before, Map<String, Object> after) {

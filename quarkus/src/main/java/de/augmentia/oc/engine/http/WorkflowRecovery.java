@@ -58,7 +58,16 @@ public class WorkflowRecovery {
     @ConfigProperty(name = "engine.workflow.max-resume-attempts", defaultValue = "10")
     int maxResumeAttempts;
 
+    /**
+     * Factory data root for {@code factory-data/} artefacts. Injected so the
+     * Quarkus layer can point the workflow runner at the same directory as the
+     * rest of the factory.
+     */
+    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./factory-data")
+    String factoryDataDir;
+
     void onStart(@Observes StartupEvent event) {
+        installNodeRegistry();
         boolean memoryMode = "memory".equalsIgnoreCase(engineStorage);
         boolean fileMode = "file".equalsIgnoreCase(engineStorage);
         // In-memory/file mode: no database, no migration, no journal recovery.
@@ -86,6 +95,38 @@ public class WorkflowRecovery {
         // File-first: files are seed data; DB takes precedence for existing entries.
         importFileWorkflows();
         Thread.startVirtualThread(this::recover);
+    }
+
+    /**
+     * Installs the node registry used by {@code GraphCompiler} for node-type
+     * validation. Resolution follows the factory fallback chain (explicit path →
+     * {@code factory-data/registries} → classpath → none). When no registry is
+     * reachable the compiler keeps its built-in node types.
+     */
+    private void installNodeRegistry() {
+        try {
+            // The injected config value is authoritative here; the loader's own
+            // system-property/env lookup is the fallback for non-Quarkus hosts.
+            java.nio.file.Path dataDir = (factoryDataDir == null || factoryDataDir.isBlank())
+                    ? null
+                    : java.nio.file.Path.of(factoryDataDir.trim());
+            de.augmentia.qoc.workflowrunner.registry.NodeRegistry registry =
+                    dataDir == null
+                            ? de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader.load()
+                            : de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader.load(
+                                    de.augmentia.qoc.workflowrunner.config.FactoryData.of(dataDir));
+            de.augmentia.qoc.workflowrunner.validation.GraphCompiler.useNodeRegistry(registry);
+            if (registry.size() > 0) {
+                LOG.infof("Node registry loaded: %d node types (aliases: %d)",
+                        registry.size(), registry.aliases().size());
+            } else {
+                LOG.debug("No node registry configured; using built-in node types");
+            }
+        } catch (RuntimeException e) {
+            // A broken registry must not prevent startup; the built-in node
+            // types keep the engine operational.
+            LOG.warnf("Node registry not installed: %s", e.getMessage());
+        }
     }
 
     public void importQocAgents() {

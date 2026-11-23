@@ -40,6 +40,7 @@ public class WorkflowExecutor {
     private final de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore;
     private final int maxNodeRepetitions;
     private final String defaultContextTask;
+    private final de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy;
 
     public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null);
@@ -66,12 +67,33 @@ public class WorkflowExecutor {
                             McpServerManager mcpManager,
                             de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
                             int maxNodeRepetitions, String defaultContextTask) {
+        this(engine, store, mcpManager, agentStore, maxNodeRepetitions, defaultContextTask, null);
+    }
+
+    /**
+     * @param executionPolicy central policy for the budget/fingerprint gate; when
+     *                        {@code null} the policy is resolved lazily through
+     *                        {@code ExecutionPolicyLoader} (external directory →
+     *                        classpath → defaults)
+     */
+    public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store,
+                            McpServerManager mcpManager,
+                            de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
+                            int maxNodeRepetitions, String defaultContextTask,
+                            de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy) {
         this.engine = engine;
         this.store = store;
         this.mcpManager = mcpManager;
         this.agentStore = agentStore;
         this.maxNodeRepetitions = Math.max(1, maxNodeRepetitions);
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
+        this.executionPolicy = executionPolicy;
+    }
+
+    /** The policy in effect; resolved on first use when none was injected. */
+    private de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy policy() {
+        if (executionPolicy != null) return executionPolicy;
+        return de.augmentia.qoc.workflowrunner.policy.ExecutionPolicyLoader.load();
     }
 
     /**
@@ -223,8 +245,17 @@ public class WorkflowExecutor {
                                   de.augmentia.oc.engine.core.model.Principal principal) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         ctx.setInitialPrompt(input == null ? "" : input);
+        // Wall-clock accounting for the execution policy: the gate measures
+        // elapsed time against this stamp. It is kept in a state key that the
+        // journal may replay on resume; if it is absent (first run, or a journal
+        // that never captured it) the clock starts now.
+        if (ctx.getState("startedAtMillis") == null) {
+            ctx.setState("startedAtMillis", engine.clock().now().toEpochMilli());
+        }
         NodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore, principal, session.value(), defaultContextTask);
-        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(definition, dispatcher, sink, maxNodeRepetitions);
+        WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
+        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
+                definition, dispatcher, sink, maxNodeRepetitions, policyGate);
 
         try {
             EngineResult result = engine.runPrompt(
