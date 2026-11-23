@@ -1,6 +1,7 @@
 package de.augmentia.qoc.workflowrunner.runner;
 
 import de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor;
+import de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 
@@ -49,5 +50,8 @@ public final class BuiltInNodeContributor implements NodeContributor {
 
         // 6-stage verification gate nodes (Plan 3).
         new GateNodeContributor().register(registry, dispatcher);
+
+        // Governance & delivery nodes (Plan 4).
+        new GovernanceDeliveryNodeContributor().register(registry, dispatcher);
     }
 }
