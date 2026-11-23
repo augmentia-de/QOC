@@ -41,6 +41,12 @@ public final class TaskTool {
                 (value, context) -> execute(subagent.backgroundTasks(), value, context.sessionId()), null);
     }
 
+    static long maxWaitMillis() {
+        int seconds = Integer.getInteger("engine.background.wait-max-seconds",
+                Integer.parseInt(System.getenv().getOrDefault("ENGINE_BACKGROUND_WAIT_MAX_SECONDS", "300")));
+        return Math.max(1_000L, Math.min(300_000L, seconds * 1_000L));
+    }
+
     static ToolOutcome execute(BackgroundTasks tasks, JsonValue value, SessionId session) {
         try {
             String action = JsonArgs.requiredString(value, "action");
@@ -87,7 +93,7 @@ public final class TaskTool {
     private static ToolOutcome wait(BackgroundTasks tasks, SessionId session, String id, JsonValue value) {
         if (id == null || id.isBlank()) return ReadTool.failure("task", "id is required for wait");
         long configured = JsonArgs.longOr(value, "timeout", DEFAULT_WAIT_MILLIS);
-        long millis = Math.max(0, Math.min(configured, MAX_WAIT_MILLIS));
+        long millis = Math.max(0, Math.min(configured, maxWaitMillis()));
         Option<BackgroundTasks.Snapshot> found = tasks.await(session, id, Duration.ofMillis(millis));
         if (found.isEmpty()) return ReadTool.failure("task", "unknown task: " + id);
         BackgroundTasks.Snapshot task = found.orElseThrow();

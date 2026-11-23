@@ -39,6 +39,12 @@ public final class ProcessTool {
                 (value, context) -> execute(registry, value, context.sessionId()), null);
     }
 
+    static long maxWaitMillis() {
+        int seconds = Integer.getInteger("engine.background.wait-max-seconds",
+                Integer.parseInt(System.getenv().getOrDefault("ENGINE_BACKGROUND_WAIT_MAX_SECONDS", "300")));
+        return Math.max(1_000L, Math.min(300_000L, seconds * 1_000L));
+    }
+
     static ToolOutcome execute(ProcessRegistry registry, JsonValue value,
                                de.augmentia.oc.engine.core.model.SessionId session) {
         try {
@@ -96,7 +102,7 @@ public final class ProcessTool {
             return ReadTool.failure("process", "id is required for wait");
         }
         long configured = JsonArgs.longOr(value, "timeout", DEFAULT_WAIT_MILLIS);
-        long millis = Math.max(0, Math.min(configured, MAX_WAIT_MILLIS));
+        long millis = Math.max(0, Math.min(configured, maxWaitMillis()));
         Option<ProcessRegistry.Snapshot> found = registry.await(session, id, Duration.ofMillis(millis));
         if (found.isEmpty()) return ReadTool.failure("process", "unknown process: " + id);
         ProcessRegistry.Snapshot process = found.orElseThrow();
