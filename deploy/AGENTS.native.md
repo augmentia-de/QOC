@@ -8,7 +8,7 @@ Kein JDK, kein Maven/Gradle, kein Compiler, **kein Git**.
 
 - Keine Builds, Compilation oder Tool-Installation.
 - Keine `mvn`/`gradle`/`javac`-Aufrufe.
-- Keine Git- oder Worktree-Operationen (`worktree_create` etc. sind nicht verfügbar).
+- Keine Git- oder Worktree-Operationen (`git_worktree_create` etc. sind nicht verfügbar).
 - Builds nur extern oder in der JVM-Build-Variante.
 
 ## Erlaubt

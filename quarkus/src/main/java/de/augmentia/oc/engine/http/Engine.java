@@ -2481,7 +2481,7 @@ commandLoader = new CommandLoader(workspacePath,
     private static final int MAX_CONCURRENT_SUBAGENTS = 4;
     private static final java.util.Set<String> WORKSPACE_TOOL_NAMES = java.util.Set.of(
             "read", "write", "edit", "delete", "patch", "glob", "grep", "shell",
-            "worktree_create", "worktree_list", "worktree_remove");
+            "git_worktree_create", "git_worktree_list", "git_worktree_remove");
     private final java.util.concurrent.Semaphore subagentSemaphore = new java.util.concurrent.Semaphore(MAX_CONCURRENT_SUBAGENTS);
     /**
      * Serializes the read-modify-write of parent token usage. Parallel

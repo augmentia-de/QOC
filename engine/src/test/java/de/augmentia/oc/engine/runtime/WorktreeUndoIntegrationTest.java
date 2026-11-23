@@ -100,7 +100,7 @@ class WorktreeUndoIntegrationTest {
         JsonValue createInput = JsonValue.of(Map.of("name", JsonValue.of("feature")));
         CallId createCall = CallId.create();
         ToolOutcome createOutcome = toolRuntime.execute(new ToolCall(createCall,
-                new ToolName("worktree_create"), createInput),
+                new ToolName("git_worktree_create"), createInput),
                 new ToolContext(session, agent, message, createCall));
 
         assertThat(createOutcome).isInstanceOf(ToolOutcome.Ok.class);
@@ -112,7 +112,7 @@ class WorktreeUndoIntegrationTest {
 
         CallId undoCall = CallId.create();
         ToolOutcome undoOutcome = toolRuntime.execute(new ToolCall(undoCall,
-                new ToolName("undo_worktree_create"),
+                new ToolName("undo_git_worktree_create"),
                 JsonValue.of(Map.of("callId", JsonValue.of(createCall.value())))),
                 new ToolContext(session, agent, message, undoCall));
 
@@ -125,7 +125,7 @@ class WorktreeUndoIntegrationTest {
 
     private static Message.AssistantMessage assistantMessage(AgentId agent, CallId callId,
                                                              JsonValue input, ToolOutcome.Ok ok) {
-        ToolCard card = new ToolCard(callId, new ToolName("worktree_create"), input,
+        ToolCard card = new ToolCard(callId, new ToolName("git_worktree_create"), input,
                 new ToolState.Completed(input, ok.result().content(), ok.result().metadata()),
                 true, Instant.now());
         return new Message.AssistantMessage(MessageId.create(), agent,

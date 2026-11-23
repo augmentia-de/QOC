@@ -194,9 +194,9 @@ configuration (e.g. Git, E-Mail, MCP).
 |---|---|
 | `session_move` | Move session to another directory |
 | `session_rename` | Rename session |
-| `worktree_create` | Create git worktree (only with Git workspace) |
-| `worktree_list` | List worktrees |
-| `worktree_remove` | Remove worktree |
+| `git_worktree_create` | Create git worktree (only with Git workspace) |
+| `git_worktree_list` | List worktrees |
+| `git_worktree_remove` | Remove worktree |
 | `models` | List available models |
 
 ### MCP
@@ -245,7 +245,7 @@ shell  process  question  todowrite
 webfetch  websearch
 skill  skill_list  subagent  task
 session_move  session_rename
-worktree_create  worktree_list  worktree_remove
+git_worktree_create  git_worktree_list  git_worktree_remove
 models  list_mcp_resources  read_mcp_resource
 agent_create  agent_list
 email_fetch  email_read  email_send

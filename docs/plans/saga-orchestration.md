@@ -9,7 +9,7 @@
 ## Kurzfassung (DE)
 
 The MVP (`saga-undo-tools.md`) delivers a **manual per-call undo**:
-`write → undo_write → delete`, `worktree_create → undo_worktree_create → worktree_remove`.
+`write → undo_write → delete`, `git_worktree_create → undo_git_worktree_create → git_worktree_remove`.
 What is missing is the **Saga as a transaction**: a scope (Turn/Workflow-Node), automatic
 backward compensation on failure, a durable compensation state
 (`PENDING/RUNNING/APPLIED/FAILED`), deterministic idempotency, crash recovery,
@@ -62,7 +62,7 @@ Implemented:
 - `UndoRegistry`, `UndoToolFactory`, `UndoRuntime`, `UndoRequest`, `UndoOutcome` in
   `runtime/tool/undo`.
 - Engine wiring in `Engine.start()` / `Engine.reloadConfig()`.
-- `write → delete` (creations only) and `worktree_create → worktree_remove`.
+- `write → delete` (creations only) and `git_worktree_create → git_worktree_remove`.
 - Tests: `UndoRuntimeTest`, `WriteUndoIntegrationTest`, `WorktreeUndoIntegrationTest`.
 
 Known gaps that this plan closes:
@@ -204,7 +204,7 @@ When the effective mode is `MANUAL`:
   earlier and rows exist).
 - No scopes, no automatic compensation, no snapshots, no saga events.
 - File tools keep the MVP behavior (metadata-only undo for `write` creations and
-  `worktree_create`); they do **not** capture snapshots.
+  `git_worktree_create`); they do **not** capture snapshots.
 
 When the effective mode is `OBSERVE`:
 
@@ -961,8 +961,8 @@ public ToolDefinition withSagaSafety(ToolSafety safety) { ... }
 | `edit` | `UNDOABLE` | `file_restore` | snapshot before edit |
 | `patch` | `UNDOABLE` | `file_restore` | snapshot before patch |
 | `delete` | `UNDOABLE` | `file_restore` | soft-delete/snapshot before delete |
-| `worktree_create` | `UNDOABLE` | `worktree_remove` | existing |
-| `worktree_remove` | `IRREVERSIBLE` | — | removal is destructive; add a `worktree_restore` later |
+| `git_worktree_create` | `UNDOABLE` | `git_worktree_remove` | existing |
+| `git_worktree_remove` | `IRREVERSIBLE` | — | removal is destructive; add a `worktree_restore` later |
 | `shell` | `IRREVERSIBLE` | — | arbitrary commands; `STRICT` blocks |
 | `process` | `IRREVERSIBLE` | — | process lifecycle |
 | `email_send` | `IRREVERSIBLE` | — | cannot unsend |
@@ -1041,7 +1041,7 @@ SnapshotStore caveats:
 
 - `session_rename`: capture previous title in metadata; compensator `session_rename`.
 - `session_move`: capture previous directory; compensator `session_move`.
-- `worktree_remove`: add `worktree_restore` (recreate from branch/path) or mark irreversible.
+- `git_worktree_remove`: add `worktree_restore` (recreate from branch/path) or mark irreversible.
 - `agent_create`: add `agent_delete` (delete by id) or mark irreversible.
 - `todo`: session-local; `READ_ONLY` for saga purposes.
 - `submit_result`: terminal; `READ_ONLY`.

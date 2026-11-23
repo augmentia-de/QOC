@@ -25,18 +25,18 @@ class UndoToolFactoryTest {
     void createsUndoToolWithExpectedMetadata() {
         UndoSpec spec = UndoSpec.of(new ToolName("compensate"),
                 (input, output, metadata) -> JsonValue.ofNull());
-        ToolDefinition forward = new ToolDefinition(new ToolName("worktree_create"), "create",
+        ToolDefinition forward = new ToolDefinition(new ToolName("git_worktree_create"), "create",
                 Schema.obj(Map.of()), Option.none(),
                 (input, context) -> new ToolOutcome.Ok(ToolResult.of("ok")),
                 ToolOptions.defaults().withUndo(spec));
 
         ToolDefinition undo = UndoToolFactory.create(forward, spec, runtime());
 
-        assertThat(undo.effectiveName()).isEqualTo("undo_worktree_create");
-        assertThat(undo.options().permission().orElseThrow()).isEqualTo("undo_worktree_create");
+        assertThat(undo.effectiveName()).isEqualTo("undo_git_worktree_create");
+        assertThat(undo.options().permission().orElseThrow()).isEqualTo("undo_git_worktree_create");
         assertThat(undo.options().codemode()).isTrue();
         assertThat(undo.options().undo().isEmpty()).isTrue();
-        assertThat(undo.description()).contains("worktree_create");
+        assertThat(undo.description()).contains("git_worktree_create");
         assertThat(undo.inputSchema()).isInstanceOf(Schema.Obj.class);
     }
 

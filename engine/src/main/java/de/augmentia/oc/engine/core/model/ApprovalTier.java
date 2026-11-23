@@ -11,7 +11,7 @@ public enum ApprovalTier {
         return switch (tool) {
             case "read", "glob", "grep", "list", "webfetch", "skill", "skill_list",
                  "question", "todowrite", "models" -> READ;
-            case "write", "edit", "patch", "worktree_create", "worktree_remove",
+            case "write", "edit", "patch", "git_worktree_create", "git_worktree_remove",
                  "session_rename", "session_move" -> WRITE;
             default -> EXEC;
         };

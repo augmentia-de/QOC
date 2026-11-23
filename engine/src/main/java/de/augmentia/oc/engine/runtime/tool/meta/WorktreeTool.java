@@ -66,14 +66,14 @@ public final class WorktreeTool {
 
     public static ToolDefinition create(WorktreeTool tool) {
         Schema input = Schema.obj(Map.of("name", Schema.str()));
-        return new ToolDefinition(new ToolName("worktree_create"),
+        return new ToolDefinition(new ToolName("git_worktree_create"),
                 "Create a named git worktree below .worktrees and return its directory",
                 input, Option.none(),
                 (value, context) -> {
                     try {
                         String name = JsonArgs.requiredString(value, "name");
                         if (!name.matches("[A-Za-z0-9._-]{1,64}")) {
-                            return ReadTool.failure("worktree_create", "invalid worktree name");
+                            return ReadTool.failure("git_worktree_create", "invalid worktree name");
                         }
                         Path directory = tool.workspace.resolve(DIRECTORY).resolve(name);
                         ProcessRunner.Exit exit = tool.git("worktree", "add", directory.toString(), "-b", name);
@@ -81,22 +81,22 @@ public final class WorktreeTool {
                             exit = tool.git("worktree", "add", directory.toString());
                         }
                         if (exit.code() != 0) {
-                            return ReadTool.failure("worktree_create", exit.stderr().strip());
+                            return ReadTool.failure("git_worktree_create", exit.stderr().strip());
                         }
                         return new ToolOutcome.Ok(new ToolResult(Option.none(),
                                 List.of(new ToolContent.TextItem("Created worktree in " + directory + ".")),
                                 Map.of("directory", directory.toString())));
                     } catch (IllegalArgumentException e) {
-                        return ReadTool.failure("worktree_create", e.getMessage());
+                        return ReadTool.failure("git_worktree_create", e.getMessage());
                     }
                 },
                 new ToolOptions(Option.none(), Option.of("worktree"), true, false).withUndo(
-                        new UndoSpec(new ToolName("worktree_remove"),
+                        new UndoSpec(new ToolName("git_worktree_remove"),
                                 (originalInput, output, metadata) -> {
                                     Object directory = metadata.get("directory");
                                     if (directory == null || String.valueOf(directory).isBlank()) {
                                         throw new IllegalArgumentException(
-                                                "worktree_create result has no directory");
+                                                "git_worktree_create result has no directory");
                                     }
                                     return JsonValue.of(Map.of(
                                             "directory", JsonValue.of(String.valueOf(directory)),
@@ -109,13 +109,13 @@ public final class WorktreeTool {
     }
 
     public static ToolDefinition list(WorktreeTool tool) {
-        return new ToolDefinition(new ToolName("worktree_list"),
+        return new ToolDefinition(new ToolName("git_worktree_list"),
                 "List the repository's git worktrees",
                 Schema.obj(Map.of()), Option.none(),
                 (value, context) -> {
                     ProcessRunner.Exit exit = tool.git("worktree", "list", "--porcelain");
                     if (exit.code() != 0) {
-                        return ReadTool.failure("worktree_list", exit.stderr().strip());
+                        return ReadTool.failure("git_worktree_list", exit.stderr().strip());
                     }
                     List<Map<String, String>> entries = parse(exit.stdout());
                     StringBuilder text = new StringBuilder();
@@ -136,7 +136,7 @@ public final class WorktreeTool {
         Schema input = Schema.obj(Map.of(
                 "directory", Schema.str(),
                 "force", Schema.opt(Schema.bool())));
-        return new ToolDefinition(new ToolName("worktree_remove"),
+        return new ToolDefinition(new ToolName("git_worktree_remove"),
                 "Remove a git worktree below .worktrees",
                 input, Option.none(),
                 (value, context) -> {
@@ -147,20 +147,20 @@ public final class WorktreeTool {
                                 : tool.workspace.resolve(raw).normalize();
                         Path allowed = tool.workspace.resolve(DIRECTORY).normalize();
                         if (!directory.startsWith(allowed)) {
-                            return ReadTool.failure("worktree_remove", "directory is outside " + allowed);
+                            return ReadTool.failure("git_worktree_remove", "directory is outside " + allowed);
                         }
                         boolean force = JsonArgs.boolOr(value, "force", false);
                         ProcessRunner.Exit exit = force
                                 ? tool.git("worktree", "remove", "--force", directory.toString())
                                 : tool.git("worktree", "remove", directory.toString());
                         if (exit.code() != 0) {
-                            return ReadTool.failure("worktree_remove", exit.stderr().strip());
+                            return ReadTool.failure("git_worktree_remove", exit.stderr().strip());
                         }
                         return new ToolOutcome.Ok(new ToolResult(Option.none(),
                                 List.of(new ToolContent.TextItem("Removed worktree " + directory + ".")),
                                 Map.of("directory", directory.toString(), "removed", true)));
                     } catch (IllegalArgumentException e) {
-                        return ReadTool.failure("worktree_remove", e.getMessage());
+                        return ReadTool.failure("git_worktree_remove", e.getMessage());
                     }
                 },
                 new ToolOptions(Option.none(), Option.of("edit"), true, false));

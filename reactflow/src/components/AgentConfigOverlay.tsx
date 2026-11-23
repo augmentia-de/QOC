@@ -33,7 +33,7 @@ export type AgentForm = {
 
 interface ToolItem { name: string; namespace: string }
 
-const CORE_TOOLS = ['read','write','edit','glob','grep','patch','shell','process','webfetch','secure_rest','firecrawl','todo','skill','worktree_create','worktree_list','worktree_remove','agent_create','agent_list','subagent','task','session_rename','session_move','session_models']
+const CORE_TOOLS = ['read','write','edit','glob','grep','patch','shell','process','webfetch','secure_rest','firecrawl','todo','skill','git_worktree_create','git_worktree_list','git_worktree_remove','agent_create','agent_list','subagent','task','session_rename','session_move','session_models']
 
 export function AgentConfigOverlay({ open, agent, onChange, onClose, onSave, onSaveRef, onSaveToFile, onResetToRef, showWorkflowActions = false, showRef = true }: {
   open: boolean;
