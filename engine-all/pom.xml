@@ -61,5 +61,10 @@
             <artifactId>engine-addon-provenance</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
+            <artifactId>engine-addon-agent-authoring</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

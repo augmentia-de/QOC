@@ -21,6 +21,7 @@
         <module>engine-addon-undo</module>
         <module>engine-addon-decision</module>
         <module>engine-addon-provenance</module>
+        <module>engine-addon-agent-authoring</module>
         <module>engine-all</module>
         <module>quarkus</module>
         <module>cli</module>

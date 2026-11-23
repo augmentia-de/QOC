@@ -223,6 +223,11 @@
                 </dependency>
                 <dependency>
                     <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-agent-authoring</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
                     <artifactId>engine-addon-guardrails</artifactId>
                     <version>${project.version}</version>
                 </dependency>
@@ -311,6 +316,11 @@
                 <dependency>
                     <groupId>de.augmentia.qoc</groupId>
                     <artifactId>engine-addon-email</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-agent-authoring</artifactId>
                     <version>${project.version}</version>
                 </dependency>
                 <dependency>

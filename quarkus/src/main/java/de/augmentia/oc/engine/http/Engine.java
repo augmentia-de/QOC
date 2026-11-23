@@ -71,8 +71,6 @@ import de.augmentia.oc.engine.runtime.tool.subagent.SubagentRunner;
 import de.augmentia.oc.engine.runtime.tool.subagent.SubagentTool;
 import de.augmentia.oc.engine.runtime.tool.subagent.TaskTool;
 import de.augmentia.oc.engine.runtime.tool.fs.WriteTool;
-import de.augmentia.oc.engine.runtime.tool.agent.AgentCreateTool;
-import de.augmentia.oc.engine.runtime.tool.agent.AgentListTool;
 import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 import de.augmentia.oc.engine.runtime.permission.engine.PermissionEngine;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpInstructions;
@@ -729,6 +727,7 @@ public String generateText(String prompt) {
                         decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries)
                 : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel());
         builder.dataPolicy(createDataPolicy());
+        builder.agentAuthoring(agentCatalogue == null ? null : new AgentCatalogueAuthoringPort(agentCatalogue));
         return builder.build();
     }
 

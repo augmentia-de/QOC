@@ -1,19 +1,16 @@
 package de.augmentia.oc.engine.runtime.tool.agent;
 
-import de.augmentia.oc.engine.core.contract.permission.PermissionGate;
+import de.augmentia.oc.engine.core.json.JsonValue;
+import de.augmentia.oc.engine.core.json.Schema;
+import de.augmentia.oc.engine.core.model.Option;
+import de.augmentia.oc.engine.core.model.SessionError;
+import de.augmentia.oc.engine.core.model.ToolContent;
+import de.augmentia.oc.engine.core.model.ToolName;
+import de.augmentia.oc.engine.core.port.runtime.AgentAuthoringPort;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
 import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
 import de.augmentia.oc.engine.core.contract.tool.ToolResult;
 import de.augmentia.oc.engine.runtime.tool.JsonArgs;
-import de.augmentia.oc.engine.core.json.JsonValue;
-import de.augmentia.oc.engine.core.model.Rule;
-import de.augmentia.oc.engine.core.model.Effect;
-import de.augmentia.oc.engine.core.json.Schema;
-import de.augmentia.oc.engine.core.model.Option;
-import de.augmentia.oc.engine.core.model.ToolContent;
-import de.augmentia.oc.engine.core.model.ToolName;
-import de.augmentia.oc.engine.http.AgentCatalogue;
-import de.augmentia.oc.engine.http.EngineConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +21,8 @@ public final class AgentCreateTool {
 
     private AgentCreateTool() {}
 
-    public static ToolDefinition definition(AgentCatalogue catalogue, PermissionGate permissionGate) {
+    public static ToolDefinition definition(AgentAuthoringPort port) {
+        if (port == null) return null;
         Schema input = Schema.obj(Map.of(
                 "name", Schema.str(),
                 "system", Schema.opt(Schema.str()),
@@ -38,11 +36,10 @@ public final class AgentCreateTool {
         return new ToolDefinition(new ToolName("agent_create"),
                 "Define a new agent at runtime (available as a subagent afterwards)",
                 input, Option.none(),
-                (value, context) -> execute(catalogue, value), null);
+                (value, context) -> execute(port, value), null);
     }
 
-    @SuppressWarnings("unchecked")
-    private static ToolOutcome execute(AgentCatalogue catalogue, JsonValue value) {
+    private static ToolOutcome execute(AgentAuthoringPort port, JsonValue value) {
         try {
             String name = JsonArgs.requiredString(value, "name");
             String system = JsonArgs.string(value, "system");
@@ -56,20 +53,16 @@ public final class AgentCreateTool {
             String persistent = JsonArgs.string(value, "persistent");
             if (persistent == null || persistent.isBlank()) persistent = "NONE";
 
-            EngineConfig.AgentSkillsConfig skills = parseSkills(JsonArgs.field(value, "skills"));
+            AgentAuthoringPort.AgentSkills skills = parseSkills(JsonArgs.field(value, "skills"));
 
-            EngineConfig.AgentConfig config = new EngineConfig.AgentConfig(
-                    name, system, hidden, mode, null, maxSteps, allow, deny,
-                    List.of(new de.augmentia.oc.engine.core.model.Rule("*", "*", de.augmentia.oc.engine.core.model.Effect.ALLOW)),
-                    List.of("*"));
-
-            catalogue.define(name, config, skills);
+            port.define(new AgentAuthoringPort.AgentDefinition(
+                    name, system, hidden, mode, maxSteps, allow, deny, skills));
 
             // Persist to disk if requested
             String persistMode = persistent.trim().toUpperCase();
             if (!"NONE".equals(persistMode)) {
                 String markdown = buildMarkdown(name, system, mode, hidden, maxSteps, allow, deny, skills);
-                catalogue.persistAgent(name, markdown, persistMode);
+                port.persist(name, markdown, persistMode);
             }
 
             return new ToolOutcome.Ok(new ToolResult(Option.none(),
@@ -78,18 +71,18 @@ public final class AgentCreateTool {
                     Map.of("agent", name, "persistent", persistMode)));
         } catch (IllegalArgumentException e) {
             return new ToolOutcome.Failed(
-                    new de.augmentia.oc.engine.core.model.SessionError.ToolExecutionError("agent_create", e.getMessage()),
+                    new SessionError.ToolExecutionError("agent_create", e.getMessage()),
                     Map.of());
         } catch (RuntimeException e) {
             return new ToolOutcome.Failed(
-                    new de.augmentia.oc.engine.core.model.SessionError.ToolExecutionError("agent_create", e.getMessage()),
+                    new SessionError.ToolExecutionError("agent_create", e.getMessage()),
                     Map.of());
         }
     }
 
     private static String buildMarkdown(String name, String system, String mode, boolean hidden,
                                        int maxSteps, List<String> allow, List<String> deny,
-                                       EngineConfig.AgentSkillsConfig skills) {
+                                       AgentAuthoringPort.AgentSkills skills) {
         StringBuilder sb = new StringBuilder();
         sb.append("---\n");
         sb.append("name: ").append(name).append("\n");
@@ -122,7 +115,7 @@ public final class AgentCreateTool {
         return out;
     }
 
-    private static EngineConfig.AgentSkillsConfig parseSkills(JsonValue value) {
+    private static AgentAuthoringPort.AgentSkills parseSkills(JsonValue value) {
         if (!(value instanceof JsonValue.Obj obj)) return null;
         Map<String, JsonValue> v = obj.values();
         boolean enabled = bool(v, "enabled", true);
@@ -131,7 +124,7 @@ public final class AgentCreateTool {
         int max = (int) longVal(v, "max", 0);
         String prompt = string(v, "prompt");
         if (prompt == null || prompt.isBlank()) prompt = "top-k";
-        return new EngineConfig.AgentSkillsConfig(enabled, allow, deny, max, prompt, List.of(), null);
+        return new AgentAuthoringPort.AgentSkills(enabled, allow, deny, max, prompt);
     }
 
     private static boolean bool(Map<String, JsonValue> v, String key, boolean d) {
