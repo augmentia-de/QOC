@@ -31,7 +31,7 @@ public class WorkflowBeans {
     @ApplicationScoped
     public WorkflowDefinitionStore workflowStore(
             @ConfigProperty(name = "engine.workflow.storage", defaultValue = "auto") String storageKind,
-            @ConfigProperty(name = "engine.workflow.storage-dir", defaultValue = "./wf-data") String dir,
+            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String dir,
             @ConfigProperty(name = "engine.storage", defaultValue = "postgres") String engineStorage,
             @ConfigProperty(name = "engine.db.kind", defaultValue = "postgresql") String databaseKind) {
         String resolvedKind = WorkflowStoreFactory.resolve(storageKind, engineStorage, databaseKind);
@@ -48,7 +48,7 @@ public class WorkflowBeans {
     @ApplicationScoped
     public AgentStorePort agentStore(
             @ConfigProperty(name = "engine.workflow.storage", defaultValue = "auto") String storageKind,
-            @ConfigProperty(name = "engine.workflow.storage-dir", defaultValue = "./wf-data") String dir,
+            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String dir,
             @ConfigProperty(name = "engine.storage", defaultValue = "postgres") String engineStorage,
             @ConfigProperty(name = "engine.db.kind", defaultValue = "postgresql") String databaseKind) {
         String resolvedKind = AgentStoreFactory.resolve(storageKind, engineStorage, databaseKind);

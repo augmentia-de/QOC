@@ -52,19 +52,11 @@ public class WorkflowRecovery {
     @ConfigProperty(name = "engine.storage", defaultValue = "postgres")
     String engineStorage;
 
-    @ConfigProperty(name = "engine.workflow.storage-dir", defaultValue = "./wf-data")
-    String workflowStorageDir;
+    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config")
+    String factoryDataDir;
 
     @ConfigProperty(name = "engine.workflow.max-resume-attempts", defaultValue = "10")
     int maxResumeAttempts;
-
-    /**
-     * Factory data root for {@code factory-data/} artefacts. Injected so the
-     * Quarkus layer can point the workflow runner at the same directory as the
-     * rest of the factory.
-     */
-    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./factory-data")
-    String factoryDataDir;
 
     void onStart(@Observes StartupEvent event) {
         installNodeRegistry();
@@ -148,7 +140,38 @@ public class WorkflowRecovery {
                     }
                 }
             }
-            // 1. Config agents (settings.json / application.properties)
+            // 1. JSON agent profiles from qoc-config/agents/ (external directory)
+            try {
+                java.nio.file.Path agentsDir = java.nio.file.Path.of(
+                        factoryDataDir == null || factoryDataDir.isBlank() ? "./qoc-config" : factoryDataDir.trim(),
+                        "agents");
+                if (java.nio.file.Files.isDirectory(agentsDir)) {
+                    try (var stream = java.nio.file.Files.list(agentsDir)) {
+                        stream.filter(f -> f.toString().endsWith(".json"))
+                                .forEach(f -> {
+                                    try {
+                                        String json = java.nio.file.Files.readString(f);
+                                        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                                                new com.fasterxml.jackson.databind.ObjectMapper();
+                                        de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent agent =
+                                                mapper.readValue(json, de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent.class);
+                                        if (agent != null && agent.id() != null && !agent.id().isBlank()) {
+                                            if (agentStore.get(agent.id()) == null) {
+                                                agentStore.save(agent.id(), agent);
+                                            }
+                                        }
+                                    } catch (Exception e) {
+                                        LOG.warnf("agent file import failed for %s: %s", f, e.getMessage());
+                                    }
+                                });
+                    } catch (java.io.IOException e) {
+                        LOG.warnf("cannot list agent directory %s: %s", agentsDir, e.getMessage());
+                    }
+                }
+            } catch (RuntimeException e) {
+                LOG.warnf("agent directory import failed: %s", e.getMessage());
+            }
+            // 2. Config agents (settings.json / application.properties)
             for (EngineConfig.AgentConfig cfg : engineConfig.agents()) {
                 if (agentStore.get(cfg.name().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9-]", "-")) == null) {
                     de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent converted =
@@ -200,8 +223,8 @@ public class WorkflowRecovery {
         if (store == null) return;
         int imported = 0;
         try {
-            java.nio.file.Path dir = java.nio.file.Path.of(workflowStorageDir == null || workflowStorageDir.isBlank()
-                    ? "./wf-data" : workflowStorageDir);
+            java.nio.file.Path dir = java.nio.file.Path.of(factoryDataDir == null || factoryDataDir.isBlank()
+                    ? "./qoc-config" : factoryDataDir.trim());
             if (!java.nio.file.Files.isDirectory(dir)) return;
             try (var stream = java.nio.file.Files.list(dir)) {
                 stream.filter(f -> f.toString().endsWith(".json"))

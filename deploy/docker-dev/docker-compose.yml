@@ -19,7 +19,8 @@ services:
       ENGINE_PERMISSION_ASK_MODE: allow
       ENGINE_SHELL_SANDBOX_ENABLED: false
       ENGINE_STORAGE: postgres
-      ENGINE_WORKFLOW_STORAGE_DIR: /app/quarkus/wf-data
+      ENGINE_WORKFLOW_STORAGE_DIR: /app/data/wf
+      ENGINE_FACTORY_DATA_DIR: /app/data/wf
       ENGINE_WORKFLOW_MAX_STEPS: "100"
       # General access base for the UI workspace switch. The mounted
       # /data/workspace is the project root; agents may be pointed at
@@ -40,7 +41,7 @@ services:
       - ./data/home:/data/home
       - ../..:/data/workspace
       - ./log:/data/log
-      - ../../wf-data:/data/wf
+      - ../../qoc-config:/data/wf
       - ./entrypoint-dev.sh:/usr/local/bin/entrypoint-dev.sh:ro
     ports:
       - "8070:8080"
