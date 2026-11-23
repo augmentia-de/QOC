@@ -1,7 +1,6 @@
 package de.augmentia.oc.engine.extension;
 
 import de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore;
-import de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore;
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MessageId;
 import de.augmentia.oc.engine.core.model.ProvenanceRecord;
@@ -28,18 +27,6 @@ class ExtensionPortsTest {
                 de.augmentia.oc.engine.core.model.MessageId.create(), List.of(), List.of(), List.of(),
                 de.augmentia.oc.engine.core.model.Option.none(), "", Instant.now()));
         assertThat(ports.provenance().bySession(SessionId.create(), 10)).isEmpty();
-    }
-
-    @Test
-    void inMemoryProvenanceStoreRoundTrip() {
-        InMemoryProvenanceStore store = new InMemoryProvenanceStore();
-        SessionId sid = SessionId.create();
-        MessageId mid = MessageId.create();
-        ProvenanceRecord rec = new ProvenanceRecord(mid, List.of(), List.of(), List.of(),
-                de.augmentia.oc.engine.core.model.Option.none(), "h", Instant.now());
-        store.append(sid, rec);
-        assertThat(store.byMessage(sid, mid)).hasSize(1);
-        assertThat(store.bySession(sid, 10)).hasSize(1);
     }
 
     @Test

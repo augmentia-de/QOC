@@ -236,6 +236,11 @@
                     <artifactId>engine-addon-decision</artifactId>
                     <version>${project.version}</version>
                 </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-provenance</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
             </dependencies>
         </profile>
 
@@ -277,6 +282,11 @@
                     <artifactId>engine-addon-decision</artifactId>
                     <version>${project.version}</version>
                 </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-provenance</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
             </dependencies>
         </profile>
 
@@ -316,6 +326,11 @@
                 <dependency>
                     <groupId>de.augmentia.qoc</groupId>
                     <artifactId>engine-addon-decision</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-provenance</artifactId>
                     <version>${project.version}</version>
                 </dependency>
             </dependencies>

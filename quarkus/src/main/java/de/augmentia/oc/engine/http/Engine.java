@@ -683,29 +683,25 @@ public String generateText(String prompt) {
     public de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
         if (!provenanceEnabled) return null; // NoOpProvenanceStore via ExtensionPorts default
         String backend = provenanceBackend == null ? "auto" : provenanceBackend.trim().toLowerCase();
-        if ("auto".equals(backend)) {
-            backend = memoryMode ? "memory" : "sql";
+        de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory factory = null;
+        for (de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory candidate
+                : java.util.ServiceLoader.load(de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory.class)) {
+            if (candidate != null && candidate.enabled()) {
+                factory = candidate;
+                break;
+            }
         }
-        if ("memory".equals(backend) || "inmemory".equals(backend)) {
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
-        }
-        if (dataSource == null) {
+        if (factory == null) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Provenance backend 'sql' requested but no dataSource; falling back to in-memory");
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+                    .warning("Provenance addon not present; provenance disabled");
+            return null;
         }
         try {
-            if (memoryMode) {
-                return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
-            }
-            if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
-                return new de.augmentia.oc.engine.adapter.sqlite.SqliteProvenanceStore(dataSource);
-            }
-            return new de.augmentia.oc.engine.adapter.sql.SqlProvenanceStore(dataSource);
+            return factory.create(backend, memoryMode, dataSource);
         } catch (RuntimeException e) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Provenance store creation failed: " + e.getMessage());
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore();
+            return null;
         }
     }
 
