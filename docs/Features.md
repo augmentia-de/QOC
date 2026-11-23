@@ -302,7 +302,7 @@ spec naming one-to-one.**
 - Tool configuration: dynamic tool list, presets, permission-check endpoint,
   `rolesAllowed` vs `permissions`.
 - Saga/undo MVP: generated `undo_<tool>`, `write → delete` (creations only),
-  `worktree_create → worktree_remove`; complete saga plan in `plans/saga-orchestration.md`.
+  `git_worktree_create → git_worktree_remove`; complete saga plan in `plans/saga-orchestration.md`.
 
 **Spec/concept only (do not count as features):**
 

@@ -290,7 +290,7 @@ Implemented beyond the original M0–M14 scope:
 | **M6 shell / PTY** | Optional one-off PTY via `pty: true` and `script(1)` (installed as `util-linux` in the image); falls back to a normal process when `script` is missing. Persistent PTY is still open. |
 | **Title generation** | Session affinity headers for provider routing, prompt sent as a user message with `max_tokens=64` and `reasoning_effort: none`, Deltas preferred over Ended text. |
 | **Web fetch** | `webfetch`: read-only HTTP GET, `text`/`markdown`/`html`, textual MIME types only, 5 MiB cap, jsoup-based HTML conversion and a 120 s timeout ceiling. |
-| **Reference tool parity** | `todowrite` (in-memory per session), `question` (web UI modal), `session_rename`, `session_move` (location metadata; one process workspace), `models`, `worktree_create`/`list`/`remove` (git required; opt-in in the native image via `INSTALL_GIT`, ~88 MiB), `list_mcp_resources`/`read_mcp_resource` (remote and stdio MCP). |
+| **Reference tool parity** | `todowrite` (in-memory per session), `question` (web UI modal), `session_rename`, `session_move` (location metadata; one process workspace), `models`, `git_worktree_create`/`git_worktree_list`/`git_worktree_remove` (git required; opt-in in the native image via `INSTALL_GIT`, ~88 MiB), `list_mcp_resources`/`read_mcp_resource` (remote and stdio MCP). |
 | **Provider options** | `ModelRequest.providerOptions` is passed through unchanged (V-14). |
 
 Still open from the decision log:
@@ -316,7 +316,7 @@ Implemented beyond the original M0–M20 scope:
 | **Tool configuration** | Implemented: dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default | [`plans/tool-configuration.md`](../plans/tool-configuration.md) |
 | **Deployment** | Implemented: GCP native memory, AWS ECS, docker-dev/docker-dev-native, Keycloak OIDC; sandbox fallback | [`deployment/README.md`](../deployment/README.md) |
 | **UI/mobile** | Implemented: chat workspace switcher, files/settings pages, i18n (DE/EN), mobile Send/Cancel fix | `reactflow/`, `quarkus/.../resources` |
-| **Saga / Undo MVP (M1–M4)** | Implemented: `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, Engine wiring, generated `undo_<tool>`, audit marker `{undoOf}`; reference pairs `write → delete` (creations only) and `worktree_create → worktree_remove`; tests green (1191 engine / 143 Quarkus) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) |
+| **Saga / Undo MVP (M1–M4)** | Implemented: `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, Engine wiring, generated `undo_<tool>`, audit marker `{undoOf}`; reference pairs `write → delete` (creations only) and `git_worktree_create → git_worktree_remove`; tests green (1191 engine / 143 Quarkus) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) |
 | **Saga orchestration plan (M5–M10)** | Plan only: scope model, durable `CompensationRecord` state machine, CAS/lease, recovery, compaction-safe `SagaStore`, backup/restore, `SagaPolicy` (`off/manual/observe/best-effort/strict`), REST/UI | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) |
 | **Permission action alignment** | `write`/`edit`/`patch`/`delete` use action `edit` per `spec/tools/02-filesystem.md`; `.env` edit protection now effective | `WriteTool`, `EditTool`, `PatchTool`, `DeleteTool` |
 | **Tool runtime completeness** | `ToolOutcome.Empty`/`InvalidArgument`/`Unavailable` pass through instead of being cast to `Ok` (previous `ClassCastException`) | `ToolRuntime.execute` |

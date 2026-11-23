@@ -42,7 +42,7 @@
 3. `README.md` - entry point and documentation roles
 4. `STATUS.md` - implemented / partial / spec-only
 5. `ROADMAP.md` - M0-M14 + M15+
-6. `FUTURE-WORK.md` - geplante und nicht implementierte Teile
+6. `FUTURE-WORK.md` - planned and not-yet-implemented parts
 7. `spec/README.md` - language-neutral specs
 8. `spec/module-plan.md` - modules and ports
 9. `spec/java-packages.md` - Java packages and ArchUnit
@@ -51,7 +51,7 @@
 12. `open-questions.md` - decisions
 13. `optimization.md` - optimization catalog
 14. `optimization.md` - prompt minimization and context economy
-15. `security.md` - Sicherheitsmodell und OAuth-Zielbild
+15. `security.md` - security model and OAuth target picture
 16. `cicd.md` - CI/CD-Pipeline
 
 ## Spec map
@@ -80,8 +80,8 @@
 
 QOC-specific implementation guides; the operative spec remains under `spec/`:
 
-- `guides/langchain4j.md` - LangChain4j integration und Ersatzpotenzial
-- `analysis/learnings/deepseek-harness.md` - Learnings aus deepseek-harness fuer QOC
+- `guides/langchain4j.md` - LangChain4j integration and replacement potential
+- `analysis/learnings/deepseek-harness.md` - learnings from deepseek-harness for QOC
 - `guides/OS-based-security.md` - running under a dedicated OS user
 - `guides/LoadAgentConfig.md` - reloading agent configuration
 - `guides/a2a.md` - A2A client and server configuration
@@ -152,7 +152,7 @@ Time-limited implementation plans (not operative spec):
 - `deployment/04-aws-ecs-minimal.md` - ECS/Fargate/EFS/Neon
 - `deployment/05-aws-lambda-serverless.md` - Lambda-spezifisch
 - `deployment/06-security-hardening.md` - Mounts, Sandbox, Egress, Secrets
-- `deployment/07-serverless-free-tier.md` - Free-Tier-Vergleich und Konfiguration
+- `deployment/07-serverless-free-tier.md` - free-tier comparison and configuration
 
 ## Reference material
 
@@ -165,6 +165,6 @@ implementation specification:
 - `analysis/03-bounded-contexts.md`
 - `analysis/04-change-impact.md`
 - `analysis/flow-db-service/README.md`
-- `memory-use.md` - Memory-Nutzung und DB-/File-Storage waehrend eines Tasks
-- `engineering/Unified-Storage.md` - Einheitliche Speicher-Konfiguration (engine.storage, MCP, Agents, RBAC)
+- `memory-use.md` - memory usage and DB/file storage during a task
+- `engineering/Unified-Storage.md` - unified storage configuration (engine.storage, MCP, Agents, RBAC)
 - `review.md` - Code review 2026-11-09, addendum 2026-11-22, engine architecture review §7

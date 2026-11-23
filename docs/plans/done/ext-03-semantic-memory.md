@@ -1,24 +1,24 @@
-# Erweiterung: Semantisches Langzeitgedächtnis (MemoryPort)
+# Extension: semantic long-term memory (MemoryPort)
 
-> **Hinweis:** Diese Datei liegt in `done/`, obwohl noch Integrationsarbeiten offen sind (s. "Noch offen"). Die Kernkomponenten (Domain, Port, Adapter, Tools, Services) sind implementiert und getestet. Die verbleibenden Punkte sind Wiring/Integration, keine neuen Komponenten.
+> **Note:** This file lives in `done/`, even though integration work remains open (see "Still open"). The core components (domain, port, adapter, tools, services) are implemented and tested. The remaining points are wiring/integration, not new components.
 
-**Wofür:** QOC hat Session-Historie, Instructions und Compaction, aber kein sessionübergreifendes, versioniertes Wissen. Diese Erweiterung führt einen optionalen `MemoryPort` ein, der Fakten mit temporaler Gültigkeit, Provenance und Konfliktregeln speichert und abfragt. Die autonome Extraktion bleibt bewusst ausgeschlossen; zuerst manuelle, kuratierte Memory.
+**Purpose:** QOC has session history, instructions and compaction, but no cross-session, versioned knowledge. This extension introduces an optional `MemoryPort` that stores and queries facts with temporal validity, provenance and conflict rules. Autonomous extraction stays deliberately excluded; manual, curated memory comes first.
 
-**Gewinn:** Agenten können über Sessions hinweg auf Projektwissen, Entscheidungen und Präferenzen zugreifen, statt bei jedem Turn neu zu recherchieren. Retrieval (BM25 + Graph-Links, ohne Vektor-Store) hält den Kontext klein. `check_answerable` reduziert Halluzinationen, indem vor der Antwort geprüft wird, ob das Wissen überhaupt vorhanden ist.
+**Gain:** Agents can access project knowledge, decisions and preferences across sessions instead of re-researching on every turn. Retrieval (BM25 + graph links, no vector store) keeps context small. `check_answerable` reduces hallucinations by checking before answering whether the knowledge is present at all.
 
 ---
 
-## 1. Prinzip: Optionalität und schrittweiser Ausbau
+## 1. Principle: optionality and incremental build-out
 
 - Default `qoc.memory.enabled=false`.
-- Memory ist eine **abgeleitete, explizit schreibbare Projektion**. Der Event-Log bleibt die Wahrheit für Sessions.
-- Phase 1: **nur manuelle/kuratierte Memory** (UI/CLI/API zum Eintragen von Fakten, `RULES.md`-Import). Keine autonome Pipeline (aligns mit bestehendem QOC-Non-Goal).
-- Phase 2: tiered Extraktion (deterministisch default, LLM opt-in, `max_tier`-Cap).
-- Deaktiviert = kein Overhead, keine Kontext-Injektion, keine Schemaänderung.
+- Memory is a **derived, explicitly writable projection**. The event log remains the truth for sessions.
+- Phase 1: **manual/curated memory only** (UI/CLI/API for entering facts, `RULES.md` import). No autonomous pipeline (aligns with the existing QOC non-goal).
+- Phase 2: tiered extraction (deterministic default, LLM opt-in, `max_tier` cap).
+- Disabled = no overhead, no context injection, no schema change.
 
-## 2. Domain-Typen (core/model)
+## 2. Domain types (core/model)
 
-Neue Records (versiegelt, konsistent mit bestehenden Modellen):
+New records (sealed, consistent with existing models):
 
 - `Fact(factId, entity, relation, value, eventTime, validFrom, validTo, provenance, confidence, tier)`
 - `MemoryQuery(entity?, relation?, asOf?, text?, limit)`
@@ -26,177 +26,177 @@ Neue Records (versiegelt, konsistent mit bestehenden Modellen):
 - `AnswerabilityResult(answerable, missingEntities, missingRelations, suggestedRetrieval)`
 - `RetiredFact(factId, retiredAt, reason, supersededBy)`
 
-Temporal-Semantik: neue Fakten **lösen alte ab** (Retire statt Delete), `as_of` liest historische Zustände, `diff` zeigt Änderungen.
+Temporal semantics: new facts **retire old ones** (retire instead of delete), `as_of` reads historical states, `diff` shows changes.
 
 ## 3. Port
 
-`core/port/store/MemoryStore` (optional, null = deaktiviert):
+`core/port/store/MemoryStore` (optional, null = disabled):
 
-- `upsert(Fact)` – idempotent (deterministische IDs).
+- `upsert(Fact)` – idempotent (deterministic IDs).
 - `retire(factId, reason, supersededBy)`.
 - `query(MemoryQuery)` → `List<Fact>`.
 - `asOf(entity, relation, instant)` → `Option<Fact>`.
 - `diff(since)` → `MemoryDiff`.
 - `checkAnswerable(question)` → `AnswerabilityResult`.
 
-Adapter: `InMemoryMemoryStore`, `SqlMemoryStore` (SQLite/Postgres), später `SelfGraphMemoryAdapter` (MCP/HTTP).
+Adapter: `InMemoryMemoryStore`, `SqlMemoryStore` (SQLite/Postgres), later `SelfGraphMemoryAdapter` (MCP/HTTP).
 
 ## 4. Retrieval
 
-- **Kein Vektor-Store in Phase 1.** BM25 + Graph-Traversal (Entity/Relation-Nachbarschaft) reichen für den Anfang (SelfGraph zeigt, wie weit man ohne Vektoren kommt).
-- Retrieval-Schnittstelle als eigenes, kleines Interface, damit später hybrides Retrieval (Graph+BM25+Vektor+RRF) nachgerüstet werden kann, ohne den Port zu ändern.
-- Token-Budget-aware: Memory-Block wird wie andere Kontextblöcke budgetiert.
+- **No vector store in phase 1.** BM25 + graph traversal (entity/relation neighbourhood) suffice for the start (SelfGraph shows how far you get without vectors).
+- Retrieval interface as its own small interface, so hybrid retrieval (graph+BM25+vector+RRF) can be retrofitted later without changing the port.
+- Token-budget aware: the memory block is budgeted like other context blocks.
 
 ## 5. Integration in QOC
 
 ### 5.1 ContextBuilder
 
-- Optionaler Memory-Block in der Prompt-Assembly (gated by Config und Per-Agent-Setting).
-- Retrieval-Top-K und Min-Score konfigurierbar.
-- Memory-Block erhält Provenance (Fact-IDs), damit Provenance (ext-02) verknüpfen kann.
+- Optional memory block in prompt assembly (gated by config and per-agent setting).
+- Retrieval top-k and min score configurable.
+- Memory block carries provenance (fact IDs) so provenance (ext-02) can link.
 
-### 5.2 check_answerable als Preflight
+### 5.2 check_answerable as preflight
 
-- Optionale `PreflightCheck`- oder `VerifyOnStop`-Regel: fehlt benötigtes Wissen, fragt QOC nach oder retrievalt gezielt, statt zu halluzinieren.
-- Fail-open: bei Fehler oder Timeout wird die Antwort nicht blockiert.
+- Optional `PreflightCheck` or `VerifyOnStop` rule: if required knowledge is missing, QOC asks or retrieves specifically instead of hallucinating.
+- Fail-open: on error or timeout the answer is not blocked.
 
-### 5.3 Agent-Konfiguration
+### 5.3 Agent configuration
 
-- `agents[].memory.allow/deny`, `memory.maxFacts`, `memory.retrieval` (`none`/`top-k`/`all`), `memory.core` (immer geladene Fakten).
+- `agents[].memory.allow/deny`, `memory.maxFacts`, `memory.retrieval` (`none`/`top-k`/`all`), `memory.core` (facts always loaded).
 
-### 5.4 Schreibpfad
+### 5.4 Write path
 
-- Manuell: UI/CLI/API (`POST /memory/facts`), Import aus `RULES.md`/`AGENTS.md`.
-- Optional: Tool `memory_write` für den Agenten (mit Permission `memory`), damit der Agent selbst Fakten speichern kann – gated by Permission.
-- Tiered Extraction (Phase 2): deterministisch default, LLM opt-in, `max_tier`-Cap.
+- Manual: UI/CLI/API (`POST /memory/facts`), import from `RULES.md`/`AGENTS.md`.
+- Optional: tool `memory_write` for the agent (with permission `memory`), so the agent can store facts itself – gated by permission.
+- Tiered extraction (phase 2): deterministic default, LLM opt-in, `max_tier` cap.
 
-## 6. Wo in QOC
+## 6. Where in QOC
 
-| Ort | Änderung |
+| Location | Change |
 |---|---|
-| `core/model/` | Neue Records `Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`. |
-| `core/port/store/MemoryStore` | **Neu** (optional, null = deaktiviert). |
+| `core/model/` | New records `Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`. |
+| `core/port/store/MemoryStore` | **New** (optional, null = disabled). |
 | `adapter/memory/`, `adapter/sql/` | `InMemoryMemoryStore`, `SqlMemoryStore`. |
-| `runtime/context/ContextBuilder` | Optionaler Memory-Block + Retrieval. |
-| `runtime/resilience/PreflightChecker` | Optionale Answerability-Regel. |
-| `runtime/tool/*` | Optionales Tool `memory_write`/`memory_query`. |
-| `quarkus/` | REST-Endpoints, UI. |
-| Tests | Qualität, Tokens, Latenz, Halluzinationen, Pflegeaufwand (E8). |
+| `runtime/context/ContextBuilder` | Optional memory block + retrieval. |
+| `runtime/resilience/PreflightChecker` | Optional answerability rule. |
+| `runtime/tool/*` | Optional tools `memory_write`/`memory_query`. |
+| `quarkus/` | REST endpoints, UI. |
+| Tests | Quality, tokens, latency, hallucinations, maintenance effort (E8). |
 
-## 7. Konfiguration
+## 7. Configuration
 
 - `qoc.memory.enabled=false`
-- `qoc.memory.backend=memory|sql|selfgraph` (folgt `engine.storage` wenn `auto`)
-- `qoc.memory.maxTier=0` (0 = nur manuell, 1+ = tiered extraction)
+- `qoc.memory.backend=memory|sql|selfgraph` (follows `engine.storage` when `auto`)
+- `qoc.memory.maxTier=0` (0 = manual only, 1+ = tiered extraction)
 - `qoc.memory.maxFacts=1000`
 - `qoc.memory.retrieval=top-k`
 
-## 8. Was genau vergleichen (Experiment E8)
+## 8. What to compare exactly (experiment E8)
 
-Antwortqualität, Tokens, Latenz, Halluzinationen, Pflegeaufwand, Datenhoheit auf 50 typischen Fragen; Vergleich manuell kuratierte Memory vs. keine Memory vs. (später) tiered Extraction.
+Answer quality, tokens, latency, hallucinations, maintenance effort, data sovereignty on 50 typical questions; compare manually curated memory vs. no memory vs. (later) tiered extraction.
 
-## 9. Risiken
+## 9. Risks
 
-- Stale/contradictory Fakten → Retire-Semantik und Konfliktregeln müssen klar definiert sein.
-- Datenhoheit und Datenschutz (Fakten können personenbezogene Daten enthalten).
-- Pflegeaufwand: Wer schreibt Memory, wann, mit welcher Freigabe?
-- Kosten bei tiered Extraction.
+- Stale/contradictory facts → retire semantics and conflict rules must be clearly defined.
+- Data sovereignty and data protection (facts may contain personal data).
+- Maintenance effort: who writes memory, when, with which approval?
+- Cost with tiered extraction.
 
-## 10. Nicht-Ziele (in dieser Ausbaustufe)
+## 10. Non-goals (in this build-out stage)
 
-- Keine autonome Memory-Pipeline (aligns mit bestehendem QOC-Non-Goal).
-- Kein Vektor-Store in Phase 1.
-- Keine Graph-DB als Kern (SelfGraph als optionaler Adapter später).
-- Keine automatische Entity Resolution über Sessions hinweg ohne menschliche Freigabe.
-- Kein Ersatz für Session-Historie oder Compaction.
+- No autonomous memory pipeline (aligns with existing QOC non-goal).
+- No vector store in phase 1.
+- No graph DB as core (SelfGraph as optional adapter later).
+- No automatic entity resolution across sessions without human approval.
+- No replacement for session history or compaction.
 
 ---
 
-## Status der Implementierung (22.11.2026)
+## Implementation status (22.11.2026)
 
-**Implementiert (Engine-Modul + Quarkus):**
-- Domain-Typen: `core/model/Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`.
+**Implemented (engine module + Quarkus):**
+- Domain types: `core/model/Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`.
 - Port: `core/port/store/MemoryStore` (upsert/retire/query/asOf/diff/checkAnswerable).
 - Adapter: `adapter/memory/InMemoryMemoryStore`, `core/noop/NoOpMemoryStore`, `adapter/sql/SqlMemoryStore` (Postgres), `adapter/sqlite/SqliteMemoryStore` (SQLite).
-- `ExtensionPorts` bündelt `memory` (NoOp-Default).
+- `ExtensionPorts` bundles `memory` (NoOp default).
 - `QocEngine.memoryStore()`.
-- Flyway-Migration `V14__memory.sql` (Postgres + SQLite).
-- Quarkus-Wiring: `Engine.createMemoryStore()` basierend auf `engine.memory.enabled` und `engine.memory.backend` (auto/memory/sql).
-- Config-Properties: `engine.memory.enabled`, `engine.memory.backend`, `engine.memory.max-tier`, `engine.memory.max-facts`, `engine.memory.retrieval`.
-- `.env` / `.env.example` aktualisiert.
-- **M5** Memory-Tools: `MemoryWriteTool`, `MemoryQueryTool` (runtime/tool/memory/).
-- **M6** MemoryImporter: Import aus Markdown (RULES.md/AGENTS.md).
-- **M7** ExtractionService: Tiered extraction (deterministisch, tier 0).
-- **M8** isMemoryAnswerable: Preflight-Check in ContextBuilder (fail-open).
-- **M9** ContextBuilder-Integration: Optionaler Memory-Block in Prompt-Assembly.
+- Flyway migration `V14__memory.sql` (Postgres + SQLite).
+- Quarkus wiring: `Engine.createMemoryStore()` based on `engine.memory.enabled` and `engine.memory.backend` (auto/memory/sql).
+- Config properties: `engine.memory.enabled`, `engine.memory.backend`, `engine.memory.max-tier`, `engine.memory.max-facts`, `engine.memory.retrieval`.
+- `.env` / `.env.example` updated.
+- **M5** memory tools: `MemoryWriteTool`, `MemoryQueryTool` (`runtime/tool/memory/`).
+- **M6** MemoryImporter: import from Markdown (RULES.md/AGENTS.md).
+- **M7** ExtractionService: tiered extraction (deterministic, tier 0).
+- **M8** isMemoryAnswerable: preflight check in ContextBuilder (fail-open).
+- **M9** ContextBuilder integration: optional memory block in prompt assembly.
 - **M10** RetrievalService: BM25 + graph-traversal retrieval.
 
-**Noch offen (Integration/Wiring):**
-- Memory-Tools sind in ToolRegistry registriert (Engine.start), aber nur wenn memoryEnabled. Agent-Level allow/deny nicht geprüft.
-- MemoryImporter ist vorhanden, wird aber nicht automatisch beim Startup aufgerufen.
-- ContextBuilder.memoryBlock() und isMemoryAnswerable() sind vorhanden; Memory-Block wird in prepare() eingefügt, aber memoryStore muss gesetzt sein.
-- check_answerable Preflight ist als Methode vorhanden, aber nicht in den Agent-Loop integriert.
-- M3: StorageFactory erstellt keinen MemoryStore (wiring in Engine.start, nicht in StorageFactory).
-- RetrievalService bietet BM25+Graph, wird aber nicht automatisch von MemoryStore.query() genutzt.
+**Still open (integration/wiring):**
+- Memory tools are registered in ToolRegistry (Engine.start), but only when memoryEnabled. Agent-level allow/deny is not checked.
+- MemoryImporter is present but not automatically invoked at startup.
+- ContextBuilder.memoryBlock() and isMemoryAnswerable() are present; the memory block is inserted in prepare(), but memoryStore must be set.
+- check_answerable preflight is available as a method but not integrated into the agent loop.
+- M3: StorageFactory does not create a MemoryStore (wiring in Engine.start, not in StorageFactory).
+- RetrievalService offers BM25+graph but is not automatically used by MemoryStore.query().
 
-## Offene Todos (detailiert)
+## Open todos (detailed)
 
-### Todo M1 – ✅ IMPLEMENTED `SqlMemoryStore` ✅ IMPLEMENTED
-- **Was:** Persistenter Adapter für `MemoryStore`.
-- **Wo:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sql/SqlMemoryStore.java`
-- **Wie:** Tabelle `memory_fact` (fact_id PK VARCHAR, entity VARCHAR, relation VARCHAR, value TEXT JSON, event_time TIMESTAMP, valid_from TIMESTAMP, valid_to TIMESTAMP, provenance TEXT JSON, confidence DOUBLE, tier INT). Indizes auf (entity), (entity, relation), (valid_from, valid_to). `query`: WHERE mit optionalen Filtern. `asOf`: WHERE entity=? AND relation=? AND valid_from <= ? AND valid_to >= ?. `diff`: WHERE event_time > since. `checkAnswerable`: Count distinct entities, token-coverage-Heuristik (wie InMemory).
+### Todo M1 – ✅ IMPLEMENTED `SqlMemoryStore`
+- **What:** persistent adapter for `MemoryStore`.
+- **Where:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sql/SqlMemoryStore.java`
+- **How:** table `memory_fact` (fact_id PK VARCHAR, entity VARCHAR, relation VARCHAR, value TEXT JSON, event_time TIMESTAMP, valid_from TIMESTAMP, valid_to TIMESTAMP, provenance TEXT JSON, confidence DOUBLE, tier INT). Indexes on (entity), (entity, relation), (valid_from, valid_to). `query`: WHERE with optional filters. `asOf`: WHERE entity=? AND relation=? AND valid_from <= ? AND valid_to >= ?. `diff`: WHERE event_time > since. `checkAnswerable`: count distinct entities, token-coverage heuristic (like InMemory).
 - **Migration:** `V14__memory.sql` (Postgres + SQLite).
 
-### Todo M2 – ✅ IMPLEMENTED Flyway-Migration ✅ IMPLEMENTED
-- **Wo:** `db/migration/V14__memory.sql`, `db/migration-sqlite/V14__memory.sql`.
+### Todo M2 – ✅ IMPLEMENTED Flyway migration
+- **Where:** `db/migration/V14__memory.sql`, `db/migration-sqlite/V14__memory.sql`.
 
-### Todo M3 – ✅ IMPLEMENTED Storage-Factory
-- **Wo:** Quarkus-Startup / StorageConfig.
-- **Wie:** Wie bei Provenance: `engine.storage` bestimmt Backend.
+### Todo M3 – ✅ IMPLEMENTED storage factory
+- **Where:** Quarkus startup / StorageConfig.
+- **How:** as with provenance: `engine.storage` determines the backend.
 
-### Todo M4 – ✅ IMPLEMENTED Quarkus-Config + Wiring ✅ IMPLEMENTED
+### Todo M4 – ✅ IMPLEMENTED Quarkus config + wiring
 - **Properties:** `qoc.memory.enabled`, `qoc.memory.backend`, `qoc.memory.maxTier`, `qoc.memory.maxFacts`, `qoc.memory.retrieval`.
-- **Wo:** `Engine.java` Startup.
-- **Wie:** `MemoryStore ms = enabled ? (backend==sql ? new SqlMemoryStore(ds) : new InMemoryMemoryStore()) : NoOpMemoryStore.INSTANCE;`
+- **Where:** `Engine.java` startup.
+- **How:** `MemoryStore ms = enabled ? (backend==sql ? new SqlMemoryStore(ds) : new InMemoryMemoryStore()) : NoOpMemoryStore.INSTANCE;`
 
-### Todo M5 – ✅ IMPLEMENTED Memory-Tools (`memory_write`, `memory_query`)
-- **Was:** Optionale Tools, damit der Agent selbst Fakten speichern/abfragen kann.
-- **Wo:** `runtime/tool/memory/MemoryWriteTool.java`, `MemoryQueryTool.java` (neues Paket).
-- **Wie:** `memory_write(entity, relation, value, provenance?)` → `MemoryStore.upsert` mit deterministischer Fact-ID (z. B. Hash aus entity+relation+value). Permission `memory` (deny-by-default). `memory_query(entity?, relation?, text?, limit?)` → `MemoryStore.query`.
-- **Registrierung:** In `ToolRegistry` nur wenn `qoc.memory.enabled` und Agent erlaubt.
+### Todo M5 – ✅ IMPLEMENTED memory tools (`memory_write`, `memory_query`)
+- **What:** optional tools so the agent can store/query facts itself.
+- **Where:** `runtime/tool/memory/MemoryWriteTool.java`, `MemoryQueryTool.java` (new package).
+- **How:** `memory_write(entity, relation, value, provenance?)` → `MemoryStore.upsert` with deterministic fact ID (e.g. hash of entity+relation+value). Permission `memory` (deny-by-default). `memory_query(entity?, relation?, text?, limit?)` → `MemoryStore.query`.
+- **Registration:** in `ToolRegistry` only when `qoc.memory.enabled` and the agent is allowed.
 
-### Todo M6 – ✅ IMPLEMENTED Import aus `RULES.md`/`AGENTS.md`
-- **Was:** Beim Start Markdown-Regeln als Fakten importieren (manuell kuratiert).
-- **Wo:** `runtime/memory/MemoryImporter.java` (neu) + Quarkus-Startup.
-- **Wie:** Parser für einfache Fakt-Syntax (z. B. `- entity: relation = value` oder Abschnitte). Nur importieren, wenn `store.query(...)` leer (DB-Daten haben Vorrang, wie bei Agents).
+### Todo M6 – ✅ IMPLEMENTED import from `RULES.md`/`AGENTS.md`
+- **What:** import Markdown rules as facts at startup (manually curated).
+- **Where:** `runtime/memory/MemoryImporter.java` (new) + Quarkus startup.
+- **How:** parser for simple fact syntax (e.g. `- entity: relation = value` or sections). Only import when `store.query(...)` is empty (DB data takes precedence, as with agents).
 
-### Todo M7 – ✅ IMPLEMENTED Tiered Extraction (Phase 2)
-- **Was:** Automatische Fakten-Extraktion aus Sessions/Tool-Outputs, deterministisch default, LLM opt-in.
-- **Wo:** `runtime/memory/ExtractionService.java`.
-- **Wie:** `max_tier=0` → nur manuell. `max_tier>=1` → deterministische Extraktion (Regex/Keywords) als Tier 0. `max_tier>=2` → LLM-basierte Extraktion für unentschiedene Fälle. Cost-Cap pro Turn.
+### Todo M7 – ✅ IMPLEMENTED tiered extraction (phase 2)
+- **What:** automatic fact extraction from sessions/tool outputs, deterministic default, LLM opt-in.
+- **Where:** `runtime/memory/ExtractionService.java`.
+- **How:** `max_tier=0` → manual only. `max_tier>=1` → deterministic extraction (regex/keywords) as tier 0. `max_tier>=2` → LLM-based extraction for undecided cases. Cost cap per turn.
 
-### Todo M8 – ✅ IMPLEMENTED `check_answerable` als Preflight
-- **Was:** Optionale `PreflightCheck`-Regel: fehlt Wissen, nachfragen oder retrievalen statt halluzinieren.
-- **Wo:** `runtime/resilience/PreflightChecker` (neue Regel) oder `runtime/context/ContextBuilder`.
-- **Wie:** Wenn `memoryStore().checkAnswerable(question).answerable() == false`, entweder Synthetische Nachricht „fehlendes Wissen“ oder Retrieval-Trigger. Fail-open bei Fehler/Timeout.
+### Todo M8 – ✅ IMPLEMENTED `check_answerable` as preflight
+- **What:** optional `PreflightCheck` rule: if knowledge is missing, ask or retrieve instead of hallucinating.
+- **Where:** `runtime/resilience/PreflightChecker` (new rule) or `runtime/context/ContextBuilder`.
+- **How:** if `memoryStore().checkAnswerable(question).answerable() == false`, either a synthetic "missing knowledge" message or a retrieval trigger. Fail-open on error/timeout.
 
-### Todo M9 – ✅ IMPLEMENTED ContextBuilder-Integration
-- **Was:** Optionaler Memory-Block in der Prompt-Assembly.
-- **Wo:** `runtime/context/ContextBuilder.prepare()`.
-- **Wie:** Wenn `memory.enabled` und Agent erlaubt: `MemoryStore.query(...)` mit entity/relation aus Kontext (oder Top-K über Text), Memory-Block als System-Block einfügen (Token-Budget-aware). Provenance-IDs mitgeben (für ext-02).
+### Todo M9 – ✅ IMPLEMENTED ContextBuilder integration
+- **What:** optional memory block in prompt assembly.
+- **Where:** `runtime/context/ContextBuilder.prepare()`.
+- **How:** if `memory.enabled` and the agent is allowed: `MemoryStore.query(...)` with entity/relation from context (or top-k over text), insert the memory block as a system block (token-budget aware). Pass provenance IDs (for ext-02).
 
-### Todo M10 – ✅ IMPLEMENTED Retrieval (BM25 + Graph)
-- **Was:** Bessere Retrieval-Qualität als einfache Textsuche.
-- **Wo:** `adapter/memory/Bm25MemoryRetriever.java` oder `runtime/memory/RetrievalService.java`.
-- **Wie:** BM25 über Fakten-Text + Graph-Traversal (Entity/Relation-Nachbarschaft). Kein Vektor-Store in Phase 1. Später hybrides Retrieval (RRF) nachrüstbar ohne Port-Änderung.
+### Todo M10 – ✅ IMPLEMENTED retrieval (BM25 + graph)
+- **What:** better retrieval quality than simple text search.
+- **Where:** `adapter/memory/Bm25MemoryRetriever.java` or `runtime/memory/RetrievalService.java`.
+- **How:** BM25 over fact text + graph traversal (entity/relation neighbourhood). No vector store in phase 1. Hybrid retrieval (RRF) can be retrofitted later without port change.
 
-## Erkenntnisse für unabhängige Implementierung
+## Insights for independent implementation
 
-- **Memory ist abgeleitete Projektion, keine Wahrheit.** Event-Log bleibt Wahrheit für Sessions. Memory wird explizit geschrieben (manuell oder via Tool), nicht automatisch aus jeder Session.
-- **Temporal-Semantik: Retire statt Delete.** Neue Fakten lösen alte ab; `as_of` liest historische Zustände; `diff` zeigt Änderungen. Das ermöglicht Audit und Rollback.
-- **Deterministische IDs für Idempotenz.** `factId = hash(entity + relation + value)` (oder UUID mit Upsert-Semantik). Wiederholtes Upsert desselben Fakts ist no-op.
-- **Kein Vektor-Store in Phase 1.** SelfGraph zeigt, wie weit man mit BM25 + Graph kommt. Vektor-Store erst nach belegtem Bedarf (E8).
-- **Autonome Pipeline ist Non-Goal.** Nur manuelle/kuratierte Memory zuerst; tiered Extraction erst in Phase 2 mit `max_tier`-Cap und Cost-Cap.
-- **Answerability-Heuristik ist simpel.** Token-Coverage über Entities; kann falsch positiv/negativ sein. Experiment E8 misst Qualität.
-- **Provenance-Verknüpfung:** Memory-Fakten tragen `provenance`-Liste (Source-URIs). Verknüpfung mit ext-02 Provenance-Records über Fact-IDs.
-- **Tests:** E8-Experiment (Antwortqualität, Tokens, Latenz, Halluzinationen, Pflegeaufwand auf 50 Fragen). Nur weiterverfolgen, wenn Qualität/Tokens klar besser.
+- **Memory is a derived projection, not truth.** The event log stays truth for sessions. Memory is written explicitly (manually or via tool), not automatically from every session.
+- **Temporal semantics: retire instead of delete.** New facts retire old ones; `as_of` reads historical states; `diff` shows changes. This enables audit and rollback.
+- **Deterministic IDs for idempotency.** `factId = hash(entity + relation + value)` (or UUID with upsert semantics). Repeated upsert of the same fact is a no-op.
+- **No vector store in phase 1.** SelfGraph shows how far BM25 + graph gets. Vector store only after proven need (E8).
+- **Autonomous pipeline is a non-goal.** Manual/curated memory first; tiered extraction only in phase 2 with `max_tier` cap and cost cap.
+- **The answerability heuristic is simple.** Token coverage over entities; can be false positive/negative. Experiment E8 measures quality.
+- **Provenance link:** memory facts carry a `provenance` list (source URIs). Linking with ext-02 provenance records via fact IDs.
+- **Tests:** E8 experiment (answer quality, tokens, latency, hallucinations, maintenance effort on 50 questions). Only pursue if quality/tokens clearly improve.

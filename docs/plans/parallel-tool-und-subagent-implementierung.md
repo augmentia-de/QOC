@@ -1,79 +1,78 @@
-# Implementierungsplan: Parallele Tool-Ausführung & parallele Subagent-Ausführung
+# Implementation plan: parallel tool execution and parallel subagent execution
 
-> **Status:** Umgesetzt (2026-11-23) – siehe § 11  
-> **Datum:** 2026-11-22, Umsetzung 2026-11-23  
-> **Projekt:** `qoc`  
-> **Bezug:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/Async-use.md`,
-> `docs/engineering/Task-Orchestration.md`, bestehender E2E-Plan
+> **Status:** Implemented (2026-11-23) — see § 11  
+> **Date:** 2026-11-22, implementation 2026-11-23  
+> **Project:** `qoc`  
+> **References:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/Async-use.md`,
+> `docs/engineering/Task-Orchestration.md`, existing E2E plan
 > `/home/torsten/.opencode/plan/e2e-subagent-parallel-tests.md`
 
 ---
 
-## 1. Ziel
+## 1. Goal
 
-Dieser Plan beschreibt, wie
+This plan describes how to
 
-1. **Tool-Aufrufe innerhalb eines Model-Step parallel** ausgeführt werden und
-2. **mehrere Agenten über das `subagent`-Tool parallel** laufen können,
+1. **execute tool calls in parallel within a model step** and
+2. **run multiple agents in parallel via the `subagent` tool**,
 
-ohne bestehende Invarianten zu brechen.
+without breaking existing invariants.
 
-Wichtig: Punkt 1 ist im Engine-Kern **bereits umgesetzt**. Der Plan dokumentiert
-den Ist-Zustand und konzentriert sich bei der Umsetzung auf die noch fehlende
-parallele Batch-Ausführung im `subagent`-Tool sowie auf die dafür notwendige
-Thread-Safety.
+Important: item 1 is already implemented in the engine core. The plan documents
+the current state and focuses the implementation on the still-missing parallel
+batch execution in the `subagent` tool and the thread safety it requires.
 
 ---
 
-## 2. Ausgangslage (verifiziert im Code)
+## 2. Starting point (verified in code)
 
-### 2.1 Parallele Tool-Ausführung
+### 2.1 Parallel tool execution
 
-| Aspekt | Fundstelle | Verhalten |
+| Aspect | Location | Behaviour |
 |---|---|---|
-| Paralleler Executor | `engine/.../runtime/step/Step.java:35` | `MAX_PARALLEL_TOOLS = 8` |
+| Parallel executor | `engine/.../runtime/step/Step.java:35` | `MAX_PARALLEL_TOOLS = 8` |
 | Fan-out | `Step.java:143–181` | `Semaphore(8)` + `VirtualThreadPerTaskExecutor` + `invokeAll` |
-| Ergebnisreihenfolge | `Step.java:168–181` | Ergebnisse werden nach Call-Index einsortiert (`G-05`) |
-| Sonderfall `question` | `Step.java:128–131` | Alle Calls laufen sequentiell, wenn ein `question` dabei ist |
-| Timeout-Ausnahme | `ToolRuntime.java:98–99` | `subagent`/`task` sind von der Step-Timeout-Begrenzung ausgenommen |
-| Tests | `ParallelToolExecutionTest.java` | Parallelität, `question`-Sequenz, Cap bei 8 |
+| Result ordering | `Step.java:168–181` | results sorted back by call index (`G-05`) |
+| Special case `question` | `Step.java:128–131` | all calls run sequentially when a `question` is involved |
+| Timeout exception | `ToolRuntime.java:98–99` | `subagent`/`task` are exempt from the step timeout |
+| Tests | `ParallelToolExecutionTest.java` | parallelism, `question` sequencing, cap at 8 |
 
-**Fazit:** Für die Basis-Parallelität ist keine Neuimplementierung nötig.
-Optional kann der Cap konfigurierbar gemacht werden (siehe WP 5).
+**Conclusion:** no reimplementation is needed for basic parallelism.
+Optionally the cap can be made configurable (see WP 5).
 
-### 2.2 Parallele Agenten-Ausführung
+### 2.2 Parallel agent execution
 
-| Weg | Fundstelle | Verhalten |
+| Route | Location | Behaviour |
 |---|---|---|
-| Mehrere `subagent`-Calls in einem Step | `Step.java` + `SubagentParallelTest.twoSubagentCallsRunConcurrently…` | **Parallel**, begrenzt durch globales Semaphore |
-| `subagent(tasks=[...])` | `SubagentTool.executeBatch` (`SubagentTool.java:136–162`) | **Sequentiell und fail-fast** |
-| Globales Subagent-Limit | `Engine.java:2329–2333` | `MAX_CONCURRENT_SUBAGENTS = 4` |
-| Depth-Limit | `Engine.java:2492–2495` | max. 2 |
-| Background-Tasks | `BackgroundTasks.java` | In-Memory, virtual Threads, thread-safe |
-| Parent-Token-Accumulation | `Engine.runSubagent` | Read-Modify-Write auf `SessionStore` – **nicht atomar** |
+| Multiple `subagent` calls in one step | `Step.java` + `SubagentParallelTest.twoSubagentCallsRunConcurrently…` | **parallel**, bounded by the global semaphore |
+| `subagent(tasks=[...])` | `SubagentTool.executeBatch` (`SubagentTool.java:136–162`) | **sequential and fail-fast** |
+| Global subagent limit | `Engine.java:2329–2333` | `MAX_CONCURRENT_SUBAGENTS = 4` |
+| Depth limit | `Engine.java:2492–2495` | max. 2 |
+| Background tasks | `BackgroundTasks.java` | in-memory, virtual threads, thread-safe |
+| Parent token accumulation | `Engine.runSubagent` | read-modify-write on `SessionStore` — **not atomic** |
 
-**Widerspruch:** `docs/guides/Subagent-Delegation.md` §9/§11 beschreibt
-`tasks[]` als **parallel** mit Partial Results. Der Code und
-`SubagentParallelTest.batchTasksRunSequentially…` sagen aktuell
-**sequentiell, fail-fast**.
+**Contradiction:** `docs/guides/Subagent-Delegation.md` §9/§11 describes
+`tasks[]` as **parallel** with partial results. The code and
+`SubagentParallelTest.batchTasksRunSequentially…` currently say
+**sequential, fail-fast**.
 
 ---
 
-## 3. Zielbild
+## 3. Target picture
 
-### 3.1 Leitentscheidungen
+### 3.1 Guiding decisions
 
-| ID | Entscheidung | Begründung |
+| ID | Decision | Rationale |
 |---|---|---|
-| D1 | `tasks[]` bleibt **standardmäßig sequentiell** | Rückwärtskompatibilität, deterministisches Fail-fast |
-| D2 | Paralleler Batch nur über **opt-in** `parallel=true` | Kein stilles Semantik-Change; bestehende Tests bleiben gültig |
-| D3 | Paralleler Batch liefert **Partial Results** | Ein fehlgeschlagener Task soll die anderen nicht blockieren |
-| D4 | Ausgabe bleibt **index-stabil** | Ergebnisreihenfolge unabhängig von Fertigstellungsreihenfolge |
-| D5 | Fan-out wird durch das bestehende **globale Subagent-Semaphore (4)** begrenzt | Keine Überlastung; kein neues konkurrierendes Limit |
-| D6 | Token-Accumulation wird **serialisiert** | Verhindert Lost Updates bei parallelen Child-Runs |
-| D7 | `background=true` und `tasks[]` bleiben zunächst getrennt | Keine implizite Semantikänderung; background ist weiterhin Single-Task |
+| D1 | `tasks[]` stays **sequential by default** | backwards compatibility, deterministic fail-fast |
+| D2 | parallel batch only via **opt-in** `parallel=true` | no silent semantic change; existing tests stay valid |
+| D3 | parallel batch returns **partial results** | one failing task must not block the others |
+| D4 | output stays **index-stable** | result order independent of completion order |
+| D5 | fan-out bounded by the existing **global subagent semaphore (4)** | no overload; no new competing limit |
+| D6 | token accumulation is **serialised** | prevents lost updates with parallel child runs |
+| D7 | `background=true` and `tasks[]` remain separate initially | no implicit semantic change; background stays single-task |
 
-### 3.2 Neue Tool-Signatur (geplant)
+### 3.2 New tool signature (planned)
 
 ```json
 {
@@ -85,272 +84,270 @@ Optional kann der Cap konfigurierbar gemacht werden (siehe WP 5).
 }
 ```
 
-- `parallel` ist optional, Default `false`.
-- Ohne `tasks[]` bleibt `parallel` wirkungslos (Single-Task-Verhalten).
-- `background` und `tasks[]` schließen sich weiterhin aus.
+- `parallel` is optional, default `false`.
+- Without `tasks[]`, `parallel` has no effect (single-task behaviour).
+- `background` and `tasks[]` remain mutually exclusive.
 
 ---
 
-## 4. Arbeitspakete
+## 4. Work packages
 
-### WP 1 – Token-Accumulation thread-sicher machen (Voraussetzung)
+### WP 1 – Make token accumulation thread-safe (prerequisite)
 
-**Problem:** `Engine.runSubagent` liest `SessionInfo` des Parents, addiert
-Tokens und ruft `sessions.put(...)`. Zwei parallele Subagents können sich
-gegenseitig überschreiben.
+**Problem:** `Engine.runSubagent` reads the parent's `SessionInfo`, adds
+tokens and calls `sessions.put(...)`. Two parallel subagents can overwrite
+each other.
 
-**Änderung:**
-- In `Engine` einen dedizierten `ReentrantLock` (oder eine schmale
-  Lock-Struktur pro Parent) einführen.
+**Change:**
+- Introduce a dedicated `ReentrantLock` (or a narrow lock structure per parent)
+  in `Engine`.
 - Helper `recordSubagentUsage(SessionId parent, int input, int output)`:
-  - Lock acquire
+  - acquire lock
   - `sessions.info(parent)`
-  - neues `SessionInfo` mit addierten Tokens
+  - new `SessionInfo` with added tokens
   - `sessions.put(...)`
-  - Lock release
-- Kein `synchronized` auf `SessionId`, da `SessionId` kein kanonisches
-  Instanz-Objekt pro Wert ist.
+  - release lock
+- No `synchronized` on `SessionId`, since `SessionId` is not a canonical
+  instance per value.
 
-**Alternativ (sauberer, aber größer):** `SessionStore` um eine atomare
-`addTokens(SessionId, TokenCount)`-Operation erweitern. Das erfordert
-Anpassungen in `InMemorySessionStore`, `AbstractJdbcSessions` und ggf.
-weiteren Implementierungen. Für den MVP reicht der Lock in `Engine`.
+**Alternative (cleaner but larger):** extend `SessionStore` with an atomic
+`addTokens(SessionId, TokenCount)` operation. That requires changes in
+`InMemorySessionStore`, `AbstractJdbcSessions` and possibly further
+implementations. For the MVP the lock in `Engine` suffices.
 
-**Akzeptanz:** Zwei parallele Subagent-Runs addieren ihre Tokens korrekt.
+**Acceptance:** two parallel subagent runs add their tokens correctly.
 
 ---
 
-### WP 2 – `SubagentTool` um opt-in parallelen Batch erweitern
+### WP 2 – extend `SubagentTool` with opt-in parallel batch
 
-**Datei:** `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/SubagentTool.java`
+**File:** `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/SubagentTool.java`
 
 **2.1 Schema**
-- `parallel` als optionales `bool` in `definition(...)` ergänzen.
-- Bestehende Felder unverändert lassen.
+- Add `parallel` as an optional `bool` in `definition(...)`.
+- Leave existing fields unchanged.
 
-**2.2 Ausführung**
-- `executeBatch(...)` in zwei Pfade teilen:
-  - `executeBatchSequential(...)` – exakt heutiges Verhalten.
-  - `executeBatchParallel(...)` – neuer Pfad.
-- Gemeinsame Hilfsmethode `runTask(runner, permissionGate, tasksRegistry, task, context, index)`,
-  die einen einzelnen Task ausführt und ein `TaskOutcome` liefert:
+**2.2 Execution**
+- Split `executeBatch(...)` into two paths:
+  - `executeBatchSequential(...)` – exactly current behaviour.
+  - `executeBatchParallel(...)` – new path.
+- Common helper `runTask(runner, permissionGate, tasksRegistry, task, context, index)`
+  that executes a single task and returns a `TaskOutcome`:
   ```java
   record TaskOutcome(int index, String name, String agent,
                      ToolOutcome outcome, TokenCount usage) {}
   ```
-- Im parallelen Pfad:
-  - `ExecutorService` mit Virtual Threads (statisch oder pro Aufruf).
-  - `Semaphore` mit `Math.min(tasks.size(), MAX_BATCH_PARALLEL)`.
-  - `Future<TaskOutcome>` pro Task; `invokeAll` oder manuelles `submit`.
-  - Ergebnisse in ein Array an Index-Position schreiben.
-  - Bei `InterruptedException`: alle Futures canceln, Interrupt restaurieren,
-    verbleibende Tasks als `cancelled` markieren.
-- Im sequentiellen Pfad bleibt das bisherige Fail-fast erhalten.
+- In the parallel path:
+  - `ExecutorService` with virtual threads (static or per call).
+  - `Semaphore` with `Math.min(tasks.size(), MAX_BATCH_PARALLEL)`.
+  - `Future<TaskOutcome>` per task; `invokeAll` or manual `submit`.
+  - write results into an array at index position.
+  - on `InterruptedException`: cancel all futures, restore interrupt,
+    mark remaining tasks as `cancelled`.
+- The sequential path keeps the existing fail-fast behaviour.
 
-**2.3 Ergebnisformat (parallel)**
+**2.3 Result format (parallel)**
 ```
 source-1: ok
-source-2: failed: <fehlermeldung>
+source-2: failed: <error message>
 ```
 - Metadata:
-  - `tasks`: Anzahl gesamt
-  - `succeeded`: Anzahl erfolgreich
-  - `failed`: Anzahl fehlgeschlagen
-  - `tokens`: Summe der Task-Tokens
-- Rückgabe ist `ToolOutcome.Ok`, solange der Batch selbst ausgeführt werden
-  konnte. Einzelne Task-Fehler stehen im Text und in der Metadata.
-- Optional: `ToolOutcome.Failed`, wenn **alle** Tasks fehlschlagen (separate
-  Entscheidung, siehe § 8).
+  - `tasks`: total count
+  - `succeeded`: number succeeded
+  - `failed`: number failed
+  - `tokens`: sum of task tokens
+- Return is `ToolOutcome.Ok` as long as the batch itself could execute.
+  Individual task failures are in the text and metadata.
+- Optional: `ToolOutcome.Failed` if **all** tasks fail (separate decision,
+  see § 8).
 
 **2.4 Permission**
-- Jeder Task durchläuft weiterhin den Permission-Check mit `action=subagent`
-  und `agent=<agent>`.
-- Im parallelen Modus blockiert ein denied Task nur sich selbst; im
-  sequentiellen Modus bleibt fail-fast.
+- Each task still runs the permission check with `action=subagent`
+  and `agent=<agent>`.
+- In parallel mode a denied task only blocks itself; in sequential mode
+  fail-fast remains.
 
 **2.5 Cancellation**
-- `Future.cancel(true)` für noch laufende Tasks.
-- `BackgroundTasks`-Einträge werden bei Abbruch auf `CANCELLED` gesetzt.
-- Dokumentieren: Ein laufender `SubagentRunner` muss Interrupts beachten;
-  andernfalls bleibt der Thread bis zum natürlichen Ende aktiv.
+- `Future.cancel(true)` for still-running tasks.
+- `BackgroundTasks` entries are set to `CANCELLED` on abort.
+- Document: a running `SubagentRunner` must respect interrupts;
+  otherwise the thread stays active until its natural end.
 
 ---
 
-### WP 3 – `Engine`-Wiring und Concurrency
+### WP 3 – `Engine` wiring and concurrency
 
-**Datei:** `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java`
+**File:** `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java`
 
-- Globales `subagentSemaphore` bleibt die harte Obergrenze (4).
-- Paralleler Batch darf **nicht** zusätzlich mehr als 4 Subagents gleichzeitig
-  starten. Deshalb:
-  - Batch-Semaphore auf `min(tasks, MAX_CONCURRENT_SUBAGENTS)` setzen, oder
-  - direkt das globale Semaphore verwenden (einfacher, aber weniger lokal
-    begrenzt).
-- Empfehlung: lokales `Semaphore` mit `MAX_BATCH_PARALLEL = 4` und zusätzlich
-  das globale Semaphore in `runSubagent`. Doppelte Begrenzung ist bewusst:
-  - lokal: begrenzt die Thread-Erzeugung im Batch,
-  - global: schützt alle Sessions und verschachtelte Subagents.
-- `MAX_CONCURRENT_SUBAGENTS` optional konfigurierbar machen
-  (`engine.subagent.max-concurrency`), Default 4. Das ist optional und kann
-  in einem späteren WP erfolgen.
+- The global `subagentSemaphore` remains the hard upper bound (4).
+- A parallel batch may **not** additionally start more than 4 subagents at
+  once. Therefore:
+  - set the batch semaphore to `min(tasks, MAX_CONCURRENT_SUBAGENTS)`, or
+  - use the global semaphore directly (simpler, but less locally bounded).
+- Recommendation: a local `Semaphore` with `MAX_BATCH_PARALLEL = 4` plus the
+  global semaphore inside `runSubagent`. Double bounding is deliberate:
+  - local: bounds thread creation in the batch,
+  - global: protects all sessions and nested subagents.
+- Optionally make `MAX_CONCURRENT_SUBAGENTS` configurable
+  (`engine.subagent.max-concurrency`, default 4). Optional and deferrable
+  to a later WP.
 
 ---
 
 ### WP 4 – Tests
 
-**Unit-Tests (`engine/src/test/.../subagent/`)**
+**Unit tests (`engine/src/test/.../subagent/`)**
 
-| Test | Zweck |
+| Test | Purpose |
 |---|---|
-| `SubagentToolParallelBatchTest.twoTasksRunConcurrently` | `maxActive == 2` bei `parallel=true` |
-| `...preservesIndexOrder` | Ausgabe bleibt `source-1`, `source-2`, auch bei umgekehrter Fertigstellung |
-| `...partialFailureDoesNotAbortOthers` | Task 1 wirft, Task 2 liefert trotzdem `ok` |
-| `...permissionDeniedOnlyAffectsTask` | Ein denied Task, andere laufen weiter |
-| `...sequentialRemainsDefault` | Ohne `parallel` weiterhin `maxActive == 1` und fail-fast |
-| `...cancelsRemainingOnInterrupt` | Interrupt → verbleibende Tasks `cancelled` |
-| `SubagentParallelTest` | bestehenden Sequential-Test behalten; neuen Parallel-Test ergänzen |
+| `SubagentToolParallelBatchTest.twoTasksRunConcurrently` | `maxActive == 2` with `parallel=true` |
+| `...preservesIndexOrder` | output stays `source-1`, `source-2` even with reversed completion |
+| `...partialFailureDoesNotAbortOthers` | task 1 throws, task 2 still returns `ok` |
+| `...permissionDeniedOnlyAffectsTask` | one denied task, others continue |
+| `...sequentialRemainsDefault` | without `parallel` still `maxActive == 1` and fail-fast |
+| `...cancelsRemainingOnInterrupt` | interrupt → remaining tasks `cancelled` |
+| `SubagentParallelTest` | keep the existing sequential test; add a parallel test |
 
-**Engine-Test**
+**Engine test**
 
-| Test | Zweck |
+| Test | Purpose |
 |---|---|
-| `EngineSubagentUsageTest.concurrentRunsAccumulateTokens` | Zwei parallele `runSubagent`-Aufrufe → Parent-Tokens = Summe |
+| `EngineSubagentUsageTest.concurrentRunsAccumulateTokens` | two parallel `runSubagent` calls → parent tokens = sum |
 
-**E2E-Tests**
+**E2E tests**
 
-- Bestehenden Plan `/home/torsten/.opencode/plan/e2e-subagent-parallel-tests.md`
-  erweitern:
-  - Variante B (Batch) einmal mit `parallel=false` (sequentiell, fail-fast)
-  - Variante B (Batch) einmal mit `parallel=true` (parallel, Partial Results)
-- FakeLlm muss `parallel` im Tool-Input korrekt durchreichen.
+- Extend the existing plan `/home/torsten/.opencode/plan/e2e-subagent-parallel-tests.md`:
+  - variant B (batch) once with `parallel=false` (sequential, fail-fast)
+  - variant B (batch) once with `parallel=true` (parallel, partial results)
+- FakeLlm must pass `parallel` through in the tool input correctly.
 
 **Regression**
-- Alle bestehenden Engine-Tests müssen grün bleiben.
-- `SubagentParallelTest.batchTasksRunSequentially…` bleibt als Default-Test
-  erhalten.
+
+- All existing engine tests must stay green.
+- `SubagentParallelTest.batchTasksRunSequentially…` stays as the default test.
 
 ---
 
-### WP 5 – Optionale Härtung der Tool-Parallelität
+### WP 5 – Optional hardening of tool parallelism
 
-Diese Punkte sind **nicht Voraussetzung** für WP 1–4, aber sinnvoll:
+These items are **not a prerequisite** for WP 1–4 but worthwhile:
 
-1. **Konfigurierbarer Cap**
-   - `MAX_PARALLEL_TOOLS` aus `Step` in `QocEngine.EngineConfig` oder
-     `EngineConfig` verschieben (`engine.step.max-parallel-tools`, Default 8,
-     Wertebereich 1–32).
-   - `Step` bekommt den Wert per Konstruktor oder Konfigurationsobjekt.
-2. **Metriken/Logging**
-   - Anzahl paralleler Calls, Wartezeit auf Semaphore, Queue-Länge.
-3. **Dokumentation**
-   - `docs/engineering/Core.md` X-3 mit tatsächlichem Default und
-     Konfigurationsweg aktualisieren.
+1. **Configurable cap**
+   - Move `MAX_PARALLEL_TOOLS` from `Step` into `QocEngine.EngineConfig` or
+     `EngineConfig` (`engine.step.max-parallel-tools`, default 8,
+     range 1–32).
+   - `Step` receives the value via constructor or configuration object.
+2. **Metrics/logging**
+   - Number of parallel calls, wait time on the semaphore, queue length.
+3. **Documentation**
+   - Update `docs/engineering/Core.md` X-3 with the actual default and the
+     configuration path.
 
 ---
 
-## 5. Datei-Änderungsliste (geplant)
+## 5. File change list (planned)
 
-| Datei | Änderung |
+| File | Change |
 |---|---|
-| `engine/.../runtime/tool/subagent/SubagentTool.java` | `parallel`-Flag, Batch-Split, Parallel-Pfad, Partial Results |
-| `quarkus/.../http/Engine.java` | Token-Accumulation-Lock, ggf. Batch-Limit, ggf. Config |
-| `engine/.../runtime/step/Step.java` | nur falls WP 5 (konfigurierbarer Cap) umgesetzt wird |
-| `engine/src/test/.../subagent/SubagentToolParallelBatchTest.java` | neu |
-| `engine/src/test/.../subagent/SubagentParallelTest.java` | Default-Test behalten, Parallel-Test ergänzen |
-| `quarkus/src/test/.../EngineSubagentUsageTest.java` | neu (Token-Race) |
-| `docs/guides/Subagent-Delegation.md` | §9/§11 an tatsächliches Verhalten angleichen |
-| `docs/engineering/Async-use.md` | Known Gaps / Status aktualisieren |
-| `.ai/FACTS.md`, `.ai/ARCHITECTURE.md` | nach Umsetzung chronologisch ergänzen |
+| `engine/.../runtime/tool/subagent/SubagentTool.java` | `parallel` flag, batch split, parallel path, partial results |
+| `quarkus/.../http/Engine.java` | token accumulation lock, optional batch limit, optional config |
+| `engine/.../runtime/step/Step.java` | only if WP 5 (configurable cap) is implemented |
+| `engine/src/test/.../subagent/SubagentToolParallelBatchTest.java` | new |
+| `engine/src/test/.../subagent/SubagentParallelTest.java` | keep default test, add parallel test |
+| `quarkus/src/test/.../EngineSubagentUsageTest.java` | new (token race) |
+| `docs/guides/Subagent-Delegation.md` | align §9/§11 with actual behaviour |
+| `docs/engineering/Async-use.md` | update known gaps / status |
+| `.ai/FACTS.md`, `.ai/ARCHITECTURE.md` | append chronologically after implementation |
 
 ---
 
-## 6. Rollout / Phasen
+## 6. Rollout / phases
 
-| Phase | Inhalt | Abhängigkeit |
+| Phase | Content | Dependency |
 |---|---|---|
-| **Phase 0** | Baseline: `mvn test` grün, bestehende Tests erfassen | – |
-| **Phase 1** | WP 1 (Token-Lock) + Test | unabhängig, risikoarm |
-| **Phase 2** | WP 2 + WP 3 (opt-in paralleler Batch) + Unit-Tests | WP 1 |
-| **Phase 3** | E2E-Tests, Doku-Angleichung | WP 2 |
-| **Phase 4** | Optional: WP 5 (konfigurierbarer Cap), Metriken | WP 2 |
+| **Phase 0** | Baseline: `mvn test` green, capture existing tests | – |
+| **Phase 1** | WP 1 (token lock) + test | independent, low risk |
+| **Phase 2** | WP 2 + WP 3 (opt-in parallel batch) + unit tests | WP 1 |
+| **Phase 3** | E2E tests, documentation alignment | WP 2 |
+| **Phase 4** | Optional: WP 5 (configurable cap), metrics | WP 2 |
 
-**Empfehlung:** `parallel=true` zunächst nicht als Default aktivieren.
-Erst nach E2E- und Lasttests entscheiden, ob der Default geändert wird.
+**Recommendation:** do not enable `parallel=true` by default. Decide after E2E
+and load tests whether to change the default.
 
 ---
 
-## 7. Risiken und Gegenmaßnahmen
+## 7. Risks and countermeasures
 
-| Risiko | Auswirkung | Gegenmaßnahme |
+| Risk | Impact | Countermeasure |
 |---|---|---|
-| Lost Update bei Parent-Tokens | Falsche Kosten/Usage | WP 1: Lock um Read-Modify-Write |
-| Nicht thread-safer `SessionStore` | Korrupte Session-Infos | WP 1 + gezielter Concurrency-Test |
-| Überlastung durch zu viele Subagents | Provider-Rate-Limits, Speicher | Globales Semaphore (4) + lokales Batch-Limit |
-| Nicht-deterministische Fehlerreihenfolge | Verwirrende Tool-Ausgaben | Index-stabile Aggregation, Partial-Result-Format |
-| Interrupt wird vom Runner ignoriert | Tasks laufen weiter | Dokumentieren; Runner muss kooperativ sein; `Future.cancel(true)` |
-| Semantikänderung für bestehende Nutzer | Regression | Opt-in `parallel=false` als Default; bestehende Tests behalten |
-| `background` + `tasks[]` | Unklare Semantik | Weiterhin ausschließen, klar dokumentieren |
+| Lost update on parent tokens | wrong cost/usage | WP 1: lock around read-modify-write |
+| Non-thread-safe `SessionStore` | corrupted session info | WP 1 + targeted concurrency test |
+| Overload from too many subagents | provider rate limits, memory | global semaphore (4) + local batch limit |
+| Non-deterministic error ordering | confusing tool output | index-stable aggregation, partial-result format |
+| Interrupt ignored by runner | tasks keep running | document; runner must be cooperative; `Future.cancel(true)` |
+| Semantic change for existing users | regression | opt-in `parallel=false` as default; keep existing tests |
+| `background` + `tasks[]` | unclear semantics | still exclude, document clearly |
 
 ---
 
-## 8. Entscheidungen (umgesetzt)
+## 8. Decisions (implemented)
 
-1. **Default von `parallel`:** `false`. Bestehende Aufrufer bleiben
-   sequentiell und fail-fast.
-2. **Rückgabe bei komplettem Batch-Fehler:** Alle Tasks fehlgeschlagen →
-   `ToolOutcome.Failed` (`batch_failed`); Teilfehler → `ToolOutcome.Ok` mit
-   `succeeded`/`failed`-Metadata.
-3. **Batch-Limit:** lokales `Semaphore(4)` (`MAX_PARALLEL_BATCH`) plus das
-   bestehende globale Subagent-Semaphore (4).
-4. **Konfigurierbarkeit:** `MAX_PARALLEL_TOOLS` und
-   `MAX_CONCURRENT_SUBAGENTS` bleiben vorerst hart kodiert (optionales WP 5).
-5. **DAG-Scheduler:** weiterhin nicht Teil dieses Plans.
-
----
-
-## 9. Akzeptanzkriterien
-
-- [x] `mvn test` in `qoc/` ist grün.
-- [x] Ohne `parallel` verhält sich `tasks[]` exakt wie bisher
-      (sequentiell, fail-fast, stabile Reihenfolge).
-- [x] Mit `parallel=true` laufen unabhängige Tasks nachweislich gleichzeitig
-      (`maxActive > 1`).
-- [x] Die Ausgabe bleibt index-stabil, unabhängig von der Fertigstellungsreihenfolge.
-- [x] Ein fehlgeschlagener Task bricht die anderen im parallelen Modus nicht ab.
-- [x] Das globale Subagent-Limit (4) wird nie überschritten.
-- [x] Parent-Tokens sind bei parallelen Runs korrekt summiert.
-- [x] Bestehende Tests und die 80-%-JaCoCo-Hürde bleiben erfüllt.
-- [x] Doku beschreibt Default- und Opt-in-Verhalten korrekt.
+1. **Default of `parallel`:** `false`. Existing callers stay
+   sequential and fail-fast.
+2. **Return on complete batch failure:** all tasks failed →
+   `ToolOutcome.Failed` (`batch_failed`); partial failures → `ToolOutcome.Ok` with
+   `succeeded`/`failed` metadata.
+3. **Batch limit:** local `Semaphore(4)` (`MAX_PARALLEL_BATCH`) plus the
+   existing global subagent semaphore (4).
+4. **Configurability:** `MAX_PARALLEL_TOOLS` and
+   `MAX_CONCURRENT_SUBAGENTS` stay hard-coded for now (optional WP 5).
+5. **DAG scheduler:** still not part of this plan.
 
 ---
 
-## 11. Umsetzungsnachweis (2026-11-23)
+## 9. Acceptance criteria
 
-- `SubagentTool`: `parallel`-Schema, `executeBatchParallel`,
-  `MAX_PARALLEL_BATCH = 4`, Partial Results, index-stabile Ausgabe,
-  `background=false`-Pfad unverändert.
-- `Engine`: `accumulateSubagentUsage(...)` serialisiert den
-  Read-Modify-Write der Parent-Tokens über einen `ReentrantLock`.
+- [x] `mvn test` in `qoc/` is green.
+- [x] Without `parallel`, `tasks[]` behaves exactly as before
+  (sequential, fail-fast, stable order).
+- [x] With `parallel=true`, independent tasks run demonstrably concurrently
+  (`maxActive > 1`).
+- [x] Output stays index-stable, independent of completion order.
+- [x] One failing task does not abort the others in parallel mode.
+- [x] The global subagent limit (4) is never exceeded.
+- [x] Parent tokens are summed correctly on parallel runs.
+- [x] Existing tests and the 80 % JaCoCo hurdle stay satisfied.
+- [x] Documentation describes default and opt-in behaviour correctly.
+
+---
+
+## 11. Implementation evidence (2026-11-23)
+
+- `SubagentTool`: `parallel` schema, `executeBatchParallel`,
+  `MAX_PARALLEL_BATCH = 4`, partial results, index-stable output,
+  `background=false` path unchanged.
+- `Engine`: `accumulateSubagentUsage(...)` serialises the
+  read-modify-write of parent tokens via a `ReentrantLock`.
 - Tests:
-  - `SubagentToolParallelBatchTest` (8 Tests: Parallelität, Reihenfolge,
-    Partial Failure, All-Fail, Permission, Default-Sequenz, Validierung,
-    Interrupt).
-  - `EngineSubagentUsageTest` (2 Tests: keine Lost Updates, No-Ops).
-  - `ParallelSubagentE2ETest` erweitert um `parallel=true`-Batch
-    (2 Tests).
-- Verifikation:
-  - `mvn test` (Root): BUILD SUCCESS.
-  - `mvn -pl engine verify`: 1332 Tests, 0 Failures, 9 skipped,
+  - `SubagentToolParallelBatchTest` (8 tests: parallelism, ordering,
+    partial failure, all-fail, permission, default sequencing, validation,
+    interrupt).
+  - `EngineSubagentUsageTest` (2 tests: no lost updates, no-ops).
+  - `ParallelSubagentE2ETest` extended with a `parallel=true` batch
+    (2 tests).
+- Verification:
+  - `mvn test` (root): BUILD SUCCESS.
+  - `mvn -pl engine verify`: 1332 tests, 0 failures, 9 skipped,
     JaCoCo ≥ 80 %.
-  - Quarkus: 146 Tests, 0 Failures, 23 skipped.
-- Optionales WP 5 (konfigurierbare Caps, Metriken) bleibt offen.
+  - Quarkus: 146 tests, 0 failures, 23 skipped.
+- Optional WP 5 (configurable caps, metrics) remains open.
 
 ---
 
-## 10. Nicht Teil dieses Plans
+## 10. Not part of this plan
 
-- DAG-Scheduler mit `dependsOn`, `WAITING/READY/BLOCKED`, Result-Interpolation.
-- Durable Background-Tasks über Neustarts hinweg.
-- Remote Worker Pool / MCP-Routing (`SubagentRouter`, `WorkerRegistry`).
-- Änderungen an `oc/` (externer Referenz-Checkout).
-- Implementierung selbst – dieser Plan beschreibt nur die Umsetzung.
+- DAG scheduler with `dependsOn`, `WAITING/READY/BLOCKED`, result interpolation.
+- Durable background tasks across restarts.
+- Remote worker pool / MCP routing (`SubagentRouter`, `WorkerRegistry`).
+- Changes in `oc/` (external reference checkout).
+- The implementation itself – this plan only describes the implementation.

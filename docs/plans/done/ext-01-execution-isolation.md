@@ -1,170 +1,170 @@
-# Erweiterung: Execution Isolation (Sandbox)
+# Extension: Execution Isolation (Sandbox)
 
-**Wofür:** QOC führt Shell, Dateien und Prozesse heute auf dem Host aus. Permissions und Shell-Scanner sind keine Isolation. Diese Erweiterung fügt eine **optionale, per Session/containerisierte Ausführungsumgebung** hinzu, ohne den Standardpfad (lokale Ausführung) zu verändern.
+**Purpose:** Today QOC runs shell, files and processes on the host. Permissions and the shell scanner are not isolation. This extension adds an **optional, per session/containerized execution environment** without changing the default path (local execution).
 
-**Gewinn:** Untrusted Agenten-Code (Shell, Build, Tests, MCP-stdio-Server) läuft isoliert mit Resource-Limits, eingeschränktem Netzwerk und sauberem Cleanup. Trusted-Developer-Workflows bleiben unverändert schnell. QOC wird als sichere Runtime für fremden Code einsetzbar, ohne das bestehende Sicherheitsmodell zu ersetzen.
+**Gain:** Untrusted agent code (shell, build, tests, MCP-stdio servers) runs isolated with resource limits, restricted network and clean cleanup. Trusted developer workflows remain unchanged and fast. QOC becomes usable as a secure runtime for foreign code without replacing the existing security model.
 
 ---
 
-## 1. Prinzip: Optionalität
+## 1. Principle: optionality
 
-- **Default `local`** = heutiges Verhalten, keine Regression.
-- Sandbox ist ein **Adapter hinter bestehenden Ports**, kein neuer Core-Pfad.
-- Der Core kennt keine Sandbox; er erhält einfach einen `ProcessRunner`/`FileSystem`. Welcher Adapter gewählt wird, ist eine **Wiring-Entscheidung** (Quarkus-Startup/CLI), nicht eine Core-Entscheidung.
-- Aktivierung per Konfiguration; deaktiviert = exakt heutiges Verhalten.
-- Permissions, Shell-Scanner und OS-Hardening bleiben bestehen und wirken **zusätzlich** zur Sandbox (Defense in Depth).
+- **Default `local`** = current behaviour, no regression.
+- The sandbox is an **adapter behind existing ports**, not a new core path.
+- The core knows no sandbox; it simply receives a `ProcessRunner`/`FileSystem`. Which adapter is chosen is a **wiring decision** (Quarkus startup/CLI), not a core decision.
+- Activation via configuration; disabled = exactly current behaviour.
+- Permissions, shell scanner and OS hardening remain and act **in addition to** the sandbox (defense in depth).
 
-## 2. Betroffene Ports (keine neuen Core-Ports nötig)
+## 2. Affected ports (no new core ports needed)
 
-| Port | Sandbox-Adapter |
+| Port | Sandbox adapter |
 |---|---|
 | `core/port/world/ProcessRunner` | `SandboxedProcessRunner` |
 | `core/port/world/FileSystem` | `SandboxedFileSystem` |
-| `core/port/world/HttpTransport` | `EgressProxy` (Allowlist/Proxy) |
+| `core/port/world/HttpTransport` | `EgressProxy` (allowlist/proxy) |
 | `core/port/world/RemoteShell` | `SandboxedRemoteShell` (optional) |
 
-Optionaler neuer Port `ExecutionEnvironment` nur, wenn Lifecycle (create/destroy/checkpoint) nicht über die bestehenden Ports ausdrückbar ist. Bevorzugt: Lifecycle im Adapter kapseln, Core bleibt unberührt.
+Optional new port `ExecutionEnvironment` only if lifecycle (create/destroy/checkpoint) cannot be expressed through the existing ports. Preferred: encapsulate lifecycle in the adapter, core stays untouched.
 
-## 3. Architektur
+## 3. Architecture
 
-### 3.1 Neues Adapter-Paket
+### 3.1 New adapter package
 
-`adapter/sandbox/` (neu, optional, eigenes Submodul möglich):
+`adapter/sandbox/` (new, optional, own submodule possible):
 
-- `SandboxedProcessRunner` – implementiert `ProcessRunner`
-- `SandboxedFileSystem` – implementiert `FileSystem`
-- `EgressProxy` / `NetworkPolicy` – für `HttpTransport`
+- `SandboxedProcessRunner` – implements `ProcessRunner`
+- `SandboxedFileSystem` – implements `FileSystem`
+- `EgressProxy` / `NetworkPolicy` – for `HttpTransport`
 - `SandboxLifecycle` – create/destroy/checkpoint/reconcile
-- `SandboxConfig` – Konfiguration
+- `SandboxConfig` – configuration
 
-### 3.2 Modi
+### 3.2 Modes
 
-| Modus | Beschreibung |
+| Mode | Description |
 |---|---|
-| `local` (Default) | Heutige Adapter, keine Isolation. |
-| `container` | Rootless Podman pro Session, Workspace-Mount, Resource-Limits. |
-| `microvm` (später) | QEMU/KVM-Sandboxes für stärkere Isolation. |
+| `local` (Default) | Current adapters, no isolation. |
+| `container` | Rootless Podman per session, workspace mount, resource limits. |
+| `microvm` (later) | QEMU/KVM sandboxes for stronger isolation. |
 
-### 3.3 Lebenszyklus
+### 3.3 Lifecycle
 
-- Container pro Session oder pro Execution (konfigurierbar).
-- Workspace als Bind-Mount (read/write) oder Kopie.
-- Cleanup bei Session-Ende, Timeout oder Crash (best-effort + Reconciler).
-- Checkpoints optional (Container-Snapshot oder Workspace-Snapshot).
+- Container per session or per execution (configurable).
+- Workspace as bind mount (read/write) or copy.
+- Cleanup on session end, timeout or crash (best-effort + reconciler).
+- Checkpoints optional (container snapshot or workspace snapshot).
 
-### 3.4 Egress-Policy
+### 3.4 Egress policy
 
-- `outbound-only` (Default im Sandbox-Modus): nur ausgehende Verbindungen, Host-Allowlist.
-- `none`: kein Netzwerk.
-- `allowlist`: explizite Liste erlaubter Hosts.
-- Umsetzung über Proxy oder Container-Netzwerk-Policy; `HttpTransport`-Adapter routet über den Proxy.
+- `outbound-only` (default in sandbox mode): only outgoing connections, host allowlist.
+- `none`: no network.
+- `allowlist`: explicit list of allowed hosts.
+- Implemented via proxy or container network policy; the `HttpTransport` adapter routes through the proxy.
 
-### 3.5 Tool-Kompatibilität
+### 3.5 Tool compatibility
 
-- **PTY:** Container mit TTY-Unterstützung.
-- **Background-Prozesse:** Container lebt, bis die Session endet.
-- **MCP stdio:** Server als Prozess im Container oder als Sidecar.
-- **Worktrees/Git:** Workspace-Mount + Git im Container.
-- **Secrets:** über Env/File-Mount injiziert, nie ins Image.
+- **PTY:** container with TTY support.
+- **Background processes:** container lives until the session ends.
+- **MCP stdio:** server as process in the container or as sidecar.
+- **Worktrees/Git:** workspace mount + Git in the container.
+- **Secrets:** injected via env/file mount, never into the image.
 
-## 4. Wo in QOC
+## 4. Where in QOC
 
-| Ort | Änderung |
+| Location | Change |
 |---|---|
-| `adapter/sandbox/*` | **Neu.** Alle Sandbox-Adapter. |
-| Quarkus-Startup / CLI | Adapter-Auswahl anhand von `qoc.sandbox.mode`; `ToolDependencies` erhält sandboxed Adapter. |
+| `adapter/sandbox/*` | **New.** All sandbox adapters. |
+| Quarkus startup / CLI | Adapter selection based on `qoc.sandbox.mode`; `ToolDependencies` receives sandboxed adapter. |
 | `application.properties` / settings | `qoc.sandbox.mode`, `qoc.sandbox.image`, `qoc.sandbox.network`, `qoc.sandbox.cpu`, `qoc.sandbox.memory`, `qoc.sandbox.timeout`. |
-| Tests | Contract-Tests gegen Port-Interfaces + Isolationstests (Escape, Egress, Secret-Leak, Cleanup). |
-| `core`, `runtime`, `workflow-runner` | **Keine Änderung.** |
+| Tests | Contract tests against port interfaces + isolation tests (escape, egress, secret leak, cleanup). |
+| `core`, `runtime`, `workflow-runner` | **No change.** |
 
-## 5. Phasen
+## 5. Phases
 
-1. **Phase 1:** Container-Modus (rootless Podman) + Workspace-Mount.
-2. **Phase 2:** Egress-Policy (Allowlist/Proxy).
-3. **Phase 3:** Checkpoints (Workspace-Snapshot; Container-Snapshot optional).
-4. **Phase 4:** MicroVM (nur bei belegtem Bedarf).
+1. **Phase 1:** Container mode (rootless Podman) + workspace mount.
+2. **Phase 2:** Egress policy (allowlist/proxy).
+3. **Phase 3:** Checkpoints (workspace snapshot; container snapshot optional).
+4. **Phase 4:** MicroVM (only when needed).
 
-## 6. Was genau vergleichen (Experiment E4)
+## 6. What to compare (Experiment E4)
 
-Startup-Latenz, p95 Tool-Latenz, CPU/Speicher, Isolationstests (Escape, Egress, Secret-Leak), Cleanup-Zeit, Kompatibilität (PTY, Background, MCP stdio, Git).
+Startup latency, p95 tool latency, CPU/memory, isolation tests (escape, egress, secret leak), cleanup time, compatibility (PTY, background, MCP stdio, Git).
 
-## 7. Risiken
+## 7. Risks
 
-- PTY/Background/MCP-stdio-Kompatibilität.
-- Resource-Overhead und Startup-Latenz.
-- Cleanup bei Crash (Reconciler nötig).
-- Betriebskomplexität (Podman-Installation, Image-Management).
+- PTY/background/MCP-stdio compatibility.
+- Resource overhead and startup latency.
+- Cleanup on crash (reconciler needed).
+- Operational complexity (Podman installation, image management).
 
-## 8. Nicht-Ziele
+## 8. Non-goals
 
-- Keine Änderung am Permission-Modell (Permissions bleiben; Sandbox ist zusätzliche Schicht).
-- Kein Ersatz für Shell-Scanner (komplementär).
-- Kein Kubernetes-Operator (siehe kagent-Learnings).
-- Keine MicroVM in Phase 1.
+- No change to the permission model (permissions remain; sandbox is an additional layer).
+- No replacement for the shell scanner (complementary).
+- No Kubernetes operator (see kagent learnings).
+- No MicroVM in phase 1.
 
 ---
 
-## Status der Implementierung (22.11.2026)
+## Implementation status (2026-11-22)
 
-**Implementiert (Engine-Modul + Quarkus):**
-- `adapter/sandbox/SandboxConfig` (Record: mode, image, network, cpuLimit, memoryMb, timeoutSeconds, workspaceRoot, allowedHosts).
-- `adapter/sandbox/SandboxedProcessRunner` (implementiert `ProcessRunner`; Path-Guard gegen Workspace-Escape; Container-Modus mit Podman-Wrapper + Fallback auf local wenn Podman fehlt).
-- `adapter/sandbox/SandboxedProcessRunnerTest` (2 Tests: Path-Guard ablehnt Escape, local-Modus führt `echo` aus).
-- `FileSystem`-Sandboxing ist bereits durch `NioFileSystem(root)` abgedeckt (root-basierte Normalisierung).
+**Implemented (Engine module + Quarkus):**
+- `adapter/sandbox/SandboxConfig` (record: mode, image, network, cpuLimit, memoryMb, timeoutSeconds, workspaceRoot, allowedHosts).
+- `adapter/sandbox/SandboxedProcessRunner` (implements `ProcessRunner`; path guard against workspace escape; container mode with Podman wrapper + fallback to local when Podman missing).
+- `adapter/sandbox/SandboxedProcessRunnerTest` (2 tests: path guard rejects escape, local mode runs `echo`).
+- `FileSystem` sandboxing already covered by `NioFileSystem(root)` (root-based normalization).
 
-**Implementiert (zusätzlich):**
-- S1 `SandboxedFileSystem` — expliziter Path-Guard-Wrapper (adapter/sandbox/SandboxedFileSystem.java)
-- S2 `EgressProxy` — HttpTransport-Adapter mit Allowlist/None/Outbound-only (adapter/sandbox/EgressProxy.java)
-- S3 `SandboxLifecycle` — Checkpoint/Restore/Destroy (adapter/sandbox/SandboxLifecycle.java)
-- S4 `SandboxReconciler` — Orphan-Cleanup bei Crash (adapter/sandbox/SandboxReconciler.java)
-- S6 Quarkus-Wiring — Config-Properties (engine.sandbox.*) in application.properties + .env
+**Additionally implemented:**
+- S1 `SandboxedFileSystem` — explicit path-guard wrapper (adapter/sandbox/SandboxedFileSystem.java)
+- S2 `EgressProxy` — HttpTransport adapter with allowlist/none/outbound-only (adapter/sandbox/EgressProxy.java)
+- S3 `SandboxLifecycle` — checkpoint/restore/destroy (adapter/sandbox/SandboxLifecycle.java)
+- S4 `SandboxReconciler` — orphan cleanup on crash (adapter/sandbox/SandboxReconciler.java)
+- S6 Quarkus wiring — config properties (engine.sandbox.*) in application.properties + .env
 
-**Noch offen:**
-- S5 MicroVM (Phase 4, optional, nur bei belegtem Bedarf)
-- Quarkus-Startup-Hook für SandboxReconciler (best-effort, nicht wired)
-- Integrationstests (Escape, Egress, Secret-Leak, Cleanup)
+**Still open:**
+- S5 MicroVM (phase 4, optional, only when needed)
+- Quarkus startup hook for SandboxReconciler (best-effort, not wired)
+- Integration tests (escape, egress, secret leak, cleanup)
 
-## Offene Todos (detailiert)
+## Open todos (detailed)
 
-### Todo S1 – ✅ IMPLEMENTED `SandboxedFileSystem` (optional, Wrapper)
-- **Was:** Expliziter Adapter, der `FileSystem` implementiert und jeden Pfad gegen `workspaceRoot` prüft (Symlink-Traversal verhindern). Delegiert an `NioFileSystem`.
-- **Wo:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sandbox/SandboxedFileSystem.java`
-- **Wie:** Konstruktor `(SandboxConfig, FileSystem delegate)`. Jede Methode: `if (!normalized.startsWith(root)) throw new IllegalArgumentException(...)`. Delegiere an `delegate`.
-- **Warum optional:** `NioFileSystem(root)` macht das bereits implizit; expliziter Guard nur für Defense-in-Depth.
+### Todo S1 — ✅ IMPLEMENTED `SandboxedFileSystem` (optional, wrapper)
+- **What:** Explicit adapter implementing `FileSystem` and checking every path against `workspaceRoot` (prevent symlink traversal). Delegates to `NioFileSystem`.
+- **Where:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sandbox/SandboxedFileSystem.java`
+- **How:** Constructor `(SandboxConfig, FileSystem delegate)`. Every method: `if (!normalized.startsWith(root)) throw new IllegalArgumentException(...)`. Delegate to `delegate`.
+- **Why optional:** `NioFileSystem(root)` already does this implicitly; explicit guard only for defense in depth.
 
-### Todo S2 – ✅ IMPLEMENTED Egress-Policy (`EgressProxy`)
-- **Was:** `HttpTransport`-Adapter, der Requests über eine Allowlist/Proxy routet. Modi: `outbound-only` (Default), `none`, `allowlist`.
-- **Wo:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sandbox/EgressProxy.java` (implementiert `HttpTransport`).
-- **Wie:** Delegate an `JdkHttpTransport`; vor jedem Request Host gegen `allowedHosts` prüfen. Bei `none`: sofort Fehler. Bei `allowlist`: nur gelistete Hosts.
+### Todo S2 — ✅ IMPLEMENTED Egress policy (`EgressProxy`)
+- **What:** `HttpTransport` adapter routing requests through an allowlist/proxy. Modes: `outbound-only` (default), `none`, `allowlist`.
+- **Where:** `engine/src/main/java/de/augmentia/oc/engine/adapter/sandbox/EgressProxy.java` (implements `HttpTransport`).
+- **How:** Delegate to `JdkHttpTransport`; check host against `allowedHosts` before each request. On `none`: immediate error. On `allowlist`: only listed hosts.
 - **Config:** `qoc.sandbox.network`, `qoc.sandbox.allowedHosts`.
 
-### Todo S3 – ✅ IMPLEMENTED Checkpoints (`SandboxLifecycle`)
-- **Was:** Container/Workspace-Snapshot erstellen und wiederherstellen.
-- **Wo:** `adapter/sandbox/SandboxLifecycle.java`.
-- **Wie:** Workspace-Snapshot via bestehendem `SnapshotStore` (Datei-Map); Container-Snapshot via `podman commit` (optional, Phase 3). Restore: Workspace zurückschreiben + Container neu starten.
-- **Abhängigkeit:** `SnapshotStore`-Port (bereits vorhanden).
+### Todo S3 — ✅ IMPLEMENTED Checkpoints (`SandboxLifecycle`)
+- **What:** Create and restore container/workspace snapshots.
+- **Where:** `adapter/sandbox/SandboxLifecycle.java`.
+- **How:** Workspace snapshot via existing `SnapshotStore` (file map); container snapshot via `podman commit` (optional, phase 3). Restore: write workspace back + restart container.
+- **Dependency:** `SnapshotStore` port (already present).
 
-### Todo S4 – ✅ IMPLEMENTED Reconciler bei Crash
-- **Was:** Orphaned Container/Workspace nach Crash aufräumen.
-- **Wo:** `adapter/sandbox/SandboxReconciler.java` + Quarkus-Startup-Hook.
-- **Wie:** Beim Start `podman ps --filter label=qoc.session` auflisten und Container ohne aktive Session entfernen; Workspace-Verzeichnisse prüfen.
+### Todo S4 — ✅ IMPLEMENTED Reconciler on crash
+- **What:** Clean up orphaned containers/workspaces after a crash.
+- **Where:** `adapter/sandbox/SandboxReconciler.java` + Quarkus startup hook.
+- **How:** On startup list `podman ps --filter label=qoc.session` and remove containers without an active session; check workspace directories.
 
-### Todo S5 – MicroVM (Phase 4)
-- **Was:** QEMU/KVM-basierte Sandboxes.
-- **Wo:** `adapter/sandbox/MicroVmProcessRunner.java`.
-- **Wie:** Nur wenn Bedarf belegt (Experiment E4); VM-Image, SSH-Zugriff, Snapshot/Restore. Hoher Aufwand, später.
+### Todo S5 — MicroVM (phase 4)
+- **What:** QEMU/KVM-based sandboxes.
+- **Where:** `adapter/sandbox/MicroVmProcessRunner.java`.
+- **How:** Only when needed (Experiment E4); VM image, SSH access, snapshot/restore. High effort, later.
 
-### Todo S6 – ✅ IMPLEMENTED Quarkus-Wiring
-- **Was:** `SandboxConfig` aus Properties bauen, `SandboxedProcessRunner` als `ProcessRunner` in `ToolDependencies` setzen, wenn `qoc.sandbox.mode != local`.
-- **Wo:** `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java` (Startup, dort wo `ToolDependencies` gebaut wird).
-- **Wie:** `SandboxConfig cfg = new SandboxConfig(properties...); ProcessRunner pr = cfg.isContainerMode() ? new SandboxedProcessRunner(cfg) : new JdkProcessRunner();` dann in `ToolDependencies` übergeben.
+### Todo S6 — ✅ IMPLEMENTED Quarkus wiring
+- **What:** Build `SandboxConfig` from properties, set `SandboxedProcessRunner` as `ProcessRunner` in `ToolDependencies` when `qoc.sandbox.mode != local`.
+- **Where:** `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java` (startup, where `ToolDependencies` is built).
+- **How:** `SandboxConfig cfg = new SandboxConfig(properties...); ProcessRunner pr = cfg.isContainerMode() ? new SandboxedProcessRunner(cfg) : new JdkProcessRunner();` then pass into `ToolDependencies`.
 
-## Erkenntnisse für unabhängige Implementierung
+## Findings for independent implementation
 
-- **NioFileSystem(root) reicht für Dateisystem-Sandboxing.** Kein eigener Adapter nötig; der Root-Guard ist bereits im `normalize()`-Pfad. Expliziter Wrapper (S1) nur für Defense-in-Depth.
-- **Podman ist optional.** `SandboxedProcessRunner` prüft `podman --version`; bei Fehlen Fallback auf local. Betreiber müssen Podman installieren, sonst kein Container-Modus.
-- **Path-Guard muss vor Delegation greifen**, nicht nach (verhindert TOCTOU). `resolved.startsWith(root)` mit normalisierten absoluten Pfaden.
-- **Handle/Exit-Interface** muss 1:1 delegiert werden; keine Semantik-Änderung in local-Modus.
-- **Egress-Policy** kann nicht im Container allein durchgesetzt werden; benötigt Proxy oder Host-Firewall. Empfehlung: outbound-only als Default, Allowlist über Proxy.
-- **Secrets nie ins Image** – nur über Env/File-Mount zur Laufzeit.
-- **Tests:** Isolationstests (Escape, Egress, Secret-Leak, Cleanup) sind Pflicht vor Produktivnutzung. Experiment E4 liefert die Messbasis.
+- **NioFileSystem(root) is enough for filesystem sandboxing.** No dedicated adapter needed; the root guard is already in the `normalize()` path. Explicit wrapper (S1) only for defense in depth.
+- **Podman is optional.** `SandboxedProcessRunner` checks `podman --version`; on failure falls back to local. Operators must install Podman, otherwise no container mode.
+- **Path guard must run before delegation**, not after (prevents TOCTOU). `resolved.startsWith(root)` with normalized absolute paths.
+- **Handle/exit interface** must be delegated 1:1; no semantic change in local mode.
+- **Egress policy** cannot be enforced by the container alone; needs a proxy or host firewall. Recommendation: outbound-only as default, allowlist via proxy.
+- **Secrets never into the image** — only via env/file mount at runtime.
+- **Tests:** isolation tests (escape, egress, secret leak, cleanup) are mandatory before production use. Experiment E4 provides the measurement basis.

@@ -8,15 +8,15 @@
 
 ## Kurzfassung (DE)
 
-Der MVP (`saga-undo-tools.md`) liefert ein **manuelles Per-Call-Undo**:
+The MVP (`saga-undo-tools.md`) delivers a **manual per-call undo**:
 `write → undo_write → delete`, `worktree_create → undo_worktree_create → worktree_remove`.
-Was fehlt, ist die **Saga als Transaktion**: ein Scope (Turn/Workflow-Node), automatische
-Rückwärts-Kompensation bei Fehlern, ein durablem Compensation-Zustand
-(`PENDING/RUNNING/APPLIED/FAILED`), deterministische Idempotenz, Crash-Recovery,
-Compaction-Sicherheit, Backup/Restore für Datei-Overwrites, eine Irreversible-Tool-Policy,
-REST/UI und Metriken.
+What is missing is the **Saga as a transaction**: a scope (Turn/Workflow-Node), automatic
+backward compensation on failure, a durable compensation state
+(`PENDING/RUNNING/APPLIED/FAILED`), deterministic idempotency, crash recovery,
+compaction safety, backup/restore for file overwrites, an irreversible-tool policy,
+REST/UI and metrics.
 
-Dieser Plan beschreibt den vollständigen Ausbau in sechs Meilensteinen (M5–M10).
+This plan describes the full build-out in six milestones (M5–M10).
 
 ---
 

@@ -1,17 +1,17 @@
-# Erweiterung: Decision Layer (engine-weite Entscheidungsschicht)
+# Extension: Decision layer (engine-wide decision layer)
 
-**Wofür:** QOC nutzt Decision Models bisher nur im Workflow-Runner (`classify`-Node). Routing, Relationsurteile, Risiko und Context-Sufficiency haben keinen allgemeinen, engine-weiten Entscheidungsweg und greifen auf das LLM zurück oder sind hartcodiert. Diese Erweiterung macht Decision Models zu einem optionalen, engine-weiten Port, wiederverwendet den bestehenden `/v1/systemone`-Client und ermöglicht Flide als Self-hosted-Backend.
+**Purpose:** QOC uses decision models only in the workflow runner (`classify` node). Routing, relation judgements, risk and context sufficiency have no general, engine-wide decision path and fall back to the LLM or are hard-coded. This extension turns decision models into an optional, engine-wide port, reuses the existing `/v1/systemone` client and enables Flide as a self-hosted backend.
 
-**Gewinn:** Schnellere und billigere Entscheidungen (Routing, Triage, Prompt-Relation, Risiko, Answerability) auf einem spezialisierten Decision-Modell statt auf dem großen Chat-LLM. Flide kann als Self-hosted-Drop-in dienen, ohne Codeänderung. Standardmäßig deaktiviert; bei Ausfall Fallback auf bestehendes Verhalten.
+**Gain:** Faster and cheaper decisions (routing, triage, prompt relation, risk, answerability) on a specialised decision model instead of the large chat LLM. Flide can serve as a self-hosted drop-in without code changes. Disabled by default; on failure, falls back to existing behaviour.
 
 ---
 
-## 1. Prinzip: Optionalität
+## 1. Principle: optionality
 
 - Default `engine.decision.enabled=false`.
-- Decision Model ist ein **Port**, kein Pflichtpfad. Deaktiviert = alle Consumer fallen auf bestehendes Verhalten zurück (NoOp/LLM).
-- Fail-open by default: ein Decision-Modell-Ausfall blockiert keinen Turn. Ein `failClosed`-Modus ist bewusst nicht implementiert.
-- Der Port ist framework-neutral und testbar (Fake-Adapter für Tests).
+- The decision model is a **port**, not a mandatory path. Disabled = all consumers fall back to existing behaviour (NoOp/LLM).
+- Fail-open by default: a decision-model outage blocks no turn. A `failClosed` mode is deliberately not implemented.
+- The port is framework-neutral and testable (fake adapter for tests).
 
 ## 2. Port
 
@@ -25,82 +25,82 @@ public interface DecisionModel {
 ```
 
 - `DecisionRequest(taskType, question, questions, context, options)`.
-- `DecisionResult(taskType, answer, answers, probabilities, margin, noul, latencyMillis)` mit `confidence()`.
-- Null/unavailable = `NoOpDecisionModel` (`isAvailable() == false`, `noul = true`); Consumer entscheidet Fallback.
+- `DecisionResult(taskType, answer, answers, probabilities, margin, noul, latencyMillis)` with `confidence()`.
+- Null/unavailable = `NoOpDecisionModel` (`isAvailable() == false`, `noul = true`); the consumer decides the fallback.
 
-Adapter: `runtime/provider/client/TypeSafeDecisionAdapter` (HTTP, `/v1/systemone`, nutzt `core.json.Json`, kein Jackson). Flide nutzt denselben Adapter (nur `baseUrl`/`model` anders); ein separater `FlideDecisionAdapter` ist nicht nötig. `OllamaDecisionAdapter` ist optional und nicht implementiert.
+Adapter: `runtime/provider/client/TypeSafeDecisionAdapter` (HTTP, `/v1/systemone`, uses `core.json.Json`, no Jackson). Flide uses the same adapter (only `baseUrl`/`model` differ); a separate `FlideDecisionAdapter` is not needed. `OllamaDecisionAdapter` is optional and not implemented.
 
-## 3. Bestehende Infrastruktur wiederverwenden
+## 3. Reuse existing infrastructure
 
-- `TypeSafeDecisionClient` (bereits im Workflow-Runner) spricht `/v1/systemone`. Die Logik wurde in `runtime/provider/client/TypeSafeDecisionAdapter` generalisiert; die Workflow-Runner-Delegation ist noch offen (D2/F5).
-- Flide serviert dieselbe API → **kein neuer Code**, nur Konfiguration (`baseUrl`, `model`).
-- Die `classify`-Node bleibt unverändert; sie nutzt denselben Port (sofern der Workflow-Runner später delegiert).
+- `TypeSafeDecisionClient` (already in the workflow runner) speaks `/v1/systemone`. The logic was generalised into `runtime/provider/client/TypeSafeDecisionAdapter`; the workflow-runner delegation is still open (D2/F5).
+- Flide serves the same API → **no new code**, only configuration (`baseUrl`, `model`).
+- The `classify` node stays unchanged; it uses the same port (once the workflow runner later delegates).
 
-## 4. Consumer (opt-in, alle fail-safe)
+## 4. Consumers (opt-in, all fail-safe)
 
-| Consumer | Ort | Heutiges Verhalten | Mit Decision Layer |
+| Consumer | Location | Current behaviour | With decision layer |
 |---|---|---|---|
-| **Triage** | `runtime/resilience/TriageService` | LLM-basiert oder NoOp | Decision Model für Retry-Klassifikation |
-| **Loop Detection** | `runtime/resilience/LoopDetector` | Heuristik | Optionale Decision-Modell-Bestätigung |
-| **Prompt-Relation** | `runtime/session/core/Admission` oder neuer `PromptRelationClassifier` | STEER/QUEUE hart | Klassifikation supplement/correction/independent/cancel/status |
-| **Permission-Risk** | `runtime/permission/engine/PermissionEngine` | Regelkette | Optionales Risk-Scoring für ASK-Eskalation |
-| **Context-Sufficiency** | `runtime/context/ContextBuilder` + Preflight | keine | `check_answerable`-artige Prüfung |
-| **Triage/Verify-on-Stop** | `runtime/resilience/*` | LLM | Decision Model |
+| **Triage** | `runtime/resilience/TriageService` | LLM-based or NoOp | Decision model for retry classification |
+| **Loop detection** | `runtime/resilience/LoopDetector` | Heuristic | Optional decision-model confirmation |
+| **Prompt relation** | `runtime/session/core/Admission` or new `PromptRelationClassifier` | hard-coded STEER/QUEUE | Classification supplement/correction/independent/cancel/status |
+| **Permission risk** | `runtime/permission/engine/PermissionEngine` | Rule chain | Optional risk scoring for ASK escalation |
+| **Context sufficiency** | `runtime/context/ContextBuilder` + preflight | none | `check_answerable`-style check |
+| **Triage/verify-on-stop** | `runtime/resilience/*` | LLM | Decision model |
 
-Jeder Consumer prüft `DecisionModel != null` und fällt sonst auf bestehendes Verhalten zurück.
+Each consumer checks `DecisionModel != null` and otherwise falls back to existing behaviour.
 
-## 5. Prompt-Relation-Router (L-06)
+## 5. Prompt-relation router (L-06)
 
-- Neue optionale Stufe bei der Prompt-Admission.
-- Mapping auf bestehende QOC-Semantik:
+- New optional stage on prompt admission.
+- Mapping onto existing QOC semantics:
   - `supplement`/`correction` → `STEER`
   - `independent` → `QUEUE`
   - `cancel` → `interrupt`
-  - `status` → sofortige Fortschrittsantwort ohne neuen Turn
-- Decision Model mit Confidence; unter Schwellwert fällt QOC auf heutiges Verhalten zurück (kein stilles Uminterpretieren).
-- Neues Event `PromptRelationClassified` (Modell, Confidence, gewählte Zustellung). Keine neue Wahrheitsquelle.
+  - `status` → immediate progress answer without a new turn
+- Decision model with confidence; below the threshold QOC falls back to today's behaviour (no silent reinterpretation).
+- New event `PromptRelationClassified` (model, confidence, chosen delivery). No new source of truth.
 
-## 6. Wo in QOC
+## 6. Where in QOC
 
-| Ort | Änderung | Status |
+| Location | Change | Status |
 |---|---|---|
-| `core/port/runtime/DecisionModel` | **Neu** (optional, null = NoOp). | ✅ |
+| `core/port/runtime/DecisionModel` | **New** (optional, null = NoOp). | ✅ |
 | `core/model/` | `DecisionRequest`, `DecisionResult`, `PromptRelation`, `SessionEvent.PromptRelationClassified`. | ✅ |
-| `runtime/provider/client/` | `SystemOneHttpClient` (gemeinsamer Transport), `TypeSafeDecisionAdapter`. `FlideDecisionAdapter` entfällt (Config-only). | ✅ |
-| `runtime/resilience/` | `DecisionTriageService`, `DecisionLoopDetector`; Engine-Core-Wiring. `DecisionPreflightChecker` entfernt. | ✅ |
-| `runtime/session/core/` | `Admission`/`SessionService.setDecisionModel(...)`; Routing in `Engine.runPrompt` (D7). | ✅ |
-| `runtime/permission/engine/` | `PermissionEngine.isHighRisk(...)` + `decide()`-Eskalation. | ✅ |
-| `runtime/context/` | `ContextBuilder.isAnswerable(...)` + `prepare()`-System-Block. | ✅ |
-| `workflow-runner/` | `classify`-Node nutzt denselben HTTP-Transport; Mapping bleibt getrennt. | ✅ |
-| `runtime/QocEngine` | Wiring des optionalen Ports + Wrapping der Resilience-Komponenten + `classifyPromptRelationDetailed`. | ✅ |
-| Tests | `DecisionConsumerTest`, `TypeSafeDecisionAdapterTest`, `SystemOneHttpClientTest`, `EventCodecTest`, `QocEngineTest`; Bake-off (E1), Replay (E2). | ✅ Unit-Tests; ❌ E1/E2 |
+| `runtime/provider/client/` | `SystemOneHttpClient` (shared transport), `TypeSafeDecisionAdapter`. `FlideDecisionAdapter` is dropped (config-only). | ✅ |
+| `runtime/resilience/` | `DecisionTriageService`, `DecisionLoopDetector`; engine-core wiring. `DecisionPreflightChecker` removed. | ✅ |
+| `runtime/session/core/` | `Admission`/`SessionService.setDecisionModel(...)`; routing in `Engine.runPrompt` (D7). | ✅ |
+| `runtime/permission/engine/` | `PermissionEngine.isHighRisk(...)` + `decide()` escalation. | ✅ |
+| `runtime/context/` | `ContextBuilder.isAnswerable(...)` + `prepare()` system block. | ✅ |
+| `workflow-runner/` | `classify` node uses the same HTTP transport; mapping stays separate. | ✅ |
+| `runtime/QocEngine` | Wiring of the optional port + wrapping of resilience components + `classifyPromptRelationDetailed`. | ✅ |
+| Tests | `DecisionConsumerTest`, `TypeSafeDecisionAdapterTest`, `SystemOneHttpClientTest`, `EventCodecTest`, `QocEngineTest`; bake-off (E1), replay (E2). | ✅ unit tests; ❌ E1/E2 |
 
-## 7. Konfiguration
+## 7. Configuration
 
-Der Code folgt der bestehenden Konvention `engine.*` (nicht `qoc.*`). Die ursprünglichen Plan-Namen sind der Vollständigkeit halber zugeordnet:
+The code follows the existing convention `engine.*` (not `qoc.*`). The original plan names are assigned for completeness:
 
-| Plan (ursprünglich) | Implementiert (`@ConfigProperty`) | Status |
+| Plan (original) | Implemented (`@ConfigProperty`) | Status |
 |---|---|---|
-| `qoc.decision.enabled` | `engine.decision.enabled` | genutzt |
-| `qoc.decision.baseUrl` | `engine.decision.base-url` | genutzt |
-| `qoc.decision.model` | `engine.decision.model` | genutzt |
-| `qoc.decision.timeout` | `engine.decision.timeout-seconds` | genutzt |
-| — | `engine.decision.api-key` | genutzt (Fallback `TYPESAFE_API_KEY`) |
-| — | `engine.decision.max-retries` | genutzt |
-| `qoc.decision.promptRelation.enabled` | `engine.decision.prompt-relation.enabled` | genutzt (D7) |
-| `qoc.decision.promptRelation.threshold` | `engine.decision.prompt-relation.threshold` | genutzt (D7) |
+| `qoc.decision.enabled` | `engine.decision.enabled` | used |
+| `qoc.decision.baseUrl` | `engine.decision.base-url` | used |
+| `qoc.decision.model` | `engine.decision.model` | used |
+| `qoc.decision.timeout` | `engine.decision.timeout-seconds` | used |
+| — | `engine.decision.api-key` | used (fallback `TYPESAFE_API_KEY`) |
+| — | `engine.decision.max-retries` | used |
+| `qoc.decision.promptRelation.enabled` | `engine.decision.prompt-relation.enabled` | used (D7) |
+| `qoc.decision.promptRelation.threshold` | `engine.decision.prompt-relation.threshold` | used (D7) |
 
-**Nicht mehr vorhanden:** `engine.decision.backend` (Flide ist derselbe Adapter mit anderer `base-url`) und `engine.decision.fail-closed` (der Adapter ist bewusst immer fail-open).
+**No longer present:** `engine.decision.backend` (Flide is the same adapter with a different `base-url`) and `engine.decision.fail-closed` (the adapter is deliberately always fail-open).
 
-**Umgebungsvariablen (empfohlen):** SmallRye mappt `engine.decision.*` automatisch auf:
+**Recommended environment variables:** SmallRye maps `engine.decision.*` automatically to:
 `ENGINE_DECISION_ENABLED`, `ENGINE_DECISION_BASE_URL`, `ENGINE_DECISION_MODEL`,
 `ENGINE_DECISION_API_KEY`, `ENGINE_DECISION_TIMEOUT_SECONDS`, `ENGINE_DECISION_MAX_RETRIES`,
 `ENGINE_DECISION_PROMPT_RELATION_ENABLED`, `ENGINE_DECISION_PROMPT_RELATION_THRESHOLD`.
-Die Werte stehen dokumentiert in `.env.example`; die lokale `.env` (nicht committet)
-enthält die aktiven Ollama-Werte.
+The values are documented in `.env.example`; the local `.env` (not committed)
+contains the active Ollama values.
 
-**Lokales Ollama/tev1** (Modell muss `/v1/systemone` anbieten; `tev1:4b` hat die
-Capability `decision`):
+**Local Ollama/tev1** (the model must serve `/v1/systemone`; `tev1:4b` has the
+`decision` capability):
 ```bash
 ENGINE_DECISION_ENABLED=true
 ENGINE_DECISION_BASE_URL=http://127.0.0.1:11434
@@ -111,171 +111,171 @@ ENGINE_DECISION_PROMPT_RELATION_ENABLED=true
 ENGINE_DECISION_PROMPT_RELATION_THRESHOLD=0.7
 ```
 
-**Smoke-Test gegen das echte Modell** (opt-in; wird ohne
-`ENGINE_DECISION_ENABLED=true` übersprungen):
+**Smoke test against the real model** (opt-in; skipped without
+`ENGINE_DECISION_ENABLED=true`):
 ```bash
 ENGINE_DECISION_ENABLED=true \
 ENGINE_DECISION_BASE_URL=http://127.0.0.1:11434 \
 ENGINE_DECISION_MODEL=tev1:4b \
 mvn -pl engine test -Dtest=OllamaDecisionSmokeTest
 ```
-Der Test prüft `prompt_relation` (Choice), `answerable`, `permission_risk` und
-`triage` gegen das laufende Modell und gibt die `DecisionResult`s aus.
+The test checks `prompt_relation` (choice), `answerable`, `permission_risk` and
+`triage` against the running model and prints the `DecisionResult`s.
 
-**Hinweis:** `prompt_relation` wird als Choice-Frage mit den fünf Relationen
-(`SUPPLEMENT`, `CORRECTION`, `INDEPENDENT`, `CANCEL`, `STATUS`) gesendet. Ein
-Yes/No-Frage würde nur `yes`/`no` liefern und könnte keine Relation abbilden.
+**Note:** `prompt_relation` is sent as a choice question with the five relations
+(`SUPPLEMENT`, `CORRECTION`, `INDEPENDENT`, `CANCEL`, `STATUS`). A yes/no
+question would only yield `yes`/`no` and could not represent a relation.
 
-## 8. Flide als Backend (L-01)
+## 8. Flide as a backend (L-01)
 
-- Flide serviert `/v1/systemone` → gleicher Client, andere `baseUrl` + `model`.
-- Kein neuer Code; nur Konfiguration + Overlay `deploy/docker-dev/docker-compose.flide.yml` (Profil `flide`, `FLIDE_IMAGE`).
-- Bake-off (E1): Accuracy, p50/p95, Durchsatz, Kosten, Betrieb gegen TypeSafe und Ollama/tev1.
+- Flide serves `/v1/systemone` → same client, different `baseUrl` + `model`.
+- No new code; only configuration + overlay `deploy/docker-dev/docker-compose.flide.yml` (profile `flide`, `FLIDE_IMAGE`).
+- Bake-off (E1): accuracy, p50/p95, throughput, cost, operations against TypeSafe and Ollama/tev1.
 
-## 9. Was genau vergleichen
+## 9. What to compare exactly
 
-- **E1 Decision-Backend-Bake-off:** 200–500 QOC-Entscheidungen, goldene Labels, drei Backends, Metriken Accuracy/F1, p50/p95, Durchsatz, Kosten, Ausfallverhalten. Entscheidungsregel: Flide optional, wenn Accuracy ≤ 2 Prozentpunkte schlechter und p95 nicht schlechter.
-- **E2 Prompt-Relation-Replay:** 100–200 Mehrfachanfragen, Labels, Decision Model vs. Heuristik vs. heutiges Verhalten. Entscheidungsregel: nur übernehmen, wenn False-STEER < 2 %.
+- **E1 decision-backend bake-off:** 200–500 QOC decisions, golden labels, three backends, metrics accuracy/F1, p50/p95, throughput, cost, failure behaviour. Decision rule: Flide optional if accuracy is at most 2 percentage points worse and p95 no worse.
+- **E2 prompt-relation replay:** 100–200 multiple requests, labels, decision model vs. heuristic vs. today's behaviour. Decision rule: adopt only if false-STEER < 2 %.
 
-## 10. Risiken
+## 10. Risks
 
-- Latenz bei der Prompt-Admission (Decision-Call vor Zustellung).
-- Falsche Klassifikation führt zu falscher Zustellung (False-STEER stört laufende Turns).
-- Kosten bei hohem Turn-Volumen.
-- Ausfall des Decision-Backends → Fallback muss robust sein (fail-open default).
+- Latency on prompt admission (decision call before delivery).
+- Wrong classification leads to wrong delivery (false-STEER disturbs running turns).
+- Cost at high turn volume.
+- Decision-backend outage → fallback must be robust (fail-open default).
 
-## 11. Nicht-Ziele
+## 11. Non-goals
 
-- Kein Ersatz für das Chat-LLM (Decision Models sind für Entscheidungen, nicht für Generierung).
-- Keine Python/PyTorch-Inferenz im JVM-Prozess (HTTP-only).
-- Kein automatisches Routing ohne Confidence-Schwellwert und Fallback.
-- Keine Änderung am bestehenden `classify`-Node-Verhalten (nur Backend-Austausch optional).
-- Kein Multi-Modell-Orchestrierung in Phase 1 (ein Backend pro Deployment).
+- No replacement of the chat LLM (decision models are for decisions, not generation).
+- No Python/PyTorch inference in the JVM process (HTTP-only).
+- No automatic routing without a confidence threshold and fallback.
+- No change to the existing `classify` node behaviour (backend swap optional only).
+- No multi-model orchestration in phase 1 (one backend per deployment).
 
 ---
 
-## Status der Implementierung (verifiziert 2026-11-22)
+## Implementation status (verified 2026-11-22)
 
-**Vollständig implementiert und im Verhaltenspfad wirksam:**
-- **D1** – Quarkus-Config (`engine.decision.*`) + Wiring: `Engine.java` baut `TypeSafeDecisionAdapter` (oder `NoOpDecisionModel`) und übergibt ihn via `ExtensionPorts` an `QocEngine.create`.
-- **D2** – Gemeinsamer Transport: `runtime/provider/client/SystemOneHttpClient` kapselt URL, Auth, Custom-Header, Timeout, Retry und 4xx-Verhalten. `TypeSafeDecisionAdapter` und der Workflow-Runner-`TypeSafeDecisionClient` nutzen ihn; das jeweilige Request/Response-Mapping bleibt bewusst getrennt (Engine: `DecisionRequest`/`DecisionResult`; Workflow-Runner: reichhaltige `classify`-Config + normalized map).
-- **D4** – `DecisionTriageService`: konsultiert `DecisionModel` (`taskType=triage`), fällt bei Fehler/Unavailable auf Delegate (`LlmTriageService`/`NoOpTriageService`) zurück.
-- **D5** – `DecisionLoopDetector`: Heuristik zuerst; bei Trigger bestätigt/vetot das Modell (`taskType=loop_check`); Fehler → Heuristik.
-- **D7** – Prompt-Relation-Router im Admission-Pfad (`Engine.runPrompt`): bei `engine.decision.prompt-relation.enabled=true` und aktiver Session klassifiziert `QocEngine.classifyPromptRelationDetailed(...)`; `confidence >= threshold` → `SUPPLEMENT`/`CORRECTION`/`INDEPENDENT` = `QUEUE` (STEER ist vorbereitet, aber der synchrone `runPrompt`-Pfad konsumiert die Inbox nicht), `CANCEL` = `QocEngine.interrupt(...)`, `STATUS` = letzte Assistant-Antwort ohne neuen Turn; `UNKNOWN`/unter Schwellwert = bisheriges Verhalten. Event `SessionEvent.PromptRelationClassified` wird geschrieben.
-- **D8** – `PermissionEngine.decide(...)`: bei `Ask` und `isHighRisk(...)` → `Denied("high risk (decision model)")`; `Allowed`/`Denied` bleiben unverändert.
-- **D9** – `ContextBuilder.prepare(...)`: bei `step == 0`, vorhandener Query und `isAnswerable(...) == false` wird ein System-Block (`ANSWERABILITY_PROMPT`) ergänzt; kein Block bei fehlender Query.
-- **Engine-Core-Wiring** – `QocEngine.create` wrappt `LoopDetector`/`TriageService` mit den Decision-Wrappern und setzt `ContextBuilder.setDecisionModel(...)`.
+**Fully implemented and effective in the behaviour path:**
+- **D1** – Quarkus config (`engine.decision.*`) + wiring: `Engine.java` builds `TypeSafeDecisionAdapter` (or `NoOpDecisionModel`) and passes it via `ExtensionPorts` to `QocEngine.create`.
+- **D2** – Shared transport: `runtime/provider/client/SystemOneHttpClient` encapsulates URL, auth, custom header, timeout, retry and 4xx behaviour. `TypeSafeDecisionAdapter` and the workflow-runner `TypeSafeDecisionClient` use it; the respective request/response mapping stays deliberately separate (engine: `DecisionRequest`/`DecisionResult`; workflow runner: rich `classify` config + normalised map).
+- **D4** – `DecisionTriageService`: consults `DecisionModel` (`taskType=triage`), falls back to delegate (`LlmTriageService`/`NoOpTriageService`) on error/unavailable.
+- **D5** – `DecisionLoopDetector`: heuristic first; on trigger the model confirms/vetoes (`taskType=loop_check`); error → heuristic.
+- **D7** – Prompt-relation router in the admission path (`Engine.runPrompt`): with `engine.decision.prompt-relation.enabled=true` and an active session, `QocEngine.classifyPromptRelationDetailed(...)` classifies; `confidence >= threshold` → `SUPPLEMENT`/`CORRECTION`/`INDEPENDENT` = `QUEUE` (STEER is prepared but the synchronous `runPrompt` path does not consume the inbox), `CANCEL` = `QocEngine.interrupt(...)`, `STATUS` = last assistant answer without a new turn; `UNKNOWN`/below threshold = previous behaviour. Event `SessionEvent.PromptRelationClassified` is written.
+- **D8** – `PermissionEngine.decide(...)`: on `Ask` and `isHighRisk(...)` → `Denied("high risk (decision model)")`; `Allowed`/`Denied` stay unchanged.
+- **D9** – `ContextBuilder.prepare(...)`: on `step == 0`, existing query and `isAnswerable(...) == false` a system block (`ANSWERABILITY_PROMPT`) is added; no block without a query.
+- **Engine core wiring** – `QocEngine.create` wraps `LoopDetector`/`TriageService` with the decision wrappers and sets `ContextBuilder.setDecisionModel(...)`.
 
-**Erledigt / entfernt:**
-- **D6** – `DecisionPreflightChecker` wurde entfernt. Preflight prüft Provider/DB/Workspace; Answerability gehört zu D9/`ContextBuilder`.
-- **D3** – Flide ist config-only; Overlay `deploy/docker-dev/docker-compose.flide.yml` mit Profil `flide` und `FLIDE_IMAGE`.
+**Done / removed:**
+- **D6** – `DecisionPreflightChecker` was removed. Preflight checks provider/DB/workspace; answerability belongs to D9/`ContextBuilder`.
+- **D3** – Flide is config-only; overlay `deploy/docker-dev/docker-compose.flide.yml` with profile `flide` and `FLIDE_IMAGE`.
 
-**Offen:**
-- **F9** – Bake-off E1/E2 (echte Backends + goldene Labels; nicht Teil dieses Arbeitspakets).
-- **`Layering.md` (A10)** – noch nicht um die Decision-Layer-Pakete ergänzt (ArchUnit-Regel ist vorhanden).
+**Open:**
+- **F9** – Bake-off E1/E2 (real backends + golden labels; not part of this work package).
+- **`Layering.md` (A10)** – not yet extended with the decision-layer packages (ArchUnit rule is present).
 
-**Konfiguration (wirksam):**
+**Configuration (effective):**
 - `engine.decision.enabled`, `engine.decision.base-url`, `engine.decision.model`, `engine.decision.api-key`, `engine.decision.timeout-seconds`, `engine.decision.max-retries`, `engine.decision.prompt-relation.enabled`, `engine.decision.prompt-relation.threshold`.
-- Entfernt: `engine.decision.backend` (Flide = gleicher Adapter + `base-url`) und `engine.decision.fail-closed` (nicht implementiert, immer fail-open).
+- Removed: `engine.decision.backend` (Flide = same adapter + `base-url`) and `engine.decision.fail-closed` (not implemented, always fail-open).
 
-**Tests/Abdeckung:**
-- `DecisionConsumerTest` (Triage/Loop/Permission/Context/Admission/SessionService)
-- `TypeSafeDecisionAdapterTest`, `SystemOneHttpClientTest` (HTTP-Success, 4xx/5xx, Retry, Custom-Header, URL-Normalisierung, Parse-Fehler, Truncation)
-- `EventCodecTest` (`PromptRelationClassified` Round-trip), `QocEngineTest` (`decisionModel()`, `classifyPromptRelation(...)`, `classifyPromptRelationDetailed(...)`)
-- Engine: 1262 Tests, 0 Failures, 9 skipped (davon 5 Ollama-Smoke-Tests); JaCoCo 80,00 %.
+**Tests/coverage:**
+- `DecisionConsumerTest` (triage/loop/permission/context/admission/SessionService)
+- `TypeSafeDecisionAdapterTest`, `SystemOneHttpClientTest` (HTTP success, 4xx/5xx, retry, custom header, URL normalisation, parse errors, truncation)
+- `EventCodecTest` (`PromptRelationClassified` round-trip), `QocEngineTest` (`decisionModel()`, `classifyPromptRelation(...)`, `classifyPromptRelationDetailed(...)`)
+- Engine: 1262 tests, 0 failures, 9 skipped (5 of them Ollama smoke tests); JaCoCo 80.00 %.
 
-## Todos mit Status
+## Todos with status
 
-### Todo D1 – Quarkus-Config + Wiring — **ERLEDIGT**
+### Todo D1 – Quarkus config + wiring — **DONE**
 - **Properties:** `engine.decision.enabled`, `engine.decision.base-url`, `engine.decision.model`, `engine.decision.api-key`, `engine.decision.timeout-seconds`, `engine.decision.max-retries`.
-- **Wo:** `quarkus/.../Engine.java` Startup.
-- **Wie:** `DecisionModel dm = enabled ? new TypeSafeDecisionAdapter(baseUrl, model, apiKey, timeout, maxRetries) : new NoOpDecisionModel();` → `ExtensionPorts(..., dm, ...)`.
+- **Where:** `quarkus/.../Engine.java` startup.
+- **How:** `DecisionModel dm = enabled ? new TypeSafeDecisionAdapter(baseUrl, model, apiKey, timeout, maxRetries) : new NoOpDecisionModel();` → `ExtensionPorts(..., dm, ...)`.
 
-### Todo D2 – TypeSafe-Client generalisieren — **ERLEDIGT**
-- `runtime/provider/client/SystemOneHttpClient` ist der gemeinsame HTTP-Transport.
-- `TypeSafeDecisionAdapter` (Engine) und `TypeSafeDecisionClient` (Workflow-Runner) nutzen ihn.
-- Das Mapping bleibt getrennt: der Workflow-Runner braucht die reichhaltige `classify`-Config (mehrere Fragen, Choice/Scale, Output-Mapping); der Engine-Port bewusst schlank.
+### Todo D2 – generalise TypeSafe client — **DONE**
+- `runtime/provider/client/SystemOneHttpClient` is the shared HTTP transport.
+- `TypeSafeDecisionAdapter` (engine) and `TypeSafeDecisionClient` (workflow runner) use it.
+- The mapping stays separate because the workflow runner supports richer question types and output mapping.
 
-### Todo D3 – Flide-Backend (Config-only) — **TEILWEISE (Bake-off offen)**
-- Flide funktioniert über `engine.decision.base-url` + `engine.decision.model` mit demselben Adapter.
-- Overlay `deploy/docker-dev/docker-compose.flide.yml` (Profil `flide`, `FLIDE_IMAGE`).
-- **Offen:** Bake-off E1.
-- **Entscheidungsregel E1:** Flide optional, wenn Accuracy ≤ 2 Prozentpunkte schlechter und p95 nicht schlechter als TypeSafe.
+### Todo D3 – Flide backend (config-only) — **PARTIAL (bake-off open)**
+- Flide works via `engine.decision.base-url` + `engine.decision.model` with the same adapter.
+- Overlay `deploy/docker-dev/docker-compose.flide.yml` (profile `flide`, `FLIDE_IMAGE`).
+- **Open:** bake-off E1.
+- **E1 decision rule:** Flide optional if accuracy ≤ 2 percentage points worse and p95 no worse than TypeSafe.
 
-### Todo D4 – TriageService nutzt DecisionModel — **ERLEDIGT**
-- `DecisionTriageService` implementiert `TriageService`; konsultiert `DecisionModel` (`taskType=triage`), Fallback auf Delegate bei Fehler/Unavailable.
-- Engine-Core-Wiring in `QocEngine.create`.
+### Todo D4 – TriageService uses DecisionModel — **DONE**
+- `DecisionTriageService` implements `TriageService`; consults `DecisionModel` (`taskType=triage`), fallback to delegate on error/unavailable.
+- Engine-core wiring in `QocEngine.create`.
 
-### Todo D5 – LoopDetector nutzt DecisionModel — **ERLEDIGT**
-- `DecisionLoopDetector`: Heuristik zuerst; bei Trigger `DecisionModel.decide("loop_check", ...)`.
-- Semantik: Modell `NO`/`FALSE` → veto (kein Loop); sonst Bestätigung. Fehler → Heuristik (fail-open).
+### Todo D5 – LoopDetector uses DecisionModel — **DONE**
+- `DecisionLoopDetector`: heuristic first; on trigger `DecisionModel.decide("loop_check", ...)`.
+- Semantics: model `NO`/`FALSE` → veto (no loop); otherwise confirmation. Error → heuristic (fail-open).
 
-### Todo D6 – PreflightChecker nutzt DecisionModel — **ENTFERNT**
-- `DecisionPreflightChecker` wurde entfernt. Preflight prüft Provider/DB/Workspace, nicht Answerability.
-- Answerability ist jetzt in D9/`ContextBuilder.prepare` umgesetzt.
+### Todo D6 – PreflightChecker uses DecisionModel — **REMOVED**
+- `DecisionPreflightChecker` was removed. Preflight checks provider/DB/workspace, not answerability.
+- Answerability is now implemented in D9/`ContextBuilder.prepare`.
 
-### Todo D7 – Prompt-Relation-Router in Admission — **ERLEDIGT (ohne STEER)**
-- **Wo:** `Engine.runPrompt` (Admission-/Delivery-Pfad), `QocEngine.classifyPromptRelationDetailed(...)`, `QocEngine.interrupt(...)`.
-- **Mapping:** `SUPPLEMENT`/`CORRECTION`/`INDEPENDENT` → `QUEUE`; `CANCEL` → `interrupt`; `STATUS` → letzte Assistant-Antwort; `UNKNOWN`/unter Schwellwert → bisheriges Verhalten.
-- **Einschränkung:** Echtes `STEER` setzt voraus, dass der laufende Turn gelieferte Inbox-Items zwischen Steps konsumiert. Der synchrone `runPrompt`-Pfad tut das nicht; ein STEER-Item würde geliefert und entfernt, ohne verarbeitet zu werden. Deshalb bleibt `SUPPLEMENT`/`CORRECTION` vorerst `QUEUE`.
-- **Event:** `SessionEvent.PromptRelationClassified` (registriert in `EventCodec`, `NativeReflectionConfig`).
-- **Hinweis:** `Admission`/`SessionService.setDecisionModel(...)` bleibt als untergeordneter Hook bestehen; die Routing-Entscheidung liegt in `runPrompt`, weil dort die `Delivery` gesetzt wird.
-- **Replay-Test (E2):** 100–200 Mehrfachanfragen, Labels, False-STEER < 2 % (offen, F9).
+### Todo D7 – prompt-relation router in admission — **DONE (without STEER)**
+- **Where:** `Engine.runPrompt` (admission/delivery path), `QocEngine.classifyPromptRelationDetailed(...)`, `QocEngine.interrupt(...)`.
+- **Mapping:** `SUPPLEMENT`/`CORRECTION`/`INDEPENDENT` → `QUEUE`; `CANCEL` → `interrupt`; `STATUS` → last assistant answer; `UNKNOWN`/below threshold → previous behaviour.
+- **Limitation:** real `STEER` requires the running turn to consume delivered inbox items between steps. The synchronous `runPrompt` path does not do that; a STEER item would be delivered and removed without being processed. Hence `SUPPLEMENT`/`CORRECTION` stays `QUEUE` for now.
+- **Event:** `SessionEvent.PromptRelationClassified` (registered in `EventCodec`, `NativeReflectionConfig`).
+- **Note:** `Admission`/`SessionService.setDecisionModel(...)` remains as a subordinate hook; the routing decision lives in `runPrompt` because the `Delivery` is set there.
+- **Replay test (E2):** 100–200 multiple requests, labels, false-STEER < 2 % (open, F9).
 
-### Todo D8 – PermissionEngine Risk-Scoring — **ERLEDIGT**
-- `PermissionEngine.isHighRisk(...)` (fail-open, `false` bei Fehler/Unavailable).
-- `PermissionEngine.decide(...)` eskaliert `Ask` bei hohem Risk zu `Denied`; `Allowed`/`Denied` bleiben unverändert.
+### Todo D8 – PermissionEngine risk scoring — **DONE**
+- `PermissionEngine.isHighRisk(...)` (fail-open, `false` on error/unavailable).
+- `PermissionEngine.decide(...)` escalates `Ask` on high risk to `Denied`; `Allowed`/`Denied` stay unchanged.
 
-### Todo D9 – ContextBuilder Answerability — **ERLEDIGT**
-- `ContextBuilder.isAnswerable(...)` (fail-open, `true` bei Fehler/Unavailable).
-- `ContextBuilder.prepare(...)` ergänzt bei `step == 0`, vorhandener Query und `false` einen System-Block (`ANSWERABILITY_PROMPT`).
-- **Achtung:** Zusätzlicher Decision-Call pro Turn; Latenz-/Kostenbudget beachten.
+### Todo D9 – ContextBuilder answerability — **DONE**
+- `ContextBuilder.isAnswerable(...)` (fail-open, `true` on error/unavailable).
+- `ContextBuilder.prepare(...)` adds a system block (`ANSWERABILITY_PROMPT`) on `step == 0`, existing query and `false`.
+- **Caution:** additional decision call per turn; watch latency/cost budget.
 
-## Offene Follow-ups (priorisiert)
+## Open follow-ups (prioritised)
 
-### F1 – D7 im Admission-Pfad aktivieren (Prompt-Relation-Router) — **ERLEDIGT (ohne STEER)**
-- Umgesetzt in `Engine.runPrompt` (Admission-/Delivery-Pfad), inkl. `PromptRelationClassified`-Event.
-- Unter Schwellwert bleibt das bisherige Verhalten erhalten.
-- Echtes `STEER` bleibt offen, bis der Turn-Loop die Inbox zwischen Steps konsumiert; bis dahin `QUEUE`.
+### F1 – activate D7 in the admission path (prompt-relation router) — **DONE (without STEER)**
+- Implemented in `Engine.runPrompt` (admission/delivery path), incl. `PromptRelationClassified` event.
+- Previous behaviour is preserved below the threshold.
+- Real `STEER` stays open until the turn loop consumes the inbox between steps; until then `QUEUE`.
 
-### F2 – D8 in `PermissionEngine.decide()` integrieren — **ERLEDIGT**
-- `Ask` + hohes Risk → `Denied`; keine Änderung an `Allowed`/`Denied`.
-- Fail-open bei Modellfehler.
+### F2 – integrate D8 into `PermissionEngine.decide()` — **DONE**
+- `Ask` + high risk → `Denied`; no change to `Allowed`/`Denied`.
+- Fail-open on model error.
 
-### F3 – D9 in `ContextBuilder.prepare()` integrieren — **ERLEDIGT**
-- Answerability-Prüfung nur bei `step == 0` und vorhandener Query; Ergebnis ist ein zusätzlicher System-Block.
+### F3 – integrate D9 into `ContextBuilder.prepare()` — **DONE**
+- Answerability check only on `step == 0` and existing query; result is an additional system block.
 
-### F4 – D6 semantisch korrigieren oder entfernen — **ERLEDIGT**
-- `DecisionPreflightChecker` entfernt; Preflight bleibt `DefaultPreflightChecker`.
+### F4 – correct or remove D6 semantically — **DONE**
+- `DecisionPreflightChecker` removed; preflight stays `DefaultPreflightChecker`.
 
-### F5 – D2 Workflow-Runner delegieren — **ERLEDIGT (Transport)**
-- `SystemOneHttpClient` ist die gemeinsame HTTP-Schicht.
-- Das Mapping bleibt getrennt, weil der Workflow-Runner mehr Question-Typen und Output-Mapping unterstützt.
+### F5 – delegate D2 in the workflow runner — **DONE (transport)**
+- `SystemOneHttpClient` is the common HTTP layer.
+- The mapping stays separate because the workflow runner supports richer question types and output mapping.
 
-### F6 – Ungenutzte Config bereinigen — **ERLEDIGT**
-- `engine.decision.backend` und `engine.decision.fail-closed` entfernt.
-- `engine.decision.prompt-relation.enabled`/`threshold` werden jetzt gelesen.
+### F6 – clean up unused config — **DONE**
+- `engine.decision.backend` and `engine.decision.fail-closed` removed.
+- `engine.decision.prompt-relation.enabled`/`threshold` are now read.
 
-### F7 – Flide Docker-Compose-Profil — **ERLEDIGT**
-- `deploy/docker-dev/docker-compose.flide.yml` (Profil `flide`, `FLIDE_IMAGE`).
+### F7 – Flide Docker Compose profile — **DONE**
+- `deploy/docker-dev/docker-compose.flide.yml` (profile `flide`, `FLIDE_IMAGE`).
 
-### F8 – ArchUnit/Layering — **ERLEDIGT**
+### F8 – ArchUnit/layering — **DONE**
 - `providerClientsAreLeafAdapters` in `ArchitectureTest`.
-- `Layering.md` (A10) bleibt als Dokumentations-Follow-up offen.
+- `Layering.md` (A10) remains as a documentation follow-up.
 
-### F9 – Bake-off E1/E2 — **OFFEN (Infrastruktur)**
-- **Was:** E1 (200–500 Entscheidungen, drei Backends, Accuracy/p50/p95/Durchsatz/Kosten) und E2 (100–200 Mehrfachanfragen, False-STEER < 2 %).
-- **Voraussetzung:** echte Backends + goldene Labels.
+### F9 – bake-off E1/E2 — **OPEN (infrastructure)**
+- **What:** E1 (200–500 decisions, three backends, accuracy/p50/p95/throughput/cost) and E2 (100–200 multiple requests, false-STEER < 2 %).
+- **Prerequisite:** real backends + golden labels.
 
-## Erkenntnisse für unabhängige Implementierung
+## Insights for independent implementation
 
-- **`/v1/systemone` ist die gemeinsame API.** TypeSafe und Flide servieren dasselbe Format. Ein Adapter reicht; Backend-Wechsel ist Config-only. Bake-off (E1) entscheidet über Default.
-- **Fail-open by default.** Decision-Modell-Ausfall darf keinen Turn blockieren. `NoOpDecisionModel` gibt `noul=true` + leere Antworten; Consumer prüfen `isAvailable()` oder Confidence. `failClosed` ist bewusst nicht implementiert.
-- **Prompt-Relation muss Confidence-Schwellwert haben.** Unter Schwellwert Fallback auf heutiges Verhalten (kein stilles Uminterpretieren). False-STEER ist teuer (stört laufende Turns).
-- **`PromptRelationClassified` als `SessionEvent`-Variante.** `Payload` ist sealed auf `SessionEvent`; ein separates Event würde das Modell öffnen. Es gibt keine exhaustiven `SessionEvent`-Switches, daher ist die neue Variante unkritisch. Sie ist in `EventCodec` und `NativeReflectionConfig` registriert.
-- **Gemeinsamer HTTP-Transport statt gemeinsamem Mapping.** `SystemOneHttpClient` teilt URL/Auth/Retry/4xx; das Mapping bleibt getrennt, weil der Workflow-Runner reichhaltigere Question-Typen und Output-Mapping braucht.
-- **Kosten/Latenz-Budget** muss vor Rollout gemessen werden (E1, E2). Decision-Calls bei jedem Turn summieren sich; D9 prüft nur bei `step == 0`.
-- **Tests:** E1 (Backend-Bake-off), E2 (Prompt-Relation-Replay). Mindestens False-STEER < 2 % und p95 ≤ TypeSafe.
-- **Quarkus-Wrapper allein reicht nicht.** `QocEngine.create` baut die Resilience-Komponenten intern aus `EngineConfig`. Die Decision-Wrapper müssen dort (Engine-Core) sitzen; die Quarkus-seitigen Instanzen sind separate Objekte für die HTTP-Schicht.
-- **Hooks sind in den Hauptpfaden aktiv.** D7 in `Engine.runPrompt`, D8 in `PermissionEngine.decide`, D9 in `ContextBuilder.prepare`. D6 wurde entfernt, weil Preflight semantisch nicht zu Answerability passt.
-- **Config-Naming driftet.** Der Plan verwendet `qoc.decision.*`, der Code `engine.decision.*`. Die Tabelle in §7 ist die verbindliche Zuordnung.
+- **`/v1/systemone` is the common API.** TypeSafe and Flide serve the same format. One adapter suffices; backend switching is config-only. Bake-off (E1) decides the default.
+- **Fail-open by default.** A decision-model outage must not block a turn. `NoOpDecisionModel` returns `noul=true` + empty answers; consumers check `isAvailable()` or confidence. `failClosed` is deliberately not implemented.
+- **Prompt relation must have a confidence threshold.** Below the threshold, fall back to today's behaviour (no silent reinterpretation). False-STEER is expensive (disturbs running turns).
+- **`PromptRelationClassified` as a `SessionEvent` variant.** `Payload` is sealed on `SessionEvent`; a separate event would open the model. There are no exhaustive `SessionEvent` switches, so the new variant is uncritical. It is registered in `EventCodec` and `NativeReflectionConfig`.
+- **Shared HTTP transport instead of shared mapping.** `SystemOneHttpClient` shares URL/auth/retry/4xx; the mapping stays separate because the workflow runner needs richer question types and output mapping.
+- **Cost/latency budget** must be measured before rollout (E1, E2). Decision calls per turn accumulate; D9 only checks on `step == 0`.
+- **Tests:** E1 (backend bake-off), E2 (prompt-relation replay). At least false-STEER < 2 % and p95 ≤ TypeSafe.
+- **Quarkus wrapper alone is not enough.** `QocEngine.create` builds the resilience components internally from `EngineConfig`. The decision wrappers must sit there (engine core); the Quarkus-side instances are separate objects for the HTTP layer.
+- **Hooks are active on the main paths.** D7 in `Engine.runPrompt`, D8 in `PermissionEngine.decide`, D9 in `ContextBuilder.prepare`. D6 was removed because preflight does not semantically fit answerability.
+- **Config naming drifts.** The plan uses `qoc.decision.*`, the code `engine.decision.*`. The table in §7 is the binding mapping.

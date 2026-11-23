@@ -76,7 +76,7 @@ available via `AgentCatalogue.config(name)` and `GET /api/agent/{name}`.
 The full tool catalog is registered:
 
 - Workspace: `read`, `write`, `edit`, `patch`, `glob`, `grep`, `shell`
-- Worktrees: `worktree_create`, `worktree_list`, `worktree_remove`
+- Worktrees: `git_worktree_create`, `git_worktree_list`, `git_worktree_remove`
 - Sessions: `session_move`, `session_rename`
 - Agents: `subagent`, `task`
 - Skills: `skill`, `skill_list`
@@ -195,7 +195,7 @@ Client/Orchestrator
 
 ### Tools (leaf profile)
 
-> **Worktrees (opt-in).** `worktree_create`/`worktree_list`/`worktree_remove`
+> **Worktrees (opt-in).** `git_worktree_create`/`git_worktree_list`/`git_worktree_remove`
 > are disabled by default (`engine.worktree.enabled=false` /
 > `ENGINE_WORKTREE_ENABLED=false`). Activation additionally requires `git` and
 > a Git working tree in `ENGINE_WORKSPACE`. See
@@ -205,7 +205,7 @@ Target policy:
 
 | Allowed | Forbidden |
 |---|---|
-| `webfetch`, `websearch` | `worktree_create/list/remove` |
+| `webfetch`, `websearch` | `git_worktree_create/list/remove` |
 | `read`, `write`, `edit`, `patch`, `glob`, `grep` (scratch only) | `question` |
 | `todowrite` | `subagent`, `task` |
 | `shell` (scratch only) | `session_move`, `session_rename` |

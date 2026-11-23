@@ -1,51 +1,51 @@
-# Implementierungsplan: Verify-on-Stop Guards
+# Implementation Plan: Verify-on-Stop Guards
 
 Status: Partially implemented (2026-11-22) — core data model, one loop integration, prompt injection done; 2 loop points, exporter, paramPattern matching and tests still open
-Bezug: `engine/.../QocEngine.java` (Agent-Loop, Zeilen 844-1260), Paper "Harness Engineering" §16 (Design Recommendations), Observation "Verify-on-Stop Guards"
+Reference: `engine/.../QocEngine.java` (Agent Loop, lines 844-1260), Paper "Harness Engineering" §16 (Design Recommendations), Observation "Verify-on-Stop Guards"
 
 ## 1. Problem
 
-Der Agent-Loop in `QocEngine.runPrompt` endet, sobald:
-- `hasToolCalls == false` (keine weiteren Tool-Calls) und TurnPolicy sagt `ANSWER_NOW`/`FAIL_TURN`, oder
-- `maxSteps` erreicht wird, oder
-- ein Loop erkannt wird.
+The agent loop in `QocEngine.runPrompt` ends as soon as:
+- `hasToolCalls == false` (no further tool calls) and TurnPolicy says `ANSWER_NOW`/`FAIL_TURN`, or
+- `maxSteps` is reached, or
+- a loop is detected.
 
-Es gibt **keine deterministische Pruefung**, ob der Agent die Aufgabe tatsaechlich abgeschlossen hat (z. B. ob `verify_stock` aufgerufen wurde, ob Tests gelaufen sind, ob ein `submit_result` erfolgte). Der Agent kann "fertig" melden, obwohl kritische Schritte fehlen.
+There is **no deterministic check** whether the agent has actually completed the task (e.g. whether `verify_stock` was called, whether tests ran, whether a `submit_result` occurred). The agent can report "done" even though critical steps are missing.
 
 
 ## Implementation Status (2026-11-22)
 
 ### Implemented
-- **Datenmodell:** `VerifyRule`, `VerifyCondition` (sealed), `VerifyAction` — `core/eval/`
-- **QocEngine.AgentConfig** Feld `verifyOnStop` (Default `List.of()`)
-- **AgentProfile** Feld `verifyOnStop`
-- **Loop-Integration (1/3):** "keine Tool-Calls mehr"-Fall (`QocEngine.java` ~Zeile 1385) mit CONTINUE/WARN/FAIL-Logik
+- **Data model:** `VerifyRule`, `VerifyCondition` (sealed), `VerifyAction` — `core/eval/`
+- **QocEngine.AgentConfig** field `verifyOnStop` (Default `List.of()`)
+- **AgentProfile** field `verifyOnStop`
+- **Loop integration (1/3):** "no more tool calls" case (`QocEngine.java` ~line 1385) with CONTINUE/WARN/FAIL logic
 - **evaluateVerifyCondition:** ToolCalled, ToolCalledWith, AnyOf, AllOf
-- **System-Prompt-Injektion:** `buildSystemPromptWithVerify`
-- **EngineConfig / AgentMarkdownLoader:** Frontmatter-Parsing für `verifyOnStop`
-- **WorkflowDefinition.NodeData:** Feld `verifyOnStop`
-- **DefaultNodeDispatcher:** Konvertierung Tool-Namen → VerifyRules
+- **System prompt injection:** `buildSystemPromptWithVerify`
+- **EngineConfig / AgentMarkdownLoader:** Frontmatter parsing for `verifyOnStop`
+- **WorkflowDefinition.NodeData:** field `verifyOnStop`
+- **DefaultNodeDispatcher:** Conversion of tool names → VerifyRules
 - **Metrics:** `verifyFailures` in `resilienceMetrics()`
 
 ### Still open
-- **2 von 3 Loop-Integrationen:** TurnPolicy ANSWER_NOW (geplant ~Zeile 1190) und maxSteps-Erreicht (geplant ~Zeile 899) fehlen.
-- **AgentMarkdownExporter:** Exportiert `verifyOnStop` nicht.
-- **ToolCalledWith paramPattern:** `evaluateVerifyCondition` prüft nur Tool-Namen, nicht den `paramPattern`.
-- **Tests:** Keine Tests für Verify-on-Stop vorhanden.
+- **2 of 3 loop integrations:** TurnPolicy ANSWER_NOW (planned ~line 1190) and maxSteps reached (planned ~line 899) are missing.
+- **AgentMarkdownExporter:** Does not export `verifyOnStop`.
+- **ToolCalledWith paramPattern:** `evaluateVerifyCondition` only checks tool names, not the `paramPattern`.
+- **Tests:** No tests for Verify-on-Stop exist yet.
 
-## 2. Zielbild
+## 2. Goal
 
-Vor dem Abschluss eines Runs (vor `break`/`return`) wird ein **Verify-on-Stop Guard** ausgefuehrt, der:
-1. Die Liste der aufgerufenen Tools prueft (Tracker: `recentToolCalls`).
-2. Erforderliche Abschluss-Bedingungen evaluiert (z. B. "mindestens ein Test-Tool aufgerufen", "submit_result aufgerufen").
-3. Bei Verletzung: entweder den Loop fortsetzen (mit Hinweis an das LLM) oder den Run als "unvollstaendig" markieren.
+Before a run completes (before `break`/`return`), a **Verify-on-Stop Guard** is executed that:
+1. Checks the list of called tools (tracker: `recentToolCalls`).
+2. Evaluates required completion conditions (e.g. "at least one test tool called", "submit_result called").
+3. On violation: either continue the loop (with a hint to the LLM) or mark the run as "incomplete".
 
-## 3. Datenmodell
+## 3. Data model
 
 ### 3.1 AgentConfig (QocEngine + quarkus EngineConfig)
 
-Neues Feld:
-- `verifyOnStop: List<VerifyRule>` - Default `List.of()` = keine Pruefung (Rueckwaertskompatibel).
+New field:
+- `verifyOnStop: List<VerifyRule>` - Default `List.of()` = no check (backwards compatible).
 
 ```java
 public record VerifyRule(String name, VerifyCondition condition, VerifyAction onFail) {}
@@ -66,15 +66,15 @@ public sealed interface VerifyCondition {
 
 ```java
 public enum VerifyAction {
-    CONTINUE,   // Loop fortsetzen, Hinweis an LLM
-    WARN,       // Run als unvollstaendig markieren, aber abschliessen
-    FAIL        // Run als fehlgeschlagen markieren
+    CONTINUE,   // continue loop, hint to LLM
+    WARN,       // mark run as incomplete but complete
+    FAIL        // mark run as failed
 }
 ```
 
-### 3.4 Agent-Frontmatter / Markdown
+### 3.4 Agent frontmatter / Markdown
 
-Neuer Frontmatter-Key:
+New frontmatter key:
 ```yaml
 verifyOnStop:
   - condition: tool_called
@@ -85,20 +85,20 @@ verifyOnStop:
     onFail: warn
 ```
 
-### 3.5 Workflow-Node (NodeData)
+### 3.5 Workflow node (NodeData)
 
-Neues Feld in `NodeData`:
-- `verifyOnStop: List<VerifyRule>` (Default `null` = erbt vom Agent).
+New field in `NodeData`:
+- `verifyOnStop: List<VerifyRule>` (Default `null` = inherits from agent).
 
-## 4. Implementierung
+## 4. Implementation
 
-### 4.1 Tracker (bereits vorhanden)
+### 4.1 Tracker (already present)
 
-`QocEngine` hat bereits `recentToolCalls: List<ToolCall>` (Zeile 866) und `finished.toolCalls()`. Der Tracker wird pro Run gefuehrt.
+`QocEngine` already has `recentToolCalls: List<ToolCall>` (line 866) and `finished.toolCalls()`. The tracker is maintained per run.
 
-### 4.2 Guard-Evaluation
+### 4.2 Guard evaluation
 
-Neue Methode in `QocEngine`:
+New method in `QocEngine`:
 
 ```java
 private List<VerifyRule> evaluateVerifyOnStop(List<VerifyRule> rules,
@@ -120,18 +120,18 @@ private List<VerifyRule> evaluateVerifyOnStop(List<VerifyRule> rules,
 }
 ```
 
-### 4.3 Integration in den Agent-Loop
+### 4.3 Integration into the agent loop
 
-An drei Stellen im Loop (Zeilen ~1174, ~1190, ~1240):
+At three points in the loop (lines ~1174, ~1190, ~1240):
 
-**Stelle 1: Keine Tool-Calls mehr (Zeile 1174)**
+**Point 1: No more tool calls (line 1174)**
 ```java
 if (!hasToolCalls) {
     List<VerifyRule> failed = evaluateVerifyOnStop(agent.verifyOnStop(), recentToolCalls);
     if (!failed.isEmpty()) {
-        // CONTINUE: Hinweis an LLM, Loop fortsetzen
-        // WARN: als unvollstaendig markieren, aber abschliessen
-        // FAIL: als fehlgeschlagen markieren
+        // CONTINUE: hint to LLM, continue loop
+        // WARN: mark as incomplete but complete
+        // FAIL: mark as failed
         handleVerifyFailure(failed, ...);
         if (shouldContinue) { stepNo++; continue; }
     }
@@ -139,71 +139,71 @@ if (!hasToolCalls) {
 }
 ```
 
-**Stelle 2: TurnPolicy ANSWER_NOW (Zeile 1190)**
-Gleiche Pruefung; bei CONTINUE -> `continue` statt forced final step.
+**Point 2: TurnPolicy ANSWER_NOW (line 1190)**
+Same check; on CONTINUE -> `continue` instead of forced final step.
 
-**Stelle 3: maxSteps erreicht (Zeile 899)**
-Gleiche Pruefung; bei FAIL -> `EngineResult.failed(...)`.
+**Point 3: maxSteps reached (line 899)**
+Same check; on FAIL -> `EngineResult.failed(...)`.
 
-### 4.4 Handhabung bei Verletzung
+### 4.4 Handling on violation
 
 ```java
 private void handleVerifyFailure(List<VerifyRule> failed, ...) {
     String tools = failed.stream().map(r -> r.condition().toString())
             .collect(Collectors.joining(", "));
-    String message = "\n\n**[Verify-on-Stop] Unvollstaendig:** Erforderliche Schritte nicht ausgefuehrt: "
-            + tools + ". Bitte fuehre die fehlenden Schritte aus.";
+    String message = "\n\n**[Verify-on-Stop] Incomplete:** Required steps not executed: "
+            + tools + ". Please execute the missing steps.";
     statusSink.accept(message);
-    // CONTINUE: Loop fortsetzen (stepNo++ + continue)
-    // WARN: als unvollstaendig markieren (EngineResult mit Warnung)
+    // CONTINUE: continue loop (stepNo++ + continue)
+    // WARN: mark as incomplete (EngineResult with warning)
     // FAIL: EngineResult.failed(...)
 }
 ```
 
-### 4.5 System-Prompt-Injektion
+### 4.5 System prompt injection
 
-Wenn `verifyOnStop` nicht leer, an System-Prompt anhaengen:
+If `verifyOnStop` is non-empty, append to system prompt:
 ```
-"Abschluss-Bedingungen: Bevor du fertig bist, stelle sicher, dass folgende Tools aufgerufen wurden: [run_tests, submit_result]."
+"Completion conditions: Before you finish, make sure the following tools were called: [run_tests, submit_result]."
 ```
 
-## 5. Dateien
+## 5. Files
 
-### Neu
+### New
 - `engine/.../core/eval/VerifyRule.java` (record)
 - `engine/.../core/eval/VerifyCondition.java` (sealed interface)
 - `engine/.../core/eval/VerifyAction.java` (enum)
 
-### Geaendert
-- `engine/.../runtime/QocEngine.java` (AgentConfig + Loop-Integration + Prompt-Injektion)
-- `quarkus/.../http/EngineConfig.java` (AgentConfig + Frontmatter-Parsing)
-- `quarkus/.../http/AgentMarkdownLoader.java` (Frontmatter-Parsing fuer verifyOnStop)
-- `quarkus/.../http/AgentMarkdownExporter.java` (Export)
+### Changed
+- `engine/.../runtime/QocEngine.java` (AgentConfig + loop integration + prompt injection)
+- `quarkus/.../http/EngineConfig.java` (AgentConfig + frontmatter parsing)
+- `quarkus/.../http/AgentMarkdownLoader.java` (frontmatter parsing for verifyOnStop)
+- `quarkus/.../http/AgentMarkdownExporter.java` (export)
 - `workflow-runner/.../model/WorkflowDefinition.java` (NodeData.verifyOnStop)
-- `workflow-runner/.../runner/DefaultNodeDispatcher.java` (Prompt-Injektion)
+- `workflow-runner/.../runner/DefaultNodeDispatcher.java` (prompt injection)
 
 ### Tests
-- `QocEngineTest` - Verify-on-Stop Cases (CONTINUE, WARN, FAIL).
-- `EngineConfigTest` - Frontmatter-Parsing.
-- `WorkflowBuilderTest` - NodeData-Mapping.
+- `QocEngineTest` - Verify-on-Stop cases (CONTINUE, WARN, FAIL).
+- `EngineConfigTest` - Frontmatter parsing.
+- `WorkflowBuilderTest` - NodeData mapping.
 
-## 6. Reihenfolge der Umsetzung
+## 6. Implementation order
 
-1. **Tag 1:** Datenmodell (VerifyRule, VerifyCondition, VerifyAction) + AgentConfig-Feld.
-2. **Tag 1-2:** Guard-Evaluation + Loop-Integration (3 Stellen).
-3. **Tag 2:** System-Prompt-Injektion + Frontmatter-Parsing/Export.
-4. **Tag 2-3:** Workflow-Node-Integration (NodeData + DefaultNodeDispatcher).
-5. **Tag 3:** Tests (QocEngineTest, EngineConfigTest).
-6. **Tag 3:** Docs (spec/tools, spec/agents).
+1. **Day 1:** Data model (VerifyRule, VerifyCondition, VerifyAction) + AgentConfig field.
+2. **Day 1-2:** Guard evaluation + loop integration (3 points).
+3. **Day 2:** System prompt injection + frontmatter parsing/export.
+4. **Day 2-3:** Workflow node integration (NodeData + DefaultNodeDispatcher).
+5. **Day 3:** Tests (QocEngineTest, EngineConfigTest).
+6. **Day 3:** Docs (spec/tools, spec/agents).
 
-## 7. Risiken
+## 7. Risks
 
-- **Endlos-Loop:** Wenn CONTINUE gewaehlt und der Agent die Bedingung nicht erfuellen kann, koennte der Loop bis maxSteps laufen. Mitigation: maxSteps als harte Grenze (bereits vorhanden).
-- **False Positives:** Wenn ein Tool mit falschem Namen aufgerufen wurde (z. B. `run_test` statt `run_tests`), schlaegt die Pruefung fehl. Mitigation: Fuzzy-Matching oder Alias-Liste.
-- **Token-Kosten:** System-Prompt-Injektion erhoeht den Prompt. Mitigation: nur bei nicht-leerer verifyOnStop.
+- **Infinite loop:** If CONTINUE is chosen and the agent cannot satisfy the condition, the loop could run until maxSteps. Mitigation: maxSteps as hard limit (already present).
+- **False positives:** If a tool is called with a wrong name (e.g. `run_test` instead of `run_tests`), the check fails. Mitigation: fuzzy matching or alias list.
+- **Token cost:** System prompt injection increases the prompt. Mitigation: only when verifyOnStop is non-empty.
 
-## 8. Offene Fragen
+## 8. Open questions
 
-1. Soll Verify-on-Stop **global** (pro Agent) oder **pro Run** konfigurierbar sein?
-2. Soll bei `FAIL` der Run als fehlgeschlagen markiert werden, oder soll er als "unvollstaendig" (mit Warnung) enden?
-3. Soll die Pruefung auch **Rueckwaerts** gelten (z. B. "Tool X darf nicht aufgerufen worden sein")?
+1. Should Verify-on-Stop be configurable **globally** (per agent) or **per run**?
+2. On `FAIL`, should the run be marked as failed, or should it end as "incomplete" (with warning)?
+3. Should the check also apply **negatively** (e.g. "tool X must not have been called")?

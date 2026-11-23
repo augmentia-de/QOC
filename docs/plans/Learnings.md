@@ -1,439 +1,439 @@
-# Learnings für QOC aus sieben Agenten-, Graph- und Inferenzprojekten
+# Learnings for QOC from seven agent, graph and inference projects
 
-**Stand:** 22. November 2026  
-**Gelesen:** `qoc/README.md`, `qoc/docs/Features.md`  
-**Zusätzlich herangezogen:** `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/spec/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, Ports und Contracts im Engine-Code  
-**Projektbasis:** `REPOS.md` mit der Analyse der sieben Repositories  
-**Analysierte Projekte:** git-ontology-agent, Flide, Omnigraph, kagent, SelfGraph, TrustGraph, OpenComputer
+**Status:** 22 November 2026  
+**Read:** `qoc/README.md`, `qoc/docs/Features.md`  
+**Additionally consulted:** `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/spec/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, ports and contracts in the engine code  
+**Project basis:** `REPOS.md` with the analysis of the seven repositories  
+**Analysed projects:** git-ontology-agent, Flide, Omnigraph, kagent, SelfGraph, TrustGraph, OpenComputer
 
 ---
 
-## 0. Executive Summary
+## 0. Executive summary
 
-QOC ist bereits deutlich weiter als die meisten Referenzen: reiner Java-Core, Event-Log als Wahrheit, SQLite/PostgreSQL, Claims, durables Session-Inbox-Modell mit `STEER`/`QUEUE`, Snapshots/Revert, Compaction, Subagents, MCP, A2A, Workflow-Runner mit 16 Node-Typen, Deny-by-default-Permissions und eine `classify`-Node auf Basis eines Decision Models.
+QOC is already well ahead of most references: pure Java core, event log as truth, SQLite/PostgreSQL, claims, a durable session inbox model with `STEER`/`QUEUE`, snapshots/revert, compaction, subagents, MCP, A2A, a workflow runner with 16 node types, deny-by-default permissions and a `classify` node based on a decision model.
 
-Die sieben Projekte liefern deshalb **keine fehlende Grundfunktion**, sondern Referenzen für vier konkrete Lücken:
+The seven projects therefore provide **no missing core function**, but references for four concrete gaps:
 
-1. **Execution Isolation:** QOCs Tools laufen auf dem Host. Permissions sind keine Sandbox.
-2. **Provenance und Data Governance:** QOC hat Event-Log und LLM-Trace, aber kein erstklassiges Modell dafür, welche Quellen, Kontextblöcke und Tool-Ergebnisse eine Antwort beeinflusst haben, und keine Datenfilterung unterhalb der Tool-Ebene.
-3. **Semantisches Langzeitgedächtnis:** QOC hat Session-Historie, Instructions und Compaction, aber keinen sessionübergreifenden, versionierten Wissensgraphen.
-4. **Decision Layer:** QOC nutzt Decision Models bisher nur im Workflow-Runner (`classify`). Für Routing, Relationsurteile, Risiko und Context-Sufficiency gibt es noch keinen allgemeinen, engine-weiten Entscheidungsweg.
+1. **Execution isolation:** QOC's tools run on the host. Permissions are not a sandbox.
+2. **Provenance and data governance:** QOC has an event log and LLM trace, but no first-class model of which sources, context blocks and tool results influenced an answer, and no data filtering below the tool level.
+3. **Semantic long-term memory:** QOC has session history, instructions and compaction, but no cross-session, versioned knowledge graph.
+4. **Decision layer:** QOC uses decision models only in the workflow runner (`classify`). For routing, relation judgements, risk and context sufficiency there is no general, engine-wide decision path yet.
 
-### Top-5-Empfehlungen
+### Top 5 recommendations
 
-| # | Empfehlung | Quelle | Warum zuerst? |
+| # | Recommendation | Source | Why first? |
 |---|---|---|---|
-| 1 | **Flide als optionales Backend für die bestehende `classify`-Node** | Flide | QOC spricht bereits `/v1/systemone`; Flide ist ein möglicher Self-hosted-Drop-in. Sehr kleiner Aufwand, gut messbar. |
-| 2 | **Provenance für Kontext und Antworten** | TrustGraph, git-ontology-agent | Macht QOC auditierbar und erklärbar, ohne den Event-Log zu ersetzen. |
-| 3 | **Container-Sandbox hinter den bestehenden Ports** | OpenComputer | Schließt die größte Sicherheitslücke bei der Ausführung von Agenten-Code. |
-| 4 | **Prompt-Relation-Router auf `STEER`/`QUEUE`** | git-ontology-agent | Nutzt die vorhandene Inbox und verbessert Mehrfachanfragen ohne neue Session-Semantik. |
-| 5 | **Artifact-Store für große Tool-Outputs** | Omnigraph | QOC hat `ArtifactRef` und `tool_output`; Objektspeicher verhindert DB-Wachstum. |
+| 1 | **Flide as an optional backend for the existing `classify` node** | Flide | QOC already speaks `/v1/systemone`; Flide is a possible self-hosted drop-in. Very small effort, well measurable. |
+| 2 | **Provenance for context and answers** | TrustGraph, git-ontology-agent | Makes QOC auditable and explainable without replacing the event log. |
+| 3 | **Container sandbox behind the existing ports** | OpenComputer | Closes the largest security gap when executing agent code. |
+| 4 | **Prompt-relation router on `STEER`/`QUEUE`** | git-ontology-agent | Uses the existing inbox and improves multiple concurrent requests without new session semantics. |
+| 5 | **Artifact store for large tool outputs** | Omnigraph | QOC has `ArtifactRef` and `tool_output`; object storage prevents DB growth. |
 
-### Was QOC bewusst nicht übernehmen sollte
+### What QOC should deliberately not adopt
 
-- Kein Git-/Claim-Modell als primäre Wahrheit. Der Event-Log bleibt die Wahrheit.
-- Keine Graph-DB, kein RDF/OWL/SHACL und keine Cedar-Policy als Core-Abhängigkeit.
-- Keine Kubernetes-CRDs als primäres Konfigurationsmodell.
-- Kein Cloudflare-Workers-/Slack-Stack im Core.
-- Keine Python-/PyTorch-Inferenz im Java-Prozess. Flide wird per HTTP angebunden.
-- Keine autonome Memory-Pipeline in dieser Ausbaustufe. Zuerst manuelle, kuratierte Memory und `RULES.md`, wie im bestehenden Learnings-Dokument festgehalten.
+- No Git/claim model as primary truth. The event log remains the truth.
+- No graph DB, no RDF/OWL/SHACL and no Cedar policy as a core dependency.
+- No Kubernetes CRDs as the primary configuration model.
+- No Cloudflare-Workers/Slack stack in the core.
+- No Python/PyTorch inference inside the Java process. Flide is connected over HTTP.
+- No autonomous memory pipeline at this stage. First manual, curated memory and `RULES.md`, as recorded in the existing learnings document.
 
 ---
 
-### Detaillierte Umsetzungspläne (vier konkrete Lücken)
+### Detailed implementation plans (four concrete gaps)
 
-Für jede der vier Lücken gibt es eine eigene Datei mit ausführlicher Beschreibung, wo in QOC was implementiert werden kann, sauberer Trennung und optionalem Charakter:
+For each of the four gaps there is a separate file with a detailed description of where in QOC what can be implemented, with clean separation and optional character:
 
-| Datei | Lücke | Kurzbeschreibung |
+| File | Gap | Short description |
 |---|---|---|
-| `ext-01-execution-isolation.md` | Execution Isolation | Optionale per-Session-Container-Sandbox hinter bestehenden Ports (ProcessRunner/FileSystem/HttpTransport), Egress-Policy, Checkpoints. |
-| `ext-02-provenance-governance.md` | Provenance & Data Governance | Optionales Provenance-Modell (IDs/Hashes, kein RDF) + Data-Policy-Hook (allow/filter/deny) für Tool-Ausgaben. |
-| `ext-03-semantic-memory.md` | Semantisches Langzeitgedächtnis | Optionaler `MemoryPort` mit temporalen Fakten, BM25+Graph-Retrieval, `check_answerable`; manuell zuerst. |
-| `ext-04-decision-layer.md` | Decision Layer | Optionaler `DecisionModel`-Port, engine-weite Consumer (Triage, Prompt-Relation, Risk, Answerability), Flide als Backend. |
+| `ext-01-execution-isolation.md` | Execution isolation | Optional per-session container sandbox behind existing ports (ProcessRunner/FileSystem/HttpTransport), egress policy, checkpoints. |
+| `ext-02-provenance-governance.md` | Provenance & data governance | Optional provenance model (IDs/hashes, no RDF) + data-policy hook (allow/filter/deny) for tool outputs. |
+| `ext-03-semantic-memory.md` | Semantic long-term memory | Optional `MemoryPort` with temporal facts, BM25+graph retrieval, `check_answerable`; manual first. |
+| `ext-04-decision-layer.md` | Decision layer | Optional `DecisionModel` port, engine-wide consumers (triage, prompt relation, risk, answerability), Flide as backend. |
 
-Alle vier sind standardmäßig deaktiviert und lassen sich ohne Core-Änderungen ein- und ausschalten.
+All four are disabled by default and can be switched on and off without core changes.
 
 ---
 
-## 1. Bewertungsrahmen
+## 1. Evaluation framework
 
-### 1.1 QOC-Baseline
+### 1.1 QOC baseline
 
-| Bereich | Heute vorhanden | Konsequenz für Erweiterungen |
+| Area | Available today | Consequence for extensions |
 |---|---|---|
-| **Persistenz** | Event-Log als Wahrheit, Projektionen, Claims, SQLite/PostgreSQL, Flyway V1–V12, 22 Tabellen | Neuer Zustand muss Event oder Projektion sein, kein zweiter Wahrheitsbegriff. |
-| **Sessions** | Durable Inbox mit `STEER`/`QUEUE`, Pause/Resume, Claims, Resume-Counter, Crash-Recovery, Fork/Tree, Snapshots, Revert | Relationsurteile können auf der Inbox aufsetzen; keine neue Session-Engine nötig. |
-| **Tools** | Dateien, Shell inkl. PTY/Background/Timeout, Suche, Web, Skills, Todos, Fragen, Worktrees, MCP, A2A, E-Mail, Remote Shell, `submit_result` | Neue Fähigkeiten als Tool oder Adapter, nicht als Sonderpfad im Core. |
-| **Permissions** | Deny-by-default, Wildcards, letzte passende Regel, `deny > ask > allow`, gespeicherte Approvals, Shell-Scanner, Verzeichnisgrenzen, OS-Hardening | Aktionsrechte sind stark. Daten- und Ausgaberechte fehlen als eigene Schicht. |
-| **HITL** | Durables Approval, Approval-URL, Fragen per UI/E-Mail, Token/Deadline/Status | Gute Basis für neue Gates (z. B. PR-Delivery, Datenfreigabe). |
-| **Provider** | OpenAI-kompatibel, Streaming, Fehlerklassifikation, Retry/Backoff, Budgets, Cache-Affinität, LLM-Trace | Decision Models gehören als eigener Port oder in den Workflow-Runner, nicht in den Chat-Provider. |
-| **Workflows** | ReactFlow-Graphen, 16 Node-Typen, `classify`, GraphCompiler, Versionen mit Content-Hash, Journal-Resume, Recovery, ContextAssembler | Neue Node-Typen sind der natürliche Ort für Delivery-, Memory- und Policy-Schritte. |
-| **Interop** | MCP-Client, A2A-Client und optionaler A2A-Server, HTTP/SSE | kagent ist die beste Vergleichsreferenz für A2A/MCP/OTel-Härtung. |
-| **Observability** | SSE, OpenTelemetry, rotierender LLM-Trace, Token-/Kostenrechnung | Provenance und GenAI-Semantic-Conventions sind die nächsten Schritte. |
-| **Deployment** | Docker JVM/native, systemd, ECS/Fargate, GCP/AWS-Dokus | Helm/Kubernetes fehlt; ein Operator ist eine strategische, keine Core-Entscheidung. |
-| **Memory** | Instructions, `AGENTS.md`/`CLAUDE.md`, `SYSTEM.md`, Compaction, keine Vektor- oder Graph-Memory | Langzeit-Memory ist die größte konzeptionelle Lücke, aber kein Sofortbedarf. |
-| **Sandbox** | Shell-Scanner, OS-Hardening, `docker-secure-shell`-Variante, Remote Shell | Keine Isolation pro Session, keine Egress-Policy, keine Umgebungs-Snapshots. |
+| **Persistence** | Event log as truth, projections, claims, SQLite/PostgreSQL, Flyway V1–V12, 22 tables | New state must be event or projection, not a second notion of truth. |
+| **Sessions** | Durable inbox with `STEER`/`QUEUE`, pause/resume, claims, resume counter, crash recovery, fork/tree, snapshots, revert | Relation judgements can build on the inbox; no new session engine needed. |
+| **Tools** | Files, shell incl. PTY/background/timeout, search, web, skills, todos, questions, worktrees, MCP, A2A, email, remote shell, `submit_result` | New capabilities as tool or adapter, not a special path in the core. |
+| **Permissions** | Deny-by-default, wildcards, last matching rule, `deny > ask > allow`, stored approvals, shell scanner, directory boundaries, OS hardening | Action rights are strong. Data and output rights are missing as their own layer. |
+| **HITL** | Durable approval, approval URL, questions via UI/email, token/deadline/status | Good base for new gates (e.g. PR delivery, data release). |
+| **Provider** | OpenAI-compatible, streaming, error classification, retry/backoff, budgets, cache affinity, LLM trace | Decision models belong in their own port or in the workflow runner, not in the chat provider. |
+| **Workflows** | ReactFlow graphs, 16 node types, `classify`, GraphCompiler, versions with content hash, journal resume, recovery, ContextAssembler | New node types are the natural place for delivery, memory and policy steps. |
+| **Interop** | MCP client, A2A client and optional A2A server, HTTP/SSE | kagent is the best comparison reference for A2A/MCP/OTel hardening. |
+| **Observability** | SSE, OpenTelemetry, rotating LLM trace, token/cost accounting | Provenance and GenAI semantic conventions are the next steps. |
+| **Deployment** | Docker JVM/native, systemd, ECS/Fargate, GCP/AWS docs | Helm/Kubernetes is missing; an operator is a strategic, not a core, decision. |
+| **Memory** | Instructions, `AGENTS.md`/`CLAUDE.md`, `SYSTEM.md`, compaction, no vector or graph memory | Long-term memory is the largest conceptual gap, but not an immediate need. |
+| **Sandbox** | Shell scanner, OS hardening, `docker-secure-shell` variant, remote shell | No per-session isolation, no egress policy, no environment snapshots. |
 
-### 1.2 Filterkriterien
+### 1.2 Filter criteria
 
-Eine Erweiterung ist nur „sinnvoll“, wenn sie:
+An extension is only "sensible" if it:
 
-1. **einen echten QOC-Schmerz löst** (Produktion, Sicherheit, Kosten, Qualität, Audit),
-2. **zur Architektur passt** (Port/Adapter, Event-Log, reiner Core, Java 21),
-3. **kein Duplikat** vorhandener QOC-Funktionen ist,
-4. **messbar** ist (Experiment, klare Erfolgsschwelle),
-5. **reversibel** bleibt (optionaler Adapter, Konfiguration, kein One-Way-Door),
-6. **keinen operativen Ballast** erzeugt, der QOCs „runtime, not platform“-These widerspricht.
+1. **solves a real QOC pain** (production, security, cost, quality, audit),
+2. **fits the architecture** (port/adapter, event log, pure core, Java 21),
+3. is **not a duplicate** of existing QOC functions,
+4. is **measurable** (experiment, clear success threshold),
+5. remains **reversible** (optional adapter, configuration, no one-way door),
+6. produces **no operational ballast** that contradicts QOC's "runtime, not platform" thesis.
 
-### 1.3 Prioritätsbegriffe
+### 1.3 Priority terms
 
-- **Jetzt:** nach den bestehenden P0-Produktionsblockern (durable Approvals, Idempotenz, Outcome-Algebra, Recovery, Compaction, Prompt-Stabilität, Limits, Observability) und mit kleinem Aufwand oder hohem Sicherheitsgewinn.
-- **Als Nächstes:** klar sinnvoll, aber mittlerer Aufwand oder Voraussetzung durch ein Experiment.
-- **Später/Beobachten:** strategisch interessant, aber noch kein belegter Bedarf.
-- **Ablehnen:** passt nicht zu QOCs Kern oder würde bestehende Invarianten verwässern.
+- **Now:** after the existing P0 production blockers (durable approvals, idempotency, outcome algebra, recovery, compaction, prompt stability, limits, observability) and with small effort or high security gain.
+- **Next:** clearly sensible, but medium effort or dependent on an experiment.
+- **Later/observe:** strategically interesting, but no proven need yet.
+- **Reject:** does not fit QOC's core or would dilute existing invariants.
 
 ---
 
-## 2. Gesamtmatrix
+## 2. Overall matrix
 
-| ID | Erweiterung | Quelle | QOC-Anker | Nutzen | Aufwand | Risiko | Empfehlung | Horizont |
+| ID | Extension | Source | QOC anchor | Benefit | Effort | Risk | Recommendation | Horizon |
 |---|---|---|---|---|---|---|---|---|
-| L-01 | Flide als Decision-Backend | Flide | `TypeSafeDecisionClient`, `classify` | hoch | S | niedrig | **Übernehmen, optional** | Jetzt |
-| L-02 | Provenance für Kontext/Antworten | TrustGraph, git-ontology-agent | `Journal`, `LlmTrace`, HTTP-API | hoch | M | mittel | **Übernehmen** | Jetzt |
-| L-03 | A2A/MCP/OTel-Härtung | kagent | A2A-Server, MCP, OTel | hoch | S/M | niedrig | **Übernehmen** | Jetzt |
-| L-04 | Container-Sandbox | OpenComputer | `ProcessRunner`, `FileSystem` | sehr hoch | M/L | mittel | **Spike, dann übernehmen** | Als Nächstes |
-| L-05 | Egress-Policy für Tools | OpenComputer | `HttpTransport`, Shell, MCP | hoch | M | mittel | **Übernehmen** | Als Nächstes |
-| L-06 | Prompt-Relation-Router | git-ontology-agent | `session_inbox`, `STEER`/`QUEUE` | mittel | M | mittel | **Anpassen** | Als Nächstes |
-| L-07 | Artifact-Store (S3-kompatibel) | Omnigraph | `ToolOutputStore`, `ArtifactRef` | mittel | M | niedrig | **Übernehmen, wenn DB wächst** | Als Nächstes |
-| L-08 | Plan/Apply für Definitionen | Omnigraph, kagent | `workflow_version`, `agent_definition`, CLI | mittel | M | mittel | **Anpassen** | Später |
-| L-09 | MemoryPort und Answerability | SelfGraph, TrustGraph | `ContextBuilder`, neuer Port | hoch | L | hoch | **Spike** | Später |
-| L-10 | PR-Delivery-Workflow | OpenComputer | Workflow-Nodes, Worktrees, Saga | mittel | S/M | niedrig | **Anpassen** | Später |
-| L-11 | Helm/Kubernetes-Paketierung | kagent | `deploy/` | mittel | M | niedrig | **Optional** | Später |
-| L-12 | Data-Policy-Hook | TrustGraph | `PermissionHook` | mittel | M | mittel | **Beobachten** | Später |
-| L-13 | Agent-Templates/Vererbung | kagent | `AgentDefinition` | niedrig | M | niedrig | **Beobachten** | Später |
-| L-14 | Graph-DB/RDF/Cedar im Core | Omnigraph, TrustGraph | – | niedrig | L | hoch | **Ablehnen** | – |
+| L-01 | Flide as decision backend | Flide | `TypeSafeDecisionClient`, `classify` | high | S | low | **Adopt, optional** | Now |
+| L-02 | Provenance for context/answers | TrustGraph, git-ontology-agent | `Journal`, `LlmTrace`, HTTP API | high | M | medium | **Adopt** | Now |
+| L-03 | A2A/MCP/OTel hardening | kagent | A2A server, MCP, OTel | high | S/M | low | **Adopt** | Now |
+| L-04 | Container sandbox | OpenComputer | `ProcessRunner`, `FileSystem` | very high | M/L | medium | **Spike, then adopt** | Next |
+| L-05 | Egress policy for tools | OpenComputer | `HttpTransport`, shell, MCP | high | M | medium | **Adopt** | Next |
+| L-06 | Prompt-relation router | git-ontology-agent | `session_inbox`, `STEER`/`QUEUE` | medium | M | medium | **Adapt** | Next |
+| L-07 | Artifact store (S3-compatible) | Omnigraph | `ToolOutputStore`, `ArtifactRef` | medium | M | low | **Adopt when DB grows** | Next |
+| L-08 | Plan/apply for definitions | Omnigraph, kagent | `workflow_version`, `agent_definition`, CLI | medium | M | medium | **Adapt** | Later |
+| L-09 | MemoryPort and answerability | SelfGraph, TrustGraph | `ContextBuilder`, new port | high | L | high | **Spike** | Later |
+| L-10 | PR delivery workflow | OpenComputer | Workflow nodes, worktrees, saga | medium | S/M | low | **Adapt** | Later |
+| L-11 | Helm/Kubernetes packaging | kagent | `deploy/` | medium | M | low | **Optional** | Later |
+| L-12 | Data-policy hook | TrustGraph | `PermissionHook` | medium | M | medium | **Observe** | Later |
+| L-13 | Agent templates/inheritance | kagent | `AgentDefinition` | low | M | low | **Observe** | Later |
+| L-14 | Graph DB/RDF/Cedar in core | Omnigraph, TrustGraph | – | low | L | high | **Reject** | – |
 
-**Wichtigste Erkenntnis:** Die größten QOC-Gewinne liegen nicht in mehr Agenten-Features, sondern in **Isolation, Provenance und einer kleinen, gut platzierten Decision-Schicht**. Die Graph- und Ontologieprojekte sind wertvoll als Denkmodell und optionale Adapter, nicht als neue Kernabhängigkeiten.
+**Most important insight:** QOC's biggest gains do not lie in more agent features, but in **isolation, provenance and a small, well-placed decision layer**. The graph and ontology projects are valuable as a thinking model and optional adapters, not as new core dependencies.
 
 ---
 
-## 3. Projekt für Projekt
+## 3. Project by project
 
 ### 3.1 git-ontology-agent
 
-**Was das Projekt zeigt:** Jede Nutzeranfrage ist ein Git-Branch, der Arbeitszustand ist eine typisierte Claim-Liste mit `depends_on`, ein Decision Model ordnet neue Nachrichten als Supplement, Correction, Independent, Cancel oder Progress ein. Nur abhängige Claims werden neu berechnet, der Merge erfolgt nach Tyregeln, und Antworten tragen ihre Herkunft.
+**What the project shows:** Every user request is a Git branch; the working state is a typed claim list with `depends_on`; a decision model classifies new messages as supplement, correction, independent, cancel or progress. Only dependent claims are recomputed, the merge follows type rules, and answers carry their origin.
 
-**Relevanz für QOC:** QOC hat mit `STEER`/`QUEUE` bereits ein Zustellmodell für Nachrichten während eines laufenden Turns, aber keine semantische Einordnung. Es gibt Session-Fork/Tree, Snapshots und Revert, aber keine partielle Neuberechnung auf Claim-Ebene. Der wertvollste Teil ist die **Beziehungsklassifikation**, nicht das Git-Store-Modell.
+**Relevance for QOC:** QOC already has `STEER`/`QUEUE` as a delivery model for messages during a running turn, but no semantic classification. There is session fork/tree, snapshots and revert, but no partial recomputation at claim level. The most valuable part is the **relation classification**, not the Git store model.
 
-**Konkrete Erweiterung L-06: Prompt-Relation-Router**
+**Concrete extension L-06: prompt-relation router**
 
-- Neue optionale Stufe bei der Prompt-Admission: `supplement`, `correction`, `independent`, `cancel`, `status`.
-- Mapping auf bestehende QOC-Semantik:
-  - `supplement`/`correction` → `STEER` in die laufende Session,
-  - `independent` → `QUEUE` als neue Aufgabe,
-  - `cancel` → `interrupt`/Abbruch,
-  - `status` → sofortige Fortschrittsantwort ohne neuen Turn.
-- Decision Model mit Confidence; unter Schwellwert fällt QOC auf das heutige Verhalten zurück (kein stilles Uminterpretieren).
-- Neues Event `PromptRelationClassified` mit Modell, Confidence und gewählter Zustellung; keine neue Wahrheitsquelle.
-- Kein Git-Branch pro Request. Die vorhandene Session- und Inbox-Struktur bleibt.
+- New optional stage on prompt admission: `supplement`, `correction`, `independent`, `cancel`, `status`.
+- Mapping onto existing QOC semantics:
+  - `supplement`/`correction` → `STEER` into the running session,
+  - `independent` → `QUEUE` as a new task,
+  - `cancel` → `interrupt`/abort,
+  - `status` → immediate progress answer without a new turn.
+- Decision model with confidence; below the threshold QOC falls back to today's behaviour (no silent reinterpretation).
+- New event `PromptRelationClassified` with model, confidence and chosen delivery; no new source of truth.
+- No Git branch per request. The existing session and inbox structure remains.
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- QOCs `STEER`-/`QUEUE`-Semantik gegen die fünf Relationen: Welche Fälle sind heute schon abgedeckt, welche fehlen?
-- Klassifikationsgüte und Latenz auf echten QOC-Sessions; besonders die **False-STEER-Rate**, weil ein falsches Supplement einen laufenden Turn stört.
-- Verhalten bei bereits ausgeführten Tool Calls: Darf eine Correction abgeschlossene Side Effects revidieren? QOC hat Snapshots/Saga-Undo, aber keine Claim-Invalidierung.
-- Claim-Merge-Regeln gegen QOCs Event-Log: Was wäre Projektion, was neue Wahrheit?
+- QOC's `STEER`/`QUEUE` semantics against the five relations: which cases are already covered today, which are missing?
+- Classification quality and latency on real QOC sessions; especially the **false-STEER rate**, because a wrong supplement disturbs a running turn.
+- Behaviour with already executed tool calls: may a correction revise completed side effects? QOC has snapshots/saga-undo, but no claim invalidation.
+- Claim merge rules against QOC's event log: what would be projection, what new truth?
 
-**Empfehlung:** L-06 als mittelfristige Erweiterung prüfen. Die Claim-/Branch-Mechanik nicht übernehmen; sie würde QOCs Event-Sourcing und Session-Modell duplizieren.
+**Recommendation:** Evaluate L-06 as a medium-term extension. Do not adopt the claim/branch mechanics; they would duplicate QOC's event sourcing and session model.
 
 ---
 
 ### 3.2 Flide
 
-**Was das Projekt zeigt:** Eine auf Decision Models spezialisierte Inferenz-Engine. Sie berechnet den gemeinsamen Prompt-Zustand einmal und beantwortet mehrere typisierte Fragen in einem Forward Pass. Sie serviert die Jev-API `/v1/systemone`, also genau die Schnittstelle, die QOCs `TypeSafeDecisionClient` bereits nutzt.
+**What the project shows:** An inference engine specialised on decision models. It computes the shared prompt state once and answers several typed questions in a single forward pass. It serves the Jev API `/v1/systemone`, exactly the interface that QOC's `TypeSafeDecisionClient` already uses.
 
-**Relevanz für QOC:** QOC hat im Workflow-Runner bereits eine `classify`-Node mit TypeSafe, Ollama/tev1 und Fail-open/Fail-closed. Flide ist damit kein neues Feature, sondern ein möglicher **zweiter Backend-Adapter** für dieselbe Node. Das ist der günstigste Hebel in dieser ganzen Analyse.
+**Relevance for QOC:** QOC already has a `classify` node in the workflow runner with TypeSafe, Ollama/tev1 and fail-open/fail-closed. Flide is therefore not a new feature but a possible **second backend adapter** for the same node. This is the cheapest lever in this whole analysis.
 
-**Konkrete Erweiterung L-01: Flide als optionales Decision-Backend**
+**Concrete extension L-01: Flide as an optional decision backend**
 
-- Keine neue Java-Abhängigkeit. Flide läuft als Sidecar/Container und wird über HTTP angesprochen.
-- Konfiguration über die bestehende `TYPESAFE_BASE_URL` bzw. einen neutraleren Namen `DECISION_BASE_URL`; Modellname, Timeout und Retries bleiben Node-Konfiguration.
-- Optional ein Docker-Compose-Profil `flide` für Self-hosted-Deployments.
-- Der `classify`-Node-Code bleibt unverändert, solange das Wire-Format passt.
+- No new Java dependency. Flide runs as a sidecar/container and is reached over HTTP.
+- Configuration via the existing `TYPESAFE_BASE_URL` or a more neutral name `DECISION_BASE_URL`; model name, timeout and retries stay node configuration.
+- Optionally a Docker Compose profile `flide` for self-hosted deployments.
+- The `classify` node code stays unchanged as long as the wire format matches.
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- **Wire-Kompatibilität:** Request/Response für YesNo, Choice, Scale, `noul`, Probabilities, Margins. Wo weicht Flide vom TypeSafe-Format ab?
-- **Modellgüte:** dieselben 200–500 QOC-Entscheidungen (Routing, Guard, `low_margin`, Klassifikation) gegen TypeSafe und Ollama/tev1.
-- **Latenz/Durchsatz:** p50/p95 pro Entscheidung, mehrere Fragen pro Call, Batch-Größe.
-- **Betrieb:** GPU-Typ und -Speicher, Startup, Modell-Download, Lizenz, Updatepfad, Ausfallverhalten.
-- **Kosten:** GPU-Stunden gegen API-Preise bei QOCs erwartetem Volumen.
+- **Wire compatibility:** request/response for YesNo, Choice, Scale, `noul`, probabilities, margins. Where does Flide deviate from the TypeSafe format?
+- **Model quality:** the same 200–500 QOC decisions (routing, guard, `low_margin`, classification) against TypeSafe and Ollama/tev1.
+- **Latency/throughput:** p50/p95 per decision, several questions per call, batch size.
+- **Operations:** GPU type and memory, startup, model download, licence, update path, failure behaviour.
+- **Cost:** GPU hours against API prices at QOC's expected volume.
 
-**Empfehlung:** L-01 sofort als kleinen Bake-off umsetzen. Flide bleibt optional; TypeSafe bleibt Default, solange keine klare Kosten-/Latenzverbesserung belegt ist.
+**Recommendation:** Implement L-01 immediately as a small bake-off. Flide stays optional; TypeSafe stays the default as long as no clear cost/latency improvement is proven.
 
 ---
 
 ### 3.3 Omnigraph
 
-**Was das Projekt zeigt:** Eine objektstorage-native Graph-DB mit typisierter Ontologie, Graph-Branches, Three-Way-Merge, Time Travel, hybridem Retrieval (Graph + Vektor + BM25 + RRF), Cedar-Policies und deklarativen Clustern mit `plan`/`apply`.
+**What the project shows:** An object-storage-native graph DB with typed ontology, graph branches, three-way merge, time travel, hybrid retrieval (graph + vector + BM25 + RRF), Cedar policies and declarative clusters with `plan`/`apply`.
 
-**Relevanz für QOC:** QOC hat bereits Versionen mit Content-Hash für Workflows und eine Agent-SSOT. Es fehlt ein deklaratives Bundle mit Diff/Apply/Rollback. Außerdem liegen große Tool-Outputs in SQLite/PostgreSQL; ein Objektspeicher-Adapter wäre eine natürliche Ergänzung. Die Graph-DB selbst ist für QOCs Core zu schwer.
+**Relevance for QOC:** QOC already has versions with content hash for workflows and an agent SSOT. What is missing is a declarative bundle with diff/apply/rollback. Large tool outputs also sit in SQLite/PostgreSQL; an object-storage adapter would be a natural addition. The graph DB itself is too heavy for QOC's core.
 
-**Konkrete Erweiterungen:**
+**Concrete extensions:**
 
-- **L-08 Plan/Apply für Agent- und Workflow-Definitionen:** Ein `qoc.yaml`-Bundle deklariert Agents, Workflows, MCP-Server und Policies. `qoc plan` zeigt den Diff, `qoc apply` veröffentlicht transaktional, `qoc rollback` geht auf eine Version zurück. Owner-Checks und Audit-Events werden wiederverwendet.
-- **L-07 Artifact-Store:** Ein `ArtifactStore`-Port für S3-kompatible Speicher; `ArtifactRef` und SHA-256 bleiben die stabile Referenz. SQL speichert Metadaten, der Blob liegt im Objektspeicher.
-- **L-09a Retrieval-Schnittstelle:** Für spätere Memory nicht die Graph-DB übernehmen, sondern das Muster „hybrides Retrieval mit RRF und Filtern“ als Interface modellieren.
-- **Policy-Konzepte:** Scopes, serverseitig aufgelöste Akteure und Audit-Events sind gute Ideen. Cedar selbst ist für QOC zu schwer und würde die bestehende Regelkette ersetzen.
+- **L-08 Plan/apply for agent and workflow definitions:** A `qoc.yaml` bundle declares agents, workflows, MCP servers and policies. `qoc plan` shows the diff, `qoc apply` publishes transactionally, `qoc rollback` returns to a version. Owner checks and audit events are reused.
+- **L-07 Artifact store:** An `ArtifactStore` port for S3-compatible storage; `ArtifactRef` and SHA-256 remain the stable reference. SQL stores metadata, the blob lives in object storage.
+- **L-09a Retrieval interface:** For later memory, do not adopt the graph DB, but model the "hybrid retrieval with RRF and filtering" pattern as an interface.
+- **Policy concepts:** Scopes, server-resolved actors and audit events are good ideas. Cedar itself is too heavy for QOC and would replace the existing rule chain.
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- QOCs CRUD/Versionierung gegen `plan`/`apply`: Was fehlt wirklich, um Definitionen per GitOps zu verwalten?
-- DB-Wachstum und p95-Latenz großer Tool-Outputs gegen Objektspeicher; Ausfall- und Retention-Verhalten.
-- Retrieval-Qualität und Betriebsaufwand eines hybriden Memory-Interfaces gegen einfache BM25-Suche.
-- Policy-Ausdrucksstärke: QOCs Regelkette vs. Cedar für Daten- und Aktionsrechte.
+- QOC's CRUD/versioning against `plan`/`apply`: what is really missing to manage definitions via GitOps?
+- DB growth and p95 latency of large tool outputs against object storage; failure and retention behaviour.
+- Retrieval quality and operational cost of a hybrid memory interface against simple BM25 search.
+- Policy expressiveness: QOC's rule chain vs. Cedar for data and action rights.
 
-**Empfehlung:** L-07 und L-08 als mittelfristige Erweiterungen prüfen. Keine Graph-DB und kein Cedar im Core.
+**Recommendation:** Evaluate L-07 and L-08 as medium-term extensions. No graph DB and no Cedar in the core.
 
 ---
 
 ### 3.4 kagent
 
-**Was das Projekt zeigt:** Eine Kubernetes-native Agenten-Plattform mit CRDs für Agent, AgentTemplate, Harness und ModelConfig, gemeinsam genutzten MCP-Servern, A2A, PostgreSQL-Sessions, Substrate-Laufzeit, OTel und Helm.
+**What the project shows:** A Kubernetes-native agent platform with CRDs for Agent, AgentTemplate, Harness and ModelConfig, shared MCP servers, A2A, PostgreSQL sessions, a Substrate runtime, OTel and Helm.
 
-**Relevanz für QOC:** QOC hat Agents, MCP und A2A bereits, aber keine Kubernetes-Paketierung und keine explizite Trennung von Verhalten (Template) und Laufzeit (Harness). Die wichtigsten Learnings liegen weniger in neuen Features als in **Interop-Härtung und Betriebskonventionen**.
+**Relevance for QOC:** QOC already has agents, MCP and A2A, but no Kubernetes packaging and no explicit separation of behaviour (template) and runtime (harness). The most important learnings lie less in new features than in **interop hardening and operational conventions**.
 
-**Konkrete Erweiterungen:**
+**Concrete extensions:**
 
-- **L-03 A2A/MCP/OTel-Härtung:** QOCs offene Punkte (A2A-Token-Validierung, Per-Service-Allowlist, Token-Refresh) gegen kagents Implementierung vergleichen. Agent-Card-Format, Task-Lifecycle, Streaming, Cancellation und Fehler-Mapping testen. MCP-Server-Katalog und per-Agent-Scoping (QOC M17) mit kagents `RemoteMCPServer` vergleichen. OTel-GenAI-Attribute und Trace-Propagation über A2A/MCP/Subagents vereinheitlichen.
-- **L-11 Helm/Kubernetes:** Zuerst ein Helm-Chart für QOC (Deployment, Service, PostgreSQL, Secrets, OTel). Ein Operator mit CRDs ist erst sinnvoll, wenn Plattformteams QOC wirklich deklarativ betreiben wollen.
-- **L-13 Agent-Templates:** Eine leichte Vererbung/Composition für `AgentDefinition` prüfen (Basis-Template + Overrides), ohne das Harness-Konzept von kagent zu kopieren.
+- **L-03 A2A/MCP/OTel hardening:** Compare QOC's open points (A2A token validation, per-service allowlist, token refresh) against kagent's implementation. Test agent card format, task lifecycle, streaming, cancellation and error mapping. Compare MCP server catalogue and per-agent scoping (QOC M17) with kagent's `RemoteMCPServer`. Unify OTel GenAI attributes and trace propagation across A2A/MCP/subagents.
+- **L-11 Helm/Kubernetes:** First a Helm chart for QOC (deployment, service, PostgreSQL, secrets, OTel). An operator with CRDs only makes sense when platform teams want to run QOC declaratively.
+- **L-13 Agent templates:** Evaluate light inheritance/composition for `AgentDefinition` (base template + overrides) without copying kagent's harness concept.
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- A2A: Agent Card, Auth/Token-Propagation, Task-Zustände, Streaming, Abbruch, Fehlercodes.
-- MCP: Server-Katalog, Health/Status, OAuth, Tool-Scoping pro Agent, gemeinsame Nutzung.
-- OTel: Span-Namen und -Attribute, Trace-Propagation, Kosten-/Token-Attribution.
-- Sessions: Checkpoint/Fork/Suspend/Resume-Semantik gegen QOCs Fork/Tree, Snapshots und Claims.
-- Deployment: QOCs Docker/systemd/ECS gegen Helm/K8s; Aufwand, Secrets, Skalierung, Session-Affinität.
+- A2A: agent card, auth/token propagation, task states, streaming, cancellation, error codes.
+- MCP: server catalogue, health/status, OAuth, tool scoping per agent, shared use.
+- OTel: span names and attributes, trace propagation, cost/token attribution.
+- Sessions: checkpoint/fork/suspend/resume semantics against QOC's fork/tree, snapshots and claims.
+- Deployment: QOC's Docker/systemd/ECS against Helm/K8s; effort, secrets, scaling, session affinity.
 
-**Empfehlung:** L-03 jetzt, L-11 und L-13 später. QOC soll kein Kubernetes-Operator werden, nur weil kagent einer ist.
+**Recommendation:** L-03 now, L-11 and L-13 later. QOC should not become a Kubernetes operator just because kagent is one.
 
 ---
 
 ### 3.5 SelfGraph
 
-**Was das Projekt zeigt:** Ein SDK, das Text in einen versionierten Knowledge Graph überführt. Fakten tragen Event-Time, neue Fakten lösen alte ab, `as_of` liest historische Zustände, `graph.diff` zeigt Änderungen, eine Ontologie groundingt Fragen, und `check_answerable` prüft, ob der Graph eine Frage überhaupt beantworten kann. Ein `level`-Regler hält den Default deterministisch und macht LLM-Tiers opt-in.
+**What the project shows:** An SDK that turns text into a versioned knowledge graph. Facts carry event time, new facts retire old ones, `as_of` reads historical states, `graph.diff` shows changes, an ontology grounds questions, and `check_answerable` checks whether the graph can answer a question at all. A `level` control keeps the default deterministic and makes LLM tiers opt-in.
 
-**Relevanz für QOC:** QOC hat keine sessionübergreifende semantische Memory. Die bestehende Historie ist turn-basiert und wird kompaktiert, nicht in Entitäten und Relationen überführt. SelfGraph ist damit die beste Referenz für eine **Memory-Schicht**, aber QOCs eigenes Learnings-Dokument hat autonome Memory-Pipelines ausdrücklich als Non-Goal markiert. Die Empfehlung muss also kleiner starten.
+**Relevance for QOC:** QOC has no cross-session semantic memory. The existing history is turn-based and gets compacted, not converted into entities and relations. SelfGraph is therefore the best reference for a **memory layer**, but QOC's own learnings document explicitly marks autonomous memory pipelines as a non-goal. The recommendation must therefore start smaller.
 
-**Konkrete Erweiterungen:**
+**Concrete extensions:**
 
-- **L-09 MemoryPort:** Ein neuer Port `MemoryStore` mit Entitäten, Relationen, Event-Time, Provenance und Konfliktregeln. Adapter: SQL-basiert für den Anfang, später SelfGraph per MCP/HTTP. Der Event-Log bleibt die Wahrheit für Sessions; Memory ist eine abgeleitete, explizit schreibbare Projektion.
-- **Answerability als Preflight:** `check_answerable` als optionale `PreflightCheck`- oder `VerifyOnStop`-Regel: Fehlt benötigtes Wissen, fragt QOC nach oder retrievalt gezielt, statt zu halluzinieren.
-- **Tiered Extraction:** Deterministische Extraktion als Default, LLM nur für unentschiedene Fälle, mit `max_tier`-Cap. Das passt zu QOCs Kosten- und Fail-safe-Denken.
-- **Temporale Semantik:** `as_of`, Retire statt Delete und `diff` als Vorbild für „was hat sich seit dem letzten Turn geändert?“.
+- **L-09 MemoryPort:** A new port `MemoryStore` with entities, relations, event time, provenance and conflict rules. Adapter: SQL-based initially, later SelfGraph via MCP/HTTP. The event log remains the truth for sessions; memory is a derived, explicitly written projection.
+- **Answerability as preflight:** `check_answerable` as an optional `PreflightCheck` or `VerifyOnStop` rule: if required knowledge is missing, QOC asks or retrieves specifically instead of hallucinating.
+- **Tiered extraction:** Deterministic extraction as the default, LLM only for undecided cases, with a `max_tier` cap. This fits QOC's cost and fail-safe thinking.
+- **Temporal semantics:** `as_of`, retire instead of delete and `diff` as a model for "what changed since the last turn?".
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- Memory-Semantik: append-only, Retire, Contradiction-Policy, Entity Resolution. Was passt zu QOCs Event-Log und was würde ihn duplizieren?
-- Retrieval: BM25 + Graph-Traversal vs. Vektor. QOC hat keinen Vektor-Store; SelfGraph zeigt, wie weit man ohne geht.
-- `check_answerable`: Qualität, Latenz, false-positive/negative Rate auf QOC-Aufgaben.
-- Kosten und Pflegeaufwand: Wer schreibt Memory, wann, mit welcher Freigabe?
-- Integration: SQL-Adapter vs. SelfGraph-MCP; Datenhoheit, Betrieb, Ausfallverhalten.
+- Memory semantics: append-only, retire, contradiction policy, entity resolution. What fits QOC's event log and what would duplicate it?
+- Retrieval: BM25 + graph traversal vs. vector. QOC has no vector store; SelfGraph shows how far you can get without one.
+- `check_answerable`: quality, latency, false-positive/negative rate on QOC tasks.
+- Cost and maintenance effort: who writes memory, when, with which approval?
+- Integration: SQL adapter vs. SelfGraph MCP; data sovereignty, operations, failure behaviour.
 
-**Empfehlung:** L-09 als Spike, nicht als sofortiges Produkt-Feature. Zuerst kuratierte Projekt-Memory und `RULES.md`, dann ein MemoryPort mit einem einfachen SQL-Adapter. SelfGraph als Referenz und optionaler Adapter, nicht als Kernabhängigkeit.
+**Recommendation:** L-09 as a spike, not an immediate product feature. First curated project memory and `RULES.md`, then a MemoryPort with a simple SQL adapter. SelfGraph as a reference and optional adapter, not a core dependency.
 
 ---
 
 ### 3.6 TrustGraph
 
-**Was das Projekt zeigt:** Eine Ontologie-Runtime mit RDF/OWL/SHACL-AF/PROV-O, ontologiegestützter Extraktion, GraphRAG, Provenance von Dokument über Chunk bis zur Kante, dreiwertiger Policy-Auswertung (Allowed/Filtered/Violation), Decision Scoring und Multi-Tenancy.
+**What the project shows:** An ontology runtime with RDF/OWL/SHACL-AF/PROV-O, ontology-grounded extraction, GraphRAG, provenance from document through chunk to edge, three-valued policy evaluation (Allowed/Filtered/Violation), decision scoring and multi-tenancy.
 
-**Relevanz für QOC:** Zwei Ideen sind direkt wertvoll, ohne den RDF-Stack zu übernehmen: **Provenance** und **Datenfilterung**. QOC hat den Event-Log und den LLM-Trace, aber keine strukturierte Antwort auf „welche Quellen und Tool-Ergebnisse haben diese Antwort beeinflusst?“. QOCs Permissions regeln Aktionen, nicht die Sichtbarkeit einzelner Datensätze in Tool-Ausgaben.
+**Relevance for QOC:** Two ideas are directly valuable without adopting the RDF stack: **provenance** and **data filtering**. QOC has the event log and the LLM trace, but no structured answer to "which sources and tool results influenced this answer?". QOC's permissions govern actions, not the visibility of individual records in tool outputs.
 
-**Konkrete Erweiterungen:**
+**Concrete extensions:**
 
-- **L-02 Provenance:** Ein `ContextProvenance`-Event/Projektionsmodell, inspiriert von PROV-O, aber als einfache QOC-Typen: Antwort → Kontextblöcke → Tool-Results → Quellen. Enthält Hashes und IDs, nicht die Inhalte selbst. Abfragbar über die HTTP-API und im UI darstellbar.
-- **L-12 Data-Policy-Hook:** Ein separater Hook für Tool-Ausgaben und MCP-Ressourcen mit `allow`/`filter`/`deny`, unabhängig von der Aktions-Permission. Jede Entscheidung erzeugt ein Audit-Event. QOCs Regelkette bleibt für Aktionen zuständig.
-- **L-09b Ontologie:** Nur relevant, wenn QOC später Dokumente oder strukturierte Daten ingestiert. Dann Extraktion und Validierung von TrustGraph als Referenz prüfen, nicht RDF als Speicherformat.
-- **L-12b Multi-Tenancy:** Workspaces, API-Keys, Capabilities und Rate-Limits gegen QOCs RBAC-Plan und offene Punkte (Resource-ACL, per-User-Rate-Limit) vergleichen.
+- **L-02 Provenance:** A `ContextProvenance` event/projection model, inspired by PROV-O but as simple QOC types: answer → context blocks → tool results → sources. Contains hashes and IDs, not the contents themselves. Queryable via the HTTP API and displayable in the UI.
+- **L-12 Data-policy hook:** A separate hook for tool outputs and MCP resources with `allow`/`filter`/`deny`, independent of action permission. Every decision produces an audit event. QOC's rule chain stays responsible for actions.
+- **L-09b Ontology:** Only relevant if QOC later ingests documents or structured data. Then evaluate TrustGraph's extraction and validation as a reference, not RDF as a storage format.
+- **L-12b Multi-tenancy:** Workspaces, API keys, capabilities and rate limits against QOC's RBAC plan and open points (resource ACL, per-user rate limit).
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- Provenance-Granularität: Welche Frage muss beantwortbar sein (Audit, Debugging, Compliance)? Welche Daten dürfen gespeichert werden?
-- Overhead: Event-Größe, Schreib-/Lese-Latenz, Speicherwachstum, Verhalten nach Compaction/Revert.
-- Data-Policy: Reicht ein Hook mit `allow/filter/deny`, oder braucht es eine Policy-Sprache? Wie werden Fehlentscheidungen auditiert?
-- Tenancy: QOCs Owner/Project gegen TrustGraphs Workspaces und Capabilities.
+- Provenance granularity: which question must be answerable (audit, debugging, compliance)? Which data may be stored?
+- Overhead: event size, write/read latency, storage growth, behaviour after compaction/revert.
+- Data policy: is a hook with `allow/filter/deny` enough, or is a policy language needed? How are wrong decisions audited?
+- Tenancy: QOC's owner/project against TrustGraph's workspaces and capabilities.
 
-**Empfehlung:** L-02 jetzt als schlanken Spike, L-12 später. RDF/OWL/SHACL nicht in den Core.
+**Recommendation:** L-02 now as a lean spike, L-12 later. No RDF/OWL/SHACL in the core.
 
 ---
 
 ### 3.7 OpenComputer
 
-**Was das Projekt zeigt:** Einen Coding-Agenten in Slack, der pro Session in einer isolierten Umgebung läuft (rootless Podman für die Calvin-Sessions; die Self-Hosting-Plattform darunter nutzt QEMU/KVM-Sandboxes), outbound-only vernetzt ist, seinen Zustand lokal und git-backed persistiert und das Ergebnis als Pull Request liefert.
+**What the project shows:** A coding agent in Slack that runs per session in an isolated environment (rootless Podman for the Calvin sessions; the self-hosting platform underneath uses QEMU/KVM sandboxes), is outbound-only networked, persists its state locally and git-backed, and delivers the result as a pull request.
 
-**Relevanz für QOC:** Das ist die wichtigste Sicherheitsreferenz. QOC führt Shell, Dateien und Prozesse auf dem Host aus und schützt sie durch Permissions, Shell-Scanner und OS-Hardening. Das ist für vertrauenswürdige Entwickler okay, aber keine Sandbox für beliebigen Agenten-Code.
+**Relevance for QOC:** This is the most important security reference. QOC runs shell, files and processes on the host and protects them through permissions, a shell scanner and OS hardening. That is fine for trusted developers, but not a sandbox for arbitrary agent code.
 
-**Konkrete Erweiterungen:**
+**Concrete extensions:**
 
-- **L-04 Container-Sandbox:** Ein `ExecutionEnvironment`-Port oder Adapter für `ProcessRunner`/`FileSystem`, der eine Session in einem rootless Container ausführt. Workspace-Mount, Resource-Limits, Cleanup, PTY, Background-Prozesse und MCP-stdio müssen erhalten bleiben. MicroVM (QEMU/KVM) als spätere Option.
-- **L-05 Egress-Policy:** Netzwerkzugriffe von Shell, Web- und MCP-Tools über einen Proxy oder eine Allowlist führen; Default outbound-only. QOCs `HttpTransport` ist der natürliche Anker.
-- **L-10 PR-Delivery-Workflow:** Ein Workflow-Node oder Skill für commit, push, PR, CI-Warten und Ergebnisbericht. QOC hat Worktrees, Git-Tools, Saga/Undo und HITL; die Delivery-Semantik fehlt.
-- **L-04b Checkpoints:** Container-/Workspace-Snapshots gegen QOCs Datei-Snapshots vergleichen. VM-Hibernation ist für QOC wahrscheinlich zu schwer; Container-Checkpoint oder Workspace-Snapshot könnte reichen.
+- **L-04 Container sandbox:** An `ExecutionEnvironment` port or adapter for `ProcessRunner`/`FileSystem` that runs a session in a rootless container. Workspace mount, resource limits, cleanup, PTY, background processes and MCP-stdio must be preserved. MicroVM (QEMU/KVM) as a later option.
+- **L-05 Egress policy:** Route network access from shell, web and MCP tools through a proxy or allowlist; default outbound-only. QOC's `HttpTransport` is the natural anchor.
+- **L-10 PR delivery workflow:** A workflow node or skill for commit, push, PR, waiting for CI and reporting the result. QOC has worktrees, git tools, saga/undo and HITL; the delivery semantics are missing.
+- **L-04b Checkpoints:** Compare container/workspace snapshots against QOC's file snapshots. VM hibernation is probably too heavy for QOC; a container checkpoint or workspace snapshot may suffice.
 
-**Was genau vergleichen:**
+**What to compare exactly:**
 
-- Isolation: Escape-Tests, Dateisystemgrenzen, Netzwerk, Prozesse, Secrets, Ressourcenlimits.
-- Kompatibilität: PTY, Background-Prozesse, Signale, MCP-stdio, Worktrees, Git.
-- Performance: Container-Start, p95 Tool-Latenz, Speicher/CPU, Cleanup.
-- Checkpoints: granularity, Restore-Zeit, Speicherkosten, Konsistenz mit dem Event-Log.
-- Delivery: Zeit bis PR, CI-Green-Rate, menschliche Eingriffe, Umgang mit Fehlern.
+- Isolation: escape tests, filesystem boundaries, network, processes, secrets, resource limits.
+- Compatibility: PTY, background processes, signals, MCP-stdio, worktrees, Git.
+- Performance: container start, p95 tool latency, memory/CPU, cleanup.
+- Checkpoints: granularity, restore time, storage cost, consistency with the event log.
+- Delivery: time to PR, CI-green rate, human interventions, handling of errors.
 
-**Empfehlung:** L-04 und L-05 als Sicherheits-Spike priorisieren. L-10 später als Workflow-Erweiterung. Den Cloudflare-/Slack-Stack nicht übernehmen.
+**Recommendation:** Prioritise L-04 and L-05 as a security spike. L-10 later as a workflow extension. Do not adopt the Cloudflare/Slack stack.
 
 ---
 
-## 4. Vergleichsplan: Was genau gemessen werden sollte
+## 4. Comparison plan: what should be measured exactly
 
-### 4.1 Vergleichsdimensionen
+### 4.1 Comparison dimensions
 
-| Dimension | Leitfrage | Metrik |
+| Dimension | Guiding question | Metric |
 |---|---|---|
-| **Qualität** | Löst die Erweiterung die Aufgabe besser? | Task-Erfolg, Accuracy/F1, Groundedness, Audit-Abdeckung |
-| **Latenz** | Bleibt QOC schnell genug? | p50/p95 pro Tool-Call, Decision, Turn |
-| **Durchsatz** | Skaliert es? | Entscheidungen/s, Sessions parallel, Batch-Größe |
-| **Kosten** | Rechnet es sich? | Tokens, GPU-Stunden, API-Kosten, Speicher |
-| **Sicherheit** | Hält es Angriffen stand? | Escape-Tests, Egress-Block, Permission-Bypass, Secret-Leak |
-| **Zuverlässigkeit** | Überlebt es Crash und Retry? | verlorene Approvals, Duplikate, Recovery-Zeit |
-| **Betrieb** | Bleibt es wartbar? | Dependencies, Deployment, Backup/Restore, Observability |
-| **Architektur-Fit** | Passt es zu QOC? | Ports/Adapter, Core-Reinheit, ArchUnit, LOC |
-| **Datenhoheit** | Wo liegen Daten? | lokal/Cloud, Verschlüsselung, Retention, Export |
+| **Quality** | Does the extension solve the task better? | Task success, accuracy/F1, groundedness, audit coverage |
+| **Latency** | Does QOC stay fast enough? | p50/p95 per tool call, decision, turn |
+| **Throughput** | Does it scale? | decisions/s, parallel sessions, batch size |
+| **Cost** | Does it pay off? | tokens, GPU hours, API cost, storage |
+| **Security** | Does it withstand attacks? | escape tests, egress block, permission bypass, secret leak |
+| **Reliability** | Does it survive crash and retry? | lost approvals, duplicates, recovery time |
+| **Operations** | Does it stay maintainable? | dependencies, deployment, backup/restore, observability |
+| **Architecture fit** | Does it fit QOC? | ports/adapters, core purity, ArchUnit, LOC |
+| **Data sovereignty** | Where does data live? | local/cloud, encryption, retention, export |
 
-### 4.2 Experimente
+### 4.2 Experiments
 
-#### E1: Decision-Backend-Bake-off (Flide vs. TypeSafe vs. Ollama/tev1)
+#### E1: decision-backend bake-off (Flide vs. TypeSafe vs. Ollama/tev1)
 
-- **Hypothese:** Flide liefert vergleichbare Decision-Qualität bei besserer Latenz/Kosten und bleibt self-hosted.
-- **Setup:** 200–500 echte QOC-Entscheidungen aus `classify`-Nodes und Guard-Szenarien, mit goldenen Labels. Gleiche Prompts, drei Backends, mehrere Fragen pro Call.
-- **Metriken:** Accuracy/F1, p50/p95, Durchsatz, GPU/CPU, Kosten, Fehlerverhalten, Modellverfügbarkeit.
-- **Entscheidungsregel:** Flide wird optionales Backend, wenn Accuracy höchstens 2 Prozentpunkte schlechter und p95 nicht schlechter als TypeSafe ist; sonst bleibt TypeSafe Default.
+- **Hypothesis:** Flide delivers comparable decision quality at better latency/cost and stays self-hosted.
+- **Setup:** 200–500 real QOC decisions from `classify` nodes and guard scenarios, with golden labels. Same prompts, three backends, several questions per call.
+- **Metrics:** accuracy/F1, p50/p95, throughput, GPU/CPU, cost, error behaviour, model availability.
+- **Decision rule:** Flide becomes an optional backend if accuracy is at most 2 percentage points worse and p95 no worse than TypeSafe; otherwise TypeSafe stays the default.
 
-#### E2: Prompt-Relation-Replay (git-ontology-agent)
+#### E2: prompt-relation replay (git-ontology-agent)
 
-- **Hypothese:** Ein Relation-Router reduziert falsche Zustellungen und verbessert Mehrfachanfragen.
-- **Setup:** 100–200 Mehrfachanfragen aus QOC-Sessions, Labels `supplement/correction/independent/cancel/status`. Decision Model gegen Heuristik und gegen das heutige `STEER`/`QUEUE`-Verhalten.
-- **Metriken:** Accuracy, False-STEER-Rate, Latenz, Auswirkung auf laufende Tool Calls, Nutzerkorrekturen.
-- **Entscheidungsregel:** Nur übernehmen, wenn False-STEER unter 2 % liegt und der UX-Gewinn in Tests sichtbar ist; sonst heutiges Verhalten behalten.
+- **Hypothesis:** A relation router reduces wrong deliveries and improves multiple concurrent requests.
+- **Setup:** 100–200 multiple requests from QOC sessions, labels `supplement/correction/independent/cancel/status`. Decision model against heuristic and against today's `STEER`/`QUEUE` behaviour.
+- **Metrics:** accuracy, false-STEER rate, latency, impact on running tool calls, user corrections.
+- **Decision rule:** Adopt only if false-STEER stays below 2 % and the UX gain is visible in tests; otherwise keep today's behaviour.
 
-#### E3: Provenance-Overhead (TrustGraph/git-ontology-agent)
+#### E3: provenance overhead (TrustGraph/git-ontology-agent)
 
-- **Hypothese:** Kontext- und Antwort-Provenance ist mit geringem Overhead möglich und beantwortet Audit-Fragen.
-- **Setup:** `ContextProvenance`-Event für 20 Sessions; Verknüpfung Antwort → Kontextblöcke → Tool-Results → Quellen; Rekonstruktion nach Compaction und Revert.
-- **Metriken:** Event-Größe, Schreib-/Lese-Latenz, Speicherwachstum, Abdeckung von 10 typischen Audit-Fragen.
-- **Entscheidungsregel:** Übernehmen, wenn der Overhead unter 5 % bleibt und mindestens 9 von 10 Audit-Fragen beantwortbar sind.
+- **Hypothesis:** Context and answer provenance is possible with low overhead and answers audit questions.
+- **Setup:** `ContextProvenance` event for 20 sessions; linking answer → context blocks → tool results → sources; reconstruction after compaction and revert.
+- **Metrics:** event size, write/read latency, storage growth, coverage of 10 typical audit questions.
+- **Decision rule:** Adopt if overhead stays below 5 % and at least 9 of 10 audit questions are answerable.
 
-#### E4: Sandbox-Isolation (OpenComputer)
+#### E4: sandbox isolation (OpenComputer)
 
-- **Hypothese:** Eine Container-Sandbox pro Session ist mit vertretbarem Overhead möglich und schließt die wichtigsten Escape-Pfade.
-- **Setup:** Eine Session in rootless Podman, Workspace-Mount, PTY, Background-Prozess, MCP-stdio, Egress-Test, Secret-Test, Cleanup.
-- **Metriken:** Container-Start, p95 Tool-Latenz, CPU/Speicher, Isolationstests, Kompatibilität, Cleanup-Zeit.
-- **Entscheidungsregel:** Als optionales Profil übernehmen, wenn alle Isolationstests grün sind und p95 höchstens doppelt so hoch wie lokal ist; sonst nachbessern oder verwerfen.
+- **Hypothesis:** A container sandbox per session is possible with acceptable overhead and closes the most important escape paths.
+- **Setup:** One session in rootless Podman, workspace mount, PTY, background process, MCP-stdio, egress test, secret test, cleanup.
+- **Metrics:** container start, p95 tool latency, CPU/memory, isolation tests, compatibility, cleanup time.
+- **Decision rule:** Adopt as an optional profile if all isolation tests are green and p95 is at most twice as high as locally; otherwise rework or reject.
 
-#### E5: Artifact-Store (Omnigraph)
+#### E5: artifact store (Omnigraph)
 
-- **Hypothese:** Große Tool-Outputs belasten SQLite/PostgreSQL und gehören in einen Objektspeicher.
-- **Setup:** 30 Tage repräsentative Tool-Outputs; SQL vs. S3-kompatibler Store; Retention und Ausfalltests.
-- **Metriken:** DB-Wachstum, p95 Lesen/Schreiben, Kosten, Konsistenz, Recovery.
-- **Entscheidungsregel:** Adapter bauen, wenn DB-Wachstum oder p95 auffällig steigen; sonst später.
+- **Hypothesis:** Large tool outputs burden SQLite/PostgreSQL and belong in object storage.
+- **Setup:** 30 days of representative tool outputs; SQL vs. S3-compatible store; retention and failure tests.
+- **Metrics:** DB growth, p95 read/write, cost, consistency, recovery.
+- **Decision rule:** Build the adapter if DB growth or p95 rises noticeably; otherwise later.
 
-#### E6: Plan/Apply für Definitionen (Omnigraph/kagent)
+#### E6: plan/apply for definitions (Omnigraph/kagent)
 
-- **Hypothese:** Ein deklaratives Bundle mit Diff/Apply/Rollback erleichtert Enterprise- und GitOps-Betrieb.
-- **Setup:** `qoc.yaml` mit 3 Agents und 2 Workflows; `plan`, `apply`, `rollback`, konkurrierende Änderungen, Owner-Checks.
-- **Metriken:** Diff-Genauigkeit, Apply-Dauer, Rollback-Erfolg, Konflikte, Audit-Vollständigkeit.
-- **Entscheidungsregel:** Übernehmen, wenn mindestens zwei reale Nutzer/GitOps-Szenarien den Bedarf bestätigen.
+- **Hypothesis:** A declarative bundle with diff/apply/rollback eases enterprise and GitOps operation.
+- **Setup:** `qoc.yaml` with 3 agents and 2 workflows; `plan`, `apply`, `rollback`, concurrent changes, owner checks.
+- **Metrics:** diff accuracy, apply duration, rollback success, conflicts, audit completeness.
+- **Decision rule:** Adopt if at least two real users/GitOps scenarios confirm the need.
 
-#### E7: Interop-Matrix (kagent)
+#### E7: interop matrix (kagent)
 
-- **Hypothese:** QOC und kagent können über A2A/MCP/OTel zuverlässig zusammenspielen.
-- **Setup:** QOC-A2A-Server gegen kagent-Client und umgekehrt; gemeinsamer MCP-Server mit zwei Agents; Trace-Propagation über A2A/MCP/Subagents.
-- **Metriken:** erfolgreiche Tasks, Token-Validierung, Fehler-Mapping, Trace-Vollständigkeit, Abbruch/Timeout.
-- **Entscheidungsregel:** Alle Pflichtfälle grün; offene Lücken werden als konkrete Issues mit Priorität erfasst.
+- **Hypothesis:** QOC and kagent can interoperate reliably via A2A/MCP/OTel.
+- **Setup:** QOC A2A server against kagent client and vice versa; shared MCP server with two agents; trace propagation across A2A/MCP/subagents.
+- **Metrics:** successful tasks, token validation, error mapping, trace completeness, cancellation/timeout.
+- **Decision rule:** All mandatory cases green; open gaps are captured as concrete issues with priority.
 
-#### E8: Memory und Answerability (SelfGraph/TrustGraph)
+#### E8: memory and answerability (SelfGraph/TrustGraph)
 
-- **Hypothese:** Eine kleine, kuratierte Memory-Schicht verbessert Antwortqualität und senkt Tokens, ohne operative Komplexität zu sprengen.
-- **Setup:** Kuratierte Projekt-Memory (Markdown/SQL) mit BM25 und Graph-Links; `check_answerable` als Preflight; 50 typische Fragen.
-- **Metriken:** Antwortqualität, Tokens, Latenz, Halluzinationen, Pflegeaufwand, Datenhoheit.
-- **Entscheidungsregel:** Nur weiterverfolgen, wenn Qualität oder Tokens klar besser sind und die Pflege von einem Team leistbar ist; sonst bei manueller Memory/`RULES.md` bleiben.
+- **Hypothesis:** A small, curated memory layer improves answer quality and reduces tokens without exploding operational complexity.
+- **Setup:** Curated project memory (Markdown/SQL) with BM25 and graph links; `check_answerable` as preflight; 50 typical questions.
+- **Metrics:** answer quality, tokens, latency, hallucinations, maintenance effort, data sovereignty.
+- **Decision rule:** Pursue only if quality or tokens clearly improve and maintenance is feasible for a team; otherwise stay with manual memory/`RULES.md`.
 
 ---
 
-## 5. Priorisierte Roadmap
+## 5. Prioritised roadmap
 
-### 5.1 Jetzt (nach den bestehenden P0-Blockern)
+### 5.1 Now (after the existing P0 blockers)
 
-1. **L-01 Flide-Backend-Bake-off** (S): gleiche `classify`-Node, nur Konfiguration und Messung.
-2. **L-03 A2A/MCP/OTel-Härtung** (S/M): offene QOC-Punkte schließen, Interop mit kagent testen.
-3. **L-02 Provenance-Spike** (M): Event/Projektion für eine Session, Audit-Fragen validieren.
-4. **L-04 Sandbox-Spike** (M/L): Container-Profil parallel prüfen, weil es die größte Sicherheitslücke ist.
+1. **L-01 Flide backend bake-off** (S): same `classify` node, only configuration and measurement.
+2. **L-03 A2A/MCP/OTel hardening** (S/M): close QOC's open points, test interop with kagent.
+3. **L-02 Provenance spike** (M): event/projection for one session, validate audit questions.
+4. **L-04 Sandbox spike** (M/L): check container profile in parallel, because it is the largest security gap.
 
-### 5.2 Als Nächstes
+### 5.2 Next
 
-5. **L-05 Egress-Policy** (M): Allowlist/Proxy für Shell, Web und MCP.
-6. **L-06 Prompt-Relation-Router** (M): Decision Model auf der bestehenden Inbox.
-7. **L-07 Artifact-Store** (M): S3-Adapter, falls Messung DB-Wachstum zeigt.
-8. **L-08 Plan/Apply** (M): deklarative Agent-/Workflow-Bundles.
-9. **L-10 PR-Delivery** (S/M): Workflow-Node oder Skill für commit/push/PR/CI.
+5. **L-05 Egress policy** (M): allowlist/proxy for shell, web and MCP.
+6. **L-06 Prompt-relation router** (M): decision model on the existing inbox.
+7. **L-07 Artifact store** (M): S3 adapter if measurement shows DB growth.
+8. **L-08 Plan/apply** (M): declarative agent/workflow bundles.
+9. **L-10 PR delivery** (S/M): workflow node or skill for commit/push/PR/CI.
 
-### 5.3 Später/Beobachten
+### 5.3 Later/observe
 
-10. **L-09 MemoryPort + Answerability** (L): erst nach kuratierter Memory und klarem Bedarf.
-11. **L-11 Helm/Kubernetes** (M): nur bei Plattform-Bedarf; Operator noch später.
-12. **L-12 Data-Policy-Hook** (M): nur wenn externe Datenquellen mit Zeilen-/Feldrechten dazukommen.
-13. **L-13 Agent-Templates** (M): Komfort, kein Produktionsblocker.
+10. **L-09 MemoryPort + answerability** (L): only after curated memory and clear need.
+11. **L-11 Helm/Kubernetes** (M): only on platform demand; operator even later.
+12. **L-12 Data-policy hook** (M): only when external data sources with row/field rights are added.
+13. **L-13 Agent templates** (M): convenience, not a production blocker.
 
-### 5.4 Ablehnen
+### 5.4 Reject
 
-| Idee | Warum nicht |
+| Idea | Why not |
 |---|---|
-| Git-Branches/Claims als primäre Session-Wahrheit | Dupliziert QOCs Event-Log und Session-Modell; nur Relation-Router und Provenance übernehmen. |
-| Graph-DB im Core | QOC ist Runtime, keine Datenbank; als externer Memory-Adapter später denkbar. |
-| RDF/OWL/SHACL/Cedar als Kern | Zu schwer, zu viel Betrieb, ersetzt QOCs einfache und testbare Regelkette. |
-| Kubernetes-CRDs als primäres Konfigurationsmodell | QOC soll auch ohne Cluster laufen; Helm/Operator optional. |
-| Cloudflare Workers/Slack/PR-UI | Produktoberfläche, nicht Engine-Kern. |
-| Python/PyTorch-Inferenz im JVM-Prozess | Flide per HTTP, nicht als Java-Abhängigkeit. |
-| Autonome Memory-Pipeline | Widerspricht dem bestehenden QOC-Non-Goal; zuerst manuelle Memory. |
-| Exactly-once-Versprechen | Bei at-least-once plus Idempotenz bleiben; keine Überversprechung. |
-| Multi-Agenten-Swarm-Runtime | QOC hat Subagents, Workflows und A2A; kein zusätzlicher Swarm-Layer. |
+| Git branches/claims as primary session truth | Duplicates QOC's event log and session model; adopt only relation router and provenance. |
+| Graph DB in core | QOC is a runtime, not a database; conceivable as an external memory adapter later. |
+| RDF/OWL/SHACL/Cedar in core | Too heavy, too much operations, replaces QOC's simple and testable rule chain. |
+| Kubernetes CRDs as primary configuration model | QOC must also run without a cluster; Helm/operator optional. |
+| Cloudflare Workers/Slack/PR UI | Product surface, not engine core. |
+| Python/PyTorch inference in the JVM process | Flide over HTTP, not as a Java dependency. |
+| Autonomous memory pipeline | Contradicts the existing QOC non-goal; manual memory first. |
+| Exactly-once promise | Stay at least-once plus idempotency; no over-promising. |
+| Multi-agent swarm runtime | QOC has subagents, workflows and A2A; no additional swarm layer. |
 
 ---
 
-## 6. Offene Fragen
+## 6. Open questions
 
-1. **Primäres Deployment:** single VM, Container, Kubernetes oder serverless? Das entscheidet über Helm/Operator und Sandbox.
-2. **Bedrohungsmodell:** Sind Shell-Tools für vertrauenswürdige Entwickler oder für beliebigen Agenten-Code gedacht? Ohne diese Antwort ist die Sandbox-Priorität unklar.
-3. **Memory-Produkt oder Plugin?** Ist sessionübergreifendes Wissen ein QOC-Feature oder ein externer MCP-Service?
-4. **Enterprise-Daten:** Welche Quellen brauchen Datenfilterung unterhalb der Tool-Ebene?
-5. **Decision-Budget:** Wie viele Classification-Calls pro Turn sind akzeptabel, und welche Latenz ist erlaubt?
-6. **GitOps:** Müssen Agenten und Workflows aus Git deploybar sein, oder reicht die DB/UI?
-7. **Interop-Partner:** Welche A2A-/MCP-Clients und -Server sind real relevant?
-8. **Audit-Anforderungen:** Welche Fragen muss QOC nachträglich beantworten können? Das bestimmt die Provenance-Granularität.
-
----
-
-## 7. Quellen und Abgrenzung
-
-- **QOC:** `README.md`, `docs/Features.md`, `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/spec/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, `docs/plans/node-data-contracts-and-context-economy.md`, `docs/plans/rbac-implementation-plan.md` sowie die Ports/Contracts unter `engine/src/main/java/de/augmentia/oc/engine/core/`.
-- **Sieben Projekte:** `REPOS.md` mit detaillierten Profilen, Architektur, Code-Orientierung und Reifegrad.
-- **GitHub-Metadaten:** Abruf vom 22.11.2026.
-- **Nicht Teil dieser Analyse:** konkrete Implementierung, Schätzungen in Personentagen, detaillierte Kostenmodelle. Die Aufwände sind relative Größen (S/M/L), keine Commitments.
-- **Wichtige Einschränkung:** Die sieben Projekte sind überwiegend Python, Rust und TypeScript. Direkte Codeübernahme ist minimal; der Wert liegt in Semantik, Protokollen, Betriebsmodellen und Testideen.
+1. **Primary deployment:** single VM, container, Kubernetes or serverless? This decides Helm/operator and sandbox.
+2. **Threat model:** are shell tools intended for trusted developers or for arbitrary agent code? Without this answer the sandbox priority is unclear.
+3. **Memory product or plugin?** Is cross-session knowledge a QOC feature or an external MCP service?
+4. **Enterprise data:** which sources need data filtering below the tool level?
+5. **Decision budget:** how many classification calls per turn are acceptable, and what latency is allowed?
+6. **GitOps:** must agents and workflows be deployable from Git, or is the DB/UI enough?
+7. **Interop partners:** which A2A/MCP clients and servers are really relevant?
+8. **Audit requirements:** which questions must QOC be able to answer afterwards? This determines provenance granularity.
 
 ---
 
-## 8. Empfehlung in einem Satz
+## 7. Sources and scope
 
-QOC sollte aus den sieben Projekten **nicht deren Stacks**, sondern drei Denkweisen übernehmen: **OpenComputers Isolation**, **TrustGraphs Provenance und Daten-Governance** und **Flides spezialisierte Decision-Schicht**, ergänzt um **SelfGraphs temporale Memory-Semantik** und **git-ontology-agents Relationsurteil**. Alles davon als optionale Adapter und Projekte, nie als Ersatz für QOCs Event-Log, Core-Reinheit und Deny-by-default-Permissions.
+- **QOC:** `README.md`, `docs/Features.md`, `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/spec/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, `docs/plans/node-data-contracts-and-context-economy.md`, `docs/plans/rbac-implementation-plan.md` and the ports/contracts under `engine/src/main/java/de/augmentia/oc/engine/core/`.
+- **Seven projects:** `REPOS.md` with detailed profiles, architecture, code orientation and maturity.
+- **GitHub metadata:** retrieved on 22.11.2026.
+- **Not part of this analysis:** concrete implementation, estimates in person-days, detailed cost models. Efforts are relative sizes (S/M/L), not commitments.
+- **Important limitation:** the seven projects are predominantly Python, Rust and TypeScript. Direct code reuse is minimal; the value lies in semantics, protocols, operational models and test ideas.
+
+---
+
+## 8. Recommendation in one sentence
+
+QOC should adopt from the seven projects **not their stacks**, but three ways of thinking: **OpenComputer's isolation**, **TrustGraph's provenance and data governance** and **Flide's specialised decision layer**, complemented by **SelfGraph's temporal memory semantics** and **git-ontology-agent's relation judgement**. All of it as optional adapters and projects, never as a replacement for QOC's event log, core purity and deny-by-default permissions.

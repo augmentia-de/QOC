@@ -62,7 +62,7 @@
 | Resilience & retry | [`resilience.md`](../resilience.md) | `partial` | Error classification, retry policy, loop detector, webhook alerter, optional LLM triage; `SessionWake` is an intentional no-op |
 | In-memory runtime | [`engineering/InMemory.md`](../engineering/InMemory.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
 | Memory/storage analysis | [`memory-use.md`](../memory-use.md) | `reference` | Memory and DB/file storage during a task |
-| Saga / Undo (M1–M4) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `worktree_create → worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
+| Saga / Undo (M1–M4) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
 | Saga orchestration (M5–M10) | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
 
 ## Cross-cutting
