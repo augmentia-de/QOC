@@ -189,6 +189,11 @@ export const Sessions = {
     },
   ),
   tasks: (id: string) => request('/session/' + encodeURIComponent(id) + '/tasks'),
+  processes: (id: string) => request('/session/' + encodeURIComponent(id) + '/processes'),
+  killProcess: (sessionId: string, processId: string) => request(
+    '/session/' + encodeURIComponent(sessionId) + '/processes/' + encodeURIComponent(processId) + '/kill',
+    { method: 'POST' },
+  ),
   cancelTask: (sessionId: string, taskId: string) => request(
     '/session/' + encodeURIComponent(sessionId) + '/tasks/' + encodeURIComponent(taskId) + '/cancel',
     { method: 'POST' },

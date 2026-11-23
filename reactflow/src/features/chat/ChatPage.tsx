@@ -16,6 +16,7 @@ interface SessionInfo { id: string; title?: string; agent?: string; directory?: 
 interface ChatMessage { id: string; role: 'user' | 'assistant' | 'tool' | 'error'; text: string; time?: string }
 interface AgentOption { value: string; label: string; category?: string }
 interface TaskInfo { id: string; agent?: string; state?: string; text?: string; error?: string; childSession?: string; tokens?: number }
+interface ProcessInfo { id: string; command?: string; state?: string; exit?: number | null; stdout?: string; stderr?: string }
 interface PermissionInfo { id: string; sessionId: string; action: string; resources: string[]; message?: string }
 interface QuestionOption { label: string; description?: string }
 interface QuestionEntry { question: string; options?: QuestionOption[]; multiple?: boolean }
@@ -59,6 +60,7 @@ export default function ChatPage() {
   const [showLlm, setShowLlm] = useState(false)
   const [events, setEvents] = useState<string[]>([])
   const [tasks, setTasks] = useState<TaskInfo[]>([])
+  const [processes, setProcesses] = useState<ProcessInfo[]>([])
   const [questions, setQuestions] = useState<QuestionInfo[]>([])
   const [pendingPermission, setPendingPermission] = useState<PermissionInfo | null>(null)
   const [questionText, setQuestionText] = useState<Record<string, string>>({})
@@ -97,6 +99,10 @@ export default function ChatPage() {
       setTasks(list); return list.some((t) => t.state === 'running')
     } catch (e) { pushEvent('tasks: ' + (e instanceof Error ? e.message : String(e))); return false }
   }
+  const loadProcesses = async (id: string) => {
+    try { const data = await Sessions.processes(id); const list = Array.isArray(data?.data) ? data.data as ProcessInfo[] : []; setProcesses(list); return list.some((p) => p.state === 'running') }
+    catch (e) { pushEvent('processes: ' + (e instanceof Error ? e.message : String(e))); return false }
+  }
   const startTaskPoll = (id: string) => {
     if (taskTimerRef.current !== null) { window.clearInterval(taskTimerRef.current); taskTimerRef.current = null }
     void loadTasks(id).then((running) => {
@@ -126,6 +132,7 @@ export default function ChatPage() {
         case 'RetryScheduled': addMessage('tool', '⏳ Retry in ' + String(ev.delay ?? '') + 's (Versuch ' + String(ev.attempt ?? '') + ')'); break
         case 'SubagentStarted': case 'SubagentFinished': case 'SubagentCancelled': pushEvent(String(ev._type) + (typeof ev.agent === 'string' ? ': ' + ev.agent : '')); void loadTasks(sessionIdRef.current ?? ''); break
         case 'LlmRequest': case 'LlmResponse': if (showLlm) pushEvent(String(ev._type)); break
+        case 'ShellStarted': case 'ShellEnded': pushEvent(String(ev._type) + (typeof ev.id === 'string' ? ': ' + ev.id : '')); void loadProcesses(sessionIdRef.current ?? ''); break
         default: pushEvent(String(ev._type))
       }
       return
@@ -197,7 +204,7 @@ export default function ChatPage() {
       const sessionAgent = typeof session?.agent === 'string' ? session.agent : ''
       if (sessionAgent && agents.some((o) => o.value === sessionAgent)) setAgent(sessionAgent)
     } catch { /* ignore */ }
-    await loadMessages(id); connectSse(id); setStatus('Session ' + id.slice(0, 12) + '…'); await loadTasks(id)
+    await loadMessages(id); connectSse(id); setStatus('Session ' + id.slice(0, 12) + '…'); await loadTasks(id); void loadProcesses(id)
   }
 
   const loadSessions = async () => {
@@ -289,7 +296,7 @@ export default function ChatPage() {
     } finally {
       if (permissionTimerRef.current !== null) { window.clearInterval(permissionTimerRef.current); permissionTimerRef.current = null }
       sendingRef.current = false; setSending(false); setStatus('ready')
-      try { await loadSessions(); if (sessionId) { await loadTasks(sessionId); startTaskPoll(sessionId) } setLastTask(text) }
+      try { await loadSessions(); if (sessionId) { await loadTasks(sessionId); void loadProcesses(sessionId); startTaskPoll(sessionId) } setLastTask(text) }
       catch (e) { pushEvent('send finalize: ' + (e instanceof Error ? e.message : String(e))) }
     }
   }
@@ -344,7 +351,7 @@ export default function ChatPage() {
     : ['files', 'viewer', 'tasks', 'questions', 'events']
 
   const panelCtx = {
-    tasks, questions, events,
+    tasks, questions, events, processes,
     currentDir, setCurrentDir, currentFile, setCurrentFile,
     showLlm, lastTask, setLastTask,
     collapsed: layout.collapsed,
@@ -461,7 +468,7 @@ export default function ChatPage() {
 
 // helper to render a panel by id
 function renderPanel(id: PanelId, ctx: any) {
-  const { tasks, questions, events, currentDir, setCurrentDir, currentFile, setCurrentFile, showLlm } = ctx
+  const { tasks, questions, events, processes, currentDir, setCurrentDir, currentFile, setCurrentFile, showLlm } = ctx
   switch (id) {
     case 'files':
       return (
@@ -489,6 +496,18 @@ function renderPanel(id: PanelId, ctx: any) {
                 {t.error ? <div style={{ fontSize: 11, color: '#f85149', marginTop: 4 }}>{t.error}</div> : null}
               </div>
             ))}
+            <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #333' }}>
+              <strong style={{ fontSize: 11 }}>Shell processes</strong>
+              {processes.length === 0 ? <p style={{ color: '#999', fontSize: 11 }}>No background shells.</p> : processes.map((p: ProcessInfo) => (
+                <div key={p.id} style={{ marginBottom: 6, padding: 6, border: '1px solid #333', borderRadius: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <strong style={{ fontSize: 11 }}>{p.command || p.id}</strong>
+                    <span style={{ color: p.state === 'running' ? '#d29922' : p.state === 'completed' ? '#3fb950' : '#f85149', fontSize: 11 }}>{p.state}</span>
+                  </div>
+                  {p.stdout ? <div style={{ fontSize: 10, color: '#999', marginTop: 4, whiteSpace: 'pre-wrap' }}>{p.stdout.slice(0, 200)}</div> : null}
+                </div>
+              ))}
+            </div>
           </div>
         </CollapsiblePanel>
       )

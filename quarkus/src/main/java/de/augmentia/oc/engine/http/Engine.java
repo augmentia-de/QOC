@@ -183,6 +183,14 @@ public class Engine {
     EngineConfig config;
 
     @Inject
+    @ConfigProperty(name = "engine.background.events.enabled", defaultValue = "true")
+    boolean backgroundEventsEnabled;
+
+    @Inject
+    @ConfigProperty(name = "engine.background.wait-max-seconds", defaultValue = "300")
+    int backgroundWaitMaxSeconds;
+
+    @Inject
     @ConfigProperty(name = "engine.storage", defaultValue = "postgres")
     String storageKind;
 
@@ -894,6 +902,8 @@ commandLoader = new CommandLoader(workspacePath,
         registry.register(GlobTool.definition(fs, access, permissionGate));
         registry.register(GrepTool.definition(fs, access, permissionGate, toolOutput));
         ProcessRunner processRunner = createProcessRunner(workspacePath);
+        System.setProperty("engine.background.events.enabled", String.valueOf(backgroundEventsEnabled));
+        System.setProperty("engine.background.wait-max-seconds", String.valueOf(backgroundWaitMaxSeconds));
         processRegistry = new ProcessRegistry(
                 snapshot -> publishShellLifecycle(snapshot, true),
                 snapshot -> publishShellLifecycle(snapshot, false));
