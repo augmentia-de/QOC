@@ -1,0 +1,31 @@
+package {{base_package}};
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.lang.ArchRule;
+import org.junit.jupiter.api.Test;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+/** Initial architecture guardrails for {{service_name}}. */
+class ArchitectureTest {
+
+    private static final JavaClasses CLASSES =
+            new ClassFileImporter().importPackages("{{base_package}}");
+
+    @Test
+    void controllersAreOnlyAccessedByControllersAndConfig() {
+        ArchRule rule = classes().that().resideInAPackage("{{base_package}}.controller..")
+                .should().onlyBeAccessed().byAnyPackage(
+                        "{{base_package}}.controller..",
+                        "{{base_package}}.config..");
+        rule.check(CLASSES);
+    }
+
+    @Test
+    void servicesDoNotDependOnControllers() {
+        ArchRule rule = classes().that().resideInAPackage("{{base_package}}.service..")
+                .should().notDependOnClassesThat().resideInAPackage("{{base_package}}.controller..");
+        rule.check(CLASSES);
+    }
+}

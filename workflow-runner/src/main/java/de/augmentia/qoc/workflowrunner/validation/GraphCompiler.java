@@ -33,7 +33,9 @@ public class GraphCompiler {
     private static final Set<String> BUILT_IN_NODE_TYPES = Set.of(
             "agent", "start", "decision", "loop", "fork", "join", "hitl", "subworkflow", "end",
             "mcp_call", "rest_call", "context_agent_executor", "compact",
-            "guard", "inject", "classify");
+            "guard", "inject", "classify",
+            "patch_applier", "test_integrity_snapshot", "deterministic_scaffolder",
+            "node_patch_applier", "node_test_integrity_snapshot", "node_deterministic_scaffolder");
 
     /**
      * Registry supplied by the host. {@code null} means "not configured" and

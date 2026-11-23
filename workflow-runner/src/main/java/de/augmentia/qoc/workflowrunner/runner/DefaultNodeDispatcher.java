@@ -11,6 +11,9 @@ import de.augmentia.oc.engine.runtime.QocEngine;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.factory.patch.PatchApplier;
+import de.augmentia.qoc.workflowrunner.factory.scaffold.Scaffolder;
+import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapshot;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
 
@@ -22,7 +25,8 @@ import java.util.*;
 
 /**
  * Default implementation of NodeDispatcher.
- * Handles all node types: agent, decision, start, hitl, subworkflow, fork, join, loop, end, classify.
+ * Handles all node types: agent, decision, start, hitl, subworkflow, fork, join, loop, end, classify,
+ * and the deterministic factory nodes patch_applier, test_integrity_snapshot and deterministic_scaffolder.
  */
 public class DefaultNodeDispatcher implements NodeDispatcher {
 
@@ -569,6 +573,15 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     return new NodeResult("rest_call error: " + e.getMessage(), null);
                 }
             }
+            case "patch_applier", "node_patch_applier" -> {
+                return dispatchPatchApplier(node, ctx, input);
+            }
+            case "test_integrity_snapshot", "node_test_integrity_snapshot" -> {
+                return dispatchTestIntegritySnapshot(node, ctx, input);
+            }
+            case "deterministic_scaffolder", "node_deterministic_scaffolder" -> {
+                return dispatchScaffolder(node, ctx, input);
+            }
             case "end" -> {
                 ctx.setNodeOutput(node.id(), "done");
                 return new NodeResult("done", null);
@@ -578,6 +591,204 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 return new NodeResult("skipped (" + type + ")", null);
             }
         }
+    }
+
+    // ==================== deterministic factory nodes ====================
+
+    private NodeResult dispatchPatchApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Path workspace = workspace(opts);
+            String patch = str(optAny(opts, "candidate_patch", "candidatePatch", "patch"), "");
+            if (patch.isBlank() && input != null) {
+                Object parsedInput = tryParseJson(input);
+                String fromInput = parsedInput instanceof String text ? text : input;
+                if (fromInput.contains("diff --git") || fromInput.contains("--- ")) {
+                    patch = fromInput;
+                }
+            }
+            List<String> allowlist = strList(optAny(opts, "path_allowlist", "pathAllowlist"));
+            PatchApplier.Result result = new PatchApplier().apply(workspace, patch, allowlist);
+
+            structured.put("outcome", result.outcome().name());
+            structured.put("patch_status", result.patchStatus());
+            structured.put("applied_files", result.appliedFiles());
+            if (!result.violatedPaths().isEmpty()) {
+                structured.put("violated_paths", result.violatedPaths());
+            }
+            if (result.conflictDetails() != null && !result.conflictDetails().isBlank()) {
+                structured.put("conflict_details", result.conflictDetails());
+            }
+            ctx.setNodeOutput(node.id(), structured);
+            return switch (result.outcome()) {
+                case PATCH_APPLIED -> new NodeResult("PATCH_APPLIED", structured, null,
+                        NodeResult.Status.COMPLETED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
+                        null, "");
+                case PATH_POLICY_VIOLATION -> new NodeResult("PATH_POLICY_VIOLATION", structured, null,
+                        NodeResult.Status.FAILED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                        de.augmentia.qoc.workflowrunner.model.ErrorCode.ERR_POLICY_VIOLATION,
+                        "PATH_POLICY_VIOLATION");
+                case PATCH_CONFLICT -> new NodeResult("PATCH_CONFLICT", structured, null,
+                        NodeResult.Status.FAILED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                        null, "PATCH_CONFLICT");
+            };
+        } catch (RuntimeException e) {
+            structured.put("outcome", PatchApplier.Outcome.PATCH_CONFLICT.name());
+            structured.put("patch_status", "CONFLICT");
+            structured.put("applied_files", List.of());
+            structured.put("conflict_details", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("PATCH_CONFLICT", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "PATCH_CONFLICT");
+        }
+    }
+
+    private NodeResult dispatchTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Path workspace = workspace(opts);
+            List<String> sourceSets = strList(optAny(opts,
+                    "test_source_sets", "testSourceSets", "source_sets", "sourceSets"));
+            String baselinePath = str(optAny(opts,
+                    "baseline_path", "baselinePath", "output_path", "outputPath"),
+                    TestIntegritySnapshot.DEFAULT_BASELINE_FILE);
+            TestIntegritySnapshot.Result result = new TestIntegritySnapshot()
+                    .snapshot(workspace, sourceSets, Path.of(baselinePath));
+
+            structured.put("outcome", result.baseline().outcome());
+            structured.put("baseline_id", result.baseline().baselineId());
+            structured.put("aggregate_test_sha256", result.baseline().aggregateSha256());
+            structured.put("test_file_hashes", result.baseline().testFileHashes().stream()
+                    .map(file -> Map.<String, Object>of(
+                            "path", file.path(), "sha256", file.sha256()))
+                    .toList());
+            structured.put("build_test_excludes", result.baseline().buildTestExcludes().stream()
+                    .map(exclude -> Map.<String, Object>of(
+                            "build_file", exclude.buildFile(), "pattern", exclude.pattern()))
+                    .toList());
+            structured.put("active_test_count", result.baseline().activeTestCount());
+            structured.put("existing_disabled_count", result.baseline().existingDisabledCount());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("SNAPSHOT_CREATED", structured);
+        } catch (RuntimeException e) {
+            structured.put("outcome", "SNAPSHOT_FAILED");
+            structured.put("error", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("SNAPSHOT_FAILED", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "SNAPSHOT_FAILED");
+        }
+    }
+
+    private NodeResult dispatchScaffolder(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Path workspace = workspace(opts);
+            String templateId = str(optAny(opts, "template_id", "templateId"), "");
+            String serviceName = str(optAny(opts, "service_name", "serviceName"), "");
+            String basePackage = str(optAny(opts, "base_package", "basePackage"), "");
+            Map<String, String> bomVersions = stringMap(optAny(opts, "bom_versions", "bomVersions"));
+            String templateRootValue = str(optAny(opts,
+                    "template_root", "templateRoot", "templates_path", "templatesPath",
+                    "template_dir", "templateDir", "template_path", "templatePath"), "");
+            Path templateRoot = templateRootValue.isBlank() ? null : Path.of(templateRootValue);
+
+            Scaffolder.Result result = new Scaffolder().scaffold(
+                    workspace, templateId, serviceName, basePackage, bomVersions, templateRoot);
+            structured.put("outcome", result.outcome().name());
+            structured.put("template_id", result.templateId());
+            structured.put("scaffolded_files", result.scaffoldedFiles());
+            structured.put("initial_archunit_rules", result.initialArchunitRules());
+            if (result.conflictDetails() != null && !result.conflictDetails().isBlank()) {
+                structured.put("conflict_details", result.conflictDetails());
+            }
+            ctx.setNodeOutput(node.id(), structured);
+            if (result.scaffolded()) {
+                return new NodeResult("SCAFFOLDED", structured, null,
+                        NodeResult.Status.COMPLETED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
+                        null, "");
+            }
+            return new NodeResult("TEMPLATE_CONFLICT", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "TEMPLATE_CONFLICT");
+        } catch (RuntimeException e) {
+            structured.put("outcome", Scaffolder.Outcome.TEMPLATE_CONFLICT.name());
+            structured.put("template_id", str(optAny(opts, "template_id", "templateId"), ""));
+            structured.put("scaffolded_files", List.of());
+            structured.put("initial_archunit_rules", List.of());
+            structured.put("conflict_details", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("TEMPLATE_CONFLICT", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "TEMPLATE_CONFLICT");
+        }
+    }
+
+    private static Map<String, Object> mcpOptions(WorkflowDefinition.Node node, String input) {
+        Map<String, Object> options = new LinkedHashMap<>();
+        Object parsed = tryParseJson(input);
+        if (parsed instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    options.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+        }
+        if (node != null && node.data() != null && node.data().mcpArgs() != null) {
+            options.putAll(node.data().mcpArgs());
+        }
+        return options;
+    }
+
+    private static Object optAny(Map<String, Object> options, String... names) {
+        if (options == null || names == null) return null;
+        for (String name : names) {
+            if (name != null && options.containsKey(name)) return options.get(name);
+        }
+        return null;
+    }
+
+    private static Path workspace(Map<String, Object> options) {
+        String value = str(optAny(options, "workspace_path", "workspacePath", "workspace"), "");
+        if (value.isBlank()) {
+            throw new IllegalArgumentException("workspace_path is required");
+        }
+        return Path.of(value).toAbsolutePath().normalize();
+    }
+
+    private static Map<String, String> stringMap(Object value) {
+        Object mapValue = value;
+        if (mapValue instanceof String text) {
+            Object parsed = tryParseJson(text);
+            if (parsed != null) mapValue = parsed;
+        }
+        if (!(mapValue instanceof Map<?, ?> map)) return Map.of();
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) continue;
+            out.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
+        }
+        return out;
     }
 
     /**

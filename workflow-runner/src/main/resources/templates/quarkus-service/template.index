@@ -1,0 +1,5 @@
+pom.xml.tmpl
+README.md.tmpl
+src/main/java/{{basePackagePath}}/Application.java.tmpl
+src/main/java/{{basePackagePath}}/GreetingResource.java.tmpl
+src/test/java/{{basePackagePath}}/ArchitectureTest.java.tmpl
