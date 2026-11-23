@@ -60,24 +60,31 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
     private final StreamingChatModel streaming;
     private final ChatModel chat;
     private final StreamingChatModel internalStreaming;
+    private final java.util.Map<String, String> staticHeaders;
     private final java.util.concurrent.ConcurrentMap<CallId, String> originalToolCallIds =
-            new ConcurrentHashMap<>();
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public LangChain4jProviderAdapter() {
-        this(null, null);
+        this(null, null, java.util.Map.of());
     }
 
     public LangChain4jProviderAdapter(StreamingChatModel streaming) {
-        this(streaming, null);
+        this(streaming, null, java.util.Map.of());
     }
 
     public LangChain4jProviderAdapter(ChatModel chat) {
-        this(null, chat);
+        this(null, chat, java.util.Map.of());
     }
 
     public LangChain4jProviderAdapter(StreamingChatModel streaming, ChatModel chat) {
+        this(streaming, chat, java.util.Map.of());
+    }
+
+    public LangChain4jProviderAdapter(StreamingChatModel streaming, ChatModel chat,
+                                     java.util.Map<String, String> staticHeaders) {
         this.streaming = streaming;
         this.chat = chat;
+        this.staticHeaders = staticHeaders == null ? java.util.Map.of() : java.util.Map.copyOf(staticHeaders);
         if (streaming == null && chat == null) {
             String baseUrl = System.getenv().getOrDefault("OPENAI_BASE_URL",
                     System.getProperty("OPENAI_BASE_URL", "https://api.openai.com/v1"));
@@ -87,8 +94,10 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
                     .baseUrl(baseUrl)
                     .apiKey(apiKey)
                     .customHeaders(() -> {
-                        java.util.Map<String, String> headers = REQUEST_HEADERS.get();
-                        return headers == null ? java.util.Map.of() : headers;
+                        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>(staticHeaders);
+                        java.util.Map<String, String> requestHeaders = REQUEST_HEADERS.get();
+                        if (requestHeaders != null) headers.putAll(requestHeaders);
+                        return headers;
                     })
                     .logRequests(false)
                     .logResponses(false)

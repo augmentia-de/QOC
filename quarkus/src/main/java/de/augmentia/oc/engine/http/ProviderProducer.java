@@ -46,6 +46,8 @@ public class ProviderProducer {
             @ConfigProperty(name = "engine.llm-trace.first-request-max", defaultValue = "4000") int llmTraceFirstRequestMax,
             @ConfigProperty(name = "engine.llm-trace.subsequent-request-max", defaultValue = "800") int llmTraceSubsequentRequestMax,
             @ConfigProperty(name = "engine.llm-trace.response-max", defaultValue = "800") int llmTraceResponseMax,
+            @ConfigProperty(name = "engine.provider.user-agent", defaultValue = "opencode-engine/1.0") String userAgent,
+            @ConfigProperty(name = "engine.provider.headers", defaultValue = " ") String providerHeadersRaw,
             EngineConfig config,
             dev.langchain4j.model.chat.ChatModel chatModel,
             dev.langchain4j.model.chat.StreamingChatModel streamingChatModel) {
@@ -58,7 +60,19 @@ public class ProviderProducer {
                 LOG.warning("LangChain4j requested but no ChatModel bean available; falling back to HTTP");
             } else {
                 LOG.info("LLM provider: LangChain4j");
-                return new LangChain4jProviderAdapter(streamingChatModel, chatModel);
+                java.util.Map<String, String> lcHeaders = new java.util.LinkedHashMap<>();
+                lcHeaders.put("User-Agent", userAgent == null || userAgent.isBlank() ? "opencode-engine/1.0" : userAgent);
+                if (providerHeadersRaw != null && !providerHeadersRaw.isBlank()) {
+                    for (String part : providerHeadersRaw.split(",")) {
+                        String trimmed = part.trim();
+                        if (trimmed.isEmpty()) continue;
+                        int eq = trimmed.indexOf('=');
+                        if (eq > 0) {
+                            lcHeaders.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+                        }
+                    }
+                }
+                return new LangChain4jProviderAdapter(streamingChatModel, chatModel, lcHeaders);
             }
         }
         if (apiKey == null || apiKey.isBlank() || "demo-key".equals(apiKey)) {
@@ -67,10 +81,23 @@ public class ProviderProducer {
         } else {
             LOG.info("LLM provider: " + config.url() + " model=" + config.model());
         }
+        // Build headers: authorization + user-agent + custom headers from config
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("authorization", "Bearer " + apiKey);
+        headers.put("User-Agent", userAgent == null || userAgent.isBlank() ? "opencode-engine/1.0" : userAgent);
+        if (providerHeadersRaw != null && !providerHeadersRaw.isBlank()) {
+            for (String part : providerHeadersRaw.split(",")) {
+                String trimmed = part.trim();
+                if (trimmed.isEmpty()) continue;
+                int eq = trimmed.indexOf('=');
+                if (eq > 0) {
+                    headers.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+                }
+            }
+        }
         LlmTrace trace = openTrace(llmLogEnabled, Path.of(llmLogPath), llmLogLimit, llmLogCount);
         return new HttpProviderAdapter(new JdkHttpTransport(), URI.create(config.url()),
-                Map.of("authorization", "Bearer " + apiKey,
-                        "User-Agent", "opencode-engine/1.0"),
+                headers,
                 new OpenAiRequestEncoder(config.model()),
                 new SseReader(), OpenAiEventTranslator::new, new ProviderErrorClassifier(),
                 Duration.ofMinutes(2), trace,

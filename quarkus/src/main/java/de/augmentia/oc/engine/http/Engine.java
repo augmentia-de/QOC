@@ -190,6 +190,15 @@ public class Engine {
     @ConfigProperty(name = "engine.storage", defaultValue = "postgres")
     String storageKind;
 
+    @ConfigProperty(name = "engine.cache.affinity-header", defaultValue = "x-session-affinity")
+    String cacheAffinityHeaderProperty;
+
+    @ConfigProperty(name = "engine.cache.session-id-header", defaultValue = "X-Session-Id")
+    String cacheSessionIdHeaderProperty;
+
+    @ConfigProperty(name = "engine.cache.opencode-header", defaultValue = "x-opencode-session")
+    String cacheOpencodeHeaderProperty;
+
     @Inject
     @ConfigProperty(name = "engine.security.tool-token.enabled", defaultValue = "false")
     boolean toolTokenEnabled;
@@ -745,6 +754,10 @@ public String generateText(String prompt) {
     @PostConstruct
     void wire() {
         effectiveAuthorizer = new SkillAuthorizer(toolAuthorizer == null ? ToolAuthorizer.defaultAuthorizer() : toolAuthorizer);
+        // Bridge Quarkus config → system properties for CacheAffinity (engine module)
+        System.setProperty("engine.cache.affinity-header", cacheAffinityHeaderProperty);
+        System.setProperty("engine.cache.session-id-header", cacheSessionIdHeaderProperty);
+        System.setProperty("engine.cache.opencode-header", cacheOpencodeHeaderProperty);
         clock = new SystemClock();
         promptSlots = new java.util.concurrent.Semaphore(Math.max(1, maxConcurrentPrompts));
 

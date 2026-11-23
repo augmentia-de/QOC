@@ -18,9 +18,12 @@ public final class CacheAffinity {
     private static final Pattern SESSION_FORM =
             Pattern.compile("ses_(?:ses_)*[0-9a-f]+(?:_[0-9a-f]+)*");
 
-    public static final String HEADER_AFFINITY = "x-session-affinity";
-    public static final String HEADER_SESSION_ID = "X-Session-Id";
-    public static final String HEADER_OPENCODE = "x-opencode-session";
+    public static final String HEADER_AFFINITY =
+            System.getProperty("engine.cache.affinity-header", "x-session-affinity");
+    public static final String HEADER_SESSION_ID =
+            System.getProperty("engine.cache.session-id-header", "X-Session-Id");
+    public static final String HEADER_OPENCODE =
+            System.getProperty("engine.cache.opencode-header", "x-opencode-session");
 
     private CacheAffinity() {}
 
