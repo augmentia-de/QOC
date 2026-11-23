@@ -39,5 +39,6 @@ deploy/docker-*/workspace/**
 dependency-reduced-pom.xml
 /workflow-runner/workflow-runner.log
 /docs/sdlc/
-/docs/tmp/
+/docs/temp/
+/docs/factory/
 /.ai/
