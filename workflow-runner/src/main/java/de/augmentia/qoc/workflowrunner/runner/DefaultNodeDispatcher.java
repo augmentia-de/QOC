@@ -11,6 +11,9 @@ import de.augmentia.oc.engine.runtime.QocEngine;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
+import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
+import de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader;
 import de.augmentia.qoc.workflowrunner.factory.patch.PatchApplier;
 import de.augmentia.qoc.workflowrunner.factory.scaffold.Scaffolder;
 import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapshot;
@@ -25,8 +28,13 @@ import java.util.*;
 
 /**
  * Default implementation of NodeDispatcher.
- * Handles all node types: agent, decision, start, hitl, subworkflow, fork, join, loop, end, classify,
- * and the deterministic factory nodes patch_applier, test_integrity_snapshot and deterministic_scaffolder.
+ *
+ * <p>Node execution is dispatched through a type-to-handler map. The built-in
+ * handlers are registered by {@link BuiltInNodeContributor}; additional
+ * handlers are discovered through
+ * {@link de.augmentia.qoc.workflowrunner.registry.NodeContributor} (ServiceLoader)
+ * and may override built-in types. An unknown type fails the node
+ * deterministically instead of silently skipping it.</p>
  */
 public class DefaultNodeDispatcher implements NodeDispatcher {
 
@@ -44,6 +52,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private final de.augmentia.oc.engine.core.model.Principal principal;
     private final String cacheKey;
     private final String defaultContextTask;
+
+    /** Node handlers by type (built-ins first, then contributed handlers). */
+    private final Map<String, NodeHandler> handlers = new LinkedHashMap<>();
+    /** Registry passed to node contributors; may be empty. */
+    private final NodeRegistry nodeRegistry;
 
     public DefaultNodeDispatcher(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null, de.augmentia.oc.engine.core.model.Principal.anonymous());
@@ -83,6 +96,67 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         this.principal = principal == null ? de.augmentia.oc.engine.core.model.Principal.anonymous() : principal;
         this.cacheKey = cacheKey;
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
+
+        this.nodeRegistry = loadNodeRegistry();
+        registerBuiltInHandlers();
+        loadContributors();
+    }
+
+
+    private static NodeRegistry loadNodeRegistry() {
+        // Prefer the registry the host installed in GraphCompiler: it is the
+        // exact set of node types the definition was validated against.
+        try {
+            NodeRegistry installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeRegistry();
+            if (installed != null && installed.size() > 0) return installed;
+        } catch (RuntimeException e) {
+            LOG.debug("Installed node registry not readable: {}", e.getMessage());
+        }
+        try {
+            return NodeRegistryLoader.load();
+        } catch (RuntimeException e) {
+            LOG.warn("Node registry not available for dispatcher: {}", e.getMessage());
+            return NodeRegistry.empty();
+        }
+    }
+
+    private void registerBuiltInHandlers() {
+        new BuiltInNodeContributor().register(nodeRegistry, this);
+    }
+
+    private void loadContributors() {
+        try {
+            ServiceLoader.load(NodeContributor.class, NodeContributor.class.getClassLoader())
+                    .forEach(this::registerContributor);
+        } catch (RuntimeException e) {
+            LOG.warn("NodeContributor discovery failed: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Registers an additional node handler. A later registration for the same
+     * type replaces the previous handler.
+     */
+    @Override
+    public void registerHandler(String type, NodeHandler handler) {
+        if (type == null || type.isBlank() || handler == null) {
+            throw new IllegalArgumentException("Node type and handler are required");
+        }
+        handlers.put(type, handler);
+    }
+
+    /**
+     * Registers a contributor explicitly, in addition to the ones discovered
+     * through {@link ServiceLoader}. Used by hosts and tests; a failing
+     * contributor is logged and ignored.
+     */
+    public void registerContributor(NodeContributor contributor) {
+        if (contributor == null || !contributor.enabled()) return;
+        try {
+            contributor.register(nodeRegistry, this);
+        } catch (RuntimeException e) {
+            LOG.warn("NodeContributor {} failed: {}", contributor.getClass().getName(), e.getMessage());
+        }
     }
 
     @Override
@@ -97,501 +171,545 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                               WorkflowContext ctx, String input) {
         LOG.debug("Dispatching node: {} (type: {})", node.id(), node.type());
         String type = node.type();
-        switch (type) {
-            case "agent" -> {
-                String agentRef = node.data().agentRef();
-                WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
-                if (agentDef != null && !agentAllowed(agentDef, principal)) {
-                    return new NodeResult("Agent access denied: " + agentRef, null);
-                }
-                String prefixedName = prefixedName(agentDef, agentRef);
-                QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName);
+        // Resolve registry aliases first (e.g. gate_test_integrity ->
+        // node_gate_test_integrity), then fall back to the literal type.
+        String canonical = type == null ? null : nodeRegistry.resolve(type);
+        NodeHandler handler = canonical == null ? null : handlers.get(canonical);
+        if (handler == null) handler = type == null ? null : handlers.get(type);
+        if (handler == null) {
+            String message = "Unknown node type '" + type + "' for node " + node.id();
+            ctx.setNodeOutput(node.id(), message);
+            return NodeResult.failed("UNKNOWN_NODE_TYPE", message);
+        }
+        return handler.handle(node, def, ctx, input);
+    }
 
-                // Verify-on-Stop: NodeData.verifyOnStop (tool names) overrides agent-level default.
-                List<String> verifyTools = node.data().verifyOnStop();
-                if (verifyTools != null && !verifyTools.isEmpty()) {
-                    List<de.augmentia.oc.engine.core.eval.VerifyRule> rules = new java.util.ArrayList<>();
-                    for (String t : verifyTools) {
-                        if (t == null || t.isBlank()) continue;
-                        rules.add(new de.augmentia.oc.engine.core.eval.VerifyRule(
-                                t.trim(),
-                                new de.augmentia.oc.engine.core.eval.VerifyCondition.ToolCalled(t.trim()),
-                                de.augmentia.oc.engine.core.eval.VerifyAction.CONTINUE));
-                    }
-                    if (!rules.isEmpty()) {
-                        config = new QocEngine.AgentConfig(
-                                config.name(), config.model(), config.temperature(), config.maxTokens(),
-                                config.topP(), config.systemPrompt(), config.tools(),
-                                config.guardrailsInput(), config.guardrailsOutput(), config.hooks(),
-                                config.jsonOutput(), config.responseSchema(), rules,
-                                config.dataPolicyRules());
-                    }
-                } else if (config.verifyOnStop() != null && !config.verifyOnStop().isEmpty()) {
-                    // Agent-level default already present in config; keep as-is.
-                }
+    NodeResult handleAgent(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        String agentRef = node.data().agentRef();
+        WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
+        if (agentDef != null && !agentAllowed(agentDef, principal)) {
+            return new NodeResult("Agent access denied: " + agentRef, null);
+        }
+        String prefixedName = prefixedName(agentDef, agentRef);
+        QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName);
 
-                String nodeInput = input;
-                List<String> incoming = TopologicalSort.incomingSources(def, node.id());
-                if (!incoming.isEmpty() && incoming.size() == 1) {
-                    Object predOutput = ctx.getNodeOutput(incoming.get(0));
-                    if (predOutput != null && !predOutput.toString().isBlank()) {
-                        nodeInput = predOutput.toString();
-                    }
-                }
-                nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
-
-                NodeResult agentResult = runAgent(node, prefixedName, nodeInput, config, ctx, principal);
-                applyPostGuard(node, ctx, agentResult);
-                return agentResult;
+        // Verify-on-Stop: NodeData.verifyOnStop (tool names) overrides agent-level default.
+        List<String> verifyTools = node.data().verifyOnStop();
+        if (verifyTools != null && !verifyTools.isEmpty()) {
+            List<de.augmentia.oc.engine.core.eval.VerifyRule> rules = new java.util.ArrayList<>();
+            for (String t : verifyTools) {
+                if (t == null || t.isBlank()) continue;
+                rules.add(new de.augmentia.oc.engine.core.eval.VerifyRule(
+                        t.trim(),
+                        new de.augmentia.oc.engine.core.eval.VerifyCondition.ToolCalled(t.trim()),
+                        de.augmentia.oc.engine.core.eval.VerifyAction.CONTINUE));
             }
-            case "context_agent_executor" -> {
-                String agentRef = node.data().agentRef();
-                WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
-                if (agentDef != null && !agentAllowed(agentDef, principal)) {
-                    return new NodeResult("Agent access denied: " + agentRef, null);
-                }
-
-                // Own registry name per node so this node's system prompt
-                // node is not overridden by an already registered agent config
-                // (resolveAgentConfig: first registration wins) is overridden.
-                String prefixedName = "wf:ctx:" + node.id();
-
-                String mode = str(opt(node, "contextMode"), "focused");
-                ContextAssembler.Policy policy = switch (mode.toLowerCase()) {
-                    case "full" -> ContextAssembler.Policy.FULL;
-                    case "artifacts" -> ContextAssembler.Policy.ARTIFACTS;
-                    case "custom" -> ContextAssembler.Policy.CUSTOM;
-                    default -> ContextAssembler.Policy.FOCUSED;
-                };
-                List<String> customRefs = node.data().contextRefs();
-                if (customRefs == null || customRefs.isEmpty()) {
-                    customRefs = strList(opt(node, "contextRefs"));
-                }
-                // Auto-derive contextRefs from graph edges when not explicitly set.
-                if (customRefs == null || customRefs.isEmpty()) {
-                    customRefs = TopologicalSort.incomingSources(def, node.id());
-                }
-
-                String systemPrompt = resolveSystemPrompt(def, agentDef);
-
-                // Generic user message (task) for context agents. The system prompt
-                // is designed in the workflow; the task defaults to a minimal
-                // trigger and can be overridden via node.data().title() or
-                // mcpArgs.userMessage (configurable).
-                // The user task for a context agent is a generic default ("start"),
-                // defined in application.properties (engine.context.default-task).
-                // The title is NOT used as a task; the system prompt is designed
-                // in the workflow. Configurable via constructor (default "start").
-                String task = defaultContextTask;
-                if (task == null || task.isBlank()) task = "start";
-
-                String fullContext = ContextAssembler.assemble(def, ctx, policy, task, customRefs);
-                String userPrompt = "## Previous context\n" + fullContext
-                        + "\n\n## Current task\n" + task;
-
-                QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName, systemPrompt);
-
-                // Pre-flight budget check: hard error instead of silent overrun.
-                de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo =
-                        engine.resolveModelInfo(config);
-                ContextBudgetGate.check(node.id(), systemPrompt, userPrompt, agentDef, modelInfo);
-
-                // Kein Runtime-Compaction in diesem Lauf.
-                QocEngine.ExecutionOverrides overrides = new QocEngine.ExecutionOverrides(
-                        null, null, null, null, null, null, false,
-                        cacheKey == null || cacheKey.isBlank()
-                                ? de.augmentia.oc.engine.core.model.Option.none()
-                                : de.augmentia.oc.engine.core.model.Option.some(cacheKey));
-
-                int estimated = estimateTokens(systemPrompt) + estimateTokens(userPrompt);
-                if (estimated > CONTEXT_BUDGET_TOKENS) {
-                    LOG.warn("context_agent_executor {}: estimated {} tokens exceed budget {}. "
-                            + "Insert a compact step before this node if the run fails.",
-                            node.id(), estimated, CONTEXT_BUDGET_TOKENS);
-                }
-
-                boolean compactCtx = boolOpt(node, "compactContext", true);
-                NodeResult result = runAgent(node, prefixedName, userPrompt, config, ctx, principal, overrides, compactCtx);
-                applyPostGuard(node, ctx, result);
-                return result;
+            if (!rules.isEmpty()) {
+                config = new QocEngine.AgentConfig(
+                        config.name(), config.model(), config.temperature(), config.maxTokens(),
+                        config.topP(), config.systemPrompt(), config.tools(),
+                        config.guardrailsInput(), config.guardrailsOutput(), config.hooks(),
+                        config.jsonOutput(), config.responseSchema(), rules,
+                        config.dataPolicyRules());
             }
-            case "decision" -> {
-                List<WorkflowDefinition.Branch> branches = node.data().branches();
-                String target = node.data().defaultTarget();
-                for (WorkflowDefinition.Branch b : branches) {
-                    if (ConditionEvaluator.matches(b.condition(), ctx)) {
-                        target = b.target();
-                        break;
-                    }
-                }
-                ctx.setNodeOutput(node.id(), "decision -> " + target);
-                return new NodeResult("decision -> " + target, Map.of("target", target));
-            }
-            case "start" -> {
-                String passed = (input == null || input.isBlank()) ? "started" : input;
-                ctx.setNodeOutput(node.id(), passed);
-                return new NodeResult(passed, null);
-            }
-            case "hitl" -> {
-                // HITL pause (SDW-08): suspend the run pending human approval.
-                // The approval id is derived from the run/session and node so replay
-                // and resume converge on the same decision record. It must not depend
-                // on object identity, which is not stable across JVM restarts.
-                String runKey = (cacheKey == null || cacheKey.isBlank()) ? "" : cacheKey;
-                String approvalId = "hitl:" + (ctx.getCurrentNodeId() == null ? node.id() : ctx.getCurrentNodeId())
-                        + ":" + runKey;
-                Map<String, Object> state = Map.of(
-                        "approval", "pending",
-                        "node", node.id(),
-                        "title", node.data() != null && node.data().title() != null
-                                ? node.data().title() : node.id());
-                ctx.setNodeOutput(node.id(), state);
-                return NodeResult.paused(approvalId, state);
-            }
-            case "subworkflow" -> {
-                String ref = node.data().workflowRef();
-                if (store == null) {
-                    ctx.setNodeOutput(node.id(), "subworkflow (no store): " + ref);
-                    return new NodeResult("subworkflow (no store): " + ref, null);
-                }
-                WorkflowDefinition subWf = store.get(ref);
-                if (subWf == null) {
-                    return new NodeResult("subworkflow not found: " + ref, null);
-                }
-                WorkflowDefinition expanded = expander == null ? subWf : expander.expand(subWf);
+        } else if (config.verifyOnStop() != null && !config.verifyOnStop().isEmpty()) {
+            // Agent-level default already present in config; keep as-is.
+        }
 
-                // Nested execution is bounded to avoid infinite recursion.
-                if (SUBWORKFLOW_DEPTH.get() >= MAX_SUBWORKFLOW_DEPTH) {
-                    String msg = "subworkflow depth limit exceeded: " + ref;
-                    ctx.setNodeOutput(node.id(), msg);
-                    return NodeResult.failed("SUBWORKFLOW_DEPTH", msg);
-                }
-                int previousDepth = SUBWORKFLOW_DEPTH.get();
-                SUBWORKFLOW_DEPTH.set(previousDepth + 1);
-                try {
-                    WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore);
-                    WorkflowExecution execution = executor.executeRun(
-                            expanded, input == null ? "" : input, principal);
-                    Map<String, Object> structured = new java.util.LinkedHashMap<>();
-                    structured.put("subworkflow", ref);
-                    structured.put("runId", execution.runId());
-                    structured.put("sessionId", execution.sessionId());
-                    structured.put("failed", execution.failed());
-                    structured.put("paused", execution.paused());
-                    if (execution.error() != null && !execution.error().isBlank()) {
-                        structured.put("error", execution.error());
-                    }
-                    ctx.setNodeOutput(node.id(), execution.result());
-                    if (execution.paused()) {
-                        return NodeResult.paused(execution.approvalId(), structured);
-                    }
-                    if (execution.failed()) {
-                        String msg = execution.error().isBlank()
-                                ? "subworkflow failed: " + ref : "subworkflow failed: " + ref + ": " + execution.error();
-                        ctx.setNodeOutput(node.id(), msg);
-                        return NodeResult.failed("SUBWORKFLOW_FAILED", msg);
-                    }
-                    return new NodeResult("subworkflow:" + ref, structured, execution.sessionId());
-                } finally {
-                    SUBWORKFLOW_DEPTH.set(previousDepth);
-                }
-            }
-            case "fork" -> {
-                List<String> targets = TopologicalSort.outgoingTargets(def, node.id());
-                Map<String, Object> forkResults = new HashMap<>();
-                for (String target : targets) {
-                    forkResults.put(target, "forked:" + target);
-                }
-                ctx.setState("forkResults", forkResults);
-                ctx.setNodeOutput(node.id(), forkResults);
-                return new NodeResult("forked", forkResults);
-            }
-            case "join" -> {
-                List<String> sources = TopologicalSort.incomingSources(def, node.id());
-                Map<String, Object> merged = new HashMap<>();
-                for (String src : sources) {
-                    Object out = ctx.getNodeOutput(src);
-                    if (out != null) merged.put(src, out);
-                }
-                ctx.setNodeOutput(node.id(), merged);
-                return new NodeResult("joined", merged);
-            }
-            case "loop" -> {
-                // Edge-based loop: the counter is incremented on each iteration
-                // and passed as state to all following nodes.
-                int maxIter = Math.max(1, node.data().maxIterations());
-                String counterKey = "loopCounter:" + node.id();
-                int counter = 0;
-                Object current = ctx.getState(counterKey);
-                if (current instanceof Number n) counter = n.intValue();
-                counter++;
-                ctx.setState(counterKey, counter);
-                ctx.setState("loopCounter", counter);
-
-                String startTarget = null;
-                String exitTarget = null;
-                for (WorkflowDefinition.Edge e : def.edges()) {
-                    if (!node.id().equals(e.source())) continue;
-                    String handle = e.sourceHandle() == null ? "" : e.sourceHandle();
-                    if ("start".equalsIgnoreCase(handle)) {
-                        startTarget = e.target();
-                    } else if ("out".equalsIgnoreCase(handle) || handle.isBlank()) {
-                        if (exitTarget == null) exitTarget = e.target();
-                    }
-                }
-                if (exitTarget == null) {
-                    for (WorkflowDefinition.Edge e : def.edges()) {
-                        if (node.id().equals(e.source())) { exitTarget = e.target(); break; }
-                    }
-                }
-
-                boolean canLoop = counter <= maxIter && startTarget != null && !startTarget.isBlank();
-                if (canLoop && (node.data().exitCondition() == null || node.data().exitCondition().isBlank()
-                        || !ConditionEvaluator.matches(node.data().exitCondition(), ctx))) {
-                    ctx.setState("nextNode", startTarget);
-                } else if (exitTarget != null && !exitTarget.isBlank()) {
-                    ctx.setState("nextNode", exitTarget);
-                }
-
-                ctx.setNodeOutput(node.id(), "loop " + counter + "/" + maxIter);
-                return new NodeResult("loop " + counter + "/" + maxIter, Map.of("counter", counter));
-            }
-            case "compact" -> {
-                return dispatchCompact(node, def, ctx, principal);
-            }
-            case "guard" -> {
-                Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
-                String condition = str(opts.get("condition"), "");
-                boolean matched = condition.isBlank() || ConditionEvaluator.matches(condition, ctx);
-
-                // Limit correction rounds: after MAX_CORRECTION_ROUNDS, do not re-enter the loop.
-                int maxRounds = Math.max(1, node.data().maxIterations());
-                String condLower = condition.toLowerCase(java.util.Locale.ROOT);
-                if (matched && condLower.contains("low_margin")) {
-                    int rounds = 0;
-                    Object r = ctx.getState("correctionRounds");
-                    if (r instanceof Number n) rounds = n.intValue();
-                    if (rounds >= maxRounds) {
-                        matched = false;
-                    } else {
-                        ctx.setState("correctionRounds", rounds + 1);
-                    }
-                }
-
-                Map<String, Object> updates = mapOpt(opts.get("stateUpdates"));
-                updates.forEach(ctx::setState);
-
-                List<String> inject = strList(opts.get("injectRefs"));
-                inject.forEach(ctx::includeContext);
-
-                String next = matched
-                        ? str(opts.get("onTrue"), node.data().defaultTarget())
-                        : str(opts.get("onFalse"), node.data().defaultTarget());
-                if (next != null && !next.isBlank()) ctx.setState("nextNode", next);
-
-                ctx.setNodeOutput(node.id(), matched ? "true" : "false");
-                return new NodeResult(matched ? "true" : "false", Map.of("matched", matched));
-            }
-            case "inject" -> {
-                Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
-                List<String> refs = strList(opts.get("injectRefs"));
-                refs.forEach(ctx::includeContext);
-                ctx.setNodeOutput(node.id(), "injected:" + refs);
-                return new NodeResult("injected:" + refs, Map.of("refs", refs));
-            }
-            case "classify" -> {
-                Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
-                // Input resolution (template-aware).
-                String inputTemplate = str(opts.get("input"), "");
-                Object resolvedInput;
-                if (inputTemplate.isBlank()) {
-                    Object lastRes = ctx.getState("lastResult");
-                    resolvedInput = lastRes != null ? lastRes : input;
-                } else if (inputTemplate.contains("${")) {
-                    Object obj = TemplateResolver.resolveToObject(inputTemplate, ctx);
-                    resolvedInput = obj != null ? obj : TemplateResolver.resolveStrict(inputTemplate, ctx, nodeIds(def));
-                } else {
-                    resolvedInput = TemplateResolver.resolveStrict(inputTemplate, ctx, nodeIds(def));
-                }
-
-                // Fail mode.
-                String failMode = str(opts.get("failMode"), "open").toLowerCase(java.util.Locale.ROOT);
-                boolean failClosed = "closed".equals(failMode);
-
-                Map<String, Object> execResult;
-                try {
-                    execResult = TypeSafeDecisionClient.classify(opts, resolvedInput);
-                } catch (RuntimeException e) {
-                    LOG.warn("classify node {} failed: {}", node.id(), e.getMessage());
-                    if (failClosed) {
-                        throw new IllegalStateException("classify node " + node.id() + " failed: " + e.getMessage(), e);
-                    }
-                    execResult = new java.util.LinkedHashMap<>();
-                    execResult.put("error", e.getMessage());
-                    execResult.put("lowMargin", false);
-                    execResult.put("answers", Map.of());
-                }
-
-                // Apply output mapping to workflow state.
-                Map<String, Object> stateUpdates = new java.util.LinkedHashMap<>();
-                TypeSafeDecisionClient.applyOutputMapping(opts, execResult, stateUpdates);
-                stateUpdates.forEach(ctx::setState);
-                if (execResult.containsKey("lowMargin") && Boolean.TRUE.equals(execResult.get("lowMargin"))) {
-                    ctx.setState("low_margin", true);
-                }
-                ctx.setState("classifyResult", execResult);
-                ctx.setNodeOutput(node.id(), execResult);
-
-                // Summary text.
-                StringBuilder sb = new StringBuilder("classify");
-                Object answersObj = execResult.get("answers");
-                if (answersObj instanceof Map<?, ?> answers && !answers.isEmpty()) {
-                    sb.append(": ");
-                    List<String> parts = new ArrayList<>();
-                    for (Map.Entry<?, ?> ae : answers.entrySet()) {
-                        if (!(ae.getValue() instanceof Map<?, ?> am)) continue;
-                        Object rawVal = am.get("value");
-                        if (rawVal == null) rawVal = am.get("mean");
-                        if (rawVal == null) rawVal = "?";
-                        String val = String.valueOf(rawVal);
-                        Object prob = am.get("probability");
-                        Object margin = am.get("margin");
-                        StringBuilder p = new StringBuilder(String.valueOf(ae.getKey())).append("=").append(val);
-                        if (prob != null) p.append(" (").append(prob).append(")");
-                        if (margin != null) p.append(" m=").append(margin);
-                        parts.add(p.toString());
-                    }
-                    sb.append(String.join(", ", parts));
-                } else if (execResult.containsKey("error")) {
-                    sb.append(": error ").append(execResult.get("error"));
-                }
-                String text = sb.toString();
-                ctx.setNodeOutput(node.id(), execResult);
-                return new NodeResult(text, execResult);
-            }
-            case "mcp_call" -> {
-                String server = node.data().mcpServer();
-                String tool = node.data().mcpTool();
-                Map<String, Object> args = node.data().mcpArgs();
-                if (args == null) args = Map.of();
-                // Resolve template strings in args
-                Map<String, Object> resolvedArgs = new HashMap<>();
-                for (Map.Entry<String, Object> e : args.entrySet()) {
-                    if (e.getValue() instanceof String s && s.contains("${")) {
-                        // Preserve the original type when the whole value is a single placeholder.
-                        Object resolved = TemplateResolver.resolveToObject(s, ctx);
-                        resolvedArgs.put(e.getKey(), resolved != null
-                                ? resolved
-                                : TemplateResolver.resolveStrict(s, ctx, nodeIds(def)));
-                    } else {
-                        resolvedArgs.put(e.getKey(), e.getValue());
-                    }
-                }
-
-                // Built-in check tools (SDW-02): mcpServer "builtin" executes
-                // locally, deterministic, no MCP transport. Unknown built-in
-                // names fail the node deterministically.
-                if ("builtin".equals(server)) {
-                    CheckTool check = CheckTools.byName(tool);
-                    if (check == null) {
-                        ctx.setNodeOutput(node.id(), Map.of("status", "UNKNOWN_TOOL",
-                                "tool", String.valueOf(tool)));
-                        return new NodeResult("builtin check tool not found: " + tool,
-                                Map.of("status", "UNKNOWN_TOOL", "tool", String.valueOf(tool)));
-                    }
-                    Object workDirArg = resolvedArgs.getOrDefault("work_dir", ".");
-                    Path workDir = Path.of(workDirArg == null ? "." : String.valueOf(workDirArg))
-                            .toAbsolutePath().normalize();
-                    Map<String, Object> result = check.execute(workDir, resolvedArgs, ctx);
-                    if (result.containsKey("status")) {
-                        ctx.setState("check_result", result.get("status"));
-                    }
-                    ctx.setNodeOutput(node.id(), result);
-                    String text = String.valueOf(result.getOrDefault("status", "done"));
-                    return new NodeResult(text, result);
-                }
-
-                if (mcpManager == null) {
-                    ctx.setNodeOutput(node.id(), "mcp_call (no mcp manager): " + server + "/" + tool);
-                    return new NodeResult("mcp_call (no mcp manager)", null);
-                }
-                McpClient client = mcpManager.client(server);
-                if (client == null) {
-                    ctx.setNodeOutput(node.id(), "mcp server not found: " + server);
-                    return new NodeResult("mcp server not found: " + server, null);
-                }
-                de.augmentia.oc.engine.core.json.JsonValue jsonResult = client.call(tool, de.augmentia.oc.engine.core.json.JsonValues.fromJava(resolvedArgs));
-                Object result = de.augmentia.oc.engine.core.json.JsonValues.toJava(jsonResult);
-                ctx.setNodeOutput(node.id(), result);
-                return new NodeResult(jsonResult.toString(), result instanceof Map ? (Map<String, Object>) result : null);
-            }
-            case "rest_call" -> {
-                Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
-                String url = str(opts.get("url"), "");
-                String method = str(opts.get("method"), "GET").toUpperCase(java.util.Locale.ROOT);
-                Map<String, Object> headers = mapOpt(opts.get("headers"));
-                Object body = opts.get("body");
-                // Template-Resolution
-                url = TemplateResolver.resolveStrict(url, ctx, nodeIds(def));
-                Map<String, String> resolvedHeaders = new java.util.LinkedHashMap<>();
-                for (Map.Entry<String, Object> h : headers.entrySet()) {
-                    Object v = h.getValue();
-                    resolvedHeaders.put(h.getKey(), v instanceof String str
-                            ? TemplateResolver.resolveStrict(str, ctx, nodeIds(def))
-                            : String.valueOf(v));
-                }
-                Object resolvedBody = body;
-                if (body instanceof String bstr) resolvedBody = TemplateResolver.resolveStrict(bstr, ctx, nodeIds(def));
-
-                if (url == null || url.isBlank()) {
-                    ctx.setNodeOutput(node.id(), "rest_call: no url");
-                    return new NodeResult("rest_call: no url", null);
-                }
-                try {
-                    java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
-                    java.net.http.HttpRequest.Builder rb = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url));
-                    for (Map.Entry<String, String> h : resolvedHeaders.entrySet()) {
-                        rb.header(h.getKey(), h.getValue());
-                    }
-                    java.net.http.HttpRequest request;
-                    if ("POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method)) {
-                        String bodyStr = resolvedBody == null ? "" : (resolvedBody instanceof String s ? s : toJson(resolvedBody));
-                        rb.method(method, java.net.http.HttpRequest.BodyPublishers.ofString(bodyStr));
-                        if (!resolvedHeaders.containsKey("Content-Type")) rb.header("Content-Type", "application/json");
-                    } else {
-                        rb.method(method, java.net.http.HttpRequest.BodyPublishers.noBody());
-                    }
-                    java.net.http.HttpResponse<String> resp = client.send(rb.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
-                    Object parsed = tryParseJson(resp.body());
-                    Map<String, Object> result = new java.util.LinkedHashMap<>();
-                    result.put("status", resp.statusCode());
-                    result.put("body", parsed != null ? parsed : resp.body());
-                    ctx.setNodeOutput(node.id(), result);
-                    return new NodeResult("rest_call " + resp.statusCode(), result);
-                } catch (Exception e) {
-                    ctx.setNodeOutput(node.id(), "rest_call error: " + e.getMessage());
-                    return new NodeResult("rest_call error: " + e.getMessage(), null);
-                }
-            }
-            case "patch_applier", "node_patch_applier" -> {
-                return dispatchPatchApplier(node, ctx, input);
-            }
-            case "test_integrity_snapshot", "node_test_integrity_snapshot" -> {
-                return dispatchTestIntegritySnapshot(node, ctx, input);
-            }
-            case "deterministic_scaffolder", "node_deterministic_scaffolder" -> {
-                return dispatchScaffolder(node, ctx, input);
-            }
-            case "end" -> {
-                ctx.setNodeOutput(node.id(), "done");
-                return new NodeResult("done", null);
-            }
-            default -> {
-                ctx.setNodeOutput(node.id(), "skipped (" + type + ")");
-                return new NodeResult("skipped (" + type + ")", null);
+        String nodeInput = input;
+        List<String> incoming = TopologicalSort.incomingSources(def, node.id());
+        if (!incoming.isEmpty() && incoming.size() == 1) {
+            Object predOutput = ctx.getNodeOutput(incoming.get(0));
+            if (predOutput != null && !predOutput.toString().isBlank()) {
+                nodeInput = predOutput.toString();
             }
         }
+        nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
+
+        NodeResult agentResult = runAgent(node, prefixedName, nodeInput, config, ctx, principal);
+        applyPostGuard(node, ctx, agentResult);
+        return agentResult;
     }
+
+    NodeResult handleContextAgentExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        String agentRef = node.data().agentRef();
+        WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
+        if (agentDef != null && !agentAllowed(agentDef, principal)) {
+            return new NodeResult("Agent access denied: " + agentRef, null);
+        }
+
+        // Own registry name per node so this node's system prompt
+        // node is not overridden by an already registered agent config
+        // (resolveAgentConfig: first registration wins) is overridden.
+        String prefixedName = "wf:ctx:" + node.id();
+
+        String mode = str(opt(node, "contextMode"), "focused");
+        ContextAssembler.Policy policy = switch (mode.toLowerCase()) {
+            case "full" -> ContextAssembler.Policy.FULL;
+            case "artifacts" -> ContextAssembler.Policy.ARTIFACTS;
+            case "custom" -> ContextAssembler.Policy.CUSTOM;
+            default -> ContextAssembler.Policy.FOCUSED;
+        };
+        List<String> customRefs = node.data().contextRefs();
+        if (customRefs == null || customRefs.isEmpty()) {
+            customRefs = strList(opt(node, "contextRefs"));
+        }
+        // Auto-derive contextRefs from graph edges when not explicitly set.
+        if (customRefs == null || customRefs.isEmpty()) {
+            customRefs = TopologicalSort.incomingSources(def, node.id());
+        }
+
+        String systemPrompt = resolveSystemPrompt(def, agentDef);
+
+        // Generic user message (task) for context agents. The system prompt
+        // is designed in the workflow; the task defaults to a minimal
+        // trigger and can be overridden via node.data().title() or
+        // mcpArgs.userMessage (configurable).
+        // The user task for a context agent is a generic default ("start"),
+        // defined in application.properties (engine.context.default-task).
+        // The title is NOT used as a task; the system prompt is designed
+        // in the workflow. Configurable via constructor (default "start").
+        String task = defaultContextTask;
+        if (task == null || task.isBlank()) task = "start";
+
+        String fullContext = ContextAssembler.assemble(def, ctx, policy, task, customRefs);
+        String userPrompt = "## Previous context\n" + fullContext
+                + "\n\n## Current task\n" + task;
+
+        QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName, systemPrompt);
+
+        // Pre-flight budget check: hard error instead of silent overrun.
+        de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo =
+                engine.resolveModelInfo(config);
+        ContextBudgetGate.check(node.id(), systemPrompt, userPrompt, agentDef, modelInfo);
+
+        // Kein Runtime-Compaction in diesem Lauf.
+        QocEngine.ExecutionOverrides overrides = new QocEngine.ExecutionOverrides(
+                null, null, null, null, null, null, false,
+                cacheKey == null || cacheKey.isBlank()
+                        ? de.augmentia.oc.engine.core.model.Option.none()
+                        : de.augmentia.oc.engine.core.model.Option.some(cacheKey));
+
+        int estimated = estimateTokens(systemPrompt) + estimateTokens(userPrompt);
+        if (estimated > CONTEXT_BUDGET_TOKENS) {
+            LOG.warn("context_agent_executor {}: estimated {} tokens exceed budget {}. "
+                    + "Insert a compact step before this node if the run fails.",
+                    node.id(), estimated, CONTEXT_BUDGET_TOKENS);
+        }
+
+        boolean compactCtx = boolOpt(node, "compactContext", true);
+        NodeResult result = runAgent(node, prefixedName, userPrompt, config, ctx, principal, overrides, compactCtx);
+        applyPostGuard(node, ctx, result);
+        return result;
+    }
+
+    NodeResult handleDecision(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        List<WorkflowDefinition.Branch> branches = node.data().branches();
+        String target = node.data().defaultTarget();
+        for (WorkflowDefinition.Branch b : branches) {
+            if (ConditionEvaluator.matches(b.condition(), ctx)) {
+                target = b.target();
+                break;
+            }
+        }
+        ctx.setNodeOutput(node.id(), "decision -> " + target);
+        return new NodeResult("decision -> " + target, Map.of("target", target));
+    }
+
+    NodeResult handleStart(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        String passed = (input == null || input.isBlank()) ? "started" : input;
+        ctx.setNodeOutput(node.id(), passed);
+        return new NodeResult(passed, null);
+    }
+
+    NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        // HITL pause (SDW-08): suspend the run pending human approval.
+        // The approval id is derived from the run/session and node so replay
+        // and resume converge on the same decision record. It must not depend
+        // on object identity, which is not stable across JVM restarts.
+        String runKey = (cacheKey == null || cacheKey.isBlank()) ? "" : cacheKey;
+        String approvalId = "hitl:" + (ctx.getCurrentNodeId() == null ? node.id() : ctx.getCurrentNodeId())
+                + ":" + runKey;
+        Map<String, Object> state = Map.of(
+                "approval", "pending",
+                "node", node.id(),
+                "title", node.data() != null && node.data().title() != null
+                        ? node.data().title() : node.id());
+        ctx.setNodeOutput(node.id(), state);
+        return NodeResult.paused(approvalId, state);
+    }
+
+    NodeResult handleSubworkflow(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        String ref = node.data().workflowRef();
+        if (store == null) {
+            ctx.setNodeOutput(node.id(), "subworkflow (no store): " + ref);
+            return new NodeResult("subworkflow (no store): " + ref, null);
+        }
+        WorkflowDefinition subWf = store.get(ref);
+        if (subWf == null) {
+            return new NodeResult("subworkflow not found: " + ref, null);
+        }
+        WorkflowDefinition expanded = expander == null ? subWf : expander.expand(subWf);
+
+        // Nested execution is bounded to avoid infinite recursion.
+        if (SUBWORKFLOW_DEPTH.get() >= MAX_SUBWORKFLOW_DEPTH) {
+            String msg = "subworkflow depth limit exceeded: " + ref;
+            ctx.setNodeOutput(node.id(), msg);
+            return NodeResult.failed("SUBWORKFLOW_DEPTH", msg);
+        }
+        int previousDepth = SUBWORKFLOW_DEPTH.get();
+        SUBWORKFLOW_DEPTH.set(previousDepth + 1);
+        try {
+            WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore);
+            WorkflowExecution execution = executor.executeRun(
+                    expanded, input == null ? "" : input, principal);
+            Map<String, Object> structured = new java.util.LinkedHashMap<>();
+            structured.put("subworkflow", ref);
+            structured.put("runId", execution.runId());
+            structured.put("sessionId", execution.sessionId());
+            structured.put("failed", execution.failed());
+            structured.put("paused", execution.paused());
+            if (execution.error() != null && !execution.error().isBlank()) {
+                structured.put("error", execution.error());
+            }
+            ctx.setNodeOutput(node.id(), execution.result());
+            if (execution.paused()) {
+                return NodeResult.paused(execution.approvalId(), structured);
+            }
+            if (execution.failed()) {
+                String msg = execution.error().isBlank()
+                        ? "subworkflow failed: " + ref : "subworkflow failed: " + ref + ": " + execution.error();
+                ctx.setNodeOutput(node.id(), msg);
+                return NodeResult.failed("SUBWORKFLOW_FAILED", msg);
+            }
+            return new NodeResult("subworkflow:" + ref, structured, execution.sessionId());
+        } finally {
+            SUBWORKFLOW_DEPTH.set(previousDepth);
+        }
+    }
+
+    NodeResult handleFork(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        List<String> targets = TopologicalSort.outgoingTargets(def, node.id());
+        Map<String, Object> forkResults = new HashMap<>();
+        for (String target : targets) {
+            forkResults.put(target, "forked:" + target);
+        }
+        ctx.setState("forkResults", forkResults);
+        ctx.setNodeOutput(node.id(), forkResults);
+        return new NodeResult("forked", forkResults);
+    }
+
+    NodeResult handleJoin(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        List<String> sources = TopologicalSort.incomingSources(def, node.id());
+        Map<String, Object> merged = new HashMap<>();
+        for (String src : sources) {
+            Object out = ctx.getNodeOutput(src);
+            if (out != null) merged.put(src, out);
+        }
+        ctx.setNodeOutput(node.id(), merged);
+        return new NodeResult("joined", merged);
+    }
+
+    NodeResult handleLoop(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        // Edge-based loop: the counter is incremented on each iteration
+        // and passed as state to all following nodes.
+        int maxIter = Math.max(1, node.data().maxIterations());
+        String counterKey = "loopCounter:" + node.id();
+        int counter = 0;
+        Object current = ctx.getState(counterKey);
+        if (current instanceof Number n) counter = n.intValue();
+        counter++;
+        ctx.setState(counterKey, counter);
+        ctx.setState("loopCounter", counter);
+
+        String startTarget = null;
+        String exitTarget = null;
+        for (WorkflowDefinition.Edge e : def.edges()) {
+            if (!node.id().equals(e.source())) continue;
+            String handle = e.sourceHandle() == null ? "" : e.sourceHandle();
+            if ("start".equalsIgnoreCase(handle)) {
+                startTarget = e.target();
+            } else if ("out".equalsIgnoreCase(handle) || handle.isBlank()) {
+                if (exitTarget == null) exitTarget = e.target();
+            }
+        }
+        if (exitTarget == null) {
+            for (WorkflowDefinition.Edge e : def.edges()) {
+                if (node.id().equals(e.source())) { exitTarget = e.target(); break; }
+            }
+        }
+
+        boolean canLoop = counter <= maxIter && startTarget != null && !startTarget.isBlank();
+        if (canLoop && (node.data().exitCondition() == null || node.data().exitCondition().isBlank()
+                || !ConditionEvaluator.matches(node.data().exitCondition(), ctx))) {
+            ctx.setState("nextNode", startTarget);
+        } else if (exitTarget != null && !exitTarget.isBlank()) {
+            ctx.setState("nextNode", exitTarget);
+        }
+
+        ctx.setNodeOutput(node.id(), "loop " + counter + "/" + maxIter);
+        return new NodeResult("loop " + counter + "/" + maxIter, Map.of("counter", counter));
+    }
+
+    NodeResult handleCompactNode(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchCompact(node, def, ctx, principal);
+    }
+
+    NodeResult handleGuard(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        String condition = str(opts.get("condition"), "");
+        boolean matched = condition.isBlank() || ConditionEvaluator.matches(condition, ctx);
+
+        // Limit correction rounds: after MAX_CORRECTION_ROUNDS, do not re-enter the loop.
+        int maxRounds = Math.max(1, node.data().maxIterations());
+        String condLower = condition.toLowerCase(java.util.Locale.ROOT);
+        if (matched && condLower.contains("low_margin")) {
+            int rounds = 0;
+            Object r = ctx.getState("correctionRounds");
+            if (r instanceof Number n) rounds = n.intValue();
+            if (rounds >= maxRounds) {
+                matched = false;
+            } else {
+                ctx.setState("correctionRounds", rounds + 1);
+            }
+        }
+
+        Map<String, Object> updates = mapOpt(opts.get("stateUpdates"));
+        updates.forEach(ctx::setState);
+
+        List<String> inject = strList(opts.get("injectRefs"));
+        inject.forEach(ctx::includeContext);
+
+        String next = matched
+                ? str(opts.get("onTrue"), node.data().defaultTarget())
+                : str(opts.get("onFalse"), node.data().defaultTarget());
+        if (next != null && !next.isBlank()) ctx.setState("nextNode", next);
+
+        ctx.setNodeOutput(node.id(), matched ? "true" : "false");
+        return new NodeResult(matched ? "true" : "false", Map.of("matched", matched));
+    }
+
+    NodeResult handleInject(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        List<String> refs = strList(opts.get("injectRefs"));
+        refs.forEach(ctx::includeContext);
+        ctx.setNodeOutput(node.id(), "injected:" + refs);
+        return new NodeResult("injected:" + refs, Map.of("refs", refs));
+    }
+
+    NodeResult handleClassify(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        // Input resolution (template-aware).
+        String inputTemplate = str(opts.get("input"), "");
+        Object resolvedInput;
+        if (inputTemplate.isBlank()) {
+            Object lastRes = ctx.getState("lastResult");
+            resolvedInput = lastRes != null ? lastRes : input;
+        } else if (inputTemplate.contains("${")) {
+            Object obj = TemplateResolver.resolveToObject(inputTemplate, ctx);
+            resolvedInput = obj != null ? obj : TemplateResolver.resolveStrict(inputTemplate, ctx, nodeIds(def));
+        } else {
+            resolvedInput = TemplateResolver.resolveStrict(inputTemplate, ctx, nodeIds(def));
+        }
+
+        // Fail mode.
+        String failMode = str(opts.get("failMode"), "open").toLowerCase(java.util.Locale.ROOT);
+        boolean failClosed = "closed".equals(failMode);
+
+        Map<String, Object> execResult;
+        try {
+            execResult = TypeSafeDecisionClient.classify(opts, resolvedInput);
+        } catch (RuntimeException e) {
+            LOG.warn("classify node {} failed: {}", node.id(), e.getMessage());
+            if (failClosed) {
+                throw new IllegalStateException("classify node " + node.id() + " failed: " + e.getMessage(), e);
+            }
+            execResult = new java.util.LinkedHashMap<>();
+            execResult.put("error", e.getMessage());
+            execResult.put("lowMargin", false);
+            execResult.put("answers", Map.of());
+        }
+
+        // Apply output mapping to workflow state.
+        Map<String, Object> stateUpdates = new java.util.LinkedHashMap<>();
+        TypeSafeDecisionClient.applyOutputMapping(opts, execResult, stateUpdates);
+        stateUpdates.forEach(ctx::setState);
+        if (execResult.containsKey("lowMargin") && Boolean.TRUE.equals(execResult.get("lowMargin"))) {
+            ctx.setState("low_margin", true);
+        }
+        ctx.setState("classifyResult", execResult);
+        ctx.setNodeOutput(node.id(), execResult);
+
+        // Summary text.
+        StringBuilder sb = new StringBuilder("classify");
+        Object answersObj = execResult.get("answers");
+        if (answersObj instanceof Map<?, ?> answers && !answers.isEmpty()) {
+            sb.append(": ");
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<?, ?> ae : answers.entrySet()) {
+                if (!(ae.getValue() instanceof Map<?, ?> am)) continue;
+                Object rawVal = am.get("value");
+                if (rawVal == null) rawVal = am.get("mean");
+                if (rawVal == null) rawVal = "?";
+                String val = String.valueOf(rawVal);
+                Object prob = am.get("probability");
+                Object margin = am.get("margin");
+                StringBuilder p = new StringBuilder(String.valueOf(ae.getKey())).append("=").append(val);
+                if (prob != null) p.append(" (").append(prob).append(")");
+                if (margin != null) p.append(" m=").append(margin);
+                parts.add(p.toString());
+            }
+            sb.append(String.join(", ", parts));
+        } else if (execResult.containsKey("error")) {
+            sb.append(": error ").append(execResult.get("error"));
+        }
+        String text = sb.toString();
+        ctx.setNodeOutput(node.id(), execResult);
+        return new NodeResult(text, execResult);
+    }
+
+    NodeResult handleMcpCall(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        String server = node.data().mcpServer();
+        String tool = node.data().mcpTool();
+        Map<String, Object> args = node.data().mcpArgs();
+        if (args == null) args = Map.of();
+        // Resolve template strings in args
+        Map<String, Object> resolvedArgs = new HashMap<>();
+        for (Map.Entry<String, Object> e : args.entrySet()) {
+            if (e.getValue() instanceof String s && s.contains("${")) {
+                // Preserve the original type when the whole value is a single placeholder.
+                Object resolved = TemplateResolver.resolveToObject(s, ctx);
+                resolvedArgs.put(e.getKey(), resolved != null
+                        ? resolved
+                        : TemplateResolver.resolveStrict(s, ctx, nodeIds(def)));
+            } else {
+                resolvedArgs.put(e.getKey(), e.getValue());
+            }
+        }
+
+        // Built-in check tools (SDW-02): mcpServer "builtin" executes
+        // locally, deterministic, no MCP transport. Unknown built-in
+        // names fail the node deterministically.
+        if ("builtin".equals(server)) {
+            CheckTool check = CheckTools.byName(tool);
+            if (check == null) {
+                ctx.setNodeOutput(node.id(), Map.of("status", "UNKNOWN_TOOL",
+                        "tool", String.valueOf(tool)));
+                return new NodeResult("builtin check tool not found: " + tool,
+                        Map.of("status", "UNKNOWN_TOOL", "tool", String.valueOf(tool)));
+            }
+            Object workDirArg = resolvedArgs.getOrDefault("work_dir", ".");
+            Path workDir = Path.of(workDirArg == null ? "." : String.valueOf(workDirArg))
+                    .toAbsolutePath().normalize();
+            Map<String, Object> result = check.execute(workDir, resolvedArgs, ctx);
+            if (result.containsKey("status")) {
+                ctx.setState("check_result", result.get("status"));
+            }
+            ctx.setNodeOutput(node.id(), result);
+            String text = String.valueOf(result.getOrDefault("status", "done"));
+            return new NodeResult(text, result);
+        }
+
+        if (mcpManager == null) {
+            ctx.setNodeOutput(node.id(), "mcp_call (no mcp manager): " + server + "/" + tool);
+            return new NodeResult("mcp_call (no mcp manager)", null);
+        }
+        McpClient client = mcpManager.client(server);
+        if (client == null) {
+            ctx.setNodeOutput(node.id(), "mcp server not found: " + server);
+            return new NodeResult("mcp server not found: " + server, null);
+        }
+        de.augmentia.oc.engine.core.json.JsonValue jsonResult = client.call(tool, de.augmentia.oc.engine.core.json.JsonValues.fromJava(resolvedArgs));
+        Object result = de.augmentia.oc.engine.core.json.JsonValues.toJava(jsonResult);
+        ctx.setNodeOutput(node.id(), result);
+        return new NodeResult(jsonResult.toString(), result instanceof Map ? (Map<String, Object>) result : null);
+    }
+
+    NodeResult handleRestCall(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        String url = str(opts.get("url"), "");
+        String method = str(opts.get("method"), "GET").toUpperCase(java.util.Locale.ROOT);
+        Map<String, Object> headers = mapOpt(opts.get("headers"));
+        Object body = opts.get("body");
+        // Template-Resolution
+        url = TemplateResolver.resolveStrict(url, ctx, nodeIds(def));
+        Map<String, String> resolvedHeaders = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Object> h : headers.entrySet()) {
+            Object v = h.getValue();
+            resolvedHeaders.put(h.getKey(), v instanceof String str
+                    ? TemplateResolver.resolveStrict(str, ctx, nodeIds(def))
+                    : String.valueOf(v));
+        }
+        Object resolvedBody = body;
+        if (body instanceof String bstr) resolvedBody = TemplateResolver.resolveStrict(bstr, ctx, nodeIds(def));
+
+        if (url == null || url.isBlank()) {
+            ctx.setNodeOutput(node.id(), "rest_call: no url");
+            return new NodeResult("rest_call: no url", null);
+        }
+        try {
+            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+            java.net.http.HttpRequest.Builder rb = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url));
+            for (Map.Entry<String, String> h : resolvedHeaders.entrySet()) {
+                rb.header(h.getKey(), h.getValue());
+            }
+            java.net.http.HttpRequest request;
+            if ("POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method)) {
+                String bodyStr = resolvedBody == null ? "" : (resolvedBody instanceof String s ? s : toJson(resolvedBody));
+                rb.method(method, java.net.http.HttpRequest.BodyPublishers.ofString(bodyStr));
+                if (!resolvedHeaders.containsKey("Content-Type")) rb.header("Content-Type", "application/json");
+            } else {
+                rb.method(method, java.net.http.HttpRequest.BodyPublishers.noBody());
+            }
+            java.net.http.HttpResponse<String> resp = client.send(rb.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            Object parsed = tryParseJson(resp.body());
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("status", resp.statusCode());
+            result.put("body", parsed != null ? parsed : resp.body());
+            ctx.setNodeOutput(node.id(), result);
+            return new NodeResult("rest_call " + resp.statusCode(), result);
+        } catch (Exception e) {
+            ctx.setNodeOutput(node.id(), "rest_call error: " + e.getMessage());
+            return new NodeResult("rest_call error: " + e.getMessage(), null);
+        }
+    }
+
+    NodeResult handlePatchApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchPatchApplier(node, ctx, input);
+    }
+
+    NodeResult handleTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchTestIntegritySnapshot(node, ctx, input);
+    }
+
+    NodeResult handleScaffolder(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchScaffolder(node, ctx, input);
+    }
+
+    NodeResult handleEnd(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        ctx.setNodeOutput(node.id(), "done");
+        return new NodeResult("done", null);
+    }
+
 
     // ==================== deterministic factory nodes ====================
 

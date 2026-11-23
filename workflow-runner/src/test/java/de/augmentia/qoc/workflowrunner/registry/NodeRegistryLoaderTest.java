@@ -1,6 +1,7 @@
 package de.augmentia.qoc.workflowrunner.registry;
 
 import de.augmentia.qoc.workflowrunner.config.FactoryData;
+import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 
 import org.junit.jupiter.api.AfterEach;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -80,6 +83,38 @@ class NodeRegistryLoaderTest {
         assertTrue(GraphCompiler.validNodeTypes().contains("gate_test_integrity"));
         // built-ins stay valid so existing workflows do not break
         assertTrue(GraphCompiler.validNodeTypes().contains("agent"));
+    }
+
+    @Test
+    void graphCompilerValidatesWorkflowWithRegistryNodeType(@TempDir Path dir) throws Exception {
+        Path registries = Files.createDirectories(dir.resolve("registries"));
+        Files.writeString(registries.resolve("node_registry.yaml"), """
+                nodes:
+                  - id: node_custom_factory_step
+                    type: deterministic
+                """, StandardCharsets.UTF_8);
+
+        GraphCompiler.useNodeRegistry(NodeRegistryLoader.load(FactoryData.of(dir)));
+
+        WorkflowDefinition.NodeData empty = new WorkflowDefinition.NodeData(
+                "", "", false, "human", 3, "", List.of(), "all", null,
+                List.of(), "", "", null, "", "", Map.of(), null);
+        WorkflowDefinition def = new WorkflowDefinition("wf", "wf", "1.0", "draft",
+                List.of(
+                        new WorkflowDefinition.Node("start", "start",
+                                new WorkflowDefinition.Point(0, 0), empty),
+                        new WorkflowDefinition.Node("custom", "node_custom_factory_step",
+                                new WorkflowDefinition.Point(10, 0), empty),
+                        new WorkflowDefinition.Node("end", "end",
+                                new WorkflowDefinition.Point(20, 0), empty)),
+                List.of(
+                        new WorkflowDefinition.Edge("e1", "start", "custom", null, null),
+                        new WorkflowDefinition.Edge("e2", "custom", "end", null, null)),
+                List.of(), "owner", "");
+
+        GraphCompiler.ValidationResult result = GraphCompiler.validate(def);
+
+        assertTrue(result.valid(), () -> String.join("; ", result.errors()));
     }
 
     @Test
