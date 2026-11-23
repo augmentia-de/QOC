@@ -40,7 +40,11 @@ public final class SubagentTool {
     public static final int DEFAULT_MAX_DEPTH = 2;
 
     /** Upper bound for concurrent tasks inside one parallel batch. */
-    static final int MAX_PARALLEL_BATCH = 4;
+    static int maxParallelBatch() {
+        int value = Integer.getInteger("engine.subagent.max-parallel",
+                Integer.parseInt(System.getenv().getOrDefault("ENGINE_SUBAGENT_MAX_PARALLEL", "4")));
+        return Math.max(1, value);
+    }
 
     private static final ExecutorService BATCH_EXECUTOR =
             Executors.newVirtualThreadPerTaskExecutor();
@@ -206,7 +210,7 @@ public final class SubagentTool {
             parsed.add(new BatchTask(name == null ? "task-" + index : name, agent, prompt));
         }
 
-        Semaphore slots = new Semaphore(Math.min(parsed.size(), MAX_PARALLEL_BATCH));
+        Semaphore slots = new Semaphore(Math.min(parsed.size(), maxParallelBatch()));
         List<Callable<BatchResult>> calls = new ArrayList<>(parsed.size());
         for (BatchTask task : parsed) {
             calls.add(() -> {

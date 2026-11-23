@@ -13,6 +13,10 @@
 
     <modules>
         <module>engine</module>
+        <module>engine-addon-web</module>
+        <module>engine-addon-worktree</module>
+        <module>engine-addon-memory</module>
+        <module>engine-addon-email</module>
         <module>quarkus</module>
         <module>cli</module>
         <module>workflow-runner</module>

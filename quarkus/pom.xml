@@ -195,6 +195,61 @@
                 </dependency>
             </dependencies>
         </profile>
+        <profile>
+            <id>addons-full</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-worktree</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-memory</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-email</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>native-core</id>
+            <dependencies/>
+        </profile>
+
+        <profile>
+            <id>native-standard</id>
+            <dependencies>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-worktree</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-memory</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
     </profiles>
 
     <build>

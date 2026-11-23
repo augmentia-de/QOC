@@ -1,6 +1,8 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.adapter.sql.McpServerPersistence;
+import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
+import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
 
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
 import de.augmentia.oc.engine.runtime.provider.client.HttpProviderAdapter;
@@ -65,14 +67,7 @@ import de.augmentia.oc.engine.runtime.tool.subagent.BackgroundTasks;
 import de.augmentia.oc.engine.runtime.tool.subagent.SubagentRunner;
 import de.augmentia.oc.engine.runtime.tool.subagent.SubagentTool;
 import de.augmentia.oc.engine.runtime.tool.subagent.TaskTool;
-import de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool;
-import de.augmentia.oc.engine.runtime.tool.web.WebFetchTool;
-import de.augmentia.oc.engine.runtime.tool.web.SecureRestTool;
-import de.augmentia.oc.engine.runtime.tool.email.EmailTool;
-import de.augmentia.oc.engine.runtime.tool.email.EmailLimits;
 import de.augmentia.oc.engine.runtime.tool.fs.WriteTool;
-import de.augmentia.oc.engine.runtime.tool.memory.MemoryWriteTool;
-import de.augmentia.oc.engine.runtime.tool.memory.MemoryQueryTool;
 import de.augmentia.oc.engine.runtime.tool.agent.AgentCreateTool;
 import de.augmentia.oc.engine.runtime.tool.agent.AgentListTool;
 import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
@@ -83,7 +78,6 @@ import de.augmentia.oc.engine.runtime.tool.mcp.McpResourceTools;
 import de.augmentia.oc.engine.runtime.tool.meta.QuestionTool;
 import de.augmentia.oc.engine.runtime.tool.meta.SessionTools;
 import de.augmentia.oc.engine.runtime.tool.meta.TodoTool;
-import de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool;
 import de.augmentia.oc.engine.core.port.runtime.Clock;
 import de.augmentia.oc.engine.core.port.human.PolicySource;
 import de.augmentia.oc.engine.core.port.store.*;
@@ -173,7 +167,7 @@ public class Engine {
     @Inject
     de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
 
-    private static final Logger LOG = Logger.getLogger(Engine.class);
+    static final Logger LOG = Logger.getLogger(Engine.class);
 
     /** Per-session LLM call counter. */
     private final java.util.concurrent.ConcurrentHashMap<SessionId, java.util.concurrent.atomic.AtomicInteger> llmCallCounts =
@@ -239,7 +233,7 @@ public class Engine {
     java.util.Optional<String> firecrawlApiKey;
 
     @Inject
-    @ConfigProperty(name = "engine.firecrawl.endpoint", defaultValue = FirecrawlTool.DEFAULT_ENDPOINT)
+    @ConfigProperty(name = "engine.firecrawl.endpoint", defaultValue = "https://mcp.firecrawl.dev/v2/mcp")
     String firecrawlEndpoint;
 
     @Inject
@@ -455,6 +449,9 @@ public class Engine {
     private SessionService sessionService;
     private de.augmentia.oc.engine.runtime.QocEngine qocEngine;
 
+    @jakarta.inject.Inject
+    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.tool.QuarkusToolContributor> quarkusToolContributors;
+
     public de.augmentia.oc.engine.runtime.QocEngine qocEngine() { return qocEngine; }
 
     public java.util.Map<String, Long> resilienceMetrics() {
@@ -507,7 +504,7 @@ public String generateText(String prompt) {
     private de.augmentia.oc.engine.core.wiring.StorageConfig storageConfigField;
     private ContextBuilder contextBuilder;
     private CommandLoader commandLoader;
-    private SkillCatalog skillCatalog = SkillCatalog.empty();
+    SkillCatalog skillCatalog = SkillCatalog.empty();
     private TitleGenerator titleGenerator;
     private Step step;
 
@@ -873,8 +870,6 @@ commandLoader = new CommandLoader(workspacePath,
         registry.register(WriteTool.definition(fs, access, permissionGate));
         registry.register(EditTool.definition(fs, access, permissionGate));
         registry.register(DeleteTool.definition(fs, access, permissionGate));
-        registry.register(AgentCreateTool.definition(agentCatalogue, permissionGate));
-        registry.register(AgentListTool.definition(agentCatalogue));
         registry.register(PatchTool.definition(fs, access, permissionGate));
         registry.register(GlobTool.definition(fs, access, permissionGate));
         registry.register(GrepTool.definition(fs, access, permissionGate, toolOutput));
@@ -887,109 +882,31 @@ commandLoader = new CommandLoader(workspacePath,
         registry.register(SubagentTool.definition(subagentTool));
         registry.register(TaskTool.definition(subagentTool));
         // Memory tools (ext-03, optional, gated by engine.memory.enabled)
-        if (memoryEnabled && qocEngine != null && qocEngine.memoryStore() != null) {
-            registry.register(MemoryWriteTool.definition(qocEngine.memoryStore(), permissionGate));
-            registry.register(MemoryQueryTool.definition(qocEngine.memoryStore(), permissionGate));
+        // Quarkus-side addon tools are contributed by CDI beans.
+        QuarkusToolContext quarkusToolContext = new QuarkusToolContext(
+                this, permissionGate, workspacePath, processRunner, fs);
+        for (QuarkusToolContributor contributor : quarkusToolContributors) {
+            contributor.register(registry, quarkusToolContext);
         }
         String firecrawlKey = firecrawlApiKey == null ? "" : firecrawlApiKey.orElse("");
-        registry.register(FirecrawlTool.definition(
-                new FirecrawlTool(new JdkHttpTransport(), firecrawlKey, firecrawlEndpoint)));
-        registry.register(WebFetchTool.definition(new WebFetchTool(new JdkHttpTransport())));
-        registry.register(SecureRestTool.definition(new SecureRestTool(new JdkHttpTransport())));
+        registerWebToolsIfAvailable(registry, firecrawlKey, firecrawlEndpoint);
 
-        // Email tools (IMAP/SMTP) – only when configured and enabled.
-        String imapHost = emailImapHost == null ? "" : emailImapHost.orElse("");
-        String smtpHost = emailSmtpHost == null ? "" : emailSmtpHost.orElse("");
-        if (emailEnabled && (!imapHost.isBlank() || !smtpHost.isBlank())) {
-            JdkEmailClient emailClient = new JdkEmailClient(
-                    imapHost.isBlank() ? smtpHost : imapHost,
-                    emailImapPort, emailImapSsl, emailImapStarttls,
-                    emailImapUser == null ? "" : emailImapUser.orElse(""),
-                    emailImapPassword == null ? "" : emailImapPassword.orElse(""),
-                    smtpHost.isBlank() ? imapHost : smtpHost,
-                    emailSmtpPort, emailSmtpStarttls,
-                    emailSmtpUser == null ? "" : emailSmtpUser.orElse(""),
-                    emailSmtpPassword == null ? "" : emailSmtpPassword.orElse(""));
-            EmailLimits emailLimits = new EmailLimits(
-                    emailMaxRecipients, emailMaxAttachments, emailMaxAttachmentBytes,
-                    emailMaxBodyChars, emailMaxSubjectChars,
-                    splitCsv(emailAllowedRecipients == null ? null : emailAllowedRecipients.orElse("")),
-                    List.of(), emailMaxPerHour, emailAttachmentsEnabled);
-            if (emailReadEnabled && !imapHost.isBlank()) {
-                registry.register(EmailTool.fetchDefinition(emailClient));
-                registry.register(EmailTool.readDefinition(emailClient, emailLimits));
-            }
-            if (!smtpHost.isBlank()) {
-                registry.register(EmailTool.sendDefinition(emailClient, emailLimits, workspacePath));
-            }
-        }
+        // Email tools are contributed by EmailToolContributor (build-time gated).
         todoTool = new TodoTool();
         registry.register(TodoTool.definition(todoTool));
-        SessionTools.SessionControl sessionControl = new SessionTools.SessionControl() {
-            @Override
-            public String rename(SessionId session, String title) {
-                return renameSession(session, title);
-            }
-
-            @Override
-            public String move(SessionId session, String directory) {
-                return moveSession(session, directory);
-            }
-
-            @Override
-            public List<SessionTools.ModelSummary> models() {
-                return modelSummaries();
-            }
-        };
-        registry.register(SessionTools.rename(sessionControl));
-        registry.register(SessionTools.move(sessionControl));
-        registry.register(SessionTools.models(sessionControl));
         if (config != null && config.worktreeEnabled()
-                && WorktreeTool.available(processRunner, workspacePath)) {
-            WorktreeTool worktrees = new WorktreeTool(processRunner, workspacePath);
-            registry.register(WorktreeTool.create(worktrees));
-            registry.register(WorktreeTool.list(worktrees));
-            registry.register(WorktreeTool.remove(worktrees));
+                && registerWorktreeToolsIfAvailable(registry, processRunner, workspacePath)) {
         } else {
             LOG.info("worktree tools disabled: engine.worktree.enabled=false, or git is not available, or the workspace is not a git repository");
         }
         int qMaxRetries = questionAutoRetry ? questionMaxRetries : 0;
         long qTimeout = questionTimeoutSeconds;
-        registry.register(QuestionTool.definition(new QuestionTool(questionSource, qMaxRetries, qTimeout)));
-        // Skills are project text, loaded on request: <workspace>/skill(s),
-        // <workspace>/.opencode/skills and any configured skills.paths.
-        List<Path> skillRoots = new ArrayList<>();
-        skillRoots.add(workspacePath.resolve("skill"));
-        skillRoots.add(workspacePath.resolve("skills"));
-        skillRoots.add(workspacePath.resolve(".opencode").resolve("skills"));
-        for (String configured : config.skillPaths()) {
-            Path path = Path.of(configured);
-            skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
-        }
-        SkillCatalog skillCatalog = config.skillsEnabled()
-                ? SkillCatalog.of(new SkillScanner(fs).loadRoots(skillRoots, new SkillParser()),
-                        config.skillAllow(), config.skillDeny(), config.skillMax())
-                : SkillCatalog.empty();
-        this.skillCatalog = skillCatalog;
-        if (!skillCatalog.all().isEmpty()) {
-            LOG.infof("loaded %d skill(s): %s", skillCatalog.all().size(),
-                    skillCatalog.all().stream().map(skill -> skill.id().value()).toList());
-        }
-        java.util.function.Function<AgentId, List<Rule>> skillRules = agentId -> {
-            String agentName = agentCatalogue.nameOf(agentId);
-            EngineConfig.AgentConfig cfg = agentName == null ? null : agentCatalogue.config(agentName);
-            return agentProfile(agentId, agentName, cfg).permissions();
-        };
-        registry.register(SkillTool.definition(skillCatalog, skillRules));
-        registry.register(SkillTool.listDefinition(skillCatalog, skillRules));
         allowAll = List.of(new Rule("*", "*", Effect.ALLOW));
         // Wire DataSource for DB-backed MCP server persistence (postgres/sqlite).
         McpServerPersistence.setDataSource(dataSource);
         mcp = new McpRegistry(registry, new JdkHttpTransport(), new JdkProcessRunner(),
                 Option.some(credentialStore));
         mcp.setup(registry, config, a2aConfig);
-        registry.register(McpResourceTools.list(mcp.manager()));
-        registry.register(McpResourceTools.read(mcp.manager()));
 
         // Saga/undo support: index forward tools with a declared undo pattern
         // and register one undo_<tool> per pattern. The runtime is late-bound
@@ -2478,7 +2395,9 @@ commandLoader = new CommandLoader(workspacePath,
 
     private final java.util.Map<SessionId, Integer> subagentDepths = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static final int MAX_CONCURRENT_SUBAGENTS = 4;
+    private static final int MAX_CONCURRENT_SUBAGENTS = Math.max(1, Integer.getInteger(
+            "engine.subagent.max-concurrent",
+            Integer.parseInt(System.getenv().getOrDefault("ENGINE_SUBAGENT_MAX_CONCURRENT", "4"))));
     private static final java.util.Set<String> WORKSPACE_TOOL_NAMES = java.util.Set.of(
             "read", "write", "edit", "delete", "patch", "glob", "grep", "shell",
             "git_worktree_create", "git_worktree_list", "git_worktree_remove");
@@ -3648,16 +3567,88 @@ commandLoader = new CommandLoader(workspacePath,
         defs.add(ShellTool.definition(processRunner, root, root, null,
                 permissionGate, processRegistry));
         if (includeWorktree && (config == null || config.worktreeEnabled())
-                && WorktreeTool.available(processRunner, root)) {
-            WorktreeTool worktrees = new WorktreeTool(processRunner, root);
-            defs.add(WorktreeTool.create(worktrees));
-            defs.add(WorktreeTool.list(worktrees));
-            defs.add(WorktreeTool.remove(worktrees));
+                && addWorktreeToolDefinitions(defs, processRunner, root)) {
         }
         return defs;
     }
 
-    private static java.util.List<String> splitCsv(String value) {
+    private void registerWebToolsIfAvailable(ToolRegistry registry, String firecrawlKey, String firecrawlEndpoint) {
+        try {
+            Class<?> firecrawlClass = Class.forName("de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool");
+            Class<?> webFetchClass = Class.forName("de.augmentia.oc.engine.runtime.tool.web.WebFetchTool");
+            Class<?> secureRestClass = Class.forName("de.augmentia.oc.engine.runtime.tool.web.SecureRestTool");
+            Class<?> transportClass = Class.forName("de.augmentia.oc.engine.core.port.world.HttpTransport");
+            Class<?> jdkTransportClass = Class.forName("de.augmentia.oc.engine.adapter.net.JdkHttpTransport");
+
+            Object transport = jdkTransportClass.getDeclaredConstructor().newInstance();
+            Object firecrawl = firecrawlClass.getConstructor(transportClass, String.class, String.class)
+                    .newInstance(transport, firecrawlKey, firecrawlEndpoint);
+            Object firecrawlDefinition = firecrawlClass.getMethod("definition", firecrawlClass).invoke(null, firecrawl);
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) firecrawlDefinition);
+
+            Object transport2 = jdkTransportClass.getDeclaredConstructor().newInstance();
+            Object webFetch = webFetchClass.getConstructor(transportClass).newInstance(transport2);
+            Object webFetchDefinition = webFetchClass.getMethod("definition", webFetchClass).invoke(null, webFetch);
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) webFetchDefinition);
+
+            Object transport3 = jdkTransportClass.getDeclaredConstructor().newInstance();
+            Object secureRest = secureRestClass.getConstructor(transportClass).newInstance(transport3);
+            Object secureRestDefinition = secureRestClass.getMethod("definition", secureRestClass).invoke(null, secureRest);
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) secureRestDefinition);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            LOG.debugf("Web addon not available: %s", ignored);
+        }
+    }
+
+    private boolean registerWorktreeToolsIfAvailable(ToolRegistry registry, ProcessRunner processRunner,
+                                                   java.nio.file.Path workspacePath) {
+        try {
+            Class<?> worktreeClass = Class.forName("de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool");
+            java.lang.reflect.Method available = worktreeClass.getMethod("available", ProcessRunner.class, java.nio.file.Path.class);
+            Object isAvailable = available.invoke(null, processRunner, workspacePath);
+            if (!Boolean.TRUE.equals(isAvailable)) return false;
+
+            Object worktree = worktreeClass.getConstructor(ProcessRunner.class, java.nio.file.Path.class)
+                    .newInstance(processRunner, workspacePath);
+            java.lang.reflect.Method create = worktreeClass.getMethod("create", worktreeClass);
+            java.lang.reflect.Method list = worktreeClass.getMethod("list", worktreeClass);
+            java.lang.reflect.Method remove = worktreeClass.getMethod("remove", worktreeClass);
+
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) create.invoke(null, worktree));
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) list.invoke(null, worktree));
+            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) remove.invoke(null, worktree));
+            return true;
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            LOG.debugf("Worktree addon not available: %s", ignored);
+            return false;
+        }
+    }
+
+    private boolean addWorktreeToolDefinitions(java.util.List<de.augmentia.oc.engine.core.contract.tool.ToolDefinition> defs,
+                                             ProcessRunner processRunner, java.nio.file.Path root) {
+        try {
+            Class<?> worktreeClass = Class.forName("de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool");
+            java.lang.reflect.Method available = worktreeClass.getMethod("available", ProcessRunner.class, java.nio.file.Path.class);
+            Object isAvailable = available.invoke(null, processRunner, root);
+            if (!Boolean.TRUE.equals(isAvailable)) return false;
+
+            Object worktree = worktreeClass.getConstructor(ProcessRunner.class, java.nio.file.Path.class)
+                    .newInstance(processRunner, root);
+            java.lang.reflect.Method create = worktreeClass.getMethod("create", worktreeClass);
+            java.lang.reflect.Method list = worktreeClass.getMethod("list", worktreeClass);
+            java.lang.reflect.Method remove = worktreeClass.getMethod("remove", worktreeClass);
+
+            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) create.invoke(null, worktree));
+            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) list.invoke(null, worktree));
+            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) remove.invoke(null, worktree));
+            return true;
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            LOG.debugf("Worktree addon not available: %s", ignored);
+            return false;
+        }
+    }
+
+    static java.util.List<String> splitCsv(String value) {
         if (value == null || value.isBlank()) return java.util.List.of();
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String part : value.split(",")) {

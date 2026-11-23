@@ -304,6 +304,26 @@ public static record EngineConfig(
         this.modelInfo = modelInfo;
     }
 
+    private static java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> defaultContributors() {
+        java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> result = new java.util.ArrayList<>();
+        result.add(new de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor());
+        try {
+            java.util.ServiceLoader.load(
+                    de.augmentia.oc.engine.core.wiring.ToolContributor.class,
+                    de.augmentia.oc.engine.core.wiring.ToolContributor.class.getClassLoader())
+                    .forEach(provider -> {
+                        try {
+                            result.add(provider);
+                        } catch (RuntimeException ignored) {
+                            // Addon discovery must not break engine startup.
+                        }
+                    });
+        } catch (RuntimeException ignored) {
+            // Ignore ServiceLoader failures; core contributor remains available.
+        }
+        return java.util.List.copyOf(result);
+    }
+
     /**
      * Creates a QocEngine with the given storage configuration.
      */
@@ -335,6 +355,9 @@ public static record EngineConfig(
                 de.augmentia.oc.engine.core.wiring.ToolDependencies.none());
     }
 
+    /**
+     * Creates a QocEngine with an optional provider adapter for LLM calls.
+     */
     public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
                                   boolean recoveryEnabled,
                                   de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider,
@@ -344,6 +367,20 @@ public static record EngineConfig(
                                   TracerProvider tracerProvider,
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts) {
+        return create(stores, config, clock, recoveryEnabled, provider, engineConfig,
+                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, null);
+    }
+
+    public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
+                                  boolean recoveryEnabled,
+                                  de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider,
+                                  EngineConfig engineConfig,
+                                  EventPublisher eventPublisher,
+                                  AgentResolver agentResolver,
+                                  TracerProvider tracerProvider,
+                                  de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
+                                  de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
+                                  java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors) {
         if (stores == null) throw new IllegalArgumentException("stores must not be null");
         if (clock == null) throw new IllegalArgumentException("clock must not be null");
         Clock c = clock;
@@ -421,63 +458,34 @@ public static record EngineConfig(
 
         de.augmentia.oc.engine.core.contract.permission.PermissionGate noOpGate = request -> {};
 
-        de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry registry = new de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry();
+        de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry registry =
+                new de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry();
 
-        if (toolDeps != null && toolDeps.fileSystem() != null) {
-            de.augmentia.oc.engine.core.port.world.FileSystem fileSystem = toolDeps.fileSystem();
-            de.augmentia.oc.engine.runtime.tool.fs.FileAccess fileAccess = new de.augmentia.oc.engine.runtime.tool.fs.FileAccess(fileSystem, workspacePath, workspacePath);
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.ReadTool.definition(fileSystem, fileAccess, noOpGate, stores.toolOutputs()));
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.WriteTool.definition(fileSystem, fileAccess, noOpGate));
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.EditTool.definition(fileSystem, fileAccess, noOpGate));
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.GlobTool.definition(fileSystem, fileAccess, noOpGate));
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.GrepTool.definition(fileSystem, fileAccess, noOpGate, stores.toolOutputs()));
-            registry.register(de.augmentia.oc.engine.runtime.tool.fs.PatchTool.definition(fileSystem, fileAccess, noOpGate));
-        }
+        de.augmentia.oc.engine.core.wiring.ToolDependencies safeToolDeps =
+                toolDeps == null
+                        ? de.augmentia.oc.engine.core.wiring.ToolDependencies.none()
+                        : toolDeps;
+        de.augmentia.oc.engine.core.wiring.ExtensionPorts safeExtensionPorts =
+                extensionPorts == null
+                        ? de.augmentia.oc.engine.core.wiring.ExtensionPorts.defaults()
+                        : extensionPorts;
 
-        // Shell + Process tools
-        de.augmentia.oc.engine.runtime.tool.shell.ProcessRegistry processRegistry = new de.augmentia.oc.engine.runtime.tool.shell.ProcessRegistry();
-        if (toolDeps != null && toolDeps.processRunner() != null) {
-            de.augmentia.oc.engine.core.port.world.ProcessRunner processRunner = toolDeps.processRunner();
-            registry.register(de.augmentia.oc.engine.runtime.tool.shell.ShellTool.definition(
-                    processRunner, workspacePath, workspacePath, null, noOpGate, processRegistry));
-            // Worktree tools (opt-in: engine.worktree.enabled=true; additionally
-            // requires git and a git working tree).
-            boolean worktreeEnabled = Boolean.parseBoolean(
-                    System.getProperty("engine.worktree.enabled",
-                            System.getenv().getOrDefault("ENGINE_WORKTREE_ENABLED", "false")));
-            if (worktreeEnabled
-                    && de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool.available(processRunner, workspacePath)) {
-                de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool worktrees =
-                        new de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool(processRunner, workspacePath);
-                registry.register(de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool.create(worktrees));
-                registry.register(de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool.list(worktrees));
-                registry.register(de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool.remove(worktrees));
+        de.augmentia.oc.engine.core.wiring.ToolContributorContext contributorContext =
+                new de.augmentia.oc.engine.core.wiring.ToolContributorContext(
+                        stores, safeToolDeps, safeExtensionPorts, workspacePath, noOpGate);
+
+        java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> activeContributors =
+                contributors == null
+                        ? defaultContributors()
+                        : contributors;
+        for (de.augmentia.oc.engine.core.wiring.ToolContributor contributor : activeContributors) {
+            try {
+                contributor.register(contributorContext, registry::register);
+            } catch (RuntimeException ignored) {
+                // A single broken addon must not prevent engine startup.
             }
         }
-        registry.register(de.augmentia.oc.engine.runtime.tool.shell.ProcessTool.definition(processRegistry));
 
-        // Web tools
-        if (toolDeps != null && toolDeps.httpTransport() != null) {
-            de.augmentia.oc.engine.core.port.world.HttpTransport httpTransport = toolDeps.httpTransport();
-            registry.register(de.augmentia.oc.engine.runtime.tool.web.WebFetchTool.definition(
-                    new de.augmentia.oc.engine.runtime.tool.web.WebFetchTool(httpTransport)));
-            registry.register(de.augmentia.oc.engine.runtime.tool.web.SecureRestTool.definition(
-                    new de.augmentia.oc.engine.runtime.tool.web.SecureRestTool(httpTransport)));
-            registry.register(de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool.definition(
-                    new de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool(httpTransport, "", "https://mcp.firecrawl.dev/v2/mcp")));
-        }
-
-        // Meta tools
-        de.augmentia.oc.engine.runtime.tool.meta.TodoTool todoTool = new de.augmentia.oc.engine.runtime.tool.meta.TodoTool();
-        registry.register(de.augmentia.oc.engine.runtime.tool.meta.TodoTool.definition(todoTool));
-
-        // Skill tools (empty catalog — no skill files in QOC engine mode)
-        de.augmentia.oc.engine.runtime.skill.SkillCatalog emptySkillCatalog =
-                de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
-        java.util.function.Function<de.augmentia.oc.engine.core.model.AgentId, java.util.List<de.augmentia.oc.engine.core.model.Rule>> skillRules =
-                agentId -> java.util.List.of();
-        registry.register(de.augmentia.oc.engine.runtime.tool.skill.SkillTool.definition(emptySkillCatalog, skillRules));
-        registry.register(de.augmentia.oc.engine.runtime.tool.skill.SkillTool.listDefinition(emptySkillCatalog, skillRules));
 
         // Allow external callers to register additional tools (e.g. MCP tools) before snapshot.
         if (toolDeps != null && toolDeps.toolRegistrar() != null) {

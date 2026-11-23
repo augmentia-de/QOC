@@ -14,7 +14,6 @@ import de.augmentia.oc.engine.runtime.tool.shell.ShellTool;
 import de.augmentia.oc.engine.runtime.tool.skill.SkillTool;
 import de.augmentia.oc.engine.runtime.tool.subagent.SubagentTool;
 import de.augmentia.oc.engine.runtime.tool.subagent.TaskTool;
-import de.augmentia.oc.engine.runtime.tool.web.FirecrawlTool;
 import de.augmentia.oc.engine.testing.ScriptedHttp;
 import de.augmentia.oc.engine.core.port.world.FileSystem;
 import de.augmentia.oc.engine.testing.FakeFileSystem;
@@ -90,9 +89,4 @@ class ToolDescriptionGoldenTest {
                 java.util.List.of()).description()).isEqualTo("Load a skill by ID");
     }
 
-    @Test
-    void websearchDescription() {
-        assertThat(FirecrawlTool.definition(new FirecrawlTool(new ScriptedHttp(), ""))
-                .description()).isEqualTo("Search the web and return titles, URLs and snippets");
-    }
 }
