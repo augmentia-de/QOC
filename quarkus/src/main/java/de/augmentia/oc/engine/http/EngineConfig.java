@@ -351,6 +351,10 @@ public String workspace() { return workspace; }
     public String sessionTempDir() { return sessionTempDir == null || sessionTempDir.isBlank() ? "sessions" : sessionTempDir; }
     public boolean workspaceSettingsEnabled() { return workspaceSettingsEnabled; }
     public String url() { return url; }
+    public String factoryDataDir() {
+        return factoryDataDirProperty == null || factoryDataDirProperty.isBlank()
+                ? "./qoc-config" : factoryDataDirProperty.trim();
+    }
     public String password() { return password == null ? "" : password; }
     public static String permissionDefault() { return permissionDefault; }
 

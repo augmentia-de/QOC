@@ -748,8 +748,9 @@ public String generateText(String prompt) {
     @PostConstruct
     void wire() {
         effectiveAuthorizer = new SkillAuthorizer(toolAuthorizer == null ? ToolAuthorizer.defaultAuthorizer() : toolAuthorizer);
-        // Bridge Quarkus config → system properties for CacheAffinity (engine module)
+        // Bridge Quarkus config → system properties for CacheAffinity and FactoryData (engine module)
         System.setProperty("engine.cache.session-id-header", cacheSessionIdHeaderProperty);
+        System.setProperty("engine.factory.data-dir", config.factoryDataDir());
         clock = new SystemClock();
         promptSlots = new java.util.concurrent.Semaphore(Math.max(1, maxConcurrentPrompts));
 
