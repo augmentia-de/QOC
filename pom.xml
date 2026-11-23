@@ -18,6 +18,7 @@
         <module>engine-addon-memory</module>
         <module>engine-addon-email</module>
         <module>engine-addon-guardrails</module>
+        <module>engine-addon-undo</module>
         <module>engine-all</module>
         <module>quarkus</module>
         <module>cli</module>

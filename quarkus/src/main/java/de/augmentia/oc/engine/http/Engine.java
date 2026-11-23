@@ -115,9 +115,7 @@ import de.augmentia.oc.engine.runtime.tool.skill.SkillAuthorizer;
 import de.augmentia.oc.engine.runtime.skill.SkillFilterOptions;
 import de.augmentia.oc.engine.runtime.skill.SkillSelection;
 import de.augmentia.oc.engine.runtime.tool.runtime.ToolRuntime;
-import de.augmentia.oc.engine.runtime.tool.undo.UndoRegistry;
-import de.augmentia.oc.engine.runtime.tool.undo.UndoRuntime;
-import de.augmentia.oc.engine.runtime.tool.undo.UndoToolFactory;
+import de.augmentia.oc.engine.runtime.tool.undo.UndoSupport;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -532,10 +530,7 @@ public String generateText(String prompt) {
     private PermissionGate permissionGate;
     private ToolOutputStore toolOutput;
     private ToolRuntime toolRuntime;
-    private UndoRegistry undoRegistry;
-    private UndoRuntime undoRuntime;
-    private final java.util.Set<String> undoToolNames =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private UndoSupport undoSupport;
     private final java.util.concurrent.atomic.AtomicReference<ToolRuntime> toolRuntimeRef =
             new java.util.concurrent.atomic.AtomicReference<>();
     private de.augmentia.oc.engine.core.port.store.SessionWorkspaceStore sessionWorkspaces;
@@ -934,15 +929,12 @@ commandLoader = new CommandLoader(workspacePath,
                 Option.some(credentialStore));
         mcp.setup(registry, config, a2aConfig);
 
-        // Saga/undo support: index forward tools with a declared undo pattern
-        // and register one undo_<tool> per pattern. The runtime is late-bound
-        // because undo tools must be part of the snapshot they execute against.
-        undoRegistry = new UndoRegistry();
-        undoRegistry.rebuildFrom(registry);
-        undoRuntime = new UndoRuntime(conversation, journal, registry, undoRegistry,
-                toolRuntimeRef::get, clock);
-        undoToolNames.clear();
-        registerUndoTools();
+        // Saga/undo support: discovered via ServiceLoader so the core engine and
+        // native-core profile carry no undo implementation classes.
+        undoSupport = discoverUndoSupport();
+        if (undoSupport != null) {
+            undoSupport.initialize(registry, conversation, journal, toolRuntimeRef::get, clock);
+        }
 
         toolSnapshot = registry.snapshot(allowAll);
         toolRuntime = new ToolRuntime(toolSnapshot, effectiveAuthorizer,
@@ -2810,13 +2802,7 @@ commandLoader = new CommandLoader(workspacePath,
         registry.register(SkillTool.definition(skillCatalog, skillRules));
         registry.register(SkillTool.listDefinition(skillCatalog, skillRules));
         allowAll = List.of(new Rule("*", "*", Effect.ALLOW));
-        if (undoRegistry == null) undoRegistry = new UndoRegistry();
-        undoRegistry.rebuildFrom(registry);
-        if (undoRuntime == null) {
-            undoRuntime = new UndoRuntime(conversation, journal, registry, undoRegistry,
-                    toolRuntimeRef::get, clock);
-        }
-        registerUndoTools();
+        if (undoSupport != null) undoSupport.rebuild();
         toolSnapshot = registry.snapshot(allowAll);
         toolRuntime = new ToolRuntime(toolSnapshot, effectiveAuthorizer,
                 permissionGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
@@ -3533,32 +3519,23 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     /**
-     * Registers one {@code undo_<tool>} for every forward tool with an undo
-     * pattern that does not already have one. Called on start and after reload
-     * so newly added forward tools become undoable without duplicating tools.
+     * Discovers the optional undo implementation. The engine-addon-undo jar
+     * provides it; without the jar (native-core) no undo tools exist.
      */
-    private void registerUndoTools() {
-        if (undoRuntime == null) return;
-        java.util.Set<String> existing = new java.util.HashSet<>();
-        for (ToolDefinition definition : registry.list()) {
-            existing.add(definition.effectiveName());
+    private static UndoSupport discoverUndoSupport() {
+        for (UndoSupport support : java.util.ServiceLoader.load(UndoSupport.class)) {
+            if (support != null && support.enabled()) return support;
         }
-        for (ToolDefinition forward : new java.util.ArrayList<>(registry.list())) {
-            forward.options().undo().ifPresent(spec -> {
-                String name = UndoToolFactory.undoToolName(forward.effectiveName());
-                if (existing.add(name)) {
-                    registry.register(UndoToolFactory.create(forward, spec, undoRuntime));
-                    undoToolNames.add(name);
-                }
-            });
-        }
+        return null;
     }
 
     private ToolSnapshot buildEphemeralBaseSnapshot(Path root) {
         ToolRegistry r = new ToolRegistry();
+        java.util.Set<String> undoNames = undoSupport == null
+                ? java.util.Set.of() : undoSupport.toolNames();
         for (ToolDefinition d : registry.list()) {
             if (!WORKSPACE_TOOL_NAMES.contains(d.effectiveName())
-                    && !undoToolNames.contains(d.effectiveName())) {
+                    && !undoNames.contains(d.effectiveName())) {
                 r.register(d);
             }
         }
