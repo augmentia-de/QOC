@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @ApplicationScoped
-@IfBuildProperty(name = "engine.addon.skills.enabled", stringValue = "true")
+@IfBuildProperty(name = "engine.addon.skills.enabled", stringValue = "true", enableIfMissing = true)
 public class SkillToolContributor implements QuarkusToolContributor {
 
     @Override

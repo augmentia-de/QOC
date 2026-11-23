@@ -706,11 +706,18 @@ public String workspace() { return workspace; }
 
     /** Resolves the configured path for a baseline agent file. */
     private java.nio.file.Path resolveBaselineAgentPath(String name) {
-        String configured = ("build".equalsIgnoreCase(name)
-                ? agentsBuildPathProperty.orElse("") : agentsPlanPathProperty.orElse("")).trim();
+        java.util.Optional<String> configuredProperty = "build".equalsIgnoreCase(name)
+                ? agentsBuildPathProperty : agentsPlanPathProperty;
+        String configured = configuredProperty == null ? "" : configuredProperty.orElse("");
+        configured = configured == null ? "" : configured.trim();
         if (!configured.isBlank()) return java.nio.file.Path.of(configured);
-        String baselineDir = agentsBaselineDirProperty.orElse("").trim();
-        if (baselineDir.isBlank()) baselineDir = factoryDataDirProperty + "/agents";
+        String baselineDir = agentsBaselineDirProperty == null ? "" : agentsBaselineDirProperty.orElse("");
+        baselineDir = baselineDir == null ? "" : baselineDir.trim();
+        if (baselineDir.isBlank()) {
+            String dataDir = factoryDataDirProperty == null || factoryDataDirProperty.isBlank()
+                    ? "./factory-data" : factoryDataDirProperty;
+            baselineDir = dataDir + "/agents";
+        }
         String fileName = ("build".equalsIgnoreCase(name) ? "build.json" : "plan.json");
         return java.nio.file.Path.of(baselineDir, fileName);
     }

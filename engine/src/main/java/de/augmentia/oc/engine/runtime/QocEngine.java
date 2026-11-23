@@ -308,9 +308,13 @@ public static record EngineConfig(
         java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> result = new java.util.ArrayList<>();
         result.add(new de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor());
         try {
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            if (loader == null) {
+                loader = de.augmentia.oc.engine.core.wiring.ToolContributor.class.getClassLoader();
+            }
             java.util.ServiceLoader.load(
                     de.augmentia.oc.engine.core.wiring.ToolContributor.class,
-                    de.augmentia.oc.engine.core.wiring.ToolContributor.class.getClassLoader())
+                    loader)
                     .forEach(provider -> {
                         try {
                             result.add(provider);
