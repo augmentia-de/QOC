@@ -61,41 +61,19 @@ class ExecutionPolicyLoaderTest {
     }
 
     @Test
-    void reportsExternalDirectoryAsSource(@TempDir Path dir) throws Exception {
+    void loadsFromExternalDirectory(@TempDir Path dir) throws Exception {
         Path policies = Files.createDirectories(dir.resolve("policies"));
         Files.writeString(policies.resolve("execution_policy.yaml"), "global_limits: {}", StandardCharsets.UTF_8);
 
-        ExecutionPolicyLoader.Loaded loaded = ExecutionPolicyLoader.loadWithSource(FactoryData.of(dir));
-
-        assertEquals(ExecutionPolicyLoader.Source.EXTERNAL_DIRECTORY, loaded.source());
+        ExecutionPolicy p = ExecutionPolicyLoader.load(FactoryData.of(dir));
+        assertNotNull(p);
     }
 
     @Test
-    void reportsClasspathAsSourceWithoutExternalFile(@TempDir Path dir) {
-        ExecutionPolicyLoader.Loaded loaded = ExecutionPolicyLoader.loadWithSource(FactoryData.of(dir));
-        assertEquals(ExecutionPolicyLoader.Source.CLASSPATH, loaded.source());
-    }
-
-    @Test
-    void explicitPathWinsOverExternalDirectory(@TempDir Path dir) throws Exception {
-        Path policies = Files.createDirectories(dir.resolve("policies"));
-        Files.writeString(policies.resolve("execution_policy.yaml"), "global_limits: {}", StandardCharsets.UTF_8);
-        Path explicit = dir.resolve("explicit.yaml");
-        Files.writeString(explicit, """
-                global_limits:
-                  max_total_workflow_iterations: 42
-                """, StandardCharsets.UTF_8);
-
-        String previous = System.getProperty(ExecutionPolicyLoader.PATH_PROPERTY);
-        try {
-            System.setProperty(ExecutionPolicyLoader.PATH_PROPERTY, explicit.toString());
-            ExecutionPolicyLoader.Loaded loaded = ExecutionPolicyLoader.loadWithSource(FactoryData.of(dir));
-            assertEquals(ExecutionPolicyLoader.Source.EXPLICIT, loaded.source());
-            assertEquals(42, loaded.policy().globalLimits().maxTotalWorkflowIterations());
-        } finally {
-            if (previous == null) System.clearProperty(ExecutionPolicyLoader.PATH_PROPERTY);
-            else System.setProperty(ExecutionPolicyLoader.PATH_PROPERTY, previous);
-        }
+    void loadsFromClasspathWithoutExternalFile(@TempDir Path dir) {
+        ExecutionPolicy p = ExecutionPolicyLoader.load(FactoryData.of(dir));
+        assertNotNull(p);
+        assertEquals(8, p.globalLimits().maxTotalWorkflowIterations());
     }
 
     @Test

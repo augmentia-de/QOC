@@ -20,90 +20,25 @@ import java.util.Optional;
  */
 public final class ExecutionPolicyLoader {
 
-    /** System property for an explicit policy path. */
-    public static final String PATH_PROPERTY = "engine.policy.execution.path";
-    /** Environment counterpart of {@link #PATH_PROPERTY}. */
-    public static final String PATH_ENV = "ENGINE_POLICY_EXECUTION_PATH";
-
     static final String FILE_NAME = "execution_policy.yaml";
     static final String KIND = "policies";
     static final String CLASSPATH = "/policy/execution_policy.yaml";
 
     private ExecutionPolicyLoader() {}
 
-    /** Loads the policy from configuration, falling back to the classpath and defaults. */
+    /** Loads the policy from the config directory, falling back to classpath and defaults. */
     public static ExecutionPolicy load() {
         return load(FactoryData.fromConfig());
     }
 
-    /**
-     * Loads the policy for a given external directory.
-     *
-     * @param data resolver for the external directory
-     * @return the loaded policy, or the built-in defaults when nothing is found
-     */
+    /** Loads the policy for a given external directory. */
     public static ExecutionPolicy load(FactoryData data) {
-        Optional<InputStream> in = data.open(KIND, FILE_NAME, CLASSPATH, explicitPaths());
+        Optional<InputStream> in = data.open(KIND, FILE_NAME, CLASSPATH);
         if (in.isEmpty()) return ExecutionPolicy.defaults();
         try (InputStream stream = in.get()) {
             return ExecutionPolicy.load(stream);
         } catch (IOException e) {
-            // A corrupt policy is not silently ignored: the operator asked for
-            // this file, so the failure must surface rather than degrade.
             throw new IllegalStateException("Cannot read execution policy: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Loads the policy and records where it came from.
-     *
-     * <p>The source is returned for diagnostics ("which policy is active?")
-     * without making the policy itself carry that information.</p>
-     */
-    public static Loaded loadWithSource(FactoryData data) {
-        List<Path> explicit = explicitPaths();
-        Optional<InputStream> in = data.open(KIND, FILE_NAME, CLASSPATH, explicit);
-        if (in.isEmpty()) {
-            return new Loaded(ExecutionPolicy.defaults(), Source.DEFAULTS);
-        }
-        Source source = sourceOf(data, explicit);
-        try (InputStream stream = in.get()) {
-            return new Loaded(ExecutionPolicy.load(stream), source);
-        } catch (IOException e) {
-            // A corrupt policy is not silently ignored: the operator asked for
-            // this file, so the failure must surface rather than degrade.
-            throw new IllegalStateException("Cannot read execution policy: " + e.getMessage(), e);
-        }
-    }
-
-    private static Source sourceOf(FactoryData data, List<Path> explicit) {
-        for (Path path : explicit) {
-            if (path != null && java.nio.file.Files.isReadable(path)) return Source.EXPLICIT;
-        }
-        Path external = data.dataDir() == null ? null : data.dataDir().resolve(KIND).resolve(FILE_NAME);
-        if (external != null && java.nio.file.Files.isReadable(external)) return Source.EXTERNAL_DIRECTORY;
-        return Source.CLASSPATH;
-    }
-
-    private static List<Path> explicitPaths() {
-        String configured = FactoryData.read(PATH_PROPERTY, PATH_ENV);
-        if (configured == null || configured.isBlank()) return List.of();
-        List<Path> paths = new ArrayList<>(1);
-        for (String part : configured.split(",")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) paths.add(Path.of(trimmed));
-        }
-        return paths;
-    }
-
-    /** Where an artefact was resolved from. */
-    public enum Source { EXPLICIT, EXTERNAL_DIRECTORY, CLASSPATH, DEFAULTS }
-
-    /** Policy plus its provenance, for diagnostics and startup logging. */
-    public record Loaded(ExecutionPolicy policy, Source source) {
-        public Loaded {
-            if (policy == null) policy = ExecutionPolicy.defaults();
-            if (source == null) source = Source.DEFAULTS;
         }
     }
 }

@@ -18,12 +18,8 @@ public final class CacheAffinity {
     private static final Pattern SESSION_FORM =
             Pattern.compile("ses_(?:ses_)*[0-9a-f]+(?:_[0-9a-f]+)*");
 
-    public static final String HEADER_AFFINITY =
-            System.getProperty("engine.cache.affinity-header", "x-session-affinity");
     public static final String HEADER_SESSION_ID =
-            System.getProperty("engine.cache.session-id-header", "X-Session-Id");
-    public static final String HEADER_OPENCODE =
-            System.getProperty("engine.cache.opencode-header", "x-opencode-session");
+            System.getProperty("engine.cache.session-id-header", "x-opencode-session");
 
     private CacheAffinity() {}
 
@@ -38,15 +34,13 @@ public final class CacheAffinity {
         return sessionId.value();
     }
 
-    /** The three headers carry the same value for different gateways. */
+    /** The session-id header carries the affinity value. */
     public static Map<String, String> headers(String affinity) {
         if (affinity == null || affinity.isBlank()) {
             throw new IllegalArgumentException("affinity must not be blank");
         }
         Map<String, String> headers = new LinkedHashMap<>();
-        headers.put(HEADER_AFFINITY, affinity);
         headers.put(HEADER_SESSION_ID, affinity);
-        headers.put(HEADER_OPENCODE, affinity);
         return Map.copyOf(headers);
     }
 

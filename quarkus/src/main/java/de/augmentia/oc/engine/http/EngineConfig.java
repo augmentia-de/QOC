@@ -103,7 +103,7 @@ public class EngineConfig {
     String agentDefaultRolesProperty;
 
     @Inject
-    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./factory-data")
+    @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config")
     String factoryDataDirProperty;
 
     @Inject
@@ -704,52 +704,91 @@ public String workspace() { return workspace; }
         agentSkills.remove(mdAgent.name().toLowerCase(java.util.Locale.ROOT));
     }
 
-    /** Resolves the configured path for a baseline agent file. */
-    private java.nio.file.Path resolveBaselineAgentPath(String name) {
-        java.util.Optional<String> configuredProperty = "build".equalsIgnoreCase(name)
+    /**
+     * Loads a baseline agent (build/plan) through the externalisation hierarchy:
+     * explicit file path → explicit baseline dir → external
+     * {@code factory-data/agents} → classpath {@code /agents/<name>.json} →
+     * Java default. A missing or unreadable source falls through to the next
+     * tier; the Java default is always a safe last resort.
+     */
+    private AgentConfig loadBaselineAgent(String name,
+                                          java.util.function.Supplier<AgentConfig> fallback) {
+        String fileName = name + ".json";
+
+        java.util.Optional<String> explicitProperty = "build".equalsIgnoreCase(name)
                 ? agentsBuildPathProperty : agentsPlanPathProperty;
-        String configured = configuredProperty == null ? "" : configuredProperty.orElse("");
-        configured = configured == null ? "" : configured.trim();
-        if (!configured.isBlank()) return java.nio.file.Path.of(configured);
+        String explicit = explicitProperty == null ? "" : explicitProperty.orElse("");
+        explicit = explicit == null ? "" : explicit.trim();
+        if (!explicit.isBlank()) {
+            AgentConfig cfg = readBaselineFile(java.nio.file.Path.of(explicit), fallback);
+            if (cfg != null) return cfg;
+        }
+
         String baselineDir = agentsBaselineDirProperty == null ? "" : agentsBaselineDirProperty.orElse("");
         baselineDir = baselineDir == null ? "" : baselineDir.trim();
-        if (baselineDir.isBlank()) {
-            String dataDir = factoryDataDirProperty == null || factoryDataDirProperty.isBlank()
-                    ? "./factory-data" : factoryDataDirProperty;
-            baselineDir = dataDir + "/agents";
+        if (!baselineDir.isBlank()) {
+            AgentConfig cfg = readBaselineFile(java.nio.file.Path.of(baselineDir, fileName), fallback);
+            if (cfg != null) return cfg;
         }
-        String fileName = ("build".equalsIgnoreCase(name) ? "build.json" : "plan.json");
-        return java.nio.file.Path.of(baselineDir, fileName);
-    }
 
-    /** Loads a baseline agent from file, falling back to the Java default. */
-    private AgentConfig loadBaselineAgent(java.nio.file.Path path, java.util.function.Supplier<AgentConfig> fallback) {
-        try {
-            if (path != null && java.nio.file.Files.isRegularFile(path)) {
-                String content = java.nio.file.Files.readString(path);
-                Result<JsonValue> parsed = Json.parse(content);
-                if (parsed instanceof Result.Ok<JsonValue> ok && ok.value() instanceof JsonValue.Obj obj) {
-                    AgentConfig cfg = agentFromJson(obj);
-                    if (cfg.permissions().isEmpty()) {
-                        AgentConfig fb = fallback.get();
-                        cfg = new AgentConfig(cfg.name(), cfg.system(), cfg.hidden(), cfg.mode(), cfg.model(), cfg.maxSteps(),
-                                cfg.toolAllow(), cfg.toolDeny(), fb.permissions(), cfg.mcpServers(), cfg.rolesAllowed());
-                    }
-                    return cfg;
-                }
-            }
-        } catch (Exception e) {
-            LOG.warning("cannot load baseline agent from " + path + ": " + e.getMessage());
-        }
+        String dataDir = factoryDataDirProperty == null || factoryDataDirProperty.isBlank()
+                ? "./qoc-config" : factoryDataDirProperty.trim();
+        AgentConfig external = readBaselineFile(
+                java.nio.file.Path.of(dataDir, "agents", fileName), fallback);
+        if (external != null) return external;
+
+        AgentConfig classpath = readBaselineClasspath("/agents/" + fileName, fallback);
+        if (classpath != null) return classpath;
+
         return fallback.get();
     }
 
+    private AgentConfig readBaselineFile(java.nio.file.Path path,
+                                         java.util.function.Supplier<AgentConfig> fallback) {
+        if (path == null || !java.nio.file.Files.isRegularFile(path)) return null;
+        try {
+            return parseBaselineAgent(java.nio.file.Files.readString(path), fallback);
+        } catch (Exception e) {
+            LOG.warning("cannot load baseline agent from " + path + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private AgentConfig readBaselineClasspath(String resource,
+                                              java.util.function.Supplier<AgentConfig> fallback) {
+        try (java.io.InputStream in = EngineConfig.class.getResourceAsStream(resource)) {
+            if (in == null) return null;
+            return parseBaselineAgent(
+                    new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8), fallback);
+        } catch (Exception e) {
+            LOG.warning("cannot load baseline agent from classpath " + resource + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private AgentConfig parseBaselineAgent(String content,
+                                           java.util.function.Supplier<AgentConfig> fallback) {
+        Result<JsonValue> parsed = Json.parse(content);
+        if (!(parsed instanceof Result.Ok<JsonValue> ok)
+                || !(ok.value() instanceof JsonValue.Obj obj)) {
+            return null;
+        }
+        AgentConfig cfg = agentFromJson(obj);
+        if (cfg.permissions().isEmpty()) {
+            AgentConfig fb = fallback.get();
+            cfg = new AgentConfig(cfg.name(), cfg.system(), cfg.hidden(), cfg.mode(), cfg.model(),
+                    cfg.maxSteps(), cfg.toolAllow(), cfg.toolDeny(), fb.permissions(),
+                    cfg.mcpServers(), cfg.rolesAllowed());
+        }
+        return cfg;
+    }
+
     private AgentConfig defaultBuildAgent() {
-        return loadBaselineAgent(resolveBaselineAgentPath("build"), this::defaultBuildAgentJava);
+        return loadBaselineAgent("build", this::defaultBuildAgentJava);
     }
 
     private AgentConfig defaultPlanAgent() {
-        return loadBaselineAgent(resolveBaselineAgentPath("plan"), this::defaultPlanAgentJava);
+        return loadBaselineAgent("plan", this::defaultPlanAgentJava);
     }
 
     private AgentConfig defaultBuildAgentJava() {

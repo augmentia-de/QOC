@@ -2,6 +2,9 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.error.Defect;
 import de.augmentia.oc.engine.core.eval.PermissionRules;
+import de.augmentia.oc.engine.core.json.Json;
+import de.augmentia.oc.engine.core.json.JsonValue;
+import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.model.Effect;
 
 import org.junit.jupiter.api.AfterEach;
@@ -267,6 +270,83 @@ class EngineConfigTest {
         assertThatThrownBy(config::load).isInstanceOf(Defect.class);
     }
 
+    @Test
+    void classpathBaselineDefaultsAreAvailable() throws Exception {
+        try (java.io.InputStream in = EngineConfig.class.getResourceAsStream("/agents/build.json")) {
+            assertThat(in).isNotNull();
+            String content = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            Result<JsonValue> parsed = Json.parse(content);
+            assertThat(parsed).isInstanceOf(Result.Ok.class);
+            EngineConfig.AgentConfig cfg = EngineConfig.agentFromJson(
+                    (JsonValue.Obj) ((Result.Ok<JsonValue>) parsed).value());
+            assertThat(cfg.name()).isEqualTo("build");
+            assertThat(cfg.system()).contains("You are a coding agent");
+        }
+    }
+
+    @Test
+    void classpathBaselineDefaultsAreUsedWithoutExternalFiles() {
+        EngineConfig config = config();
+        config.load();
+
+        EngineConfig.AgentConfig build = agent(config, "build");
+        EngineConfig.AgentConfig plan = agent(config, "plan");
+
+        assertThat(build.system()).contains("You are a coding agent");
+        assertThat(plan.system()).contains("You are in plan mode");
+        assertThat(build.permissions()).isNotEmpty();
+        assertThat(plan.permissions()).isNotEmpty();
+    }
+
+    @Test
+    void factoryDataBaselineOverridesClasspathDefault() throws Exception {
+        Path dir = workspace.resolve("factory-data").resolve("agents");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("build.json"), """
+                {"name":"build","system":"CUSTOM FACTORY BUILD","hidden":false,"mode":"all",
+                 "tools":{"allow":["*"],"deny":[]},"permissions":[],"mcpServers":["*"],
+                 "rolesAllowed":["*"]}
+                """);
+
+        EngineConfig config = config();
+        config.load();
+
+        assertThat(agent(config, "build").system()).isEqualTo("CUSTOM FACTORY BUILD");
+    }
+
+    @Test
+    void explicitBaselinePathOverridesFactoryData() throws Exception {
+        Path factoryDir = workspace.resolve("factory-data").resolve("agents");
+        Files.createDirectories(factoryDir);
+        Files.writeString(factoryDir.resolve("build.json"), """
+                {"name":"build","system":"FACTORY BUILD","hidden":false,"mode":"all",
+                 "tools":{"allow":["*"],"deny":[]},"permissions":[],"mcpServers":["*"],
+                 "rolesAllowed":["*"]}
+                """);
+
+        Path explicit = workspace.resolve("explicit-build.json");
+        Files.writeString(explicit, """
+                {"name":"build","system":"EXPLICIT BUILD","hidden":false,"mode":"all",
+                 "tools":{"allow":["*"],"deny":[]},"permissions":[],"mcpServers":["*"],
+                 "rolesAllowed":["*"]}
+                """);
+
+        EngineConfig config = config();
+        config.agentsBuildPathProperty = Optional.of(explicit.toString());
+        config.load();
+
+        assertThat(agent(config, "build").system()).isEqualTo("EXPLICIT BUILD");
+    }
+
+    @Test
+    void missingExplicitBaselineFallsThroughToClasspath() {
+        EngineConfig config = config();
+        config.agentsBuildPathProperty = Optional.of(workspace.resolve("missing-build.json").toString());
+        config.load();
+
+        assertThat(agent(config, "build").system()).contains("You are a coding agent");
+    }
+
     private EngineConfig config() {
         EngineConfig config = new EngineConfig();
         config.workspaceProperty = workspace.toString();
@@ -282,6 +362,10 @@ class EngineConfigTest {
         config.agentSourceTokenProperty = Optional.empty();
         config.globalSettingsFileProperty =
                 Optional.of(workspace.resolve("global-settings.json").toString());
+        config.factoryDataDirProperty = workspace.resolve("factory-data").toString();
+        config.agentsBaselineDirProperty = Optional.empty();
+        config.agentsBuildPathProperty = Optional.empty();
+        config.agentsPlanPathProperty = Optional.empty();
         return config;
     }
 

@@ -21,42 +21,25 @@ import java.util.Optional;
  */
 public final class NodeRegistryLoader {
 
-    /** System property for an explicit registry path. */
-    public static final String PATH_PROPERTY = "engine.registry.node.path";
-    /** Environment counterpart of {@link #PATH_PROPERTY}. */
-    public static final String PATH_ENV = "ENGINE_REGISTRY_NODE_PATH";
-
     static final String FILE_NAME = "node_registry.yaml";
     static final String KIND = "registries";
     static final String CLASSPATH = "/registry/node_registry.yaml";
 
     private NodeRegistryLoader() {}
 
-    /** Loads the registry from configuration (system property, external dir, classpath). */
+    /** Loads the registry from the config directory, falling back to classpath. */
     public static NodeRegistry load() {
         return load(FactoryData.fromConfig());
     }
 
-    /**
-     * Loads the registry for a given external directory.
-     *
-     * @param data resolver for the external directory
-     * @return the registry; empty when no artefact was found
-     */
+    /** Loads the registry for a given external directory. */
     public static NodeRegistry load(FactoryData data) {
-        Optional<InputStream> in = data.open(KIND, FILE_NAME, CLASSPATH, explicitPaths());
+        Optional<InputStream> in = data.open(KIND, FILE_NAME, CLASSPATH);
         if (in.isEmpty()) return NodeRegistry.empty();
         try (InputStream stream = in.get()) {
             return NodeRegistry.load(stream);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot read node registry: " + e.getMessage(), e);
         }
-    }
-
-    private static List<Path> explicitPaths() {
-        String configured = FactoryData.read(PATH_PROPERTY, PATH_ENV);
-        if (configured == null || configured.isBlank()) return List.of();
-        Path path = Path.of(configured.trim());
-        return Files.isReadable(path) ? List.of(path) : List.of();
     }
 }

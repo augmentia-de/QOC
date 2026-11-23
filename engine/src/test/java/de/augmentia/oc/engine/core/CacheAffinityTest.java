@@ -44,13 +44,11 @@ class CacheAffinityTest {
     }
 
     @Test
-    void threeHeadersCarryTheSameValue() {
+    void singleHeaderCarriesTheValue() {
         String affinity = "ses_" + HEX;
         var headers = CacheAffinity.headers(affinity);
-        assertThat(headers).hasSize(3);
-        assertThat(headers.get(CacheAffinity.HEADER_AFFINITY)).isEqualTo(affinity);
+        assertThat(headers).hasSize(1);
         assertThat(headers.get(CacheAffinity.HEADER_SESSION_ID)).isEqualTo(affinity);
-        assertThat(headers.get(CacheAffinity.HEADER_OPENCODE)).isEqualTo(affinity);
         assertThatThrownBy(() -> CacheAffinity.headers(" ")).isInstanceOf(IllegalArgumentException.class);
     }
 

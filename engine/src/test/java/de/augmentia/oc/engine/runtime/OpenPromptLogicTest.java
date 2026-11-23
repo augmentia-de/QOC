@@ -81,8 +81,6 @@ class OpenPromptLogicTest {
 
         assertThat(captured.get().headers())
                 .containsEntry("x-opencode-session", session.value())
-                .containsEntry("x-session-affinity", session.value())
-                .containsEntry("X-Session-Id", session.value())
                 .containsEntry("X-Project-Id", project.value());
         assertThat(captured.get().system()).isEmpty();
         assertThat(captured.get().messages()).hasSize(1);
