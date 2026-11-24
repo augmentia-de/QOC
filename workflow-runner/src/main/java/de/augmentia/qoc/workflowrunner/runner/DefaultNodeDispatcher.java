@@ -968,6 +968,13 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
+            if (!(parsed instanceof Map<?, ?>)) {
+                // Combined workflow: input may be previous node output text.
+                // Fall back to initial input from context.
+                Object ii = ctx.getInitialInput();
+                if (ii instanceof Map<?, ?>) parsed = ii;
+                else if (ii != null) parsed = tryParseJson(String.valueOf(ii));
+            }
             Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             SpecCompletenessAndSlicer.Result result = new SpecCompletenessAndSlicer().slice(inputData);
 

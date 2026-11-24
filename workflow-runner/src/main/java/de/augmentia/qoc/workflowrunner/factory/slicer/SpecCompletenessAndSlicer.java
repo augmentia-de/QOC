@@ -29,8 +29,19 @@ public final class SpecCompletenessAndSlicer {
         List<String> missing = new ArrayList<>();
         List<Map<String, Object>> increments = new ArrayList<>();
 
-        // Check for service spec
-        String specRef = input != null ? String.valueOf(input.getOrDefault("service_spec_ref", "")) : "";
+        // Check for service spec (top-level or nested in validated_job_descriptor)
+        String specRef = "";
+        if (input != null) {
+            Object sr = input.get("service_spec_ref");
+                    specRef = sr == null ? "" : String.valueOf(sr);
+            if (specRef.isBlank() || "null".equals(specRef)) {
+                Object vjd = input.get("validated_job_descriptor");
+                if (vjd instanceof Map<?, ?> m) {
+                    Object sr2 = m.get("service_spec_ref");
+                    specRef = sr2 == null ? "" : String.valueOf(sr2);
+                }
+            }
+        }
         if (specRef.isBlank() || "null".equals(specRef)) {
             missing.add("service_spec_ref");
         }
@@ -49,8 +60,15 @@ public final class SpecCompletenessAndSlicer {
 
         // Create default increments based on spec
         String basePackage = "com.enterprise.payments.auth";
-        if (input != null && input.containsKey("base_package")) {
-            basePackage = String.valueOf(input.get("base_package"));
+        if (input != null) {
+            if (input.containsKey("base_package")) {
+                basePackage = String.valueOf(input.get("base_package"));
+            } else {
+                Object vjd = input.get("validated_job_descriptor");
+                if (vjd instanceof Map<?, ?> m && m.containsKey("base_package")) {
+                    basePackage = String.valueOf(m.get("base_package"));
+                }
+            }
         }
 
         increments.add(makeIncrement("INC-01", 1, "Kern-Aggregat, Repository & Flyway-Schema",
