@@ -121,6 +121,11 @@ public final class AgentMarkdownLoader {
             rolesDashBlock = parsed.list("roles-allowed");
         }
 
+        // Files exported from the JSON store are lossy projections. Importing
+        // them again would create a second agent with default category, schema
+        // and maxTurns — the JSON store is the single source of truth.
+        if (Boolean.parseBoolean(frontmatter.getOrDefault("qocGenerated", "false"))) return null;
+
         String name = unquote(frontmatter.getOrDefault("name", relative));
         if (name.isBlank()) name = relative;
         if (Boolean.parseBoolean(frontmatter.getOrDefault("disabled", "false"))) return null;

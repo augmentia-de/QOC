@@ -16,7 +16,7 @@ class AgentMarkdownExporterTest {
     Path dir;
 
     @Test
-    void roundTripParse() throws Exception {
+    void generatedMarkdownIsNotReimported() throws Exception {
         Agent a = new Agent("my-agent", "My Agent", "1.0.0", "core", "gpt-4o",
                 0.3, 4096, 1.0, List.of("bash"), List.of(), List.of(), List.of(),
                 false, true, "You are helpful.", null, "", List.of("admin"), "all", List.of(),
@@ -26,12 +26,10 @@ class AgentMarkdownExporterTest {
         assertThat(Files.exists(file)).isTrue();
         String content = Files.readString(file);
         assertThat(content).contains("name: My Agent");
+        assertThat(content).contains("qocGenerated: true");
         assertThat(content).contains("You are helpful.");
-        // Round-trip through loader
-        EngineConfig.AgentConfig parsed = AgentMarkdownLoader.parseContent(content, "my-agent");
-        assertThat(parsed).isNotNull();
-        assertThat(parsed.name()).isEqualTo("My Agent");
-        assertThat(parsed.system()).isEqualTo("You are helpful.");
-        assertThat(parsed.model()).isEqualTo("gpt-4o");
+        // The JSON store is the SSOT. A lossy projection must not become a
+        // second agent with defaults when the loader scans the directory.
+        assertThat(AgentMarkdownLoader.parseContent(content, "my-agent")).isNull();
     }
 }

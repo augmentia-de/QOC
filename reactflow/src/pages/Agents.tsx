@@ -1,16 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { QocApi } from '../services/qocApi.ts';
 import { SchemaSource } from '../components/SchemaSource.tsx';
-import { AgentConfigOverlay, AgentForm } from '../components/AgentConfigOverlay.tsx';
+import { AgentConfigOverlay } from '../components/AgentConfigOverlay.tsx';
+import { agentToForm, emptyAgentForm, formToAgent } from '../services/agentConfig.ts';
 import { AGENT_PRESETS } from './agentPresets.ts';
-
-const emptyAgent: AgentForm = {
-  name: '', version: '1.0.0', category: '', model: '',
-  temperature: 0.3, maxTokens: 4096, topP: 1.0, tools: [], permissionRules: [], permissionPreset: '', guardrailsInput: '', guardrailsOutput: '', dataPolicyRules: '',
-  hooks: '', jsonOutput: false, active: true, ownerId: '',
-  mode: 'all', skills: '', permissions: '', prompt: '', schema: '', requiresHITL: false,
-  maxTurns: 10, maxCost: 1.0,
-};
 
 const inp = { width: '100%', padding: '6px 8px', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, fontSize: 12 };
 
@@ -65,42 +58,12 @@ export default function Agents() {
     const name = params.get('agent');
     if (!name) return;
     const found = agents.find((a) => a.name === name || a.id === name);
-    if (found) { setEditing({ ...found }); setShowForm(true); }
+    if (found) { setEditing(agentToForm(found)); setShowForm(true); }
   }, [agents]);
-
-  const toAgent = (f: AgentForm) => ({
-    id: f.name,
-    name: f.name,
-    version: f.version,
-    category: f.category,
-    model: '',
-    temperature: f.temperature,
-    maxTokens: f.maxTokens,
-    topP: f.topP,
-    maxTurns: f.maxTurns,
-    maxCost: f.maxCost,
-    requiresHITL: f.requiresHITL,
-    tools: f.tools,
-    permissions: f.permissionRules,
-    guardrailsInput: f.guardrailsInput.split(',').map((s) => s.trim()).filter(Boolean),
-    guardrailsOutput: f.guardrailsOutput.split(',').map((s) => s.trim()).filter(Boolean),
-    hooks: f.hooks.split(',').map((s) => s.trim()).filter(Boolean),
-    dataPolicyRules: f.dataPolicyRules || '',
-    jsonOutput: f.jsonOutput,
-    active: f.active,
-    systemPrompt: f.prompt.trim() ? f.prompt : 'You are an agent. Use your available tools to fulfill the task.',
-    responseSchema: f.schema.trim() ? (() => { try { return JSON.parse(f.schema); } catch { return null; } })() : null,
-    ownerId: f.ownerId,
-    rolesAllowed: (f.permissions || '').split(',').map((s) => s.trim()).filter(Boolean).length
-      ? (f.permissions || '').split(',').map((s) => s.trim()).filter(Boolean)
-      : ['*'],
-    mode: f.mode,
-    skills: f.skills.split(',').map((s) => s.trim()).filter(Boolean),
-  });
 
   const handleSave = async () => {
     if (!editing) return;
-    const agent = toAgent(editing);
+    const agent = formToAgent(editing);
     try {
       // Save-time permission check: warn if active tools are currently denied.
       const check: any = await (QocApi.agents as any).permissionCheck?.(agent).catch(() => null);
@@ -111,11 +74,14 @@ export default function Agents() {
         );
         if (!ok) return;
       }
-      if (editing.name && agents.find((a: any) => a.id === editing.name || a.name === editing.name)) {
-        await QocApi.agents.save(editing.name, agent);
+      // The id is the identity. Deriving it from a mutable name creates a
+      // second agent with default values instead of updating the loaded one.
+      const id = editing.id || editing.name;
+      const exists = Boolean(id && agents.some((a: any) => a.id === id));
+      if (exists) {
+        await QocApi.agents.save(id, agent);
       } else {
-        const created = await QocApi.agents.create(agent);
-        setEditing(created ? { ...editing, name: (created as any).name || editing.name } : editing);
+        await QocApi.agents.create(agent);
       }
       setShowForm(false); setEditing(null); load();
     } catch (e) { console.error(e); alert('Save failed'); }
@@ -127,43 +93,14 @@ export default function Agents() {
     catch (e) { console.error(e); alert('Delete failed'); }
   };
 
-  const handleNew = () => { setEditing({ ...emptyAgent }); setShowForm(true); };
+  const handleNew = () => { setEditing(emptyAgentForm()); setShowForm(true); };
   const handleEdit = (a: any) => {
-    setEditing({
-      name: a.name || a.id || '',
-      version: a.version || '1.0.0',
-      category: a.category || '',
-      model: '',
-      temperature: a.temperature ?? 0.3,
-      maxTokens: a.maxTokens ?? 4096,
-      topP: a.topP ?? 1.0,
-      permissions: Array.isArray(a.rolesAllowed) ? a.rolesAllowed.join(', ') : (a.permissions || ''),
-      prompt: a.systemPrompt || '',
-      jsonOutput: !!a.jsonOutput,
-      schema: a.responseSchema ? JSON.stringify(a.responseSchema, null, 2) : '',
-      tools: Array.isArray(a.tools) ? a.tools : [],
-      permissionRules: Array.isArray(a.permissions) ? a.permissions : [],
-      permissionPreset: (() => {
-        const tools = Array.isArray(a.tools) ? a.tools : [];
-        const perms = Array.isArray(a.permissions) ? a.permissions : [];
-        const match = AGENT_PRESETS.find((p) =>
-          p.tools.length === tools.length && p.tools.every((t) => tools.includes(t)) &&
-          p.permissions.length === perms.length
-        );
-        return match ? match.id : '';
-      })(),
-      guardrailsInput: Array.isArray(a.guardrailsInput) ? a.guardrailsInput.join(', ') : '',
-      guardrailsOutput: Array.isArray(a.guardrailsOutput) ? a.guardrailsOutput.join(', ') : '',
-      hooks: Array.isArray(a.hooks) ? a.hooks.join(', ') : '',
-      dataPolicyRules: typeof a.dataPolicyRules === 'string' ? a.dataPolicyRules : '',
-      mode: a.mode || 'all',
-      skills: Array.isArray(a.skills) ? a.skills.join(', ') : '',
-      ownerId: a.ownerId || '',
-      maxTurns: typeof a.maxTurns === 'number' ? a.maxTurns : 10,
-      maxCost: typeof a.maxCost === 'number' ? a.maxCost : 1.0,
-      active: a.active !== false,
-      requiresHITL: Boolean(a.requiresHITL),
-    });
+    const form = agentToForm(a);
+    const match = AGENT_PRESETS.find((p) =>
+      p.tools.length === form.tools.length && p.tools.every((t) => form.tools.includes(t)) &&
+      p.permissions.length === form.permissionRules.length
+    );
+    setEditing({ ...form, permissionPreset: match ? match.id : '' });
     setShowForm(true);
   };
 

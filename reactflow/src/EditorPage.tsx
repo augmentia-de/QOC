@@ -25,6 +25,7 @@ import { LabeledEdge } from './components/LabeledEdge.tsx';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { listWorkflows, loadWorkflow, saveWorkflow, deleteWorkflow, exportWorkflow, importWorkflow } from './services/workflowStore.ts';
 import { listAgents, getAgent, saveAgent, createAgent, seedDummyAgents } from './services/agentStore.ts';
+import { agentToForm, formToAgent, type AgentForm } from './services/agentConfig.ts';
 
 const edgeTypes: any = { labeled: LabeledEdge };
 
@@ -197,6 +198,7 @@ export default function EditorPage() {
   const [agentGuardrailsInput, setAgentGuardrailsInput] = useState('');
   const [agentGuardrailsOutput, setAgentGuardrailsOutput] = useState('');
   const [agentHooks, setAgentHooks] = useState('');
+  const [agentDataPolicyRules, setAgentDataPolicyRules] = useState('');
   const [agentMode, setAgentMode] = useState('all');
   const [agentSkills, setAgentSkills] = useState('');
   const [agentOwnerId, setAgentOwnerId] = useState('');
@@ -204,6 +206,64 @@ export default function EditorPage() {
   const [agentMaxCost, setAgentMaxCost] = useState(1.0);
   const [agentRequiresHITL, setAgentRequiresHITL] = useState(false);
   const [ocText, setOcText] = useState('');
+
+  const agentForm = (): AgentForm => ({
+    id: agentRef,
+    name: agentName,
+    version: agentVersion,
+    category: agentCategory,
+    model: agentModel,
+    temperature: agentTemperature,
+    maxTokens: agentMaxTokens,
+    topP: agentTopP,
+    permissions: agentPermissions,
+    prompt: agentPrompt,
+    jsonOutput: agentJsonOutput,
+    schema: agentSchema,
+    tools: agentTools,
+    permissionRules: agentPermissionRules,
+    permissionPreset: agentPermissionPreset,
+    guardrailsInput: agentGuardrailsInput,
+    guardrailsOutput: agentGuardrailsOutput,
+    hooks: agentHooks,
+    dataPolicyRules: agentDataPolicyRules,
+    mode: agentMode,
+    skills: agentSkills,
+    ownerId: agentOwnerId,
+    maxTurns: agentMaxTurns,
+    maxCost: agentMaxCost,
+    active: agentActive,
+    requiresHITL: agentRequiresHITL,
+  });
+
+  const applyAgentForm = (f: AgentForm) => {
+    setAgentRef(f.id);
+    setAgentName(f.name);
+    setAgentVersion(f.version);
+    setAgentCategory(f.category);
+    setAgentModel(f.model);
+    setAgentTemperature(f.temperature);
+    setAgentMaxTokens(f.maxTokens);
+    setAgentTopP(f.topP);
+    setAgentPermissions(f.permissions);
+    setAgentPrompt(f.prompt);
+    setAgentJsonOutput(f.jsonOutput);
+    setAgentSchema(f.schema);
+    setAgentTools(f.tools);
+    setAgentPermissionRules(f.permissionRules);
+    setAgentPermissionPreset(f.permissionPreset);
+    setAgentGuardrailsInput(f.guardrailsInput);
+    setAgentGuardrailsOutput(f.guardrailsOutput);
+    setAgentHooks(f.hooks);
+    setAgentDataPolicyRules(f.dataPolicyRules);
+    setAgentMode(f.mode);
+    setAgentSkills(f.skills);
+    setAgentOwnerId(f.ownerId);
+    setAgentMaxTurns(f.maxTurns);
+    setAgentMaxCost(f.maxCost);
+    setAgentActive(f.active);
+    setAgentRequiresHITL(f.requiresHITL);
+  };
 
   useEffect(() => {
     seedDummyAgents();
@@ -374,6 +434,7 @@ export default function EditorPage() {
     setAgentGuardrailsInput(Array.isArray(d.guardrailsInput) ? d.guardrailsInput.join(', ') : '');
     setAgentGuardrailsOutput(Array.isArray(d.guardrailsOutput) ? d.guardrailsOutput.join(', ') : '');
     setAgentHooks(Array.isArray(d.hooks) ? d.hooks.join(', ') : '');
+    setAgentDataPolicyRules(typeof d.dataPolicyRules === 'string' ? d.dataPolicyRules : '');
     setAgentMode(d.mode || 'all');
     setAgentSkills(Array.isArray(d.skills) ? d.skills.join(', ') : '');
     setAgentOwnerId(d.ownerId || '');
@@ -404,12 +465,13 @@ export default function EditorPage() {
         if (!Array.isArray(d.guardrailsInput)) setAgentGuardrailsInput(Array.isArray(a.guardrailsInput) ? a.guardrailsInput.join(', ') : '');
         if (!Array.isArray(d.guardrailsOutput)) setAgentGuardrailsOutput(Array.isArray(a.guardrailsOutput) ? a.guardrailsOutput.join(', ') : '');
         if (!Array.isArray(d.hooks)) setAgentHooks(Array.isArray(a.hooks) ? a.hooks.join(', ') : '');
+        if (!d.dataPolicyRules) setAgentDataPolicyRules(typeof a.dataPolicyRules === 'string' ? a.dataPolicyRules : '');
         if (!d.mode) setAgentMode(a.mode || 'all');
         if (!Array.isArray(d.skills)) setAgentSkills(Array.isArray(a.skills) ? a.skills.join(', ') : '');
         if (!d.ownerId) setAgentOwnerId(a.ownerId || '');
         if (typeof d.maxTurns !== 'number') setAgentMaxTurns(typeof a.maxTurns === 'number' ? a.maxTurns : 10);
         if (typeof d.maxCost !== 'number') setAgentMaxCost(typeof a.maxCost === 'number' ? a.maxCost : 1.0);
-        if (d.requiresHumanApproval === undefined) setAgentRequiresHITL(Boolean(a.requiresHumanApproval));
+        if (d.requiresHumanApproval === undefined) setAgentRequiresHITL(Boolean(a.requiresHITL ?? a.requiresHumanApproval));
       }
     }
   }, [selected?.id, selectedNode?.type, agents]);
@@ -544,6 +606,7 @@ export default function EditorPage() {
     updateSelected('guardrailsInput', agentGuardrailsInput.split(',').map((s) => s.trim()).filter(Boolean));
     updateSelected('guardrailsOutput', agentGuardrailsOutput.split(',').map((s) => s.trim()).filter(Boolean));
     updateSelected('hooks', agentHooks.split(',').map((s) => s.trim()).filter(Boolean));
+    updateSelected('dataPolicyRules', agentDataPolicyRules);
     updateSelected('mode', agentMode);
     updateSelected('skills', agentSkills.split(',').map((s) => s.trim()).filter(Boolean));
     updateSelected('ownerId', agentOwnerId);
@@ -554,34 +617,8 @@ export default function EditorPage() {
   };
 
   const saveAgentOverlayRef = async () => {
-    const schema = agentSchema.trim() ? (() => { try { return JSON.parse(agentSchema); } catch { return null; } })() : null;
-    const agent = {
-      id: agentRef || ('agent-' + Date.now()),
-      name: agentName || agentRef || 'inline',
-      version: agentVersion,
-      category: agentCategory,
-      model: agentModel,
-      temperature: agentTemperature,
-      maxTokens: agentMaxTokens,
-      topP: agentTopP,
-      tools: agentTools,
-      permissionRules: agentPermissionRules,
-      permissionPreset: agentPermissionPreset,
-      guardrailsInput: [],
-      guardrailsOutput: [],
-      hooks: [],
-      jsonOutput: agentJsonOutput,
-      active: agentActive,
-      systemPrompt: agentPrompt.trim() ? agentPrompt : 'You are an agent. Use your available tools to fulfill the task.',
-      responseSchema: schema,
-      ownerId: '',
-      rolesAllowed: (agentPermissions.split(',').map((s) => s.trim()).filter(Boolean).length
-        ? agentPermissions.split(',').map((s) => s.trim()).filter(Boolean)
-        : ['*']),
-      mode: 'all',
-      skills: [],
-      permissions: agentPermissions,
-    };
+    const id = agentRef || ('agent-' + Date.now());
+    const agent = formToAgent({ ...agentForm(), id, name: agentName || id });
     if (!agentRef) {
       const created = createAgent(agent);
       setAgentRef(created.id);
@@ -597,38 +634,9 @@ export default function EditorPage() {
   };
 
   const handleSaveAgentRefToFile = async () => {
-    const schema = agentSchema.trim() ? (() => { try { return JSON.parse(agentSchema); } catch { return null; } })() : null;
-    const agent = {
-      id: agentRef || ('agent-' + Date.now()),
-      name: agentName || agentRef || 'inline',
-      version: agentVersion,
-      category: agentCategory,
-      model: agentModel,
-      temperature: agentTemperature,
-      maxTokens: agentMaxTokens,
-      topP: agentTopP,
-      tools: agentTools,
-      permissionRules: agentPermissionRules,
-      permissionPreset: agentPermissionPreset,
-      guardrailsInput: agentGuardrailsInput.split(',').map((s) => s.trim()).filter(Boolean),
-      guardrailsOutput: agentGuardrailsOutput.split(',').map((s) => s.trim()).filter(Boolean),
-      hooks: agentHooks.split(',').map((s) => s.trim()).filter(Boolean),
-      mode: agentMode,
-      skills: agentSkills.split(',').map((s) => s.trim()).filter(Boolean),
-      ownerId: agentOwnerId,
-      maxTurns: agentMaxTurns,
-      maxCost: agentMaxCost,
-      requiresHumanApproval: agentRequiresHITL,
-      jsonOutput: agentJsonOutput,
-      active: agentActive,
-      systemPrompt: agentPrompt.trim() ? agentPrompt : 'You are an agent. Use your available tools to fulfill the task.',
-      responseSchema: schema,
-      permissions: agentPermissions,
-      rolesAllowed: (agentPermissions.split(',').map((s) => s.trim()).filter(Boolean).length
-        ? agentPermissions.split(',').map((s) => s.trim()).filter(Boolean)
-        : ['*']),
-    };
-    const id = agent.id;
+    const id = agentRef || ('agent-' + Date.now());
+    const agent = formToAgent({ ...agentForm(), id, name: agentName || id });
+    const targetId = agent.id;
     try {
       const { Api } = await import('./services/api.ts');
       if (agentRef) await Api.agents.save(id, agent); else { const c = await Api.agents.create(agent); setAgentRef(c.id); updateSelected('agentRef', c.id); }
@@ -651,21 +659,8 @@ export default function EditorPage() {
     const a = getAgent(agentRef);
     if (!a) return;
     updateSelected('customized', false);
-    setAgentName(a.name || '');
-    setAgentVersion(a.version || '1.0.0');
-    setAgentCategory(a.category || '');
-    setAgentModel(a.model || '');
-    setAgentPrompt(a.systemPrompt || '');
-    setAgentJsonOutput(Boolean(a.jsonOutput));
-    setAgentSchema(a.responseSchema ? JSON.stringify(a.responseSchema, null, 2) : '');
-    setAgentTemperature(typeof a.temperature === 'number' ? a.temperature : 0.3);
-    setAgentMaxTokens(typeof a.maxTokens === 'number' ? a.maxTokens : 4096);
-    setAgentTopP(typeof a.topP === 'number' ? a.topP : 1.0);
-    setAgentActive(a.active !== false);
-    setAgentTools(Array.isArray(a.tools) ? a.tools : []);
-    setAgentPermissionRules(Array.isArray(a.permissions) ? a.permissions : []);
-    setAgentPermissionPreset('');
-    setAgentPermissions(Array.isArray(a.rolesAllowed) ? a.rolesAllowed.join(', ') : (a.permissions || ''));
+    const form = agentToForm(a);
+    applyAgentForm({ ...form, id: agentRef });
   };
 
   const showToast = useCallback((msg: string) => setToast(msg), []);
@@ -1188,32 +1183,7 @@ export default function EditorPage() {
         {showAgentOverlay && selectedNode && (selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor') && (
           <AgentConfigOverlay
             open={true}
-            agent={{
-              name: agentName,
-              version: agentVersion,
-              category: agentCategory,
-              model: agentModel,
-              temperature: agentTemperature,
-              maxTokens: agentMaxTokens,
-              topP: agentTopP,
-              permissions: agentPermissions,
-              prompt: agentPrompt,
-              jsonOutput: agentJsonOutput,
-              schema: agentSchema,
-              tools: agentTools,
-              permissionRules: agentPermissionRules,
-              permissionPreset: agentPermissionPreset,
-              guardrailsInput: agentGuardrailsInput,
-              guardrailsOutput: agentGuardrailsOutput,
-              hooks: agentHooks,
-              mode: agentMode,
-              skills: agentSkills,
-              ownerId: agentOwnerId,
-              maxTurns: agentMaxTurns,
-              maxCost: agentMaxCost,
-              active: agentActive,
-              requiresHITL: agentRequiresHITL,
-            }}
+            agent={agentForm()}
             onChange={(patch) => {
               if (patch.name !== undefined) setAgentName(patch.name);
               if (patch.version !== undefined) setAgentVersion(patch.version);
@@ -1232,6 +1202,7 @@ if (patch.permissionPreset !== undefined) setAgentPermissionPreset(patch.permiss
               if (patch.guardrailsInput !== undefined) setAgentGuardrailsInput(patch.guardrailsInput);
               if (patch.guardrailsOutput !== undefined) setAgentGuardrailsOutput(patch.guardrailsOutput);
               if (patch.hooks !== undefined) setAgentHooks(patch.hooks);
+              if (patch.dataPolicyRules !== undefined) setAgentDataPolicyRules(patch.dataPolicyRules);
               if (patch.mode !== undefined) setAgentMode(patch.mode);
               if (patch.skills !== undefined) setAgentSkills(patch.skills);
               if (patch.ownerId !== undefined) setAgentOwnerId(patch.ownerId);

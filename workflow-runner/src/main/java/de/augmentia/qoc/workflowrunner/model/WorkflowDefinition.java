@@ -1,8 +1,12 @@
 package de.augmentia.qoc.workflowrunner.model;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -90,14 +94,28 @@ public record WorkflowDefinition(
             Map<String, Object> outputContract,
             List<String> contextRefs,
             Boolean strict,
-            List<String> verifyOnStop
+            List<String> verifyOnStop,
+            @JsonIgnore Map<String, Object> extraFields
     ) {
+        /** Backwards-compatible constructor with the former canonical 21-argument signature. */
+        public NodeData(String title, String agentRef, boolean requiresHumanApproval, String assignee,
+                        int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
+                        Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
+                        Map<String, Object> responseSchema, String mcpServer, String mcpTool,
+                        Map<String, Object> mcpArgs, Boolean jsonOutput,
+                        Map<String, Object> outputContract, List<String> contextRefs, Boolean strict,
+                        List<String> verifyOnStop) {
+            this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
+                    joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
+                    mcpArgs, jsonOutput, outputContract, contextRefs, strict, verifyOnStop, Map.of());
+        }
+
         /** Backwards-compatible constructor without outputContract/contextRefs (legacy callers). */
-    public NodeData(String title, String agentRef, boolean requiresHumanApproval, String assignee,
-                    int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
-                    Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
-                    Map<String, Object> responseSchema, String mcpServer, String mcpTool,
-                    Map<String, Object> mcpArgs, Boolean jsonOutput) {
+        public NodeData(String title, String agentRef, boolean requiresHumanApproval, String assignee,
+                        int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
+                        Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
+                        Map<String, Object> responseSchema, String mcpServer, String mcpTool,
+                        Map<String, Object> mcpArgs, Boolean jsonOutput) {
         this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
                 joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
                 mcpArgs, jsonOutput, null, List.of(), false, List.of());
@@ -148,6 +166,21 @@ public record WorkflowDefinition(
             if (strict == null) strict = false;
             if (verifyOnStop == null) verifyOnStop = List.of();
             else verifyOnStop = List.copyOf(verifyOnStop);
+            // Inline agent-config fields are kept verbatim so a load/save round trip
+            // through the HTTP API does not silently drop them.
+            extraFields = extraFields == null ? new LinkedHashMap<>() : new LinkedHashMap<>(extraFields);
+        }
+
+        /** Jackson captures unknown node-data properties here instead of discarding them. */
+        @JsonAnySetter
+        public void putExtraField(String key, Object value) {
+            if (key != null && value != null) extraFields.put(key, value);
+        }
+
+        /** Unknown properties are written back next to the known record components. */
+        @JsonAnyGetter
+        public Map<String, Object> additionalFields() {
+            return extraFields;
         }
     }
 

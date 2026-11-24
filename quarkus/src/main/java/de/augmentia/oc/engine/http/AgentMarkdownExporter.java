@@ -23,6 +23,9 @@ public final class AgentMarkdownExporter {
         StringBuilder sb = new StringBuilder();
         sb.append("---\n");
         sb.append("name: ").append(quote(a.name())).append("\n");
+        // Marks this file as a lossy projection of the JSON store. The loader
+        // must not import it back: that created a second agent with defaults.
+        sb.append("qocGenerated: true\n");
         sb.append("mode: ").append(quote(a.mode() == null || a.mode().isBlank() ? "all" : a.mode())).append("\n");
         if (a.model() != null && !a.model().isBlank()) {
             sb.append("model: ").append(quote(a.model())).append("\n");

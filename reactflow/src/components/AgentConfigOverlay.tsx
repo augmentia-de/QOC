@@ -2,34 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { SchemaSource } from './SchemaSource.tsx'
 import { AGENT_PRESETS } from '../pages/agentPresets.ts'
 import { Catalog } from '../services/qocApi.ts'
+import type { AgentForm } from '../services/agentConfig.ts'
 
-export type AgentForm = {
-  name: string;
-  version: string;
-  category: string;
-  model: string;
-  temperature: number;
-  maxTokens: number;
-  topP: number;
-  permissions: string;
-  prompt: string;
-  jsonOutput: boolean;
-  schema: string;
-  tools: string[];
-  permissionRules: { action: string; resource: string; effect: string }[];
-  permissionPreset: string;
-  guardrailsInput: string;
-  guardrailsOutput: string;
-  hooks: string;
-  dataPolicyRules?: string;
-  mode: string;
-  skills: string;
-  ownerId: string;
-  maxTurns: number;
-  maxCost: number;
-  active: boolean;
-  requiresHITL: boolean;
-};
+export type { AgentForm } from '../services/agentConfig.ts'
 
 interface ToolItem { name: string; namespace: string }
 
@@ -64,15 +39,8 @@ export function AgentConfigOverlay({ open, agent, onChange, onClose, onSave, onS
           .filter((t: ToolItem) => t.name)
         const finalItems = items.length ? items : CORE_TOOLS.map((n) => ({ name: n, namespace: 'core' }))
         setAvailableTools(finalItems)
-        if (agent.tools.includes('*')) {
-          onChange({ tools: finalItems.map((t) => t.name) })
-        }
       } catch {
-        const fallback = CORE_TOOLS.map((n) => ({ name: n, namespace: 'core' }))
-        setAvailableTools(fallback)
-        if (agent.tools.includes('*')) {
-          onChange({ tools: fallback.map((t) => t.name) })
-        }
+        setAvailableTools(CORE_TOOLS.map((n) => ({ name: n, namespace: 'core' })))
       } finally {
         setLoadingTools(false)
       }
@@ -247,8 +215,6 @@ export function AgentConfigOverlay({ open, agent, onChange, onClose, onSave, onS
             <input value={agent.dataPolicyRules || ''} onChange={(e) => onChange({ dataPolicyRules: e.target.value })} placeholder="/path/to/rules.json" style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
           <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>Default webhook URL (from engine config) is always applied when enabled. Per-agent override via hooks field.</div>
         </div>
-        <label style={{ display: 'block', marginTop: 8 }}>Hooks (comma)<br />
-          <input value={agent.hooks} onChange={(e) => onChange({ hooks: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }} /></label>
         <label style={{ display: 'block', marginTop: 8 }}>Mode<br />
           <select value={agent.mode} onChange={(e) => onChange({ mode: e.target.value })} style={{ width: '100%', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555' }}>
             <option value="all">all</option>

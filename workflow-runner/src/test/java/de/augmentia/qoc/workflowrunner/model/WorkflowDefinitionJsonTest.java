@@ -81,6 +81,41 @@ class WorkflowDefinitionJsonTest {
     }
 
     @Test
+    void nodeDataRoundTripKeepsInlineAgentConfig() throws Exception {
+        String json = """
+                {
+                  "id": "n1",
+                  "type": "agent",
+                  "position": {"x": 0, "y": 0},
+                  "data": {
+                    "title": "Roundtrip Agent",
+                    "agentCategory": "example",
+                    "agentName": "Roundtrip Agent",
+                    "agentVersion": "1.2.3",
+                    "maxTurns": 7,
+                    "maxCost": 0.5,
+                    "jsonOutput": true,
+                    "customized": true,
+                    "tools": ["read", "grep"],
+                    "responseSchema": {"type": "object", "required": ["verdict"]}
+                  }
+                }
+                """;
+        WorkflowDefinition.Node node = MAPPER.readValue(json, WorkflowDefinition.Node.class);
+        String saved = MAPPER.writeValueAsString(node);
+        var data = MAPPER.readTree(saved).get("data");
+        assertEquals("example", data.get("agentCategory").asText());
+        assertEquals("1.2.3", data.get("agentVersion").asText());
+        assertEquals(7, data.get("maxTurns").asInt());
+        assertEquals(0.5, data.get("maxCost").asDouble());
+        assertTrue(data.get("jsonOutput").asBoolean());
+        assertTrue(data.get("customized").asBoolean());
+        assertEquals("grep", data.get("tools").get(1).asText());
+        assertEquals("verdict", data.get("responseSchema").get("required").get(0).asText());
+        assertFalse(data.has("extraFields"));
+    }
+
+    @Test
     void nodeDataStaysCompatible() throws Exception {
         String json = """
                 {
