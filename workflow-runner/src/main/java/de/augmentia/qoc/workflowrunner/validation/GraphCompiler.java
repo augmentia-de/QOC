@@ -35,7 +35,11 @@ public class GraphCompiler {
             "mcp_call", "rest_call", "context_agent_executor", "compact",
             "guard", "inject", "classify",
             "patch_applier", "test_integrity_snapshot", "deterministic_scaffolder",
-            "node_patch_applier", "node_test_integrity_snapshot", "node_deterministic_scaffolder");
+            "node_patch_applier", "node_test_integrity_snapshot", "node_deterministic_scaffolder",
+            "policy_intake_validator", "node_policy_intake_validator",
+            "spec_completeness_and_slicer", "node_spec_completeness_and_slicer",
+            "shared_asset_discovery", "node_shared_asset_discovery",
+            "openrewrite_executor", "node_openrewrite_executor");
 
     /**
      * Registry supplied by the host. {@code null} means "not configured" and

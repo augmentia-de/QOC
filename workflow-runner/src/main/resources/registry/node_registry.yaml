@@ -8,6 +8,16 @@ nodes:
     displayName: Policy Intake Validator
     description: Syntaktische und richtlinienbasierte Prüfung eingehender Aufträge.
     allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE, POLICY_REJECTED, AWAITING_INPUT]
+  - id: node_spec_completeness_and_slicer
+    type: deterministic
+    displayName: Spec Completeness & Slicer
+    description: Prüft Vollständigkeit der Service-Spezifikation und zerlegt sie in Inkremente.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE, AWAITING_INPUT]
+  - id: node_shared_asset_discovery
+    type: deterministic
+    displayName: Shared Asset Discovery
+    description: Ermittelt Konzern-DTOs, Security-Starter, Event-Schemas und Maven/Gradle-Dependencies.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE]
   - id: node_lst_and_dependency_analyzer
     type: deterministic
     displayName: LST & Dependency Analyzer
@@ -88,6 +98,8 @@ nodes:
 aliases:
   # Kurznamen (ohne Prefix) auf kanonische IDs
   policy_intake_validator: node_policy_intake_validator
+  spec_completeness_and_slicer: node_spec_completeness_and_slicer
+  shared_asset_discovery: node_shared_asset_discovery
   lst_and_dependency_analyzer: node_lst_and_dependency_analyzer
   test_integrity_snapshot: node_test_integrity_snapshot
   openrewrite_executor: node_openrewrite_executor

@@ -4,6 +4,7 @@ import de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor;
 import de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
+import java.util.Set;
 
 /**
  * Registers the built-in node handlers.
@@ -18,6 +19,28 @@ import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
  * override a built-in handler.</p>
  */
 public final class BuiltInNodeContributor implements NodeContributor {
+
+    @Override
+    public String contributorId() { return "built-in"; }
+
+    @Override
+    public String contributorDisplayName() { return "Built-in Nodes"; }
+
+    @Override
+    public Set<String> contributedNodeIds() {
+        return Set.of(
+                "agent", "context_agent_executor", "decision", "start", "hitl",
+                "subworkflow", "fork", "join", "loop", "compact", "guard", "inject",
+                "classify", "mcp_call", "rest_call", "patch_applier", "node_patch_applier",
+                "test_integrity_snapshot", "node_test_integrity_snapshot",
+                "deterministic_scaffolder", "node_deterministic_scaffolder",
+                "policy_intake_validator", "node_policy_intake_validator",
+                "spec_completeness_and_slicer", "node_spec_completeness_and_slicer",
+                "shared_asset_discovery", "node_shared_asset_discovery",
+                "openrewrite_executor", "node_openrewrite_executor",
+                "end"
+        );
+    }
 
     @Override
     public void register(NodeRegistry registry, NodeDispatcher dispatcher) {
@@ -46,6 +69,14 @@ public final class BuiltInNodeContributor implements NodeContributor {
         d.registerHandler("node_test_integrity_snapshot", d::handleTestIntegritySnapshot);
         d.registerHandler("deterministic_scaffolder", d::handleScaffolder);
         d.registerHandler("node_deterministic_scaffolder", d::handleScaffolder);
+        d.registerHandler("policy_intake_validator", d::handlePolicyIntakeValidator);
+        d.registerHandler("node_policy_intake_validator", d::handlePolicyIntakeValidator);
+        d.registerHandler("spec_completeness_and_slicer", d::handleSpecCompletenessAndSlicer);
+        d.registerHandler("node_spec_completeness_and_slicer", d::handleSpecCompletenessAndSlicer);
+        d.registerHandler("shared_asset_discovery", d::handleSharedAssetDiscovery);
+        d.registerHandler("node_shared_asset_discovery", d::handleSharedAssetDiscovery);
+        d.registerHandler("openrewrite_executor", d::handleOpenRewriteExecutor);
+        d.registerHandler("node_openrewrite_executor", d::handleOpenRewriteExecutor);
         d.registerHandler("end", d::handleEnd);
 
         // 6-stage verification gate nodes (Plan 3).

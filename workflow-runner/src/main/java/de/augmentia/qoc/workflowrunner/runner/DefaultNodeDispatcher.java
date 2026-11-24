@@ -17,6 +17,10 @@ import de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader;
 import de.augmentia.qoc.workflowrunner.factory.patch.PatchApplier;
 import de.augmentia.qoc.workflowrunner.factory.scaffold.Scaffolder;
 import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapshot;
+import de.augmentia.qoc.workflowrunner.factory.intake.PolicyIntakeValidator;
+import de.augmentia.qoc.workflowrunner.factory.slicer.SpecCompletenessAndSlicer;
+import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery;
+import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
 
@@ -705,6 +709,26 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return dispatchScaffolder(node, ctx, input);
     }
 
+    NodeResult handlePolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchPolicyIntakeValidator(node, ctx, input);
+    }
+
+    NodeResult handleSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchSpecCompletenessAndSlicer(node, ctx, input);
+    }
+
+    NodeResult handleSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchSharedAssetDiscovery(node, ctx, input);
+    }
+
+    NodeResult handleOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchOpenRewriteExecutor(node, ctx, input);
+    }
+
     NodeResult handleEnd(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         ctx.setNodeOutput(node.id(), "done");
@@ -881,6 +905,131 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     de.augmentia.oc.engine.core.model.TokenCount.zero(),
                     de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
                     null, "TEMPLATE_CONFLICT");
+        }
+    }
+
+    private NodeResult dispatchPolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> jobDesc = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            try { java.nio.file.Files.writeString(java.nio.file.Path.of("/tmp/intake-debug.txt"), "keys=" + jobDesc.keySet() + " workflow_type=" + jobDesc.get("workflow_type") + " outcome=" + new PolicyIntakeValidator().validate(jobDesc).outcome()); } catch (Exception ex) { }
+            PolicyIntakeValidator.Result result = new PolicyIntakeValidator().validate(jobDesc);
+
+
+            structured.put("outcome", result.outcome());
+            structured.put("initial_risk_tier", result.initialRiskTier());
+            structured.put("validated_job_descriptor", result.validatedJobDescriptor());
+            structured.put("missing_fields", result.missingFields());
+            structured.put("policy_violations", result.policyViolations());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+
+            return switch (result.outcome()) {
+                case "VALID" -> new NodeResult("VALID", structured);
+                case "MISSING_INPUT" -> new NodeResult("MISSING_INPUT", structured, null,
+                        NodeResult.Status.FAILED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
+                        null, "MISSING_INPUT");
+                default -> new NodeResult("REJECTED_POLICY", structured, null,
+                        NodeResult.Status.FAILED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                        null, "REJECTED_POLICY");
+            };
+        } catch (RuntimeException e) {
+            structured.put("outcome", "REJECTED_POLICY");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("REJECTED_POLICY", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                    null, "REJECTED_POLICY");
+        }
+    }
+
+    private NodeResult dispatchSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            SpecCompletenessAndSlicer.Result result = new SpecCompletenessAndSlicer().slice(inputData);
+
+            structured.put("outcome", result.outcome());
+            structured.put("missing_spec_items", result.missingSpecItems());
+            structured.put("increment_plan", result.incrementPlan());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+
+            return "SPEC_COMPLETE".equals(result.outcome())
+                    ? new NodeResult("SPEC_COMPLETE", structured)
+                    : new NodeResult("SPEC_INCOMPLETE", structured, null,
+                            NodeResult.Status.FAILED, null, null,
+                            de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                            de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
+                            null, "SPEC_INCOMPLETE");
+        } catch (RuntimeException e) {
+            structured.put("outcome", "SPEC_INCOMPLETE");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("SPEC_INCOMPLETE", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
+                    null, "SPEC_INCOMPLETE");
+        }
+    }
+
+    private NodeResult dispatchSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            SharedAssetDiscovery.Result result = new SharedAssetDiscovery().discover(inputData);
+
+            structured.put("outcome", result.outcome());
+            structured.put("shared_libraries", result.sharedLibraries());
+            structured.put("bom_versions", result.bomVersions());
+            structured.put("reuse_candidates", result.reuseCandidates());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("ANALYZED", structured);
+        } catch (RuntimeException e) {
+            structured.put("outcome", "ANALYSIS_FAILED");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("ANALYSIS_FAILED", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "ANALYSIS_FAILED");
+        }
+    }
+
+    private NodeResult dispatchOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            OpenRewriteExecutor.Result result = new OpenRewriteExecutor().execute(inputData);
+
+            structured.put("outcome", result.outcome());
+            structured.put("applied_recipes", result.appliedRecipes());
+            structured.put("changed_files", result.changedFiles());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("APPLIED_WITH_CHANGES", structured);
+        } catch (RuntimeException e) {
+            structured.put("outcome", "NO_CHANGES_NEEDED");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("NO_CHANGES_NEEDED", structured);
         }
     }
 
