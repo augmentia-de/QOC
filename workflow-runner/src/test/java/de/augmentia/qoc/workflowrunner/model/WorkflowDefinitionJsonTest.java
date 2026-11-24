@@ -116,6 +116,22 @@ class WorkflowDefinitionJsonTest {
     }
 
     @Test
+    void legacyNodeDataConstructorsKeepDefaults() {
+        WorkflowDefinition.NodeData canonical = new WorkflowDefinition.NodeData(
+                "Agent", "a1", false, "human", 3, "", List.of(), "all", null, List.of(),
+                "", "", null, "", "", Map.of(), true, null, List.of(), false, List.of());
+        assertTrue(canonical.verifyOnStop().isEmpty());
+        assertTrue(canonical.extraFields().isEmpty());
+
+        WorkflowDefinition.NodeData withStrict = new WorkflowDefinition.NodeData(
+                "Agent", "a1", false, "human", 3, "", List.of(), "all", null, List.of(),
+                "", "", null, "", "", Map.of(), true, null, List.of(), true);
+        assertTrue(withStrict.strict());
+        assertTrue(withStrict.verifyOnStop().isEmpty());
+        assertTrue(withStrict.extraFields().isEmpty());
+    }
+
+    @Test
     void nodeDataStaysCompatible() throws Exception {
         String json = """
                 {

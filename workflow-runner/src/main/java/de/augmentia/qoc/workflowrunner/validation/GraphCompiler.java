@@ -39,7 +39,9 @@ public class GraphCompiler {
             "policy_intake_validator", "node_policy_intake_validator",
             "spec_completeness_and_slicer", "node_spec_completeness_and_slicer",
             "shared_asset_discovery", "node_shared_asset_discovery",
-            "openrewrite_executor", "node_openrewrite_executor");
+            "openrewrite_executor", "node_openrewrite_executor",
+            "contract_validator", "node_contract_validator",
+            "increment_dispatcher", "node_increment_dispatcher");
 
     /**
      * Registry supplied by the host. {@code null} means "not configured" and

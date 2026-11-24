@@ -95,6 +95,19 @@ nodes:
     description: Erfassung technischer und betriebswirtschaftlicher Kennzahlen.
     allowedStatuses: [SUCCESS]
 
+
+  # --- Contract Validation & Increment Dispatch ---
+  - id: node_contract_validator
+    type: deterministic
+    displayName: Contract Validator
+    description: Deterministische Syntax- und Kompilier-Prüfung von OpenAPI/Avro/SQL-Verträgen.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE]
+  - id: node_increment_dispatcher
+    type: deterministic
+    displayName: Increment Dispatcher
+    description: Deterministische Auswahl des nächsten PLANNED-Inkrements basierend auf depends_on.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+
 aliases:
   # Kurznamen (ohne Prefix) auf kanonische IDs
   policy_intake_validator: node_policy_intake_validator
@@ -103,6 +116,8 @@ aliases:
   lst_and_dependency_analyzer: node_lst_and_dependency_analyzer
   test_integrity_snapshot: node_test_integrity_snapshot
   openrewrite_executor: node_openrewrite_executor
+  contract_validator: node_contract_validator
+  increment_dispatcher: node_increment_dispatcher
   deterministic_scaffolder: node_deterministic_scaffolder
   patch_applier: node_patch_applier
   gate_test_integrity: node_gate_test_integrity

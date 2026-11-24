@@ -32,4 +32,23 @@ class AgentMarkdownExporterTest {
         // second agent with defaults when the loader scans the directory.
         assertThat(AgentMarkdownLoader.parseContent(content, "my-agent")).isNull();
     }
+
+    @Test
+    void loadDirectorySkipsGeneratedButKeepsPlainMarkdownAgents() throws Exception {
+        Files.writeString(dir.resolve("plain.md"), """
+                ---
+                name: Plain Agent
+                ---
+                You are plain.
+                """);
+        Agent generated = new Agent("generated-agent", "Generated Agent", "1.0.0", "", "",
+                0.3, 4096, 1.0, List.of(), List.of(), List.of(), List.of(),
+                false, true, "Generated.", null, "", List.of("*"), "all", List.of(),
+                10, 1.0, false, List.of(), "");
+        AgentMarkdownExporter.write(dir, generated);
+
+        assertThat(AgentMarkdownLoader.loadDirectory(dir))
+                .extracting(EngineConfig.AgentConfig::name)
+                .containsExactly("Plain Agent");
+    }
 }

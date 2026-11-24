@@ -208,3 +208,11 @@ export function ClassifyNode({ data, selected }) {
     </NodeShell>
   );
 }
+export function DeterministicNode({ data, selected }) {
+  return (
+    <NodeShell title={String(data?.title || 'Deterministic')} subtitle={String(data?.mcpTool || data?.type || 'deterministic')} color="bg-teal-700 border-teal-400" selected={selected}>
+      <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Out' }} />
+      <PortRow right={{ id: 'error', label: 'Error' }} />
+    </NodeShell>
+  );
+}

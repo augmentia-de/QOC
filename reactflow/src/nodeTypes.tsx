@@ -1,4 +1,11 @@
 export {
+  StartNode, EndNode, AgentNode, ContextAgentExecutorNode, DecisionNode,
+  ForkNode, JoinNode, LoopNode, HitlNode, SubworkflowNode, CompactNode,
+  McpCallNode, RestCallNode, ClassifyNode, GuardNode, InjectNode,
+  DeterministicNode,
+} from './components/workflowNodes.tsx';
+
+import {
   StartNode,
   EndNode,
   AgentNode,
@@ -15,4 +22,61 @@ export {
   ClassifyNode,
   GuardNode,
   InjectNode,
+  DeterministicNode,
 } from './components/workflowNodes.tsx';
+
+export const nodeTypes = {
+  start: StartNode,
+  end: EndNode,
+  agent: AgentNode,
+  context_agent_executor: ContextAgentExecutorNode,
+  decision: DecisionNode,
+  fork: ForkNode,
+  join: JoinNode,
+  loop: LoopNode,
+  hitl: HitlNode,
+  subworkflow: SubworkflowNode,
+  compact: CompactNode,
+  mcp_call: McpCallNode,
+  rest_call: RestCallNode,
+  classify: ClassifyNode,
+  guard: GuardNode,
+  inject: InjectNode,
+  // Deterministic factory nodes (rendered with DeterministicNode)
+  patch_applier: DeterministicNode,
+  node_patch_applier: DeterministicNode,
+  test_integrity_snapshot: DeterministicNode,
+  node_test_integrity_snapshot: DeterministicNode,
+  deterministic_scaffolder: DeterministicNode,
+  node_deterministic_scaffolder: DeterministicNode,
+  policy_intake_validator: DeterministicNode,
+  node_policy_intake_validator: DeterministicNode,
+  spec_completeness_and_slicer: DeterministicNode,
+  node_spec_completeness_and_slicer: DeterministicNode,
+  shared_asset_discovery: DeterministicNode,
+  node_shared_asset_discovery: DeterministicNode,
+  openrewrite_executor: DeterministicNode,
+  node_openrewrite_executor: DeterministicNode,
+  // Gate nodes
+  gate_test_integrity: DeterministicNode,
+  node_gate_test_integrity: DeterministicNode,
+  gate_compile_and_unit: DeterministicNode,
+  node_gate_compile_and_unit: DeterministicNode,
+  gate_persistence_and_integration: DeterministicNode,
+  node_gate_persistence_and_integration: DeterministicNode,
+  gate_contract_compatibility: DeterministicNode,
+  node_gate_contract_compatibility: DeterministicNode,
+  gate_architecture_and_quality: DeterministicNode,
+  node_gate_architecture_and_quality: DeterministicNode,
+  gate_security_supply_chain: DeterministicNode,
+  node_gate_security_supply_chain: DeterministicNode,
+  // Governance nodes
+  policy_risk_classifier: DeterministicNode,
+  node_policy_risk_classifier: DeterministicNode,
+  audit_logger_and_pr_creator: DeterministicNode,
+  node_audit_logger_and_pr_creator: DeterministicNode,
+  telemetry_collector: DeterministicNode,
+  node_telemetry_collector: DeterministicNode,
+};
+
+export default nodeTypes;

@@ -26,7 +26,9 @@ public final class FactoryScaffoldContributor implements NodeContributor {
         return Set.of(
                 "deterministic_scaffolder", "node_deterministic_scaffolder",
                 "openrewrite_executor", "node_openrewrite_executor",
-                "test_integrity_snapshot", "node_test_integrity_snapshot"
+                "test_integrity_snapshot", "node_test_integrity_snapshot",
+                "contract_validator", "node_contract_validator",
+                "increment_dispatcher", "node_increment_dispatcher"
         );
     }
 
@@ -41,5 +43,9 @@ public final class FactoryScaffoldContributor implements NodeContributor {
         d.registerHandler("node_openrewrite_executor", d::handleOpenRewriteExecutor);
         d.registerHandler("test_integrity_snapshot", d::handleTestIntegritySnapshot);
         d.registerHandler("node_test_integrity_snapshot", d::handleTestIntegritySnapshot);
+        d.registerHandler("contract_validator", d::handleContractValidator);
+        d.registerHandler("node_contract_validator", d::handleContractValidator);
+        d.registerHandler("increment_dispatcher", d::handleIncrementDispatcher);
+        d.registerHandler("node_increment_dispatcher", d::handleIncrementDispatcher);
     }
 }

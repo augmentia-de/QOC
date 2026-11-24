@@ -20,6 +20,8 @@ import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapsh
 import de.augmentia.qoc.workflowrunner.factory.intake.PolicyIntakeValidator;
 import de.augmentia.qoc.workflowrunner.factory.slicer.SpecCompletenessAndSlicer;
 import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery;
+import de.augmentia.qoc.workflowrunner.factory.contractvalidator.ContractValidator;
+import de.augmentia.qoc.workflowrunner.factory.incrementdispatcher.IncrementDispatcher;
 import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
@@ -729,6 +731,16 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return dispatchOpenRewriteExecutor(node, ctx, input);
     }
 
+    public NodeResult handleContractValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchContractValidator(node, ctx, input);
+    }
+
+    public NodeResult handleIncrementDispatcher(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchIncrementDispatcher(node, ctx, input);
+    }
+
     NodeResult handleEnd(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         ctx.setNodeOutput(node.id(), "done");
@@ -1030,6 +1042,67 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             structured.put("rationale", e.getMessage());
             ctx.setNodeOutput(node.id(), structured);
             return new NodeResult("NO_CHANGES_NEEDED", structured);
+        }
+    }
+
+    private NodeResult dispatchContractValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            ContractValidator.Result result = new ContractValidator().validate(inputData);
+
+            structured.put("status", result.status());
+            structured.put("outcome", result.outcome());
+            structured.put("errors", result.errors());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+
+            return "VALID".equals(result.status())
+                    ? new NodeResult("VALID", structured)
+                    : new NodeResult("INVALID", structured, null,
+                            NodeResult.Status.FAILED, null, null,
+                            de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                            de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                            null, "INVALID");
+        } catch (RuntimeException e) {
+            structured.put("status", "INVALID");
+            structured.put("outcome", "INVALID");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("INVALID", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "INVALID");
+        }
+    }
+
+    private NodeResult dispatchIncrementDispatcher(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            IncrementDispatcher.Result result = new IncrementDispatcher().dispatch(inputData);
+
+            structured.put("status", result.status());
+            structured.put("active_increment_id", result.activeIncrementId());
+            structured.put("outcome", result.outcome());
+            structured.put("rationale", result.rationale());
+            ctx.setNodeOutput(node.id(), structured);
+
+            return new NodeResult("DISPATCHED", structured);
+        } catch (RuntimeException e) {
+            structured.put("status", "FAILED");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("FAILED", structured, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
+                    null, "FAILED");
         }
     }
 

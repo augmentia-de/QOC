@@ -31,24 +31,92 @@ const edgeTypes: any = { labeled: LabeledEdge };
 
 // nodeTypes imported from nodeRegistry.js
 
-const NODE_PALETTE = [
-  { type: 'start', label: 'Start', color: '#5cb85c' },
-  { type: 'agent', label: 'Agent', color: '#2563eb' },
-  { type: 'context_agent_executor', label: 'Context Agent', color: '#0e7490' },
-  { type: 'decision', label: 'Decision', color: '#f0ad4e' },
-  { type: 'fork', label: 'Fork', color: '#0891b2' },
-  { type: 'join', label: 'Join', color: '#0d9488' },
-  { type: 'loop', label: 'Loop', color: '#ea580c' },
-  { type: 'hitl', label: 'HITL', color: '#9333ea' },
-  { type: 'subworkflow', label: 'Sub-Workflow', color: '#4f46e5' },
-  { type: 'compact', label: 'Compact', color: '#059669' },
-  { type: 'guard', label: 'Guard', color: '#e11d48' },
-  { type: 'inject', label: 'Inject', color: '#65a30d' },
-  { type: 'mcp_call', label: 'MCP Call', color: '#c026d3' },
-  { type: 'rest_call', label: 'REST Call', color: '#0891b2' },
-  { type: 'classify', label: 'Classify', color: '#7c3aed' },
-  { type: 'end', label: 'End', color: '#d9534f' },
+const NODE_CONTRIBUTORS = [
+  {
+    id: 'built-in',
+    label: 'Built-in Nodes',
+    defaultOpen: true,
+    color: '#2563eb',
+    nodes: [
+      { type: 'start', label: 'Start', color: '#5cb85c' },
+      { type: 'agent', label: 'Agent', color: '#2563eb' },
+      { type: 'context_agent_executor', label: 'Context Agent', color: '#0e7490' },
+      { type: 'decision', label: 'Decision', color: '#f0ad4e' },
+      { type: 'fork', label: 'Fork', color: '#0891b2' },
+      { type: 'join', label: 'Join', color: '#0d9488' },
+      { type: 'loop', label: 'Loop', color: '#ea580c' },
+      { type: 'hitl', label: 'HITL', color: '#9333ea' },
+      { type: 'subworkflow', label: 'Sub-Workflow', color: '#4f46e5' },
+      { type: 'compact', label: 'Compact', color: '#059669' },
+      { type: 'guard', label: 'Guard', color: '#e11d48' },
+      { type: 'inject', label: 'Inject', color: '#65a30d' },
+      { type: 'mcp_call', label: 'MCP Call', color: '#c026d3' },
+      { type: 'rest_call', label: 'REST Call', color: '#0891b2' },
+      { type: 'classify', label: 'Classify', color: '#7c3aed' },
+      { type: 'end', label: 'End', color: '#d9534f' },
+    ],
+  },
+  {
+    id: 'factory-intake',
+    label: 'Factory Intake & Analysis',
+    defaultOpen: false,
+    color: '#14b8a6',
+    nodes: [
+      { type: 'node_policy_intake_validator', label: 'Policy Intake Validator', color: '#14b8a6' },
+      { type: 'node_spec_completeness_and_slicer', label: 'Spec Completeness & Slicer', color: '#14b8a6' },
+      { type: 'node_shared_asset_discovery', label: 'Shared Asset Discovery', color: '#14b8a6' },
+    ],
+  },
+  {
+    id: 'factory-scaffold',
+    label: 'Factory Scaffold & Transform',
+    defaultOpen: false,
+    color: '#0d9488',
+    nodes: [
+      { type: 'node_deterministic_scaffolder', label: 'Deterministic Scaffolder', color: '#0d9488' },
+      { type: 'node_openrewrite_executor', label: 'OpenRewrite Executor', color: '#0d9488' },
+      { type: 'node_test_integrity_snapshot', label: 'Test Integrity Snapshot', color: '#0d9488' },
+    ],
+  },
+  {
+    id: 'factory-patch',
+    label: 'Factory Patch',
+    defaultOpen: false,
+    color: '#059669',
+    nodes: [
+      { type: 'node_patch_applier', label: 'Patch Applier', color: '#059669' },
+    ],
+  },
+  {
+    id: 'factory-gate',
+    label: 'Factory Gate (6-Stage)',
+    defaultOpen: false,
+    color: '#e11d48',
+    nodes: [
+      { type: 'node_gate_test_integrity', label: 'Gate 1: Test Integrity', color: '#e11d48' },
+      { type: 'node_gate_compile_and_unit', label: 'Gate 2: Compile & Unit', color: '#e11d48' },
+      { type: 'node_gate_persistence_and_integration', label: 'Gate 3: Persistence & Integration', color: '#e11d48' },
+      { type: 'node_gate_contract_compatibility', label: 'Gate 4: Contract Compatibility', color: '#e11d48' },
+      { type: 'node_gate_architecture_and_quality', label: 'Gate 5: Architecture & Quality', color: '#e11d48' },
+      { type: 'node_gate_security_supply_chain', label: 'Gate 6: Security & Supply Chain', color: '#e11d48' },
+    ],
+  },
+  {
+    id: 'factory-governance',
+    label: 'Factory Governance & Delivery',
+    defaultOpen: false,
+    color: '#7c3aed',
+    nodes: [
+      { type: 'node_policy_risk_classifier', label: 'Policy Risk Classifier', color: '#7c3aed' },
+      { type: 'node_audit_logger_and_pr_creator', label: 'Audit Logger & PR Creator', color: '#7c3aed' },
+      { type: 'node_telemetry_collector', label: 'Telemetry Collector', color: '#7c3aed' },
+    ],
+  },
 ];
+
+// Flat list for backward compat
+const NODE_PALETTE = NODE_CONTRIBUTORS.flatMap((c) => c.nodes);
+
 
 const MOCK_API = 'http://localhost:3001';
 const TOOL_OPTIONS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Patch', 'WebFetch', 'Shell'];
@@ -168,6 +236,11 @@ export default function EditorPage() {
   const [remoteWorkflows, setRemoteWorkflows] = useState([]);
   const [history, setHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+const [openContributors, setOpenContributors] = useState(() => {
+  const init = {};
+  for (const c of NODE_CONTRIBUTORS) init[c.id] = c.defaultOpen !== false;
+  return init;
+});
   const [showJsonOverlay, setShowJsonOverlay] = useState(false);
   const [showRunOverlay, setShowRunOverlay] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -900,18 +973,30 @@ export default function EditorPage() {
       )}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {!isMobile && (
-        <div style={{ width: 160, padding: 12, background: '#161616', color: '#d4d4d4', borderRight: '1px solid #333' }}>
-          <h4 style={{ margin: '0 0 12px' }}>Nodes</h4>
-          {NODE_PALETTE.map((n) => (
-            <button
-              key={n.type}
-              data-testid={'palette-' + n.type}
-              aria-label={n.label}
-              onClick={() => addNode(n.type)}
-              style={{ display: 'block', width: '80%', marginBottom: 6, padding: '4px 4px', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid ' + n.color, borderRadius: 4, cursor: 'pointer', fontSize: 11 }}
-            >
-              {n.label}
-            </button>
+        <div style={{ width: 200, padding: 8, background: '#161616', color: '#d4d4d4', borderRight: '1px solid #333', overflow: 'auto' }}>
+          <h4 style={{ margin: '0 0 8px' }}>Nodes</h4>
+          {NODE_CONTRIBUTORS.map((contrib) => (
+            <div key={contrib.id} style={{ marginBottom: 8 }}>
+              <button
+                onClick={() => setOpenContributors((prev) => ({ ...prev, [contrib.id]: !prev[contrib.id] }))}
+                style={{ display: 'flex', alignItems: 'center', width: '100%', padding: '4px 6px', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #444', borderRadius: 4, cursor: 'pointer', fontSize: 11, fontWeight: 'bold', marginBottom: 2 }}
+              >
+                <span style={{ marginRight: 6 }}>{openContributors[contrib.id] !== false ? '▼' : '▶'}</span>
+                {contrib.label}
+                <span style={{ marginLeft: 'auto', fontSize: 9, color: '#888' }}>({contrib.nodes.length})</span>
+              </button>
+              {openContributors[contrib.id] !== false && contrib.nodes.map((n) => (
+                <button
+                  key={n.type}
+                  data-testid={'palette-' + n.type}
+                  aria-label={n.label}
+                  onClick={() => addNode(n.type)}
+                  style={{ display: 'block', width: '90%', marginLeft: '10%', marginBottom: 3, padding: '3px 4px', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid ' + n.color, borderRadius: 4, cursor: 'pointer', fontSize: 10 }}
+                >
+                  {n.label}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         )}
