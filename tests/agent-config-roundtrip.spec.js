@@ -111,7 +111,14 @@ test('agent config survives load, edit, save and reload', async ({ page, request
   await expect(dialog).toBeHidden();
 
   await page.getByTestId('toolbar-save').click();
-  await expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
+
+  // Wait for persistence, not for the toast: the UI hides it quickly.
+  await expect.poll(async () => {
+    const saved = await request.get(`${API_BASE}/api/workflows/${workflowId}`);
+    if (!saved.ok()) return null;
+    const definition = await saved.json();
+    return definition.nodes?.find((n) => n.type === 'agent')?.data?.agentCategory ?? null;
+  }, { timeout: 10000 }).toBe('example-edit');
 
   const response = await request.get(`${API_BASE}/api/workflows/${workflowId}`);
   expect(response.ok()).toBeTruthy();
