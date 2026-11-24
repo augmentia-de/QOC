@@ -1,4 +1,8 @@
-# Dev-Container mit JDK 21, Maven, Git, bwrap und Quarkus-CLI
+# Dev-Container mit JDK 21, Maven, Git, bwrap und Quarkus-CLI.
+#
+# Kein Hot Reload: der Entrypoint baut ein Quarkus Fast-Jar und startet es.
+# Die Konfiguration entspricht start-host.sh; qoc-config ist die gemeinsame
+# externe Konfigurationswurzel.
 FROM maven:3.9-eclipse-temurin-21
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -6,23 +10,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 # Maven-Repository wird im Compose als Host-Volume gemountet
-# (siehe docker-compose.yml: ${HOME}/.m2:/root/.m2).
+# (siehe docker-compose.yml: ${HOME}/.m2:/home/ubuntu/.m2).
 
 WORKDIR /app
 
 # Copy source (build context = repo root)
 COPY . /app
 
-# Pre-build engine into local repo so Quarkus dev mode can resolve it
+# Warm the Maven repository. The source is bind-mounted at runtime, so the
+# entrypoint rebuilds the fast-jar when needed.
 RUN mvn -q -pl engine -am install -DskipTests -Djacoco.skip=true
 
 COPY deploy/docker-dev/entrypoint-dev.sh /usr/local/bin/entrypoint-dev.sh
 RUN chmod +x /usr/local/bin/entrypoint-dev.sh
 
-# Debug-Port (nur im JVM-Mode; Quarkus Dev Mode setzt jdwp selbst)
+# Debug-Port (JDWP) is opt-in via DEV_JVM_DEBUG=true at runtime.
 # ENV JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5006"
 
-# Quarkus Dev Mode als Default
 CMD ["/usr/local/bin/entrypoint-dev.sh"]
 
 EXPOSE 8080 5006

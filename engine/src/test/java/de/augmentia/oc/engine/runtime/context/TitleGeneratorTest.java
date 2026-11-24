@@ -58,7 +58,8 @@ class TitleGeneratorTest {
                 .content().getFirst()).text();
         assertThat(prompt).contains("Hello world");
         assertThat(request.headers()).containsEntry("X-Project-Id", PROJECT.value());
-        assertThat(request.headers()).containsKey("x-session-affinity");
+        assertThat(request.headers()).containsKey(
+                de.augmentia.oc.engine.core.eval.CacheAffinity.HEADER_SESSION_ID);
     }
 
     @Test

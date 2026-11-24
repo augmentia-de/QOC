@@ -1,4 +1,10 @@
-# JVM dev container for QOC.
+# JVM dev container for QOC (no hot reload).
+#
+# Runs the packaged Quarkus fast-jar, rebuilt on start when sources are newer.
+# Configuration mirrors start-host.sh; qoc-config is the single external
+# configuration root (factory data, workflows, agents, guardrails, permissions,
+# templates).
+#
 # Run via: ./deploy/docker-dev/deploy.sh up
 services:
   qoc-dev:
@@ -12,26 +18,34 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      QUARKUS_TEST_CONTINUOUS_TESTING: disabled
-      QUARKUS_DEV_SERVICES_ENABLED: "false"
-      ENGINE_MODEL_ID: deepseek-v4.1-flash
-      ENGINE_PERMISSION_DEFAULT: allow-all
-      ENGINE_PERMISSION_ASK_MODE: allow
-      ENGINE_SHELL_SANDBOX_ENABLED: false
-      ENGINE_STORAGE: postgres
-      ENGINE_WORKFLOW_STORAGE_DIR: /app/data/wf
-      ENGINE_FACTORY_DATA_DIR: /app/data/wf
-      ENGINE_WORKFLOW_MAX_STEPS: "100"
-      # General access base for the UI workspace switch. The mounted
-      # /data/workspace is the project root; agents may be pointed at
-      # subdirectories inside it.
+      # --- Host parity (start-host.sh) -----------------------------------
       ENGINE_WORKSPACE: /app
+      ENGINE_FACTORY_DATA_DIR: /data/qoc-config
+      ENGINE_PERMISSIONS_DEFAULTS_PATH: /data/qoc-config/permissions/defaults.yaml
+      ENGINE_GUARDRAILS_RULES_PATH: /data/qoc-config/guardrails/guardrails.yaml
+      ENGINE_SCAFFOLD_TEMPLATES_DIR: /data/qoc-config/templates
+      ENGINE_STORAGE: postgres
+      ENGINE_DB_KIND: postgresql
+      ENGINE_DB_DRIVER: org.postgresql.Driver
+      ENGINE_FLYWAY_LOCATIONS: classpath:db/migration
+      QUARKUS_FLYWAY_LOCATIONS: classpath:db/migration
+      ENGINE_PERMISSION_DEFAULT: allow-all
+      ENGINE_PERMISSION_ASK_MODE: interactive
+      ENGINE_SHELL_SANDBOX_ENABLED: "false"
+      ENGINE_LOG_JSON: "false"
+      ENGINE_LLM_LOG_PATH: /data/log/llm.log
+      ENGINE_LLM_LOG_LIMIT_BYTES: "200000"
+
+      # --- Container runtime ---------------------------------------------
+      QUARKUS_HTTP_HOST: 0.0.0.0
+      QUARKUS_HTTP_PORT: "8080"
+      QUARKUS_DEV_SERVICES_ENABLED: "false"
       ENGINE_APPROVAL_BASE_URL: http://localhost:8070
-      # Ollama runs on the host at 127.0.0.1:11434. The ollama-bridge service
-      # exposes it on the Docker host gateway, so containers reach it via
-      # host.docker.internal:11434 (same port as on the host).
+
+      # Docker-dev specific: host-loopback Ollama via the ollama-bridge.
       ENGINE_DECISION_BASE_URL: http://host.docker.internal:11434
       TYPESAFE_BASE_URL: http://host.docker.internal:11434
+
       MAVEN_CONFIG: /home/ubuntu/.m2
       MAVEN_OPTS: -Duser.home=/home/ubuntu
       MAVEN_REPO: /home/ubuntu/.m2
@@ -41,7 +55,7 @@ services:
       - ./data/home:/data/home
       - ../..:/data/workspace
       - ./log:/data/log
-      - ../../qoc-config:/data/wf
+      - ../../qoc-config:/data/qoc-config
       - ./entrypoint-dev.sh:/usr/local/bin/entrypoint-dev.sh:ro
     ports:
       - "8070:8080"

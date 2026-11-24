@@ -148,6 +148,12 @@ public class WorkflowRecovery {
                 if (java.nio.file.Files.isDirectory(agentsDir)) {
                     try (var stream = java.nio.file.Files.list(agentsDir)) {
                         stream.filter(f -> f.toString().endsWith(".json"))
+                                .filter(f -> {
+                                    String fileName = f.getFileName().toString();
+                                    // build/plan use the settings.json shape and are
+                                    // loaded as baseline agents via EngineConfig.
+                                    return !"build.json".equals(fileName) && !"plan.json".equals(fileName);
+                                })
                                 .forEach(f -> {
                                     try {
                                         String json = java.nio.file.Files.readString(f);

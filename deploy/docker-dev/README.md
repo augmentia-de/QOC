@@ -1,90 +1,72 @@
-# QOC – Entwicklungsumgebung (Port 8070)
+# QOC – Entwicklungsumgebung (JVM, Port 8070)
 
-Hot-Reload-Entwicklung mit Quarkus Dev Mode. Die Definition liegt in der
-konsolidierten Datei `deploy/docker-compose.yml` (Profil `dev`); dieser Ordner
-enthält nur Image und Entrypoint.
+Kein Hot Reload: Der Container baut beim Start ein Quarkus **Fast-Jar** und
+startet es. Die Konfiguration entspricht `start-host.sh`; `qoc-config` ist die
+gemeinsame externe Konfigurationswurzel.
 
 ## Start
 
 ```bash
-cd deploy
-cp .env.example .env      # OPENAI_API_KEY eintragen
-docker compose up -d --build qoc-dev
+./deploy/docker-dev/deploy.sh up
+# oder
+cd deploy/docker-dev
+docker compose up -d --build
 ```
 
 - UI: http://localhost:8070/
-- Debug: `localhost:5006` (JDWP)
-- Logs: `docker compose logs -f qoc-dev`
+- Logs: `./deploy/docker-dev/deploy.sh logs`
+- Stop: `./deploy/docker-dev/deploy.sh down`
 
-Änderungen an `deploy/.env` werden erst nach `docker compose up -d --force-recreate qoc-dev`
-wirksam.
+## Konfiguration
 
-## LLM
+Die Werte kommen aus `deploy/.env` und dem `environment`-Block der
+`docker-compose.yml`. Die wichtigsten Paritäten zu `start-host.sh`:
 
-Das Dev-Profil setzt `ENGINE_MODEL_ID=glm-5.3-flash` und
-`ENGINE_PERMISSION_DEFAULT=allow-all`. Alles andere kommt aus `deploy/.env`.
+| Bereich | Wert |
+|---|---|
+| Workspace | `/app` (Repo-Root im Container) |
+| Factory-Data / Workflows / Agents | `/data/qoc-config` (Mount von `../../qoc-config`) |
+| Guardrails | `/data/qoc-config/guardrails/guardrails.yaml` |
+| Permissions | `/data/qoc-config/permissions/defaults.yaml` |
+| Templates | `/data/qoc-config/templates` |
+| Storage | `postgres` / `postgresql` |
+| Permissions | `ENGINE_PERMISSION_DEFAULT=allow-all`, `ASK_MODE=interactive` |
+| Shell-Sandbox | aus (`ENGINE_SHELL_SANDBOX_ENABLED=false`) |
+| Logs | `/data/log/llm.log`, JSON aus |
 
-- `ENGINE_PROVIDER_SCRIPTED=false` schaltet den Mock-Provider ab.
-- Fehlt ein gültiger Key, startet der Container trotzdem; der erste Prompt
-  schlägt dann mit einem Provider-Fehler fehl.
+`qoc-config` wird als Ganzes nach `/data/qoc-config` gemountet. Damit werden
+Node-Registry, Policies, Schemas, Workflows, Guardrails, Permissions und
+Templates aus derselben Wurzel gelesen.
 
-## JVM-Mode (schneller Start, kein Hot-Reload)
+## Rebuild-Verhalten
 
-```bash
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.dev-jvm.yml up -d --build qoc-dev
-```
+| Variable | Bedeutung |
+|---|---|
+| `DEV_JVM_REBUILD=auto` (Default) | Baut neu, wenn das Fast-Jar fehlt oder Quellen neuer sind |
+| `DEV_JVM_REBUILD=always` | Baut bei jedem Containerstart neu |
+| `DEV_JVM_REBUILD=never` | Startet nur ein vorhandenes Fast-Jar |
 
-## OIDC (Keycloak)
-
-```bash
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.oidc.yml up -d qoc-dev
-```
-
-Keycloak: http://localhost:8180 (admin/admin), Realm `qoc`, Client `qoc-ui`
-(public, Redirect `http://localhost:8070/*`).
+Der Build läuft als `mvn -pl quarkus -am package -DskipTests`. Build-Time-
+Einstellungen wie `ENGINE_DB_KIND`, `ENGINE_MEMORY_ENABLED` oder
+`QUARKUS_OIDC_ENABLED` müssen beim Containerstart gesetzt sein, weil sie in das
+Fast-Jar eingehen.
 
 ## Debugging
 
-- Debug-Port: `5006` (JDWP), gemappt auf `localhost:5006`.
-- VS Code: `deploy/docker-dev/.devcontainer/devcontainer.json` → "Reopen in Container".
-- IntelliJ: Remote Debug auf `localhost:5006`.
-
-## Tests
+JDWP ist opt-in:
 
 ```bash
-docker compose exec qoc-dev mvn test
+DEV_JVM_DEBUG=true docker compose up -d
 ```
 
-## Shell & Berechtigungen
-
-- Die bwrap-Sandbox ist deaktiviert (`ENGINE_SHELL_SANDBOX_ENABLED=false`):
-  Unprivilegierte Docker-Container können hier keine Namespaces erzeugen.
-- `ENGINE_PERMISSION_DEFAULT=allow-all` gilt auch für den eingebauten
-  `build`-Agent. Shell-Kommandos wie `mvn package` oder `java -jar …` laufen
-  damit ohne Rückfrage. (Vorher überschrieb der Least-Privilege-Satz des
-  Build-Agents das globale Allow-All und löste für jedes Nicht-Lese-Kommando
-  einen Freigabe-Dialog aus.)
-- `ENGINE_PERMISSION_ASK_MODE=interactive` greift nur noch, wenn eine Regel
-  tatsächlich `ask` liefert — z. B. beim Lesen von `.env`-Dateien oder bei
-  expliziten Agent-/Workspace-Regeln.
-- Strengeres Verhalten: `ENGINE_PERMISSION_DEFAULT=least-privilege` setzen;
-  dann fragt der Build-Agent wieder für alle Kommandos außer
-  `ls`, `cat`, `git status/log/diff`.
-
-## Testcontainers
-
-```bash
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.docker-socket.yml up -d qoc-dev
-```
+Dann lauscht der Container auf `*:5006` (gemappt auf `localhost:5006`).
 
 ## Hinweise
 
-- `data/`, `log/` und `.env` sind gitignored.
-- Der Container läuft als `UID:GID` (Default `1000:1000`).
-- `DOCKER_GID` ist die GID der Docker-Gruppe (`stat -c '%g' /var/run/docker.sock`).
 - Das Host-`~/.m2` wird nach `/home/ubuntu/.m2` gemountet.
-- `docker-dev/data/home` enthält Agent-Definitionen und Plan-Dateien.
-- Der Workspace ist `qoc/data/workspace` (Host) → `/data/workspace`.
+- Der Container läuft als `UID:GID` (Default `1000:1000`).
+- `data/`, `log/` und `.env` sind gitignored.
+- Die bwrap-Sandbox bleibt aus: unprivilegierte Container können hier keine
+  Namespaces erzeugen.
+- Der `ollama-bridge`-Dienst bleibt docker-spezifisch und ist nicht Teil der
+  Host-Parität.

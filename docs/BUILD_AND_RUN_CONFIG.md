@@ -188,11 +188,20 @@ mvn package
 java -jar quarkus/target/quarkus-app/quarkus-run.jar
 ```
 
-### 5.3 Docker (JVM)
+### 5.3 Docker (JVM, no hot reload)
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d
+./deploy/docker-dev/deploy.sh up
+# UI: http://localhost:8070
 ```
+
+The container builds a Quarkus **fast-jar** and runs it with `java -jar`. No
+dev mode, no hot reload. It rebuilds when sources are newer than the runner
+(`DEV_JVM_REBUILD=auto`) or always (`DEV_JVM_REBUILD=always`).
+
+The configuration mirrors `start-host.sh`; `qoc-config` is mounted at
+`/data/qoc-config` and used as the single external root (agents, workflows,
+registries, policies, schemas, guardrails, permissions, templates).
 
 ### 5.4 Docker (native dev)
 
@@ -204,9 +213,11 @@ docker compose -f deploy/docker-compose.yml up -d
 The native dev container rebuilds the runner when sources are newer than the
 binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 
-> Do not run `mvn quarkus:dev` in a container on the same bind-mounted source
-> while running host Maven builds. It rewrites `target/classes` and causes
-> intermittent `NoClassDefFoundError`s.
+> Do not run a Quarkus dev-mode container (or any build that rewrites
+> `target/classes`) on the same bind-mounted source while host Maven builds are
+> running. It causes intermittent `NoClassDefFoundError`s. The JVM dev
+> container in this repository no longer uses hot reload; it runs a packaged
+> fast-jar.
 
 ---
 
@@ -232,7 +243,7 @@ binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 | `engine.db.path` | `ENGINE_DB_PATH` | `./data/qoc.db` | SQLite database file |
 | `engine.recovery.enabled` | `ENGINE_RECOVERY_ENABLED` | `true` | Crash recovery |
 | `engine.workflow.storage` | `ENGINE_WORKFLOW_STORAGE` | `auto` | Workflow/agent store kind |
-| `engine.workflow.storage-dir` | `ENGINE_WORKFLOW_STORAGE_DIR` | `./wf-data` | Directory for `file` workflow/agent definitions |
+| `engine.factory.data-dir` | `ENGINE_FACTORY_DATA_DIR` | `./qoc-config` | Single external root: agents, workflows, registries, policies, schemas, guardrails, permissions, templates |
 | `engine.llm-log.enabled` | `ENGINE_LLM_LOG_ENABLED` | `true` | Write LLM request/response traces |
 | `engine.llm-log.path` | `ENGINE_LLM_LOG_PATH` | `${LOG_DIR:-./log}/llm.log` | Trace file |
 
@@ -243,7 +254,7 @@ binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 | Datasource | none | none | active SQLite | active PostgreSQL |
 | Runtime stores | in-memory | in-memory | SQLite | PostgreSQL |
 | Crash recovery | forbidden | forbidden | on | on |
-| Workflows/agents (`auto`) | in-memory | `./wf-data` files | SQLite | PostgreSQL |
+| Workflows/agents (`auto`) | in-memory (imported from `qoc-config`) | `qoc-config` files | SQLite | PostgreSQL |
 | Approvals/instructions/credentials | no-op | no-op | DB | DB |
 | Snapshots | no-op | no-op | DB | DB |
 | Tool outputs | in-memory | in-memory | filesystem (`tool-output/`) | filesystem (`tool-output/`) |
@@ -254,10 +265,11 @@ Important details:
 - **`memory`** and **`file`** both set `memoryMode = true`. With the default
   `ENGINE_RECOVERY_ENABLED=true` the application **fails at startup**; set
   `ENGINE_RECOVERY_ENABLED=false`.
-- **`file`** keeps the runtime in memory but loads workflow/agent definitions
-  from `engine.workflow.storage-dir` (default `./wf-data`). They survive a
-  restart; sessions do not.
-- **`memory`** keeps definitions in memory too; they are lost on restart.
+- **`file`** keeps the runtime in memory but loads and stores workflow/agent
+  definitions under `engine.factory.data-dir` (default `./qoc-config`). They
+  survive a restart; sessions do not.
+- **`memory`** keeps definitions in memory after importing them from
+  `qoc-config` at startup; they are lost on restart.
 - **`postgres`** is the default. It requires an active datasource and runs
   Flyway migrations at startup (`DatabaseMigration`). The Quarkus
   `migrate-at-start` flag is off; the startup bean performs the migration.
@@ -271,9 +283,9 @@ Important details:
 `engine.workflow.storage` can override the workflow/agent store independently:
 
 ```bash
-# Runtime in memory, definitions from files, even though engine.storage=memory
+# Runtime in memory, definitions from qoc-config files
 ENGINE_STORAGE=memory ENGINE_RECOVERY_ENABLED=false \
-ENGINE_WORKFLOW_STORAGE=file ENGINE_WORKFLOW_STORAGE_DIR=./wf-data
+ENGINE_WORKFLOW_STORAGE=file ENGINE_FACTORY_DATA_DIR=./qoc-config
 ```
 
 ### 6.3 Addon and tool gates
@@ -322,7 +334,7 @@ ensured. The full order:
    1. explicit `engine.agents.build.path` / `engine.agents.plan.path`
    2. `engine.agents.baseline-dir` (if set)
    3. `${engine.factory.data-dir}/agents/build.json|plan.json`
-      (optional external override, default `./factory-data`)
+      (optional external override, default `./qoc-config`)
    4. classpath `/agents/build.json` / `/agents/plan.json`
       (**built-in default shipped with the application**)
    5. Java defaults in `EngineConfig` (final fallback)
@@ -333,13 +345,15 @@ ensured. The full order:
 Notes:
 
 - Only `.md` files are processed by `AgentMarkdownLoader`. JSON agent files
-  under `factory-data/agents/` are **not** auto-loaded as engine agents; they
-  are seed/reference data for the factory workflows and the agent store.
+  under `qoc-config/agents/` in the **workflow agent shape** (`id`,
+  `systemPrompt`, …) are imported into the unified store by `WorkflowRecovery`.
+  `build.json`/`plan.json` use the `settings.json` shape and are handled by the
+  baseline chain above.
 - Every JSON baseline file uses the `settings.json` agent shape. An empty
   `permissions` array means "inherit the Java baseline permissions"; a
   non-empty array replaces them.
-- Because the classpath defaults are part of the application, no
-  `factory-data` directory is required. External files are pure overrides.
+- Because the classpath defaults are part of the application, no `qoc-config`
+  directory is required. External files are pure overrides.
 - Native images include the defaults via
   `quarkus.native.resources.includes=agents/**`.
 
@@ -393,7 +407,7 @@ mvn -pl quarkus quarkus:dev
 ```bash
 ENGINE_STORAGE=file \
 ENGINE_RECOVERY_ENABLED=false \
-ENGINE_WORKFLOW_STORAGE_DIR=./wf-data \
+ENGINE_FACTORY_DATA_DIR=./qoc-config \
 mvn -pl quarkus quarkus:dev
 ```
 

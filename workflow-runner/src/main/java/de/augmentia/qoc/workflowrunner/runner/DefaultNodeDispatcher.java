@@ -826,7 +826,23 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     "template_dir", "templateDir", "template_path", "templatePath",
                     "templates_dir", "templatesDir"), "");
             if (templateRootValue.isBlank()) {
-                Path candidate = Path.of("./factory-data/templates");
+                String configured = System.getProperty("engine.scaffold.templates-dir", "").trim();
+                if (configured.isEmpty()) {
+                    configured = System.getenv().getOrDefault("ENGINE_SCAFFOLD_TEMPLATES_DIR", "").trim();
+                }
+                if (!configured.isEmpty()) {
+                    Path candidate = Path.of(configured);
+                    if (Files.isDirectory(candidate)) templateRootValue = candidate.toString();
+                }
+            }
+            if (templateRootValue.isBlank()) {
+                String dataDir = System.getProperty("engine.factory.data-dir", "").trim();
+                if (dataDir.isEmpty()) {
+                    dataDir = System.getenv().getOrDefault("ENGINE_FACTORY_DATA_DIR", "./qoc-config");
+                }
+                Path candidate = Path.of(dataDir, "templates");
+                if (!Files.isDirectory(candidate)) candidate = Path.of("./qoc-config/templates");
+                if (!Files.isDirectory(candidate)) candidate = Path.of("./factory-data/templates");
                 if (Files.isDirectory(candidate)) templateRootValue = candidate.toString();
             }
             Path templateRoot = templateRootValue.isBlank() ? null : Path.of(templateRootValue);

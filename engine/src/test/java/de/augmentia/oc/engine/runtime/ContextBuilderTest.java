@@ -190,7 +190,9 @@ class ContextBuilderTest {
         Prepared prepared = builder().prepare(session, agent(Option.none(), 0), model, tools, Seq.zero(), 0);
 
         assertThat(prepared.generation().maxOutputTokens().orElseThrow()).isEqualTo(500);
-        assertThat(prepared.headers()).containsKey("x-session-affinity").containsKey("X-Project-Id");
+        assertThat(prepared.headers())
+                .containsKey(de.augmentia.oc.engine.core.eval.CacheAffinity.HEADER_SESSION_ID)
+                .containsKey("X-Project-Id");
         assertThat(prepared.cacheKey().orElseThrow()).isEqualTo(session.id().value().substring(4));
     }
 
@@ -306,6 +308,23 @@ class ContextBuilderTest {
         Prepared prepared = builder().prepare(session, agent(Option.none(), 0), model, writeTools, Seq.zero(), 0);
 
         assertThat(prepared.system()).isNotEmpty();
+    }
+
+    @Test
+    void submitResultSurvivesLeastPrivilegeFiltering() {
+        ToolSnapshot withSubmit = new ToolSnapshot(Map.of(
+                new ToolName("submit_result"),
+                definition(new ToolName("submit_result"), "submit", ToolOptions.defaults()),
+                new ToolName("write"),
+                definition(new ToolName("write"), "write", ToolOptions.defaults())));
+        ContextBuilder cb = new ContextBuilder(conversation, skills, InstructionLoader.none(),
+                Option.none(), SkillFilterOptions.defaults(), ContextBuilder.leastPrivilegeDefaults());
+
+        Prepared prepared = cb.prepare(session, agent(Option.none(), 0), model, withSubmit, Seq.zero(), 0);
+
+        assertThat(prepared.tools()).extracting(ToolDefinition::effectiveName)
+                .contains("submit_result")
+                .doesNotContain("write");
     }
 
     @Test

@@ -414,6 +414,14 @@ public final class ContextBuilder {
         if (tools == null || tools.definitions().isEmpty()) return tools == null ? ToolSnapshot.empty() : tools;
         Map<ToolName, ToolDefinition> kept = new LinkedHashMap<>();
         for (Map.Entry<ToolName, ToolDefinition> e : tools.definitions().entrySet()) {
+            // The synthetic submit_result tool carries the agent's structured
+            // final answer. It is not a user-facing capability and must stay
+            // available even under least-privilege defaults; otherwise every
+            // responseSchema-enabled agent would be unable to answer.
+            if ("submit_result".equalsIgnoreCase(e.getValue().effectiveName())) {
+                kept.put(e.getKey(), e.getValue());
+                continue;
+            }
             String action = e.getValue().options().permission().orElse(e.getValue().effectiveName());
             Effect effect = PermissionRules.evaluate(rules, action, "*");
             if (effect != Effect.DENY) {

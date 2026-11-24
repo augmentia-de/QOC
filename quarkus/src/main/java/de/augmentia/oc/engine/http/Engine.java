@@ -214,6 +214,10 @@ public class Engine {
     String permissionDefault;
 
     @Inject
+    @ConfigProperty(name = "engine.permissions.defaults.path")
+    java.util.Optional<String> permissionDefaultsPathProperty;
+
+    @Inject
     @ConfigProperty(name = "engine.model.context-limit", defaultValue = "512000")
     int modelContextLimit;
 
@@ -955,7 +959,7 @@ commandLoader = new CommandLoader(workspacePath,
                 : InstructionLoader.none();
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
-                ContextBuilder.defaults(permissionDefault));
+                ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
 
@@ -2463,9 +2467,22 @@ commandLoader = new CommandLoader(workspacePath,
         };
     }
 
+    /**
+     * Optional permission-defaults YAML (qoc-config/permissions/defaults.yaml).
+     * Returns null when unset or missing, so the hardcoded defaults apply.
+     */
+    private java.nio.file.Path permissionDefaultsFile() {
+        String path = permissionDefaultsPathProperty == null ? ""
+                : permissionDefaultsPathProperty.orElse("");
+        path = path == null ? "" : path.trim();
+        if (path.isEmpty()) return null;
+        java.nio.file.Path candidate = java.nio.file.Path.of(path);
+        return java.nio.file.Files.isRegularFile(candidate) ? candidate : null;
+    }
+
     AgentProfile agentProfile(AgentId id, String name, EngineConfig.AgentConfig config) {
         // Agent-specific rules override defaults (last matching rule wins).
-        List<Rule> rules = new ArrayList<>(ContextBuilder.defaults(permissionDefault));
+        List<Rule> rules = new ArrayList<>(ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
         if (config != null && !config.permissions().isEmpty()) {
             rules.addAll(config.permissions());
         }
@@ -2825,7 +2842,7 @@ commandLoader = new CommandLoader(workspacePath,
         toolRuntimeRef.set(toolRuntime);
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
-                ContextBuilder.defaults(permissionDefault));
+                ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         LOG.infof("reloaded config: %d agent(s), %d skill(s)",
                 agentCatalogue.list().size(), skillCatalog.all().size());
