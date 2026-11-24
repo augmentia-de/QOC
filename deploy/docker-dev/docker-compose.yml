@@ -19,7 +19,7 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       # --- Host parity (start-host.sh) -----------------------------------
-      ENGINE_WORKSPACE: /app
+      ENGINE_WORKSPACE: /app/qoc
       ENGINE_FACTORY_DATA_DIR: /data/qoc-config
       ENGINE_PERMISSIONS_DEFAULTS_PATH: /data/qoc-config/permissions/defaults.yaml
       ENGINE_GUARDRAILS_RULES_PATH: /data/qoc-config/guardrails/guardrails.yaml
