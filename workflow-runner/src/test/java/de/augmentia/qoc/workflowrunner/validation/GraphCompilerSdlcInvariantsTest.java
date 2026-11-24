@@ -41,7 +41,7 @@ class GraphCompilerSdlcInvariantsTest {
     }
 
     private static WorkflowDefinition.NodeData data(String agentRef) {
-        return dataWith(agentRef, 3, List.of());
+        return dataWith(agentRef, 1, List.of());
     }
 
     private static WorkflowDefinition.NodeData data(int maxIterations) {
