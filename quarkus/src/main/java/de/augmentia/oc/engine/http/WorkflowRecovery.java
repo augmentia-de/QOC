@@ -162,9 +162,7 @@ public class WorkflowRecovery {
                                         de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent agent =
                                                 mapper.readValue(json, de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent.class);
                                         if (agent != null && agent.id() != null && !agent.id().isBlank()) {
-                                            if (agentStore.get(agent.id()) == null) {
-                                                agentStore.save(agent.id(), agent);
-                                            }
+                                            agentStore.save(agent.id(), agent);
                                         }
                                     } catch (Exception e) {
                                         LOG.warnf("agent file import failed for %s: %s", f, e.getMessage());
@@ -232,7 +230,13 @@ public class WorkflowRecovery {
             java.nio.file.Path dir = java.nio.file.Path.of(factoryDataDir == null || factoryDataDir.isBlank()
                     ? "./qoc-config" : factoryDataDir.trim());
             if (!java.nio.file.Files.isDirectory(dir)) return;
-            try (var stream = java.nio.file.Files.list(dir)) {
+            // Scan both root and workflows/ subdirectory
+            java.util.List<java.nio.file.Path> scanDirs = new java.util.ArrayList<>();
+            scanDirs.add(dir);
+            java.nio.file.Path wfSub = dir.resolve("workflows");
+            if (java.nio.file.Files.isDirectory(wfSub)) scanDirs.add(wfSub);
+            for (java.nio.file.Path scanDir : scanDirs) {
+            try (var stream = java.nio.file.Files.list(scanDir)) {
                 stream.filter(f -> f.toString().endsWith(".json"))
                         .forEach(f -> {
                             try {
@@ -255,7 +259,8 @@ public class WorkflowRecovery {
                             }
                         });
             }
-            LOG.infof("Imported workflow definitions from %s", dir);
+            }
+            LOG.infof("Imported workflow definitions from %s (incl. workflows/)", dir);
         } catch (RuntimeException e) {
             LOG.warnf("workflow file import failed: %s", e.getMessage());
         } catch (java.io.IOException e) {

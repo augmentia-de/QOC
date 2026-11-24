@@ -340,6 +340,17 @@ const [openContributors, setOpenContributors] = useState(() => {
 
   useEffect(() => {
     seedDummyAgents();
+    // Sync backend agents into localStorage so the editor can resolve
+    // agentRef without an async round-trip.
+    (async () => {
+      try {
+        const { Api } = await import('./services/api.ts');
+        const res = await Api.agents.list();
+        const backendAgents = Array.isArray(res?.agents) ? res.agents : [];
+        for (const a of backendAgents) saveAgent(a);
+      } catch { /* keep localStorage */ }
+      setAgents(listAgents());
+    })();
     setAgents(listAgents());
     // Show the workflow picker only when no workflow is selected/loaded yet
     // (e.g. opening the editor directly without a route id). When a workflow
@@ -1090,7 +1101,7 @@ const [openContributors, setOpenContributors] = useState(() => {
                             updateSelected('title', fetched.name || fetched.id || v);
                             updateSelected('label', fetched.name || fetched.id || v);
                           }
-                        } catch { /* keep empty */ }
+                        } catch (e) { console.warn("agent fetch failed:", v, e); }
                       })();
                     }
                     if (a) {

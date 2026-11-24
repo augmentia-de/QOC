@@ -54,6 +54,7 @@ services:
       - ${HOME}/.m2:/home/ubuntu/.m2
       - ./data/home:/data/home
       - ../..:/data/workspace
+      - ../..:/home/torsten/dev/my-projects/2oc/qoc
       - ./log:/data/log
       - ../../qoc-config:/data/qoc-config
       - ./entrypoint-dev.sh:/usr/local/bin/entrypoint-dev.sh:ro
