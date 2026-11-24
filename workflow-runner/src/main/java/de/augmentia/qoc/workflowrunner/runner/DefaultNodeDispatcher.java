@@ -694,37 +694,37 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
     }
 
-    NodeResult handlePatchApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handlePatchApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchPatchApplier(node, ctx, input);
     }
 
-    NodeResult handleTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handleTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchTestIntegritySnapshot(node, ctx, input);
     }
 
-    NodeResult handleScaffolder(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handleScaffolder(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchScaffolder(node, ctx, input);
     }
 
-    NodeResult handlePolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handlePolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchPolicyIntakeValidator(node, ctx, input);
     }
 
-    NodeResult handleSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handleSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchSpecCompletenessAndSlicer(node, ctx, input);
     }
 
-    NodeResult handleSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handleSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchSharedAssetDiscovery(node, ctx, input);
     }
 
-    NodeResult handleOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,
+    public NodeResult handleOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchOpenRewriteExecutor(node, ctx, input);
     }
