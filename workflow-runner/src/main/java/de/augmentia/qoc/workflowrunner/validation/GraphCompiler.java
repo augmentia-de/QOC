@@ -527,6 +527,9 @@ public class GraphCompiler {
             } else if ("hitl".equals(n.type()) && n.data() != null
                     && n.data().maxIterations() > 1) {
                 counted.add(n.id());
+            } else if ("agent".equals(n.type()) && n.data() != null
+                    && n.data().maxIterations() > 1) {
+                counted.add(n.id());
             }
         }
         return counted;
