@@ -199,11 +199,11 @@ Subworkflow-Propagationstest.
 
 ### Phase C — Recovery-Agent + Graph
 
-1. `qoc-config/agents/agent_blocker_resolver.json` (read-only, jsonOutput,
+1. `qoc-config/agents/agent_blocker_resolver.json` ✅ erstellt (read-only, jsonOutput,
    Schema = `BlockerResolutionHandoff`).
 2. `qoc-config/agents/agent_recovery_applier`? **Nein** — deterministisch:
    `node_recovery_applier` (State-Mutationen, keine Dateien).
-3. Graph-Änderungen in `wf_greenfield_01_14.json`:
+3. Graph-Änderungen in `wf_greenfield_01_14.json` ✅ (31 Nodes, 54 Edges):
 
 | Von | Nach | Bedingung |
 |---|---|---|
