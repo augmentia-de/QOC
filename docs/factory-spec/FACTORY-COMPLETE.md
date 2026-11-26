@@ -1,6 +1,6 @@
 # QOC Software Factory — Gesamtdokumentation (konsolidiert)
 
-> **Generiert:** 2026-11-26 16:40 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
+> **Generiert:** 2026-11-26 17:25 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
 > **Regel:** Diese Datei ist ein Build-Artefakt. Änderungen immer in den Einzeldateien vornehmen und `python3 build-complete.py` erneut ausführen.
 
 ## Inhalt
