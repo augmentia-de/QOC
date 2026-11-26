@@ -44,3 +44,4 @@ dependency-reduced-pom.xml
 /.ai/
 /qoc-config
 /docs/temp/project-workspace/
+/qoc-config.bak/

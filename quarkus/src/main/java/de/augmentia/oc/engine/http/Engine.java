@@ -1063,11 +1063,10 @@ commandLoader = new CommandLoader(workspacePath,
                     }
                 },
                 new de.augmentia.oc.engine.core.wiring.ToolDependencies(
-                        new de.augmentia.oc.engine.adapter.fs.CachedFileSystem(
-                                new de.augmentia.oc.engine.adapter.fs.NioFileSystem(java.nio.file.Path.of(".").toAbsolutePath().normalize())),
+                        fileSystem,
                         new de.augmentia.oc.engine.adapter.process.JdkProcessRunner(),
                         new de.augmentia.oc.engine.adapter.net.JdkHttpTransport(),
-                        java.nio.file.Path.of(".").toAbsolutePath().normalize(),
+                        workspacePath,
                         sink -> {
                             // Register MCP tools into QocEngine's ToolRegistry
                             try {

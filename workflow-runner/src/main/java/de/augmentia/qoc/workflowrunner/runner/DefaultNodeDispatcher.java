@@ -1119,7 +1119,16 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+            // Fall back to the contract designer's node output when the routed
+            // input does not carry contract_artifacts / transaction_boundary_plan.
+            if (!inputData.containsKey("contract_artifacts") || !inputData.containsKey("transaction_boundary_plan")) {
+                Object no = ctx.getNodeOutput("n_contracts");
+                if (no instanceof Map<?, ?> m) {
+                    if (m.containsKey("contract_artifacts")) inputData.put("contract_artifacts", m.get("contract_artifacts"));
+                    if (m.containsKey("transaction_boundary_plan")) inputData.put("transaction_boundary_plan", m.get("transaction_boundary_plan"));
+                }
+            }
             ContractValidator.Result result = new ContractValidator().validate(inputData);
 
             structured.put("status", result.status());
@@ -1202,7 +1211,13 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private static Path workspace(Map<String, Object> options) {
         String value = str(optAny(options, "workspace_path", "workspacePath", "workspace"), "");
         if (value.isBlank()) {
-            throw new IllegalArgumentException("workspace_path is required");
+            value = System.getProperty("engine.workspace", "").trim();
+        }
+        if (value.isBlank()) {
+            value = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
+        }
+        if (value.isBlank()) {
+            value = "./workspace";
         }
         return Path.of(value).toAbsolutePath().normalize();
     }

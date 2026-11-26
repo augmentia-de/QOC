@@ -127,11 +127,23 @@ public final class Scaffolder {
                 conflicts.add("duplicate scaffold target: " + relative);
                 continue;
             }
+            String renderedContent = render(template.content(), variables);
             if (Files.exists(target)) {
-                conflicts.add("target already exists: " + relative);
-                continue;
+                // Idempotent: an identical existing file is treated as already
+                // scaffolded (no conflict, no overwrite). A differing file is a
+                // genuine template conflict.
+                try {
+                    String existing = Files.readString(target, StandardCharsets.UTF_8);
+                    if (!existing.equals(renderedContent)) {
+                        conflicts.add("target already exists with different content: " + relative);
+                        continue;
+                    }
+                } catch (IOException e) {
+                    conflicts.add("cannot read existing target: " + relative);
+                    continue;
+                }
             }
-            rendered.add(new RenderedFile(relative, target, render(template.content(), variables)));
+            rendered.add(new RenderedFile(relative, target, renderedContent));
         }
         if (!conflicts.isEmpty()) {
             return new Result(Outcome.TEMPLATE_CONFLICT, id, List.of(), List.of(),
@@ -143,7 +155,9 @@ public final class Scaffolder {
         try {
             for (RenderedFile file : rendered) {
                 if (file.target().getParent() != null) Files.createDirectories(file.target().getParent());
-                Files.writeString(file.target(), file.content(), StandardCharsets.UTF_8);
+                if (!Files.exists(file.target())) {
+                    Files.writeString(file.target(), file.content(), StandardCharsets.UTF_8);
+                }
                 written.add(file.relativePath());
             }
         } catch (IOException e) {
