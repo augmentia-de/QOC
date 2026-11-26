@@ -265,4 +265,4 @@ Phase 1–5 ──► Phase 7 (Tests & Doku)
 | 4 | ✅ Umgesetzt | Risk-Classifier (status=CLASSIFIED, hitl_required) |
 | 5 | ✅ Umgesetzt | agent_blocker_resolver + Registry + node_recovery_applier + FactoryRecoveryContributor |
 | 6 | ✅ Umgesetzt | Condition-Validierung (Syntax + Node-Referenzen) in GraphCompiler |
-| 7 | 🟡 Teilweise | ConditionEvaluatorTruthTableTest + GraphConditionValidationTest; RecoveryRouting noch offen |
+| 7 | 🟡 Teilweise | ConditionEvaluatorTruthTable (12), GraphConditionValidation (4), RecoveryApplier (4), DeterministicFactory (+1); RecoveryRouting/GreenfieldValidation noch offen |
