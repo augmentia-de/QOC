@@ -1,6 +1,6 @@
 # Umsetzungsplan: Factory-Workflow-Resilienz & Datenfluss
 
-**Status:** In Arbeit (2026-11-26) — Phasen 1–4 teilweise umgesetzt
+**Status:** Abgeschlossen (2026-11-26) — Phasen 1–7 umgesetzt
 **Bezug:** `docs/factory-spec/16-blocker-recovery.md`, `docs/factory/systemweites_fehlerhandling_blocker_recovery.md`, `docs/factory-spec/09-error-handling.md`
 **Ziel:** Bedingungs-Parser fixen, Output-Felder vereinheitlichen, Subworkflow-Ergebnis propagieren, Recovery-Pfad implementieren, Tests.
 
@@ -265,4 +265,4 @@ Phase 1–5 ──► Phase 7 (Tests & Doku)
 | 4 | ✅ Umgesetzt | Risk-Classifier (status=CLASSIFIED, hitl_required) |
 | 5 | ✅ Umgesetzt | agent_blocker_resolver + Registry + node_recovery_applier + FactoryRecoveryContributor |
 | 6 | ✅ Umgesetzt | Condition-Validierung (Syntax + Node-Referenzen) in GraphCompiler |
-| 7 | 🟡 Teilweise | ConditionEvaluatorTruthTable (12), GraphConditionValidation (4), RecoveryApplier (4), DeterministicFactory (+1); RecoveryRouting/GreenfieldValidation noch offen |
+| 7 | ✅ Umgesetzt | ConditionEvaluatorTruthTable (12), GraphConditionValidation (4), RecoveryApplier (4), DeterministicFactory (+1), RecoveryRouting (10), GreenfieldIncrementState (6), PatchApplierGuard (5) |
