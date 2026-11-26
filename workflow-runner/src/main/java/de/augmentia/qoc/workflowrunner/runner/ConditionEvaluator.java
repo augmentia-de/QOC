@@ -198,18 +198,29 @@ public final class ConditionEvaluator {
             String leftText = cur.text;
             advance();
             // Bare identifier (no comparison operator): treat as a truthy value.
-            if (cur == null || cur.type != TokenType.OP || (!"==".equals(cur.text) && !"!=".equals(cur.text))) {
+            if (cur == null || cur.type != TokenType.OP
+                    || (!"==".equals(cur.text) && !"!=".equals(cur.text)
+                        && !"<".equals(cur.text) && !">".equals(cur.text)
+                        && !"<=".equals(cur.text) && !">=".equals(cur.text))) {
                 Object val = resolveBare(leftText, ctx);
                 return isTruthy(val);
             }
             // comparison?
-            if (cur != null && cur.type == TokenType.OP && ("==".equals(cur.text) || "!=".equals(cur.text))) {
-                boolean negated = "!=".equals(cur.text);
+            if (cur != null && cur.type == TokenType.OP
+                    && ("==".equals(cur.text) || "!=".equals(cur.text)
+                        || "<".equals(cur.text) || ">".equals(cur.text)
+                        || "<=".equals(cur.text) || ">=".equals(cur.text))) {
+                String op = cur.text;
                 advance();
                 String rightLit = readLiteral();
-                Boolean cmp = evalComparison(leftText, rightLit, ctx);
-                boolean result = (cmp == null) ? false : cmp;
-                return negated != result;
+                if (op.equals("==") || op.equals("!=")) {
+                    boolean negated = op.equals("!=");
+                    Boolean cmp = evalComparison(leftText, rightLit, ctx);
+                    boolean result = (cmp == null) ? false : cmp;
+                    return negated != result;
+                }
+                // ordering
+                return evalOrdering(leftText, op, rightLit, ctx);
             }
             // Legacy operator form: "contains:foo" already handled before reaching here
             // because the whole condition would have been a single legacy op without '=='.
@@ -268,6 +279,14 @@ public final class ConditionEvaluator {
             if (ch == '!' && i + 1 < src.length() && src.charAt(i + 1) == '=') {
                 cur = new Token(TokenType.OP, "!="); i += 2; return;
             }
+            if (ch == '<' && i + 1 < src.length() && src.charAt(i + 1) == '=') {
+                cur = new Token(TokenType.OP, "<="); i += 2; return;
+            }
+            if (ch == '>' && i + 1 < src.length() && src.charAt(i + 1) == '=') {
+                cur = new Token(TokenType.OP, ">="); i += 2; return;
+            }
+            if (ch == '<') { cur = new Token(TokenType.OP, "<"); i++; return; }
+            if (ch == '>') { cur = new Token(TokenType.OP, ">"); i++; return; }
             if (ch == '&' && i + 1 < src.length() && src.charAt(i + 1) == '&') {
                 cur = new Token(TokenType.OP, "&&"); i += 2; return;
             }
@@ -275,7 +294,7 @@ public final class ConditionEvaluator {
                 cur = new Token(TokenType.OP, "||"); i += 2; return;
             }
             if (ch == '!') { cur = new Token(TokenType.OP, "!"); i++; return; }
-            if (Character.isJavaIdentifierStart(ch) || ch == '.' || ch == '-') {
+            if (Character.isJavaIdentifierStart(ch) || Character.isDigit(ch) || ch == '.' || ch == '-') {
                 int start = i;
                 while (i < src.length()) {
                     char c = src.charAt(i);
@@ -429,6 +448,37 @@ public final class ConditionEvaluator {
         String s = String.valueOf(v).trim();
         if (s.isEmpty() || s.equalsIgnoreCase("null") || s.equalsIgnoreCase("false") || s.equals("0")) return false;
         return true;
+    }
+
+    private static boolean evalOrdering(String left, String op, String right, WorkflowContext ctx) {
+        Object lv = resolveBare(left, ctx);
+        Object rv = null;
+        // right may be a literal or a bare identifier
+        try { rv = resolveBare(right, ctx); } catch (Exception ignored) {}
+        if (rv == null) rv = right;
+        // numeric comparison if both parse as numbers
+        Double ln = tryDouble(lv);
+        Double rn = tryDouble(rv);
+        int cmp;
+        if (ln != null && rn != null) {
+            cmp = Double.compare(ln, rn);
+        } else {
+            cmp = String.valueOf(lv == null ? "" : lv).compareTo(String.valueOf(rv == null ? "" : rv));
+        }
+        return switch (op) {
+            case "<"  -> cmp < 0;
+            case ">"  -> cmp > 0;
+            case "<=" -> cmp <= 0;
+            case ">=" -> cmp >= 0;
+            default   -> false;
+        };
+    }
+
+    private static Double tryDouble(Object v) {
+        if (v instanceof Number n) return n.doubleValue();
+        if (v == null) return null;
+        try { return Double.parseDouble(String.valueOf(v).trim()); }
+        catch (NumberFormatException e) { return null; }
     }
 
     private static Object resolvePath(Function<String, Object> get, String dottedPath) {

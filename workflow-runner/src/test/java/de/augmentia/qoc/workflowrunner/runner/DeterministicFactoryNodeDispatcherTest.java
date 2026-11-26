@@ -136,4 +136,14 @@ class DeterministicFactoryNodeDispatcherTest {
 
         assertTrue(result.valid(), () -> String.join("; ", result.errors()));
     }
+
+    @Test
+    void recoveryApplierIsDispatched() {
+        WorkflowDefinition.Node node = node("recovery-1", "recovery_applier", Map.of());
+        NodeResult result = new DefaultNodeDispatcher(null, null, null)
+                .dispatch(node, definition(node), new WorkflowContext(),
+                        "{\"recovery_plan\":{\"increment_id\":\"INC-01\",\"mutations\":{}},\"recovery_count\":0}");
+        assertEquals(NodeResult.Status.COMPLETED, result.status());
+        assertEquals("RESCOPED", result.structured().get("outcome"));
+    }
 }
