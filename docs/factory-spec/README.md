@@ -134,6 +134,18 @@ explizit ausgewiesen.
 | Graph-Edges | 51 |
 | Getestete Klassen (Runner) | 62 |
 
+## Konsolidierte Fassung
+
+| Datei | Zweck |
+|---|---|
+| [`FACTORY-COMPLETE.md`](FACTORY-COMPLETE.md) | Alle 18 Dateien in **einem** Dokument (~5 050 Zeilen) |
+| [`build-complete.py`](build-complete.py) | Generator: `python3 build-complete.py` |
+
+**Regel:** `FACTORY-COMPLETE.md` ist ein Build-Artefakt. Inhaltliche Änderungen
+immer in den Einzeldateien machen und den Generator erneut ausführen.
+
+---
+
 ## Verwandte Dokumente (nicht dupliziert)
 
 - [`../factory.md`](../factory.md) — Gesamtübersicht
