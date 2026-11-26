@@ -13,6 +13,10 @@ Diese Übersicht wird ergänzt durch die prüfbare Spec-Reihe
 
 | Datei | Thema |
 |---|---|
+| [01](factory-spec/01-architecture.md) | QOC-Module, Schichten, Regeln |
+| [02](factory-spec/02-session-engine.md) | Sessions, Journal, Tools, Permissions |
+| [03](factory-spec/03-workflow-engine.md) | Graph-Modell, Executor, Recovery |
+| [04](factory-spec/04-factory-and-terms.md) | Einordnung, Namenssystem, Workflows |
 | [05](factory-spec/05-workflow-overview.md) | 30 Nodes, 51 Edges, 6 Phasen |
 | [06](factory-spec/06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails |
 | [07](factory-spec/07-handoff-formats.md) | Envelope + Handoff-Schemas |
