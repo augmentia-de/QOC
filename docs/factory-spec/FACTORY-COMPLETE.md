@@ -1,6 +1,6 @@
 # QOC Software Factory — Gesamtdokumentation (konsolidiert)
 
-> **Generiert:** 2026-11-26 15:34 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
+> **Generiert:** 2026-11-26 16:40 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
 > **Regel:** Diese Datei ist ein Build-Artefakt. Änderungen immer in den Einzeldateien vornehmen und `python3 build-complete.py` erneut ausführen.
 
 ## Inhalt
@@ -2347,6 +2347,18 @@ Gemeinsamer Output (`GateSupport`):
 | Exit | SUCCESS; Fehler → Diagnostics + RETRYABLE |
 | Edge | e21 (`status == 'PR_CREATED'`) ⚠️ **nicht gesetzt** |
 
+#### 6.0 `node_recovery_applier`
+
+**Quelle:** `factory/recovery/RecoveryApplier.java`
+
+| | |
+|---|---|
+| Zweck | Recovery-Plan (agent_blocker_resolver) auf WorkflowState anwenden |
+| Eingaben | `recovery_plan`, `recovery_count`, `max_recoveries`, `target_node` |
+| Ausgaben | `status`, `outcome` (RESCOPED/NEEDS_HUMAN/UNRECOVERABLE), `recovery_count`, `target_node`, `mutated_increments[]`, `deferred_requirements[]`, `rationale` |
+| Hard-Cap | `recovery_count >= max_recoveries` (Default 2) → `NEEDS_HUMAN` |
+| Exit | `APPLIED` → SUCCESS_WITH_CHANGES; bei Cap → AWAITING_APPROVAL |
+
 #### 6.3 `node_telemetry_collector`
 
 **Quelle:** `factory/delivery/TelemetryCollector.java`
@@ -2566,6 +2578,7 @@ State-Keys:
 | `status == 'x'` | Alias für `lastStatus` |
 | `<node>.output == 'x'` | Node-Output (String) |
 | `<node>.output.<field> == 'x'` | Feld im Node-Output |
+| `<` / `>` / `<=` / `>=` | numerischer oder lexikographischer Vergleich |
 | `contains:`, `notcontains:`, `starts:`, `equals:`, `truthy:`, `falsy:` | Legacy-String |
 
 **Nicht unterstützt:**
