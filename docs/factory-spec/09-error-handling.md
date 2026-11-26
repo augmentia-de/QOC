@@ -139,6 +139,7 @@ State-Keys:
 | `status == 'x'` | Alias für `lastStatus` |
 | `<node>.output == 'x'` | Node-Output (String) |
 | `<node>.output.<field> == 'x'` | Feld im Node-Output |
+| `<` / `>` / `<=` / `>=` | numerischer oder lexikographischer Vergleich |
 | `contains:`, `notcontains:`, `starts:`, `equals:`, `truthy:`, `falsy:` | Legacy-String |
 
 **Nicht unterstützt:**

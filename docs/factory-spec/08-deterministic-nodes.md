@@ -272,6 +272,18 @@ Gemeinsamer Output (`GateSupport`):
 | Exit | SUCCESS; Fehler → Diagnostics + RETRYABLE |
 | Edge | e21 (`status == 'PR_CREATED'`) ⚠️ **nicht gesetzt** |
 
+### 6.0 `node_recovery_applier`
+
+**Quelle:** `factory/recovery/RecoveryApplier.java`
+
+| | |
+|---|---|
+| Zweck | Recovery-Plan (agent_blocker_resolver) auf WorkflowState anwenden |
+| Eingaben | `recovery_plan`, `recovery_count`, `max_recoveries`, `target_node` |
+| Ausgaben | `status`, `outcome` (RESCOPED/NEEDS_HUMAN/UNRECOVERABLE), `recovery_count`, `target_node`, `mutated_increments[]`, `deferred_requirements[]`, `rationale` |
+| Hard-Cap | `recovery_count >= max_recoveries` (Default 2) → `NEEDS_HUMAN` |
+| Exit | `APPLIED` → SUCCESS_WITH_CHANGES; bei Cap → AWAITING_APPROVAL |
+
 ### 6.3 `node_telemetry_collector`
 
 **Quelle:** `factory/delivery/TelemetryCollector.java`
