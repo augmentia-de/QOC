@@ -352,6 +352,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return NodeResult.paused(approvalId, state);
     }
 
+    /** Merges a subworkflow result (JSON string or Map) into the parent structured output. */
+    static void mergeSubworkflowResult(Map<String, Object> structured, Object result) {
+        if (structured == null || result == null) return;
+        Object parsed = (result instanceof String s) ? tryParseJson(s) : result;
+        if (parsed instanceof Map<?, ?> rmap) {
+            for (Map.Entry<?, ?> e : rmap.entrySet()) {
+                if (e.getKey() != null) structured.put(String.valueOf(e.getKey()), e.getValue());
+            }
+        } else {
+            structured.put("result", result);
+        }
+    }
+
     NodeResult handleSubworkflow(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         String ref = node.data().workflowRef();
@@ -388,16 +401,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             }
             // Propagate the subworkflow's actual result into the parent node output
             // so downstream conditions can inspect fields (e.g. gate_status).
-            if (execution.result() != null) {
-                Object parsed = tryParseJson(execution.result());
-                if (parsed instanceof Map<?, ?> rmap) {
-                    for (Map.Entry<?, ?> e : rmap.entrySet()) {
-                        if (e.getKey() != null) structured.put(String.valueOf(e.getKey()), e.getValue());
-                    }
-                } else {
-                    structured.put("result", execution.result());
-                }
-            }
+            mergeSubworkflowResult(structured, execution.result());
             ctx.setNodeOutput(node.id(), structured);
             if (execution.paused()) {
                 return NodeResult.paused(execution.approvalId(), structured);
