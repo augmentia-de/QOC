@@ -1,6 +1,6 @@
 # 16 — Blocker-Recovery: Diagnose, Zielbild, Umsetzungsplan
 
-> **Status:** offen — Analyse abgeschlossen, Umsetzung geplant
+> **Status:** In Arbeit — Phasen A–D teilweise umgesetzt (2026-11-26)
 > **Quelle der Wahrheit:**
 > [`docs/blocker-analysis.md`](../blocker-analysis.md),
 > [`docs/factory/systemweites_fehlerhandling_blocker_recovery.md`](../factory/systemweites_fehlerhandling_blocker_recovery.md),
