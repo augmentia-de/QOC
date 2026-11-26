@@ -1,6 +1,6 @@
 # QOC Software Factory — Gesamtdokumentation (konsolidiert)
 
-> **Generiert:** 2026-11-26 15:32 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
+> **Generiert:** 2026-11-26 15:34 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
 > **Regel:** Diese Datei ist ein Build-Artefakt. Änderungen immer in den Einzeldateien vornehmen und `python3 build-complete.py` erneut ausführen.
 
 ## Inhalt
@@ -4469,7 +4469,7 @@ least-privilege:
 
 ## 16 — Blocker-Recovery: Diagnose, Zielbild, Umsetzungsplan
 
-> **Status:** offen — Analyse abgeschlossen, Umsetzung geplant
+> **Status:** In Arbeit — Phasen A–D teilweise umgesetzt (2026-11-26)
 > **Quelle der Wahrheit:**
 > [`docs/blocker-analysis.md`](../blocker-analysis.md),
 > [`docs/factory/systemweites_fehlerhandling_blocker_recovery.md`](../factory/systemweites_fehlerhandling_blocker_recovery.md),
@@ -4668,11 +4668,11 @@ Subworkflow-Propagationstest.
 
 #### Phase C — Recovery-Agent + Graph
 
-1. `qoc-config/agents/agent_blocker_resolver.json` (read-only, jsonOutput,
+1. `qoc-config/agents/agent_blocker_resolver.json` ✅ erstellt (read-only, jsonOutput,
    Schema = `BlockerResolutionHandoff`).
 2. `qoc-config/agents/agent_recovery_applier`? **Nein** — deterministisch:
    `node_recovery_applier` (State-Mutationen, keine Dateien).
-3. Graph-Änderungen in `wf_greenfield_01_14.json`:
+3. Graph-Änderungen in `wf_greenfield_01_14.json` ✅ (31 Nodes, 54 Edges):
 
 | Von | Nach | Bedingung |
 |---|---|---|
