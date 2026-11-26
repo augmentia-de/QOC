@@ -73,7 +73,7 @@ Spiegel: `qoc-config/policies/error_catalog.yaml`.
 | Datei | Nodes | Edges | Status |
 |---|---|---|---|
 | `wf_greenfield.json` | 16 | 19 | draft |
-| `wf_greenfield_01_14.json` | **30** | **51** | draft |
+| `wf_greenfield_01_14.json` | **31** | **54** | draft |
 | `wf_greenfield_01…14_*.json` | je 2–8 | je 1–7 | draft |
 
 **Zweck:** Service von Spec bis PR.
@@ -134,7 +134,7 @@ Vorschläge (Diffs, Pläne); die Engine entscheidet.
 
 | Baustein | Nachweis |
 |---|---|
-| 30/51-Greenfield-Graph | `wf_greenfield_01_14.json` |
+| 31/54-Greenfield-Graph | `wf_greenfield_01_14.json` |
 | 12 Agenten | `qoc-config/agents/` |
 | 15 deterministische Nodes + 6 Gates | `factory/**` |
 | Status-/Fehlermodell | `GlobalStatus`, `ErrorCode` |

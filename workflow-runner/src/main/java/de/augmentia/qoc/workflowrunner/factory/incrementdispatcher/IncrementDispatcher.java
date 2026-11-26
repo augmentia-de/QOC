@@ -72,7 +72,11 @@ public final class IncrementDispatcher {
             }
         }
 
+        if (!increments.isEmpty()) {
+            return new Result("ALL_COMPLETED", "", "ALL_COMPLETED",
+                    "No dispatchable increments remaining (all completed or blocked)");
+        }
         return new Result("DISPATCHED", "", "DISPATCHED",
-                "No dispatchable increments remaining (all completed or blocked)");
+                "No increment plan available");
     }
 }

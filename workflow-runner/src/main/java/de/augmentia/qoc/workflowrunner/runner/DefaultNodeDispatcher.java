@@ -385,7 +385,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             if (execution.error() != null && !execution.error().isBlank()) {
                 structured.put("error", execution.error());
             }
-            ctx.setNodeOutput(node.id(), execution.result());
+            // Propagate the subworkflow's actual result into the parent node output
+            // so downstream conditions can inspect fields (e.g. gate_status).
+            if (execution.result() != null) {
+                Object parsed = tryParseJson(execution.result());
+                if (parsed instanceof Map<?, ?> rmap) {
+                    for (Map.Entry<?, ?> e : rmap.entrySet()) {
+                        if (e.getKey() != null) structured.put(String.valueOf(e.getKey()), e.getValue());
+                    }
+                } else {
+                    structured.put("result", execution.result());
+                }
+            }
+            ctx.setNodeOutput(node.id(), structured);
             if (execution.paused()) {
                 return NodeResult.paused(execution.approvalId(), structured);
             }
@@ -988,7 +1000,6 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         try {
             Object parsed = tryParseJson(input);
             Map<String, Object> jobDesc = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-            try { java.nio.file.Files.writeString(java.nio.file.Path.of("/tmp/intake-debug.txt"), "keys=" + jobDesc.keySet() + " workflow_type=" + jobDesc.get("workflow_type") + " outcome=" + new PolicyIntakeValidator().validate(jobDesc).outcome()); } catch (Exception ex) { }
             PolicyIntakeValidator.Result result = new PolicyIntakeValidator().validate(jobDesc);
 
 
@@ -1169,9 +1180,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             structured.put("active_increment_id", result.activeIncrementId());
             structured.put("outcome", result.outcome());
             structured.put("rationale", result.rationale());
+            ctx.setState("all_increments_completed", "ALL_COMPLETED".equals(result.status()));
             ctx.setNodeOutput(node.id(), structured);
 
-            return new NodeResult("DISPATCHED", structured);
+            return new NodeResult(result.status(), structured);
         } catch (RuntimeException e) {
             structured.put("status", "FAILED");
             structured.put("rationale", e.getMessage());

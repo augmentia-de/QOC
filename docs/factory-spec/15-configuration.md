@@ -95,7 +95,7 @@ qoc-config/
 │   ├── sub_test_authoring.json
 │   └── sub_verification_cascade.json
 ├── *.json                     # Legacy: Step-Workflows + Combined (Root)
-│   ├── wf_greenfield_01_14.json     # Combined (30/51) — AKTIV
+│   ├── wf_greenfield_01_14.json     # Combined (31/54) — AKTIV
 │   ├── wf_greenfield_01…14_*.json   # Einzelschritte
 │   ├── sub_test_authoring.json      # Duplikat von workflows/
 │   └── sub_verification_cascade.json# Duplikat von workflows/

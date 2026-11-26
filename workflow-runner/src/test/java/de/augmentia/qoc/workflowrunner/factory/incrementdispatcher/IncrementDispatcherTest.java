@@ -48,7 +48,7 @@ class IncrementDispatcherTest {
             "completed_increments", List.of("INC-01")
         );
         var result = dispatcher.dispatch(input);
-        assertEquals("DISPATCHED", result.status());
+        assertEquals("ALL_COMPLETED", result.status());
         assertTrue(result.activeIncrementId().isEmpty());
     }
 

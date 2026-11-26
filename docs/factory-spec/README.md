@@ -34,7 +34,7 @@ explizit ausgewiesen.
 
 | Nr. | Datei | Thema | Primärquelle |
 |---|---|---|---|
-| 05 | [05-workflow-overview.md](05-workflow-overview.md) | 30 Nodes, 51 Edges, 6 Phasen | `qoc-config/wf_greenfield_01_14.json` |
+| 05 | [05-workflow-overview.md](05-workflow-overview.md) | 31 Nodes, 54 Edges, 6 Phasen | `qoc-config/wf_greenfield_01_14.json` |
 | 06 | [06-agent-definitions.md](06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails | `qoc-config/agents/*.json` |
 | 07 | [07-handoff-formats.md](07-handoff-formats.md) | Envelope + 4 Handoff-Typen | `qoc-config/schemas/*.json`, `factory/*` |
 | 08 | [08-deterministic-nodes.md](08-deterministic-nodes.md) | Node-Katalog mit I/O und Exit-Codes | `factory/**`, Registries |
@@ -131,7 +131,7 @@ explizit ausgewiesen.
 | Agenten dokumentiert | 12 + 2 Baseline |
 | Fehlercodes | 11 |
 | Statuswerte | 11 |
-| Graph-Edges | 51 |
+| Graph-Edges | 54 |
 | Getestete Klassen (Runner) | 62 |
 
 ## Konsolidierte Fassung

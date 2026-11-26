@@ -7,36 +7,50 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Minimal, deterministic condition language used by decision branches and loop
- * exit conditions. (Ported from agentflow ConditionEvaluator.)
+ * Deterministic condition language used by decision branches and loop exit
+ * conditions.
  *
- * <p>Supported forms against a {@link WorkflowContext}:</p>
+ * <p>Supported grammar (recursive-descent, left-to-right):</p>
+ * <pre>
+ * expr   := or
+ * or     := and ( "||" and )*
+ * and    := not ( "&&" not )*
+ * not    := "!" not | primary
+ * primary:= "(" expr ")" | comparison
+ * comparison := lhs op rhs        (op in ==, !=)
+ * lhs    := identifier | string
+ * rhs    := string | number | boolean | null
+ * </pre>
+ *
+ * <p>Recognised left-hand sides:</p>
  * <ul>
- *   <li>{@code state.<key> == '<value>'} / {@code state.<key> != '<value>'} —
- *       compare a workflow-state value (stringified) to a literal. Unknown keys
- *       compare as {@code null} ({@code ==} is false, {@code !=} is true).</li>
- *   <li>{@code node_<id>.output == '<value>'} and
- *       {@code node_<id>.output.<field> == '<value>'} — compare a node output
- *       (or a field of a Map output) to a literal. Node ids may contain dots or
- *       hyphens (editor-generated ids), as long as they do not contain the
- *       {@code .output} marker.</li>
- *   <li>{@code status == '<value>'} — alias for the {@code lastStatus} state key
- *       (legacy form, kept for compatibility).</li>
- *   <li>Legacy string operators against the {@code lastResult} state:
- *       {@code contains:}, {@code notcontains:}, {@code starts:},
- *       {@code equals:}, {@code truthy:}, {@code falsy:}.</li>
+ *   <li>{@code status} / {@code lastStatus} — alias for the {@code lastStatus}
+ *       state key (legacy).</li>
+ *   <li>{@code outcome} / {@code lastOutcome} — alias for the
+ *       {@code lastOutcome} state key (factory convention).</li>
+ *   <li>{@code state.<key>} (dotted) — workflow-state value.</li>
+ *   <li>{@code <nodeId>.output} / {@code <nodeId>.output.<field>} — node
+ *       output (or a field of a Map output). Node ids may contain dots or
+ *       hyphens; the {@code .output} marker delimits id from field path.</li>
  * </ul>
  *
- * <p>Dotted state keys such as {@code state.change.contract_impact} resolve the
- * nested Map path ({@code state["change"]["contract_impact"]}). Values are
- * compared after {@link String#valueOf(Object)} on both sides, so numbers and
- * booleans are matched by their string form.</p>
+ * <p>Legacy string operators against {@code lastResult}:
+ * {@code contains:}, {@code notcontains:}, {@code starts:},
+ * {@code equals:}, {@code truthy:}, {@code falsy:}.</p>
+ *
+ * <p>Values are compared after {@link String#valueOf(Object)} on both sides,
+ * so numbers and booleans match by their string form. {@code null} compares
+ * as the literal {@code "null"}.</p>
  */
 public final class ConditionEvaluator {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConditionEvaluator.class);
 
     private ConditionEvaluator() {}
+
+    /* ================================================================= */
+    /* Public API                                                        */
+    /* ================================================================= */
 
     /**
      * Evaluates a condition against a plain string context (legacy).
@@ -62,83 +76,246 @@ public final class ConditionEvaluator {
     }
 
     /**
-     * Evaluates a condition against a WorkflowContext.
-     * Supports state-based conditions ({@code state.<key>}, {@code status}),
-     * node-output conditions ({@code node_<id>.output[.<field>]}) and the
-     * legacy string-based operators (fallback on {@code lastResult}).
+     * Evaluates a condition against a {@link WorkflowContext}.
      */
     public static boolean matches(String condition, WorkflowContext ctx) {
         if (condition == null || condition.isBlank()) {
             return true;
         }
         String c = condition.trim();
-
-        // Comparison conditions: "X == 'Y'" or "X != 'Y'"
-        if (c.contains("==") || c.contains("!=")) {
-            boolean negated = c.contains("!=") && !c.contains("==");
-            String op = negated ? "!=" : "==";
-            int splitAt = c.indexOf(op);
-            String left = c.substring(0, splitAt).trim();
-            String right = c.substring(splitAt + op.length()).trim()
-                    .replace("'", "").replace("\"", "");
-
-            Boolean result = evalComparison(left, right, ctx);
-            if (result != null) {
-                LOG.debug("Condition result: {}", result);
-                return negated != result;
-            }
-            // Unrecognized left-hand side falls through to the legacy fallback
-            // so unknown operators stay deterministic (false), never guessed.
+        // Legacy string operators (no '=="/'!=''): delegate to the string form.
+        if (!c.contains("==") && !c.contains("!=")) {
+            String ctxStr = ctx != null && ctx.getState("lastResult") != null
+                    ? ctx.getState("lastResult").toString() : "";
+            return matches(c, ctxStr);
         }
-
-        // Legacy String-basierte Conditions (Fallback auf lastResult)
-        String ctxStr = ctx.getState("lastResult") != null
-                ? ctx.getState("lastResult").toString() : "";
-        return matches(condition, ctxStr);
+        try {
+            Parser p = new Parser(c, ctx);
+            boolean result = p.parseExpr();
+            LOG.debug("Condition '{}' -> {}", condition, result);
+            return result;
+        } catch (ParseException e) {
+            LOG.debug("Condition '{}' unparseable ({}): falling back to legacy", condition, e.getMessage());
+            String ctxStr = ctx != null && ctx.getState("lastResult") != null
+                    ? ctx.getState("lastResult").toString() : "";
+            return matches(condition, ctxStr);
+        }
     }
 
-    /**
-     * Evaluates a {@code left op right} comparison against the context.
-     * Returns {@code null} when the left-hand side is not a recognized path,
-     * letting the caller fall through to the legacy behavior.
-     */
-    private static Boolean evalComparison(String left, String right, WorkflowContext ctx) {
-        // status / lastStatus (legacy alias)
-        if (left.equals("status") || left.equals("lastStatus")) {
-            return right.equals(String.valueOf(ctx.getState("lastStatus")));
+    /* ================================================================= */
+    /* Parser                                                            */
+    /* ================================================================= */
+
+    private static final class Parser {
+        private final String src;
+        private final WorkflowContext ctx;
+        private int i;
+        private Token cur;
+
+        Parser(String src, WorkflowContext ctx) {
+            this.src = src;
+            this.ctx = ctx;
+            this.i = 0;
+            advance();
         }
 
-        // state.<key> with optional dotted path into nested maps:
-        //   state.contract_impact == 'internal'
-        //   state.change.contract_impact == 'external'
+        boolean parseExpr() { return parseOr(); }
+
+        private boolean parseOr() {
+            boolean left = parseAnd();
+            while (matchOp("||")) {
+                advance();
+                boolean right = parseAnd();
+                left = left || right;
+            }
+            return left;
+        }
+
+        private boolean parseAnd() {
+            boolean left = parseNot();
+            while (matchOp("&&")) {
+                advance();
+                boolean right = parseNot();
+                left = left && right;
+            }
+            return left;
+        }
+
+        private boolean parseNot() {
+            if (cur != null && cur.type == TokenType.OP && "!".equals(cur.text)) {
+                advance();
+                return !parseNot();
+            }
+            return parsePrimary();
+        }
+
+        private boolean parsePrimary() {
+            if (cur == null) throw new ParseException("unexpected end of input");
+            if (cur.type == TokenType.LPAREN) {
+                advance();
+                boolean v = parseExpr();
+                expect(TokenType.RPAREN, ")");
+                advance();
+                return v;
+            }
+            if (cur.type != TokenType.IDENT && cur.type != TokenType.STRING) {
+                throw new ParseException("expected identifier or string, got " + cur);
+            }
+            String leftText = cur.text;
+            advance();
+            // Bare identifier (no comparison operator): treat as a truthy value.
+            if (cur == null || cur.type != TokenType.OP || (!"==".equals(cur.text) && !"!=".equals(cur.text))) {
+                Object val = resolveBare(leftText, ctx);
+                return isTruthy(val);
+            }
+            // comparison?
+            if (cur != null && cur.type == TokenType.OP && ("==".equals(cur.text) || "!=".equals(cur.text))) {
+                boolean negated = "!=".equals(cur.text);
+                advance();
+                String rightLit = readLiteral();
+                Boolean cmp = evalComparison(leftText, rightLit, ctx);
+                boolean result = (cmp == null) ? false : cmp;
+                return negated != result;
+            }
+            // Legacy operator form: "contains:foo" already handled before reaching here
+            // because the whole condition would have been a single legacy op without '=='.
+            throw new ParseException("expected '==' or '!=' after " + leftText);
+        }
+
+        private void expect(TokenType t, String hint) {
+            if (cur == null || cur.type != t) {
+                throw new ParseException("expected " + hint + ", got " + (cur == null ? "EOF" : cur));
+            }
+        }
+
+        private boolean matchOp(String op) {
+            return cur != null && cur.type == TokenType.OP && op.equals(cur.text);
+        }
+
+        private Token peek() {
+            // one-token lookahead not buffered; emulate by saving/restoring not needed
+            // (we advance eagerly). Return null.
+            return null;
+        }
+
+        private String readLiteral() {
+            if (cur == null) throw new ParseException("expected literal");
+            String v;
+            if (cur.type == TokenType.STRING) {
+                v = cur.text;
+            } else if (cur.type == TokenType.IDENT) {
+                v = cur.text;
+            } else {
+                throw new ParseException("expected literal, got " + cur);
+            }
+            advance();
+            return v;
+        }
+
+        private void advance() {
+            skipWs();
+            if (i >= src.length()) { cur = null; return; }
+            char ch = src.charAt(i);
+            if (ch == '(') { cur = new Token(TokenType.LPAREN, "("); i++; return; }
+            if (ch == ')') { cur = new Token(TokenType.RPAREN, ")"); i++; return; }
+            if (ch == '\'' || ch == '"') {
+                char quote = ch;
+                int start = ++i;
+                StringBuilder sb = new StringBuilder();
+                while (i < src.length() && src.charAt(i) != quote) sb.append(src.charAt(i++));
+                if (i >= src.length()) throw new ParseException("unterminated string");
+                i++; // closing quote
+                cur = new Token(TokenType.STRING, sb.toString());
+                return;
+            }
+            if (ch == '=' && i + 1 < src.length() && src.charAt(i + 1) == '=') {
+                cur = new Token(TokenType.OP, "=="); i += 2; return;
+            }
+            if (ch == '!' && i + 1 < src.length() && src.charAt(i + 1) == '=') {
+                cur = new Token(TokenType.OP, "!="); i += 2; return;
+            }
+            if (ch == '&' && i + 1 < src.length() && src.charAt(i + 1) == '&') {
+                cur = new Token(TokenType.OP, "&&"); i += 2; return;
+            }
+            if (ch == '|' && i + 1 < src.length() && src.charAt(i + 1) == '|') {
+                cur = new Token(TokenType.OP, "||"); i += 2; return;
+            }
+            if (ch == '!') { cur = new Token(TokenType.OP, "!"); i++; return; }
+            if (Character.isJavaIdentifierStart(ch) || ch == '.' || ch == '-') {
+                int start = i;
+                while (i < src.length()) {
+                    char c = src.charAt(i);
+                    if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '\'' || c == '"'
+                            || c == '&' || c == '|' || (c == '=' && i + 1 < src.length() && src.charAt(i + 1) == '=')
+                            || (c == '!' && i + 1 < src.length() && src.charAt(i + 1) == '=')) {
+                        break;
+                    }
+                    i++;
+                }
+                cur = new Token(TokenType.IDENT, src.substring(start, i));
+                return;
+            }
+            throw new ParseException("unexpected char '" + ch + "' at " + i);
+        }
+
+        private void skipWs() {
+            while (i < src.length() && Character.isWhitespace(src.charAt(i))) i++;
+        }
+    }
+
+    /* ================================================================= */
+    /* Token                                                             */
+    /* ================================================================= */
+
+    private enum TokenType { OP, LPAREN, RPAREN, IDENT, STRING }
+    private record Token(TokenType type, String text) {
+        @Override public String toString() { return type + ":" + text; }
+    }
+
+    private static class ParseException extends RuntimeException {
+        ParseException(String m) { super(m); }
+    }
+
+    /* ================================================================= */
+    /* evalComparison (extended with `outcome`)                          */
+    /* ================================================================= */
+
+    private static Boolean evalComparison(String left, String right, WorkflowContext ctx) {
+        if (ctx == null) return null;
+        left = left.trim();
+        right = right.trim();
+
+        // status / lastStatus (legacy alias)
+        if (left.equals("status") || left.equals("lastStatus")) {
+            Object v = ctx.getState("lastStatus");
+            return right.equals(v == null ? "null" : String.valueOf(v));
+        }
+
+        // outcome / lastOutcome (factory convention)
+        if (left.equals("outcome") || left.equals("lastOutcome")) {
+            Object v = ctx.getState("lastOutcome");
+            if (v == null) v = ctx.getState("lastStatus");
+            return right.equals(v == null ? "null" : String.valueOf(v));
+        }
+
+        // state.<key>
         if (left.startsWith("state.")) {
             Object val = resolvePath(ctx::getState, left.substring("state.".length()));
             return right.equals(val == null ? "null" : String.valueOf(val));
         }
 
-        // <nodeId>.output[.<field>] — node output lookup.
-        // Node ids may contain dots or hyphens (editor-generated ids such as
-        // "erp-prices"); the ".output" marker delimits id from field path.
+        // <nodeId>.output[.<field>]
         if (left.contains(".output")) {
             int outIdx = left.indexOf(".output");
             String nodeId = left.substring(0, outIdx).trim();
             String fieldPath = left.substring(outIdx + ".output".length());
-            if (nodeId.isEmpty()) {
-                return null;
-            }
+            if (nodeId.isEmpty()) return null;
             Object output = ctx.getNodeOutput(nodeId);
-            // Convention fallback: conditions may prefix the node id with
-            // "node_" (node_n_stress for node n_stress). Try the stripped
-            // form when the verbatim id is not present.
             if (output == null && nodeId.startsWith("node_")) {
                 output = ctx.getNodeOutput(nodeId.substring("node_".length()));
-                if (output != null) {
-                    nodeId = nodeId.substring("node_".length());
-                }
+                if (output != null) nodeId = nodeId.substring("node_".length());
             }
-            if (output == null) {
-                return false;
-            }
+            if (output == null) return false;
             if (fieldPath.isBlank() || fieldPath.equals(".")) {
                 return right.equals(String.valueOf(output));
             }
@@ -147,37 +324,90 @@ public final class ConditionEvaluator {
                         fieldPath.startsWith(".") ? fieldPath.substring(1) : fieldPath);
                 return right.equals(val == null ? "null" : String.valueOf(val));
             }
-            // Field requested but output is not a map
             return false;
         }
 
-        return null;
+        // lastResult / lastResult.<field>
+        if (left.equals("lastResult") || left.startsWith("lastResult.")) {
+            Object v = ctx.getState("lastResult");
+            if (left.equals("lastResult")) {
+                return right.equals(v == null ? "null" : String.valueOf(v));
+            }
+            if (v instanceof Map<?, ?> map) {
+                Object val = resolvePath(map::get, left.substring("lastResult.".length()));
+                return right.equals(val == null ? "null" : String.valueOf(val));
+            }
+            return false;
+        }
+
+        // Unknown identifier: try workflow state, then node output.
+        Object v = ctx.getState(left);
+        if (v == null) v = ctx.getNodeOutput(left);
+        if (v != null) {
+            return right.equals(v == null ? "null" : String.valueOf(v));
+        }
+        return null; // unrecognized -> legacy fallback
     }
 
-    /**
-     * Resolves a dotted path through nested maps. {@code a.b.c} walks
-     * {@code get("a") -> get("b") -> get("c")}. A missing segment yields
-     * {@code null}.
-     */
-    private static Object resolvePath(Function<String, Object> get, String dottedPath) {
-        if (dottedPath == null || dottedPath.isBlank()) {
+    /* ================================================================= */
+    /* Resolve path                                                      */
+    /* ================================================================= */
+
+    /** Resolves a bare identifier against the context (state, then node output). */
+    private static Object resolveBare(String name, WorkflowContext ctx) {
+        if (ctx == null || name == null) return null;
+        name = name.trim();
+        if (name.equals("status") || name.equals("lastStatus")) return ctx.getState("lastStatus");
+        if (name.equals("outcome") || name.equals("lastOutcome")) {
+            Object v = ctx.getState("lastOutcome");
+            return v == null ? ctx.getState("lastStatus") : v;
+        }
+        if (name.startsWith("state.")) {
+            return resolvePath(ctx::getState, name.substring("state.".length()));
+        }
+        if (name.contains(".output")) {
+            int idx = name.indexOf(".output");
+            String nodeId = name.substring(0, idx).trim();
+            String fieldPath = name.substring(idx + ".output".length());
+            Object output = ctx.getNodeOutput(nodeId);
+            if (output == null && nodeId.startsWith("node_")) {
+                output = ctx.getNodeOutput(nodeId.substring("node_".length()));
+            }
+            if (output == null) return null;
+            if (fieldPath.isBlank() || fieldPath.equals(".")) return output;
+            if (output instanceof Map<?, ?> m) {
+                return resolvePath(((Map<String, Object>) m)::get,
+                        fieldPath.startsWith(".") ? fieldPath.substring(1) : fieldPath);
+            }
             return null;
         }
+        // default: workflow state
+        Object v = ctx.getState(name);
+        if (v == null) v = ctx.getNodeOutput(name);
+        return v;
+    }
+
+    private static boolean isTruthy(Object v) {
+        if (v == null) return false;
+        if (v instanceof Boolean b) return b;
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || s.equalsIgnoreCase("null") || s.equalsIgnoreCase("false") || s.equals("0")) return false;
+        return true;
+    }
+
+    private static Object resolvePath(Function<String, Object> get, String dottedPath) {
+        if (dottedPath == null || dottedPath.isBlank()) return null;
         Object current = null;
         String[] segments = dottedPath.split("\\.");
         for (int i = 0; i < segments.length; i++) {
             current = (i == 0) ? get.apply(segments[i]) : next(current, segments[i]);
-            if (current == null) {
-                return null;
-            }
+            if (current == null) return null;
         }
         return current;
     }
 
     private static Object next(Object current, String segment) {
-        if (current instanceof Map<?, ?> map) {
-            return map.get(segment);
-        }
+        if (current instanceof Map<?, ?> map) return map.get(segment);
         return null;
     }
 }

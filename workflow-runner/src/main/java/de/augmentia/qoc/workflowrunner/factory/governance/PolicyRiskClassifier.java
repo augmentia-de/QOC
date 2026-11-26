@@ -80,29 +80,36 @@ public final class PolicyRiskClassifier implements de.augmentia.qoc.workflowrunn
             List<String> approvers = policy.riskClassification().approvalRouting()
                     .getOrDefault(riskTier, List.of());
 
+            boolean hitlRequired = "HIGH_RISK".equals(riskTier) || !triggeredRules.isEmpty();
             Map<String, Object> structured = new LinkedHashMap<>();
+            structured.put("status", "CLASSIFIED");
             structured.put("final_risk_tier", riskTier);
+            structured.put("hitl_required", hitlRequired);
             structured.put("required_approver_roles", approvers);
-            structured.put("triggered_rules", List.of());
+            structured.put("triggered_rules", new ArrayList<>(triggeredRules));
             structured.put("diagnostics", diagnostics);
 
             de.augmentia.qoc.workflowrunner.runner.WorkflowContext ctxLocal = ctx;
             ctxLocal.setNodeOutput(node.id(), structured);
+            ctxLocal.setState("hitl_required", hitlRequired);
 
             de.augmentia.qoc.workflowrunner.model.GlobalStatus gs =
                     "HIGH_RISK".equals(riskTier) ? de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED
                             : de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS;
-            return new NodeResult(riskTier, structured, null, NodeResult.Status.COMPLETED,
+            return new NodeResult("CLASSIFIED", structured, null, NodeResult.Status.COMPLETED,
                     null, null, de.augmentia.oc.engine.core.model.TokenCount.zero(), gs, null, "");
         } catch (RuntimeException e) {
             diagnostics.add("classifier error: " + e.getMessage());
             Map<String, Object> structured = new LinkedHashMap<>();
+            structured.put("status", "CLASSIFIED");
             structured.put("final_risk_tier", "MEDIUM_RISK");
+            structured.put("hitl_required", false);
             structured.put("required_approver_roles", List.of());
             structured.put("triggered_rules", List.of());
             structured.put("diagnostics", diagnostics);
             ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("MEDIUM_RISK", structured, null, NodeResult.Status.COMPLETED,
+            ctx.setState("hitl_required", false);
+            return new NodeResult("CLASSIFIED", structured, null, NodeResult.Status.COMPLETED,
                     null, null, de.augmentia.oc.engine.core.model.TokenCount.zero(),
                     de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS, null, "");
         }

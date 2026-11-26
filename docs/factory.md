@@ -17,7 +17,7 @@ Diese Übersicht wird ergänzt durch die prüfbare Spec-Reihe
 | [02](factory-spec/02-session-engine.md) | Sessions, Journal, Tools, Permissions |
 | [03](factory-spec/03-workflow-engine.md) | Graph-Modell, Executor, Recovery |
 | [04](factory-spec/04-factory-and-terms.md) | Einordnung, Namenssystem, Workflows |
-| [05](factory-spec/05-workflow-overview.md) | 30 Nodes, 51 Edges, 6 Phasen |
+| [05](factory-spec/05-workflow-overview.md) | 31 Nodes, 54 Edges, 6 Phasen |
 | [06](factory-spec/06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails |
 | [07](factory-spec/07-handoff-formats.md) | Envelope + Handoff-Schemas |
 | [08](factory-spec/08-deterministic-nodes.md) | Node-Katalog mit I/O und Exit-Codes |
@@ -157,7 +157,7 @@ Alle Schritte laufen als QOC-Workflow (`wf_greenfield_01_14`), gesteuert durch
 einen Graphen aus Nodes, Edges und Conditions. LLM-Agenten arbeiten nur
 **innerhalb** der Agent-Nodes; Routing, Branching und Gates sind deterministisch.
 
-### 5. Workflow-Übersicht (30 Nodes, 51 Edges)
+### 5. Workflow-Übersicht (31 Nodes, 54 Edges)
 
 #### 5.1 Phase 0: Intake & Analyse
 

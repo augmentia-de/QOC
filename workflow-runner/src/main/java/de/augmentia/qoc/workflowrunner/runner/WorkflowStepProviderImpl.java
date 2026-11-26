@@ -183,6 +183,23 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
             Object output = (result.structured() != null && !result.structured().isEmpty())
                     ? WorkflowValues.canonical(result.structured())
                     : result.text();
+            // Unify status/outcome: if a node/agent emits "outcome" but no
+            // "status", mirror outcome into status so edge conditions of the
+            // form `status == 'X'` resolve against the actual result.
+            if (output instanceof Map<?, ?> m) {
+                Map<String, Object> mm = (Map<String, Object>) output;
+                if (!mm.containsKey("status") && mm.containsKey("outcome")) {
+                    mm.put("status", mm.get("outcome"));
+                }
+                if (!mm.containsKey("outcome") && mm.containsKey("status")) {
+                    mm.put("outcome", mm.get("status"));
+                }
+                // Gate nodes emit gate_status; mirror into status/outcome for routing.
+                if (!mm.containsKey("status") && mm.containsKey("gate_status")) {
+                    mm.put("status", mm.get("gate_status"));
+                    if (!mm.containsKey("outcome")) mm.put("outcome", mm.get("gate_status"));
+                }
+            }
 
             // Envelope handoff validation (Plan 0.3): a node that emits a full
             // workflow envelope (it declares schema_version/workflow_type) must
@@ -195,16 +212,22 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
 
             ctx.setNodeOutput(nodeId, output);
             ctx.setState("lastResult", result.text());
-            if (result.structured() != null && result.structured().containsKey("status")) {
-                ctx.setState("lastStatus", result.structured().get("status"));
-            } else if (result.text() != null) {
-                java.util.regex.Matcher m = java.util.regex.Pattern
-                        .compile("(?i)status\\s*:\\s*([A-Za-z_]+)")
-                        .matcher(result.text());
-                if (m.find()) {
-                    ctx.setState("lastStatus", m.group(1).toUpperCase(java.util.Locale.ROOT));
-                }
+            Object statusVal = null;
+            Object outcomeVal = null;
+            if (result.structured() != null) {
+                if (result.structured().containsKey("status")) statusVal = result.structured().get("status");
+                if (result.structured().containsKey("outcome")) outcomeVal = result.structured().get("outcome");
             }
+            if (statusVal == null) statusVal = outcomeVal;
+            if (statusVal == null && result.text() != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?i)(?:status|outcome)\\s*:\\s*([A-Za-z_]+)")
+                        .matcher(result.text());
+                if (m.find()) statusVal = m.group(1).toUpperCase(java.util.Locale.ROOT);
+            }
+            if (statusVal != null) ctx.setState("lastStatus", statusVal);
+            if (outcomeVal != null) ctx.setState("lastOutcome", outcomeVal);
+            else if (statusVal != null) ctx.setState("lastOutcome", statusVal);
             ctx.setCurrentNodeId(nodeId);
             if (policyGate != null) policyGate.recordSuccess(ctx);
 

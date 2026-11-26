@@ -1,6 +1,6 @@
 # QOC Software Factory — Gesamtdokumentation (konsolidiert)
 
-> **Generiert:** 2026-11-26 13:35 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
+> **Generiert:** 2026-11-26 15:32 · **Quelle:** die 18 Einzeldateien in `docs/factory-spec/`
 > **Regel:** Diese Datei ist ein Build-Artefakt. Änderungen immer in den Einzeldateien vornehmen und `python3 build-complete.py` erneut ausführen.
 
 ## Inhalt
@@ -72,7 +72,7 @@ explizit ausgewiesen.
 
 | Nr. | Datei | Thema | Primärquelle |
 |---|---|---|---|
-| 05 | [05-workflow-overview.md](05-workflow-overview.md) | 30 Nodes, 51 Edges, 6 Phasen | `qoc-config/wf_greenfield_01_14.json` |
+| 05 | [05-workflow-overview.md](05-workflow-overview.md) | 31 Nodes, 54 Edges, 6 Phasen | `qoc-config/wf_greenfield_01_14.json` |
 | 06 | [06-agent-definitions.md](06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails | `qoc-config/agents/*.json` |
 | 07 | [07-handoff-formats.md](07-handoff-formats.md) | Envelope + 4 Handoff-Typen | `qoc-config/schemas/*.json`, `factory/*` |
 | 08 | [08-deterministic-nodes.md](08-deterministic-nodes.md) | Node-Katalog mit I/O und Exit-Codes | `factory/**`, Registries |
@@ -169,7 +169,7 @@ explizit ausgewiesen.
 | Agenten dokumentiert | 12 + 2 Baseline |
 | Fehlercodes | 11 |
 | Statuswerte | 11 |
-| Graph-Edges | 51 |
+| Graph-Edges | 54 |
 | Getestete Klassen (Runner) | 62 |
 
 ### Konsolidierte Fassung
@@ -1055,7 +1055,7 @@ Spiegel: `qoc-config/policies/error_catalog.yaml`.
 | Datei | Nodes | Edges | Status |
 |---|---|---|---|
 | `wf_greenfield.json` | 16 | 19 | draft |
-| `wf_greenfield_01_14.json` | **30** | **51** | draft |
+| `wf_greenfield_01_14.json` | **31** | **54** | draft |
 | `wf_greenfield_01…14_*.json` | je 2–8 | je 1–7 | draft |
 
 **Zweck:** Service von Spec bis PR.
@@ -1116,7 +1116,7 @@ Vorschläge (Diffs, Pläne); die Engine entscheidet.
 
 | Baustein | Nachweis |
 |---|---|
-| 30/51-Greenfield-Graph | `wf_greenfield_01_14.json` |
+| 31/54-Greenfield-Graph | `wf_greenfield_01_14.json` |
 | 12 Agenten | `qoc-config/agents/` |
 | 15 deterministische Nodes + 6 Gates | `factory/**` |
 | Status-/Fehlermodell | `GlobalStatus`, `ErrorCode` |
@@ -1459,7 +1459,7 @@ flowchart TD
 | `n_fast_probe` | nur `node_gate_compile_and_unit` | zusätzlich Test-Integrity | [13](13-subworkflows.md) |
 | `n_tests`-Subworkflow | 5 Agent-Nodes, keine Guarded-Patch-Zwischenstufe | `agent_test_writer → guarded patch_applier → smell-check` | [13](13-subworkflows.md) §4 |
 | `n_increment_dispatcher` | liefert bei „keine offenen Inkremente" weiterhin `DISPATCHED` mit leerer ID | eigener `ALL_COMPLETED`-Status | [08](08-deterministic-nodes.md) §5 |
-| 30 Nodes / 51 Edges | im File vorhanden | — | diese Datei |
+| 31 Nodes / 54 Edges | im File vorhanden | — | diese Datei |
 
 ### 7. Minimalbeispiel: Workflow starten
 
@@ -4285,7 +4285,7 @@ qoc-config/
 │   ├── sub_test_authoring.json
 │   └── sub_verification_cascade.json
 ├── *.json                     # Legacy: Step-Workflows + Combined (Root)
-│   ├── wf_greenfield_01_14.json     # Combined (30/51) — AKTIV
+│   ├── wf_greenfield_01_14.json     # Combined (31/54) — AKTIV
 │   ├── wf_greenfield_01…14_*.json   # Einzelschritte
 │   ├── sub_test_authoring.json      # Duplikat von workflows/
 │   └── sub_verification_cascade.json# Duplikat von workflows/
@@ -4896,7 +4896,7 @@ Recovery-Edge unwirksam.
 
 | Assertion |
 |---|
-| 30 Nodes, 51 Edges |
+| 31 Nodes, 54 Edges |
 | Jede Node-ID eindeutig |
 | Jede Edge referenziert existierende Nodes |
 | Jeder `agentRef` existiert in `qoc-config/agents/` |

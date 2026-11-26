@@ -119,7 +119,7 @@
 
 | Assertion |
 |---|
-| 30 Nodes, 51 Edges |
+| 31 Nodes, 54 Edges |
 | Jede Node-ID eindeutig |
 | Jede Edge referenziert existierende Nodes |
 | Jeder `agentRef` existiert in `qoc-config/agents/` |

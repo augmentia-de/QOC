@@ -241,7 +241,7 @@ flowchart TD
 | `n_fast_probe` | nur `node_gate_compile_and_unit` | zusätzlich Test-Integrity | [13](13-subworkflows.md) |
 | `n_tests`-Subworkflow | 5 Agent-Nodes, keine Guarded-Patch-Zwischenstufe | `agent_test_writer → guarded patch_applier → smell-check` | [13](13-subworkflows.md) §4 |
 | `n_increment_dispatcher` | liefert bei „keine offenen Inkremente" weiterhin `DISPATCHED` mit leerer ID | eigener `ALL_COMPLETED`-Status | [08](08-deterministic-nodes.md) §5 |
-| 30 Nodes / 51 Edges | im File vorhanden | — | diese Datei |
+| 31 Nodes / 54 Edges | im File vorhanden | — | diese Datei |
 
 ## 7. Minimalbeispiel: Workflow starten
 
