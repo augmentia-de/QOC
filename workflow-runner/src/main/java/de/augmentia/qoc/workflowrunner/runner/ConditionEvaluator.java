@@ -1,6 +1,7 @@
 package de.augmentia.qoc.workflowrunner.runner;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -85,13 +86,19 @@ public final class ConditionEvaluator {
         String c = condition.trim();
         // Legacy string operators (no '=="/'!=''): delegate to the string form.
         if (!c.contains("==") && !c.contains("!=")) {
-            String ctxStr = ctx != null && ctx.getState("lastResult") != null
-                    ? ctx.getState("lastResult").toString() : "";
-            return matches(c, ctxStr);
+            int colon = c.indexOf(':');
+            String op = (colon < 0 ? c : c.substring(0, colon)).trim().toLowerCase();
+            if (java.util.Set.of("contains","notcontains","starts","equals","truthy","falsy").contains(op)) {
+                String ctxStr = ctx != null && ctx.getState("lastResult") != null
+                        ? ctx.getState("lastResult").toString() : "";
+                return matches(c, ctxStr);
+            }
+            // otherwise fall through to the boolean parser (bare identifier / !)
         }
         try {
             Parser p = new Parser(c, ctx);
             boolean result = p.parseExpr();
+            if (p.hasTrailingToken()) throw new ParseException("trailing tokens");
             LOG.debug("Condition '{}' -> {}", condition, result);
             return result;
         } catch (ParseException e) {
@@ -99,6 +106,33 @@ public final class ConditionEvaluator {
             String ctxStr = ctx != null && ctx.getState("lastResult") != null
                     ? ctx.getState("lastResult").toString() : "";
             return matches(condition, ctxStr);
+        }
+    }
+
+    /**
+     * Validates the syntax of a condition without evaluating it.
+     *
+     * @return an empty list when the condition is syntactically valid,
+     *         otherwise a list with one error message.
+     */
+    public static java.util.List<String> validateSyntax(String condition) {
+        if (condition == null || condition.isBlank()) {
+            return java.util.List.of();
+        }
+        String c = condition.trim();
+        // Legacy string operators (no '=='/'!=') are always accepted.
+        if (!c.contains("==") && !c.contains("!=")) {
+            return java.util.List.of();
+        }
+        try {
+            Parser vp = new Parser(c, null);
+            vp.parseExpr();
+            if (vp.hasTrailingToken()) throw new ParseException("trailing tokens");
+            return java.util.List.of();
+        } catch (ParseException e) {
+            return java.util.List.of("invalid condition syntax: " + e.getMessage());
+        } catch (RuntimeException e) {
+            return java.util.List.of("invalid condition: " + e.getMessage());
         }
     }
 
@@ -257,6 +291,8 @@ public final class ConditionEvaluator {
             }
             throw new ParseException("unexpected char '" + ch + "' at " + i);
         }
+
+        boolean hasTrailingToken() { return cur != null; }
 
         private void skipWs() {
             while (i < src.length() && Character.isWhitespace(src.charAt(i))) i++;

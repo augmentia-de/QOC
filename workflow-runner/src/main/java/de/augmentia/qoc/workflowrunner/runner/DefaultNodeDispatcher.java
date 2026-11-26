@@ -22,6 +22,7 @@ import de.augmentia.qoc.workflowrunner.factory.slicer.SpecCompletenessAndSlicer;
 import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery;
 import de.augmentia.qoc.workflowrunner.factory.contractvalidator.ContractValidator;
 import de.augmentia.qoc.workflowrunner.factory.incrementdispatcher.IncrementDispatcher;
+import de.augmentia.qoc.workflowrunner.factory.recovery.RecoveryApplier;
 import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
@@ -751,6 +752,50 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     public NodeResult handleIncrementDispatcher(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchIncrementDispatcher(node, ctx, input);
+    }
+
+    public NodeResult handleRecoveryApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return dispatchRecoveryApplier(node, ctx, input);
+    }
+
+    private NodeResult dispatchRecoveryApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
+        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> structured = new LinkedHashMap<>();
+        try {
+            Object parsed = tryParseJson(input);
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            // Merge node mcpArgs (recovery_count, max_recoveries, target_node)
+            inputData = new LinkedHashMap<>(inputData);
+            inputData.putAll(opts);
+            int maxRec = 2;
+            Object mr = opts.get("max_recoveries");
+            if (mr instanceof Number n) maxRec = n.intValue();
+            RecoveryApplier.Result result = new RecoveryApplier().apply(inputData, maxRec);
+
+            structured.put("status", result.status());
+            structured.put("outcome", result.outcome());
+            structured.put("recovery_count", result.recoveryCount());
+            structured.put("target_node", result.targetNode());
+            structured.put("mutated_increments", result.mutatedIncrements());
+            structured.put("deferred_requirements", result.deferredRequirements());
+            structured.put("rationale", result.rationale());
+            ctx.setState("recovery_count", result.recoveryCount());
+            ctx.setNodeOutput(node.id(), structured);
+
+            de.augmentia.qoc.workflowrunner.model.GlobalStatus gs = "NEEDS_HUMAN".equals(result.outcome())
+                    ? de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_APPROVAL : de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES;
+            return new NodeResult(result.outcome(), structured, null, NodeResult.Status.COMPLETED,
+                    null, null, de.augmentia.oc.engine.core.model.TokenCount.zero(), gs, null, "");
+        } catch (RuntimeException e) {
+            structured.put("status", "FAILED");
+            structured.put("outcome", "UNRECOVERABLE");
+            structured.put("rationale", e.getMessage());
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("UNRECOVERABLE", structured, null, NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE, null, "RECOVERY_FAILED");
+        }
     }
 
     NodeResult handleEnd(WorkflowDefinition.Node node, WorkflowDefinition def,

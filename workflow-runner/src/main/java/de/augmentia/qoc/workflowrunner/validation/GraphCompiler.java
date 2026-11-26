@@ -41,7 +41,8 @@ public class GraphCompiler {
             "shared_asset_discovery", "node_shared_asset_discovery",
             "openrewrite_executor", "node_openrewrite_executor",
             "contract_validator", "node_contract_validator",
-            "increment_dispatcher", "node_increment_dispatcher");
+            "increment_dispatcher", "node_increment_dispatcher",
+            "recovery_applier", "node_recovery_applier");
 
     /**
      * Registry supplied by the host. {@code null} means "not configured" and
@@ -161,6 +162,7 @@ public class GraphCompiler {
             if (!nodeById.containsKey(e.target())) {
                 errors.add("Edge target '" + e.target() + "' not found");
             }
+            checkCondition(e.source() + "->" + e.target(), "edge condition", e.condition(), nodeIds, errors);
             edges.add(e);
         }
 
@@ -341,6 +343,11 @@ public class GraphCompiler {
 
     private static void checkCondition(String nodeId, String field, String condition,
                                        Set<String> nodeIds, List<String> errors) {
+        if (condition == null || condition.isBlank()) return;
+        for (String problem : de.augmentia.qoc.workflowrunner.runner.ConditionEvaluator
+                .validateSyntax(condition)) {
+            errors.add("Node " + nodeId + " (" + field + "): " + problem);
+        }
         for (String problem : TemplateResolver.findConditionProblems(condition, nodeIds)) {
             errors.add("Node " + nodeId + " (" + field + "): " + problem);
         }
