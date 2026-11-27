@@ -885,7 +885,8 @@ public static record EngineConfig(
             boolean jsonOutput,
             de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> responseSchema,
             java.util.List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop,
-            String dataPolicyRules
+            String dataPolicyRules,
+            java.util.List<de.augmentia.oc.engine.core.model.Rule> permissions
     ) {
         public AgentConfig {
             if (name == null) name = "wf:default:1.0.0";
@@ -897,6 +898,7 @@ public static record EngineConfig(
             if (responseSchema == null) responseSchema = de.augmentia.oc.engine.core.model.Option.none();
             if (verifyOnStop == null) verifyOnStop = java.util.List.of();
             if (dataPolicyRules == null) dataPolicyRules = "";
+            if (permissions == null) permissions = java.util.List.of();
         }
         public AgentConfig(String name, String model, double temperature, int maxTokens, double topP,
                            String systemPrompt, java.util.List<String> tools,
@@ -904,7 +906,7 @@ public static record EngineConfig(
                            java.util.List<String> hooks, boolean jsonOutput,
                            de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> responseSchema) {
             this(name, model, temperature, maxTokens, topP, systemPrompt, tools, guardrailsInput,
-                    guardrailsOutput, hooks, jsonOutput, responseSchema, java.util.List.of(), "");
+                    guardrailsOutput, hooks, jsonOutput, responseSchema, java.util.List.of(), "", java.util.List.of());
         }
     }
 
@@ -1098,7 +1100,7 @@ public static record EngineConfig(
                             : new de.augmentia.oc.engine.runtime.context.AgentProfile(
                                     agentId,
                                     Option.some(buildSystemPromptWithVerify(resolved)),
-                                    10, java.util.List.of(), false, null,
+                                    10, resolved.permissions() == null ? java.util.List.of() : resolved.permissions(), false, null,
                                     resolved.verifyOnStop() == null ? java.util.List.of() : resolved.verifyOnStop());
 
             de.augmentia.oc.engine.core.contract.provider.ModelInfo model =

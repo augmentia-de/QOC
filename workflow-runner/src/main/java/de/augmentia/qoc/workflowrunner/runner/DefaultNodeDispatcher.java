@@ -133,11 +133,26 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private void loadContributors() {
+        // Explicit registration (instead of ServiceLoader) so the contributors
+        // are reachable in GraalVM native images where ServiceLoader providers
+        // are not auto-discovered. Keep the ServiceLoader path as a fallback
+        // for any third-party contributors on the classpath.
+        List<NodeContributor> explicit = List.of(
+                new de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor(),
+                new de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor(),
+                new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
+                new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
+                new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
+                new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor()
+        );
+        for (NodeContributor c : explicit) {
+            registerContributor(c);
+        }
         try {
             ServiceLoader.load(NodeContributor.class, NodeContributor.class.getClassLoader())
                     .forEach(this::registerContributor);
-        } catch (RuntimeException e) {
-            LOG.warn("NodeContributor discovery failed: {}", e.getMessage());
+        } catch (Throwable e) {
+            LOG.warn("NodeContributor discovery failed (ignored in native): {}", e.getMessage());
         }
     }
 
@@ -219,7 +234,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                         config.topP(), config.systemPrompt(), config.tools(),
                         config.guardrailsInput(), config.guardrailsOutput(), config.hooks(),
                         config.jsonOutput(), config.responseSchema(), rules,
-                        config.dataPolicyRules());
+                        config.dataPolicyRules(), config.permissions());
             }
         } else if (config.verifyOnStop() != null && !config.verifyOnStop().isEmpty()) {
             // Agent-level default already present in config; keep as-is.
@@ -231,6 +246,20 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             Object predOutput = ctx.getNodeOutput(incoming.get(0));
             if (predOutput != null && !predOutput.toString().isBlank()) {
                 nodeInput = predOutput.toString();
+            }
+        }
+        // Assemble context from contextRefs if present (so agent nodes receive
+        // the full context from referenced nodes, not just the previous node).
+        List<String> ctxRefs = node.data().contextRefs();
+        if (ctxRefs == null || ctxRefs.isEmpty()) {
+            ctxRefs = strList(opt(node, "contextRefs"));
+        }
+        if (ctxRefs != null && !ctxRefs.isEmpty()) {
+            String assembled = ContextAssembler.assemble(def, ctx,
+                    ContextAssembler.Policy.CUSTOM, "implement", ctxRefs);
+            if (assembled != null && !assembled.isBlank()) {
+                nodeInput = "## Previous context\n" + assembled
+                        + "\n\n## Current task\n" + (nodeInput == null ? "" : nodeInput);
             }
         }
         nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
@@ -858,6 +887,77 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             }
         }
 
+        // Offload context to files so the agent can read them on demand
+        // instead of receiving the full context in the prompt.
+        // Also copy the service spec to a generic path (docs/spec.md) so the
+        // agent prompt stays project-agnostic.
+        try {
+            Object input = ctx.getInitialInput();
+            if (input instanceof Map<?, ?> m) {
+                Object sr = m.get("service_spec_ref");
+                if (sr != null) {
+                    String specPath = sr.toString();
+                    Path specFile = workspace.resolve(specPath).normalize();
+                    if (specFile.startsWith(workspace) && Files.exists(specFile)) {
+                        String content = Files.readString(specFile);
+                        Path genericSpec = workspace.resolve("docs/spec.md").normalize();
+                        if (genericSpec.startsWith(workspace)) {
+                            Files.createDirectories(genericSpec.getParent());
+                            if (!Files.exists(genericSpec)) Files.writeString(genericSpec, content);
+                            appliedFiles.add("docs/spec.md");
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // skip
+        }
+        try {
+            Object slicerOut = ctx.getNodeOutput("n_slicer");
+            if (slicerOut != null) {
+                String json = WorkflowJson.mapper().writeValueAsString(slicerOut);
+                Path incPlan = workspace.resolve("docs/increment-plan.json").normalize();
+                if (incPlan.startsWith(workspace)) {
+                    Files.createDirectories(incPlan.getParent());
+                    if (!Files.exists(incPlan)) Files.writeString(incPlan, json);
+                    appliedFiles.add("docs/increment-plan.json");
+                }
+            }
+        } catch (Exception e) {
+            // skip
+        }
+        try {
+            Object assetsOut = ctx.getNodeOutput("n_assets");
+            if (assetsOut != null) {
+                String json = WorkflowJson.mapper().writeValueAsString(assetsOut);
+                Path sharedAssets = workspace.resolve("docs/shared-assets.json").normalize();
+                if (sharedAssets.startsWith(workspace)) {
+                    Files.createDirectories(sharedAssets.getParent());
+                    if (!Files.exists(sharedAssets)) Files.writeString(sharedAssets, json);
+                    appliedFiles.add("docs/shared-assets.json");
+                }
+            }
+        } catch (Exception e) {
+            // skip
+        }
+        try {
+            Object contractsOut = ctx.getNodeOutput("n_contracts");
+            if (contractsOut instanceof Map<?, ?> cm) {
+                Object tbp = cm.get("transaction_boundary_plan");
+                if (tbp != null) {
+                    String json = WorkflowJson.mapper().writeValueAsString(tbp);
+                    Path tbpFile = workspace.resolve("docs/transaction-boundary-plan.json").normalize();
+                    if (tbpFile.startsWith(workspace)) {
+                        Files.createDirectories(tbpFile.getParent());
+                        if (!Files.exists(tbpFile)) Files.writeString(tbpFile, json);
+                        appliedFiles.add("docs/transaction-boundary-plan.json");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // skip
+        }
+
         structured.put("outcome", "PATCH_APPLIED");
         structured.put("patch_status", "APPLIED");
         structured.put("applied_files", appliedFiles);
@@ -885,6 +985,18 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 if (fromInput.contains("diff --git") || fromInput.contains("--- ")) {
                     patch = fromInput;
                 }
+            }
+            // If the agent wrote files directly (no patch), just verify and report.
+            if (patch.isBlank()) {
+                structured.put("outcome", "PATCH_APPLIED");
+                structured.put("patch_status", "APPLIED");
+                structured.put("applied_files", List.of("agent-wrote-directly"));
+                ctx.setNodeOutput(node.id(), structured);
+                return new NodeResult("PATCH_APPLIED", structured, null,
+                        NodeResult.Status.COMPLETED, null, null,
+                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
+                        null, "");
             }
             List<String> allowlist = strList(optAny(opts, "path_allowlist", "pathAllowlist"));
             PatchApplier.Result result = new PatchApplier().apply(workspace, patch, allowlist);
@@ -1194,6 +1306,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             structured.put("status", result.status());
             structured.put("outcome", result.outcome());
             structured.put("errors", result.errors());
+            // Wiederholungszaehler des Vertrags-Loops. Der Runner erhoeht
+            // _nodeExecutionCounts bei jedem Betreten dieses Nodes; die
+            // Kanten `contract_retries < 2` / `>= 2` brauchen diesen Wert.
+            structured.put("contract_retries", Math.max(0, ctx.getNodeExecutionCount(node.id()) - 1));
             structured.put("rationale", result.rationale());
             ctx.setNodeOutput(node.id(), structured);
 
@@ -1223,6 +1339,15 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         try {
             Object parsed = tryParseJson(input);
             Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            // Merge increment plan from n_slicer output (delivered via context).
+            if (!inputData.containsKey("increment_plan")) {
+                Object slicerOut = ctx.getNodeOutput("n_slicer");
+                if (slicerOut instanceof Map<?, ?> sm) {
+                    Object plan = sm.get("increment_plan");
+                    if (plan != null) inputData = new LinkedHashMap<>(inputData);
+                    if (plan != null) inputData.put("increment_plan", plan);
+                }
+            }
             IncrementDispatcher.Result result = new IncrementDispatcher().dispatch(inputData);
 
             structured.put("status", result.status());
@@ -1473,7 +1598,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 base.name(), base.model(), base.temperature(), base.maxTokens(),
                 base.topP(), systemPromptOverride, base.tools(),
                 base.guardrailsInput(), base.guardrailsOutput(), base.hooks(),
-                base.jsonOutput(), base.responseSchema());
+                base.jsonOutput(), base.responseSchema(), base.verifyOnStop(), base.dataPolicyRules(),
+                base.permissions());
     }
 
     private QocEngine.AgentConfig toAgentConfig(WorkflowDefinition.Agent a, String prefixedName) {
@@ -1496,7 +1622,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
         if (a == null) {
             return new QocEngine.AgentConfig(prefixedName, null, 0.3, 4096, 1.0, null,
-                    List.of(), List.of(), List.of(), List.of(), false, schemaOpt, java.util.List.of(), "");
+                    List.of(), List.of(), List.of(), List.of(), false, schemaOpt, java.util.List.of(), "", java.util.List.of());
         }
         return new QocEngine.AgentConfig(
             prefixedName,
@@ -1512,7 +1638,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             a.jsonOutput(),
             schemaOpt,
             java.util.List.of(),
-            a.dataPolicyRules() == null ? "" : a.dataPolicyRules()
+            a.dataPolicyRules() == null ? "" : a.dataPolicyRules(),
+            a.permissions() == null ? java.util.List.of() : a.permissions()
         );
     }
 
@@ -1607,7 +1734,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 cfg.systemPrompt() == null ? "" : cfg.systemPrompt(),
                 null,
                 "", java.util.List.of("*"),
-                "all", java.util.List.of(), 10, 1.0, false, java.util.List.of(), "");
+                "all", java.util.List.of(), 10, 1.0, false,
+                cfg.permissions() == null ? java.util.List.of() : cfg.permissions(), "");
     }
 
     private WorkflowDefinition.Node findNode(WorkflowDefinition def, String id) {

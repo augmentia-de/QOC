@@ -739,8 +739,19 @@ const [openContributors, setOpenContributors] = useState(() => {
     }
   };
 
-  const resetAgentOverlayToRef = () => {
-    const a = getAgent(agentRef);
+  const resetAgentOverlayToRef = async () => {
+    let a = getAgent(agentRef);
+    if (!a) {
+      // Fall back to backend API (DB) when not in localStorage
+      try {
+        const { QocApi } = await import('./services/qocApi.ts');
+        const res = await QocApi.agents.get(agentRef);
+        if (res) {
+          a = res;
+          saveAgent(res);
+        }
+      } catch { /* keep */ }
+    }
     if (!a) return;
     updateSelected('customized', false);
     const form = agentToForm(a);

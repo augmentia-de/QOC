@@ -1,6 +1,6 @@
 # 16 — Blocker-Recovery: Diagnose, Zielbild, Umsetzungsplan
 
-> **Status:** In Arbeit — Phasen A–D teilweise umgesetzt (2026-11-26)
+> **Status:** Phasen A–D umgesetzt (2026-11-26); **U1–U9 geschlossen** (2026-11-27)
 > **Quelle der Wahrheit:**
 > [`docs/blocker-analysis.md`](../blocker-analysis.md),
 > [`docs/factory/systemweites_fehlerhandling_blocker_recovery.md`](../factory/systemweites_fehlerhandling_blocker_recovery.md),
@@ -105,6 +105,12 @@ Compiler/Test-Fixes gedacht und nicht in den Greenfield-Workflow verdrahtet.
 
 `n_increment_dispatcher` liefert `DISPATCHED` auch ohne offenes Inkrement;
 `all_increments_completed` wird nirgends deterministisch berechnet.
+
+> **Behoben (2026-11-27):** `n_increment_dispatcher` hat jetzt eine zweite
+> ausgehende Kante `outcome == 'ALL_COMPLETED' → end_success_with_changes`.
+> `handleSubworkflow` propagiert das Subworkflow-Ergebnis per
+> `mergeSubworkflowResult`; `n_tests`-Fehlerpfade prüfen
+> `n_tests.output.failed`.
 
 **Folge:** Der Build-Loop kann endlos weiterlaufen (bis Budget/Fingerprint).
 

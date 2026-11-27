@@ -1046,7 +1046,8 @@ commandLoader = new CommandLoader(workspacePath,
                                                 a.jsonOutput(),
                                                 schemaOpt,
                                                 java.util.List.of(),
-                                                a.dataPolicyRules() == null ? "" : a.dataPolicyRules());
+                                                a.dataPolicyRules() == null ? "" : a.dataPolicyRules(),
+                                                a.permissions() == null ? java.util.List.of() : a.permissions());
                                     }
                                 }
                             }
