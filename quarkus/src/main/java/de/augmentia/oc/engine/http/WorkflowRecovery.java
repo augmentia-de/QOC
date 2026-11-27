@@ -162,7 +162,10 @@ public class WorkflowRecovery {
                                         de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent agent =
                                                 mapper.readValue(json, de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent.class);
                                         if (agent != null && agent.id() != null && !agent.id().isBlank()) {
-                                            agentStore.save(agent.id(), agent);
+                                            // DB takes precedence: only import from file if not already in DB
+                                            if (agentStore.get(agent.id()) == null) {
+                                                agentStore.save(agent.id(), agent);
+                                            }
                                         }
                                     } catch (Exception e) {
                                         LOG.warnf("agent file import failed for %s: %s", f, e.getMessage());
