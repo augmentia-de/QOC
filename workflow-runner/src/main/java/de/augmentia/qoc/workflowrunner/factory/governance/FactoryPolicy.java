@@ -20,8 +20,46 @@ public record FactoryPolicy(
         PersistenceGates persistenceGates,
         ContractGates contractGates,
         SecurityGates securityGates,
-        RiskClassification riskClassification
+        RiskClassification riskClassification,
+        Technology technology
 ) {
+    public FactoryPolicy {
+        if (technology == null) technology = Technology.defaults();
+    }
+
+    public record Technology(String name, String buildTool, List<String> buildFiles,
+                             List<String> testSourceSets, String mainSourceSet, String langVersion,
+                             String archunitTest, List<String> secretScanPaths,
+                             Commands commands, GateToggles gates,
+                             String templateId, String promptConstraints) {
+        public Technology {
+            buildFiles = buildFiles == null ? List.of() : List.copyOf(buildFiles);
+            testSourceSets = testSourceSets == null ? List.of() : List.copyOf(testSourceSets);
+            secretScanPaths = secretScanPaths == null ? List.of() : List.copyOf(secretScanPaths);
+            if (commands == null) commands = new Commands("", "", "");
+            if (gates == null) gates = new GateToggles(false, false);
+            name = name == null ? "spring-boot-java" : name;
+            buildTool = buildTool == null ? "maven" : buildTool;
+            mainSourceSet = mainSourceSet == null ? "src/main/java" : mainSourceSet;
+            langVersion = langVersion == null ? "21" : langVersion;
+            archunitTest = archunitTest == null ? "ArchitectureTest" : archunitTest;
+            templateId = templateId == null ? "spring-boot-service" : templateId;
+            promptConstraints = promptConstraints == null ? "" : promptConstraints;
+        }
+
+        public record Commands(String test, String archunit, String migration) {}
+        public record GateToggles(boolean requireFlyway, boolean runArchunit) {}
+
+        public static Technology defaults() {
+            return new Technology("spring-boot-java", "maven",
+                    List.of("pom.xml"), List.of("src/test"), "src/main/java", "21",
+                    "ArchitectureTest", List.of("src", "pom.xml", "application.properties"),
+                    new Commands("mvn test", "mvn -q test -Dtest=ArchitectureTest",
+                            "mvn -q flyway:migrate -Dflyway.dryRunOutput"),
+                    new GateToggles(false, false), "spring-boot-service",
+                    "This project uses Spring Boot, JPA, Flyway and Kafka. Follow the existing package layout.");
+        }
+    }
 
     public record TestIntegrity(boolean forbidDeletingExistingTests, boolean forbidNewDisabledAnnotations,
                                 List<String> protectedBuildPaths, double minLineCoverageDelta) {
@@ -66,10 +104,28 @@ public record FactoryPolicy(
                 new RiskClassification(List.of(), Map.of(
                         "LOW_RISK", List.of("auto-merge-or-batch-review"),
                         "MEDIUM_RISK", List.of("team-developer"),
-                        "HIGH_RISK", List.of("senior-engineer", "domain-architect"))));
+                        "HIGH_RISK", List.of("senior-engineer", "domain-architect"))),
+                Technology.defaults());
     }
 
     public static FactoryPolicy load(FactoryData data) {
+        return load(data, null);
+    }
+
+    public static FactoryPolicy load(FactoryData data, String profileName) {
+        // Try profile-specific file first
+        if (profileName != null && !profileName.isBlank()) {
+            Optional<InputStream> profileIn = data.open("profiles", profileName + ".yaml", null);
+            if (profileIn.isPresent()) {
+                try (InputStream stream = profileIn.get()) {
+                    YAMLMapper mapper = new YAMLMapper();
+                    JsonNode root = mapper.readTree(stream);
+                    return parse(root);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        // Fall back to factory-policy.yaml
         Optional<InputStream> in = data.open("policies", "factory-policy.yaml", "/policies/factory-policy.yaml");
         if (in.isEmpty()) return defaults();
         try (InputStream stream = in.get()) {
@@ -130,7 +186,32 @@ public record FactoryPolicy(
                 });
             }
             RiskClassification riskClassification = new RiskClassification(triggers, routing);
-            return new FactoryPolicy(testIntegrity, codeQuality, persistenceGates, contractGates, securityGates, riskClassification);
+
+            // Technology profile
+            JsonNode tech = root.path("technology");
+            Technology technology = d.technology();
+            if (tech.isObject()) {
+                Technology.Commands commands = new Technology.Commands(
+                        tech.path("commands").path("test").asText(technology.commands().test()),
+                        tech.path("commands").path("archunit").asText(technology.commands().archunit()),
+                        tech.path("commands").path("migration").asText(technology.commands().migration()));
+                Technology.GateToggles gates = new Technology.GateToggles(
+                        tech.path("gates").path("require_flyway").asBoolean(technology.gates().requireFlyway()),
+                        tech.path("gates").path("run_archunit").asBoolean(technology.gates().runArchunit()));
+                technology = new Technology(
+                        tech.path("name").asText(technology.name()),
+                        tech.path("build_tool").asText(technology.buildTool()),
+                        readStringList(tech.path("build_files"), technology.buildFiles()),
+                        readStringList(tech.path("test_source_sets"), technology.testSourceSets()),
+                        tech.path("main_source_set").asText(technology.mainSourceSet()),
+                        tech.path("lang_version").asText(technology.langVersion()),
+                        tech.path("archunit_test").asText(technology.archunitTest()),
+                        readStringList(tech.path("secret_scan_paths"), technology.secretScanPaths()),
+                        commands, gates,
+                        tech.path("template_id").asText(technology.templateId()),
+                        tech.path("prompt_constraints").asText(technology.promptConstraints()));
+            }
+            return new FactoryPolicy(testIntegrity, codeQuality, persistenceGates, contractGates, securityGates, riskClassification, technology);
         } catch (Exception e) {
             return d;
         }

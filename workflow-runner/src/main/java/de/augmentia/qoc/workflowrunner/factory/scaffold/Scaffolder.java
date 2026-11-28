@@ -301,14 +301,10 @@ public final class Scaffolder {
         Path root = templateRoot.toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) return List.of();
         Path candidate = root.resolve(templateId).normalize();
-        Path templateDir;
-        if (Files.isDirectory(candidate) && candidate.startsWith(root)) {
-            templateDir = candidate;
-        } else if (hasDirectFiles(root)) {
-            templateDir = root;
-        } else {
-            return List.of();
+        if (!Files.isDirectory(candidate) || !candidate.startsWith(root)) {
+            return List.of(); // TEMPLATE_NOT_FOUND
         }
+        Path templateDir = candidate;
         try (Stream<Path> stream = Files.walk(templateDir)) {
             List<TemplateFile> files = new ArrayList<>();
             stream.filter(Files::isRegularFile).forEach(file -> {
@@ -323,14 +319,6 @@ public final class Scaffolder {
             return files;
         } catch (IOException e) {
             throw new IllegalStateException("cannot walk template directory " + templateDir + ": " + e.getMessage(), e);
-        }
-    }
-
-    private static boolean hasDirectFiles(Path directory) {
-        try (Stream<Path> stream = Files.list(directory)) {
-            return stream.anyMatch(Files::isRegularFile);
-        } catch (IOException e) {
-            return false;
         }
     }
 
