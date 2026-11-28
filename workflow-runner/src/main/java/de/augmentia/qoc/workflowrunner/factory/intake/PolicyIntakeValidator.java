@@ -64,8 +64,9 @@ public final class PolicyIntakeValidator {
 
         // Policy checks
         String workflowType = String.valueOf(jobDescriptor.get("workflow_type"));
-        if (!"GREENFIELD".equals(workflowType)) {
-            violations.add(Map.of("rule", "workflow_type", "message", "Only GREENFIELD supported"));
+        if (!"GREENFIELD".equals(workflowType) && !"BROWNFIELD_EXTENSION".equals(workflowType)
+                && !"MIGRATION".equals(workflowType)) {
+            violations.add(Map.of("rule", "workflow_type", "message", "Supported types: GREENFIELD, BROWNFIELD_EXTENSION, MIGRATION"));
         }
 
         String runtimeStack = String.valueOf(jobDescriptor.get("runtime_stack"));

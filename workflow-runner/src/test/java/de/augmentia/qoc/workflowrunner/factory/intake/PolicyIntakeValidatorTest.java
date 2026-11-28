@@ -46,7 +46,7 @@ class PolicyIntakeValidatorTest {
     void rejectedPolicyWrongWorkflowType() {
         Map<String, Object> job = Map.of(
             "job_id", "wf-001",
-            "workflow_type", "MIGRATION",
+            "workflow_type", "INVALID_TYPE",
             "target_repo", "https://example.com/repo",
             "target_branch", "main",
             "build_tool", "MAVEN",
