@@ -30,9 +30,13 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
             }
             String command = GateOptions.string(opts, "command", "build_command", "buildCommand");
             if (command.isBlank()) {
-                if (Files.isRegularFile(workspace.resolve("pom.xml"))) command = "mvn test";
-                else if (Files.isRegularFile(workspace.resolve("build.gradle")) || Files.isRegularFile(workspace.resolve("build.gradle.kts"))) command = "gradle test";
-                else command = "";
+                de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.Result build =
+                        de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.detect(workspace);
+                command = switch (build.kind()) {
+                    case MAVEN  -> "mvn test";
+                    case GRADLE -> build.wrapper() ? "./gradlew test" : "gradle test";
+                    case UNKNOWN -> "";
+                };
             }
             metrics.put("command", command);
             metrics.put("timeout_seconds", timeout);

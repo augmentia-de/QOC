@@ -129,9 +129,19 @@ public final class PatchApplier {
             return conflict("candidate_patch does not contain a recognisable unified diff path");
         }
 
+        List<String> protectedBuildPaths;
+        try {
+            de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                    de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                            de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+            protectedBuildPaths = policy.testIntegrity().protectedBuildPaths();
+        } catch (RuntimeException e) {
+            protectedBuildPaths = List.of("pom.xml", "**/pom.xml", "src/test/**/archunit/**");
+        }
+
         List<String> violations = new ArrayList<>();
         for (String path : touched) {
-            String problem = hardPolicyViolation(path);
+            String problem = hardPolicyViolation(path, protectedBuildPaths);
             if (problem != null) {
                 violations.add(path);
                 continue;
@@ -299,16 +309,17 @@ public final class PatchApplier {
     }
 
     /** Returns {@code null} when the path is allowed by the hard policy. */
-    private static String hardPolicyViolation(String path) {
+    private static String hardPolicyViolation(String path, List<String> protectedBuildPaths) {
         String lower = path.toLowerCase(Locale.ROOT);
         String[] segments = lower.split("/");
         for (String segment : segments) {
-            if ("pom.xml".equals(segment)) {
-                return "blocked build file: " + path;
-            }
             if (BLOCKED_DIRECTORIES.contains(segment)) {
                 return "blocked policy directory: " + path;
             }
+        }
+        // Check protected build paths from FactoryPolicy (config-driven)
+        if (matchesAnyProtectedBuildPath(protectedBuildPaths, path)) {
+            return "blocked build file: " + path;
         }
         String fileName = segments.length == 0 ? lower : segments[segments.length - 1];
         if (BLOCKED_FILE_NAMES.contains(fileName)) {
@@ -329,6 +340,23 @@ public final class PatchApplier {
             return "blocked CI policy path: " + path;
         }
         return null;
+    }
+
+    /** Glob-Match like java.nio.file.FileSystem.getPathMatcher. */
+    private static boolean matchesAnyProtectedBuildPath(List<String> globs, String path) {
+        if (globs == null || globs.isEmpty()) return false;
+        java.nio.file.Path candidate = java.nio.file.Path.of(path);
+        for (String glob : globs) {
+            if (glob == null || glob.isBlank()) continue;
+            try {
+                if (java.nio.file.FileSystems.getDefault().getPathMatcher("glob:" + glob).matches(candidate)) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // Invalid glob must not disable the guard.
+            }
+        }
+        return false;
     }
 
     /**

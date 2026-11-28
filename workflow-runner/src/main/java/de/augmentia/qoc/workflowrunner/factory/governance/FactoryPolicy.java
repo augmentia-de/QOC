@@ -58,7 +58,7 @@ public record FactoryPolicy(
 
     public static FactoryPolicy defaults() {
         return new FactoryPolicy(
-                new TestIntegrity(true, true, List.of("pom.xml", "**/pom.xml", "src/test/**/archunit/**"), -0.5),
+                new TestIntegrity(true, true, List.of("pom.xml", "**/pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle/wrapper/**", "gradle/libs.versions.toml", ".mvn/wrapper/**", "src/test/**/archunit/**"), -0.5),
                 new CodeQuality(5, 0, 2, true, 12),
                 new PersistenceGates(true, List.of("DROP TABLE", "DROP COLUMN", "TRUNCATE"), 5),
                 new ContractGates(true, "BACKWARD_TRANSITIVE", true),
