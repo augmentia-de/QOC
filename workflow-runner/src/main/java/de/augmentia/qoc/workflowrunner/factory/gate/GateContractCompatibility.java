@@ -18,7 +18,7 @@ public final class GateContractCompatibility implements de.augmentia.qoc.workflo
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_contract_compatibility";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();

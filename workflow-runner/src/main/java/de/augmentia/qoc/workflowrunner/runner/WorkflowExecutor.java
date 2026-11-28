@@ -123,6 +123,10 @@ public class WorkflowExecutor {
     }
 
     public WorkflowExecution executeRun(WorkflowDefinition def, String input, de.augmentia.oc.engine.core.model.Principal principal) {
+        return executeRun(def, input, principal, null);
+    }
+
+    public WorkflowExecution executeRun(WorkflowDefinition def, String input, de.augmentia.oc.engine.core.model.Principal principal, WorkflowContext providedContext) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         String workflowId = def.id();
         if (workflowId == null || workflowId.isBlank()) {
@@ -150,7 +154,7 @@ public class WorkflowExecutor {
                 engine.stores().journal(), session, runId, engine.clock(), ownerId);
 
         String context = input == null ? "" : input;
-        WorkflowContext ctx = new WorkflowContext();
+        WorkflowContext ctx = (providedContext != null) ? providedContext : new WorkflowContext();
         ctx.setInitialPrompt(context);
         ctx.setState("lastResult", context);
 

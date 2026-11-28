@@ -22,7 +22,7 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_test_integrity";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();

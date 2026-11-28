@@ -18,7 +18,7 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_architecture_and_quality";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();

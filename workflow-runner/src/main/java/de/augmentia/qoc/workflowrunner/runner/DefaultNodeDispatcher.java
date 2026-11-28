@@ -417,8 +417,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         SUBWORKFLOW_DEPTH.set(previousDepth + 1);
         try {
             WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore);
-            WorkflowExecution execution = executor.executeRun(
-                    expanded, input == null ? "" : input, principal);
+        Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
+        WorkflowContext subCtx = WorkflowContext.defaultsWithOverrides(nodeOpts);
+        WorkflowExecution execution = executor.executeRun(
+                expanded, input == null ? "" : input, principal, subCtx);
             Map<String, Object> structured = new java.util.LinkedHashMap<>();
             structured.put("subworkflow", ref);
             structured.put("runId", execution.runId());
@@ -1371,6 +1373,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private static Map<String, Object> mcpOptions(WorkflowDefinition.Node node, String input) {
+        return mcpOptions(node, input, null);
+    }
+
+    private static Map<String, Object> mcpOptions(WorkflowDefinition.Node node, String input, WorkflowContext ctx) {
         Map<String, Object> options = new LinkedHashMap<>();
         Object parsed = tryParseJson(input);
         if (parsed instanceof Map<?, ?> map) {
@@ -1380,6 +1386,16 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 }
             }
         }
+        // Priority 2: overrides from parent workflow
+        if (ctx != null) {
+            Object overrides = ctx.getState("_mcpOverrides");
+            if (overrides instanceof Map<?, ?> om) {
+                for (Map.Entry<?, ?> e : om.entrySet()) {
+                    if (e.getKey() != null) options.put(String.valueOf(e.getKey()), e.getValue());
+                }
+            }
+        }
+        // Priority 1: node-specific mcpArgs
         if (node != null && node.data() != null && node.data().mcpArgs() != null) {
             options.putAll(node.data().mcpArgs());
         }

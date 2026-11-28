@@ -18,7 +18,7 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_compile_and_unit";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
@@ -30,13 +30,21 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
             }
             String command = GateOptions.string(opts, "command", "build_command", "buildCommand");
             if (command.isBlank()) {
-                de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.Result build =
-                        de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.detect(workspace);
-                command = switch (build.kind()) {
-                    case MAVEN  -> "mvn test";
-                    case GRADLE -> build.wrapper() ? "./gradlew test" : "gradle test";
-                    case UNKNOWN -> "";
-                };
+                de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                        de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                                de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+                String profileCmd = policy.technology().commands().test();
+                if (!profileCmd.isBlank()) {
+                    command = profileCmd;
+                } else {
+                    de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.Result build =
+                            de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.detect(workspace);
+                    command = switch (build.kind()) {
+                        case MAVEN  -> "mvn test";
+                        case GRADLE -> build.wrapper() ? "./gradlew test" : "gradle test";
+                        case UNKNOWN -> "";
+                    };
+                }
             }
             metrics.put("command", command);
             metrics.put("timeout_seconds", timeout);

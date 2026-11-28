@@ -18,7 +18,7 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_persistence_and_integration";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
@@ -35,8 +35,23 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
             if (GateOptions.string(opts, "require_flyway_or_liquibase_dry_run", "requireFlyway").isBlank() == false) {
                 flywayRequired = GateOptions.boolValue(opts, "require_flyway_or_liquibase_dry_run", flywayRequired);
             }
-            if (flywayCommand.isBlank() && flywayRequired && Files.isDirectory(workspace.resolve("src/main/resources/db/migration"))) {
-                flywayCommand = "mvn -q flyway:migrate -Dflyway.dryRunOutput";
+            // Phase 1.3: fail-closed — ask FactoryPolicy instead of checking directory existence.
+            // If flyway is required and migration is expected but no command configured, fail.
+            de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                    de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                            de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+            boolean migrationExpected = policy.technology().gates().requireFlyway()
+                    || Files.isDirectory(workspace.resolve("src/main/resources/db/migration"));
+            if (flywayCommand.isBlank() && flywayRequired && migrationExpected) {
+                String profileCmd = policy.technology().commands().migration();
+                if (!profileCmd.isBlank()) {
+                    flywayCommand = profileCmd;
+                }
+            }
+            if (flywayCommand.isBlank() && flywayRequired && migrationExpected) {
+                diagnostics.add("persistence gate requires migration command but none configured");
+                return GateSupport.fail(node, ctx, gate, "FAIL_NO_MIGRATION_COMMAND", "schema_migration",
+                        diagnostics, metrics, ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
             }
             metrics.put("flyway_command", flywayCommand);
             if (!flywayCommand.isBlank()) {

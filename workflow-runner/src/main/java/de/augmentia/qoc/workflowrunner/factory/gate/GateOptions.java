@@ -2,6 +2,7 @@ package de.augmentia.qoc.workflowrunner.factory.gate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.runner.WorkflowContext;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
 
 import java.nio.file.Path;
@@ -23,6 +24,10 @@ public final class GateOptions {
 
     /** Merges the input JSON and the node's mcpArgs into one option map. */
     public static Map<String, Object> from(WorkflowDefinition.Node node, String input) {
+        return from(node, input, null);
+    }
+
+    public static Map<String, Object> from(WorkflowDefinition.Node node, String input, WorkflowContext ctx) {
         Map<String, Object> options = new LinkedHashMap<>();
         Object parsed = tryParseJson(input);
         if (parsed instanceof Map<?, ?> map) {
@@ -32,6 +37,16 @@ public final class GateOptions {
                 }
             }
         }
+        // Priority 2: overrides from parent workflow (passed via _mcpOverrides)
+        if (ctx != null) {
+            Object overrides = ctx.getState("_mcpOverrides");
+            if (overrides instanceof Map<?, ?> om) {
+                for (Map.Entry<?, ?> e : om.entrySet()) {
+                    if (e.getKey() != null) options.put(String.valueOf(e.getKey()), e.getValue());
+                }
+            }
+        }
+        // Priority 1: node-specific mcpArgs (highest priority)
         if (node != null && node.data() != null && node.data().mcpArgs() != null) {
             options.putAll(node.data().mcpArgs());
         }

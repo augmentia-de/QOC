@@ -19,7 +19,7 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
-        Map<String, Object> opts = GateOptions.from(node, input);
+        Map<String, Object> opts = GateOptions.from(node, input, ctx);
         String gate = "gate_security_supply_chain";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
@@ -28,7 +28,13 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
 
             // Secret scan.
             List<String> scanRoots = GateOptions.stringList(opts, "secret_scan_paths", "secretScanPaths");
-            if (scanRoots.isEmpty()) scanRoots = List.of("src", ".", "pom.xml", "application.properties");
+            if (scanRoots.isEmpty()) {
+                de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                        de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                                de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+                scanRoots = policy.technology().secretScanPaths();
+                if (scanRoots.isEmpty()) scanRoots = List.of("src");
+            }
             List<SecretScanner.Finding> findings = SecretScanner.scan(workspace, scanRoots);
             metrics.put("secret_findings", findings.size());
             for (SecretScanner.Finding f : findings) {
