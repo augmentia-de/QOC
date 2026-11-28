@@ -23,6 +23,7 @@
 set -euo pipefail
 
 # Defaults
+WORKFLOW_TYPE="greenfield"
 TEMPLATE_ID="spring-boot-service"
 SERVICE_NAME="my-service"
 BASE_PACKAGE="com.example.service"
@@ -35,6 +36,7 @@ BOM_VERSIONS='{"java_version":"21","archunit_version":"1.3.0"}'
 # Parse arguments
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --workflow-type) WORKFLOW_TYPE="$2"; shift 2 ;;
     --template-id) TEMPLATE_ID="$2"; shift 2 ;;
     --service-name) SERVICE_NAME="$2"; shift 2 ;;
     --base-package) BASE_PACKAGE="$2"; shift 2 ;;
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: $0 [options]"
       echo ""
       echo "Options:"
+      echo "  --workflow-type TYPE   Workflow type: greenfield (default), brownfield_extension, migration"
       echo "  --template-id ID       Template to use (default: spring-boot-service)"
       echo "  --service-name NAME    Service name (default: my-service)"
       echo "  --base-package PKG     Base Java package (default: com.example.service)"
@@ -55,6 +58,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --build-command CMD    Build command (default: mvn test)"
       echo "  --bom-versions JSON    BOM versions JSON (default: {java_version:21, archunit_version:1.3.0})"
       echo "  --output PATH          Output workflow file (default: ./wf_greenfield_custom.json)"
+      echo ""
+      echo "Available workflows:"
+      ls "$SCRIPT_DIR/qoc-config/"wf_*.json 2>/dev/null | xargs -n1 basename 2>/dev/null || echo "  (none)"
       echo ""
       echo "Available templates:"
       ls "$TEMPLATE_ROOT" 2>/dev/null || echo "  (none found)"
@@ -74,7 +80,22 @@ fi
 
 # Read the template workflow
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEMPLATE_WF="$SCRIPT_DIR/qoc-config/wf_greenfield.json"
+# Workflows are in the sibling qoc-config directory
+QOC_CONFIG_DIR="$(cd "$SCRIPT_DIR/../qoc-config" && pwd)"
+# Check both root and workflows/ subdirectory
+if [[ -f "$QOC_CONFIG_DIR/wf_${WORKFLOW_TYPE}.json" ]]; then
+  TEMPLATE_WF="$QOC_CONFIG_DIR/wf_${WORKFLOW_TYPE}.json"
+elif [[ -f "$QOC_CONFIG_DIR/workflows/wf_${WORKFLOW_TYPE}.json" ]]; then
+  TEMPLATE_WF="$QOC_CONFIG_DIR/workflows/wf_${WORKFLOW_TYPE}.json"
+else
+  TEMPLATE_WF="$QOC_CONFIG_DIR/wf_${WORKFLOW_TYPE}.json"
+fi
+if [[ ! -f "$TEMPLATE_WF" ]]; then
+  echo "ERROR: Workflow template not found: $TEMPLATE_WF"
+  echo "Available workflows:"
+  ls "$SCRIPT_DIR/qoc-config/"*.json 2>/dev/null | xargs -n1 basename 2>/dev/null || echo "  (none)"
+  exit 1
+fi
 
 if [[ ! -f "$TEMPLATE_WF" ]]; then
   echo "ERROR: Template workflow not found: $TEMPLATE_WF"
