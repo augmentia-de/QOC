@@ -45,6 +45,20 @@ export ENGINE_PERMISSION_DEFAULT="allow-all"
 export ENGINE_PERMISSION_ASK_MODE="interactive"
 # This host lacks unprivileged user namespaces, so bwrap cannot run.
 export ENGINE_SHELL_SANDBOX_ENABLED="false"
+
+# Enable all optional addons/tools for host runs
+export ENGINE_ADDON_WEB_ENABLED="true"
+export ENGINE_WORKTREE_ENABLED="true"
+export ENGINE_MEMORY_ENABLED="true"
+export ENGINE_EMAIL_ENABLED="true"
+export ENGINE_ADDON_SKILLS_ENABLED="true"
+export ENGINE_ADDON_AGENT_AUTHORING_ENABLED="true"
+export ENGINE_ADDON_QUESTION_ENABLED="true"
+export ENGINE_ADDON_MCP_ENABLED="true"
+export ENGINE_ADDON_SESSIONS_ENABLED="true"
+export ENGINE_PROVENANCE_ENABLED="true"
+export ENGINE_DECISION_ENABLED="true"
+export ENGINE_DATAPOLICY_ENABLED="true"
 export ENGINE_LOG_JSON=false
 export MAVEN_CONFIG="${MAVEN_CONFIG:-$HOME/.m2}"
 export MAVEN_OPTS="${MAVEN_OPTS:--Duser.home=$HOME}"
