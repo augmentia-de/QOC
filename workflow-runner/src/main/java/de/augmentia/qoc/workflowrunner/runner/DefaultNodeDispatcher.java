@@ -133,21 +133,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private void loadContributors() {
-        // Explicit registration (instead of ServiceLoader) so the contributors
-        // are reachable in GraalVM native images where ServiceLoader providers
-        // are not auto-discovered. Keep the ServiceLoader path as a fallback
-        // for any third-party contributors on the classpath.
-        List<NodeContributor> explicit = List.of(
-                new de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor()
-        );
-        for (NodeContributor c : explicit) {
-            registerContributor(c);
-        }
+        // ServiceLoader discovery — factory contributors are loaded from
+        // workflow-runner-factory (or any other module on the classpath).
+        // If workflow-runner-factory is not on the classpath, factory nodes
+        // are not available (graceful degradation).
         try {
             ServiceLoader.load(NodeContributor.class, NodeContributor.class.getClassLoader())
                     .forEach(this::registerContributor);
