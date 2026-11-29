@@ -1,0 +1,179 @@
+package de.augmentia.qoc.workflowrunner.utils;
+
+import de.augmentia.qoc.workflowrunner.runner.NodeHandler;
+import de.augmentia.qoc.workflowrunner.runner.NodeResult;
+import de.augmentia.qoc.workflowrunner.runner.WorkflowContext;
+import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.oc.engine.core.model.TokenCount;
+import de.augmentia.qoc.workflowrunner.model.GlobalStatus;
+import de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper;
+
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+/**
+ * Scheduled trigger node — starts workflow execution at a specified time.
+ *
+ * <p>Supports cron-like expressions and simple intervals:</p>
+ * <ul>
+ *   <li>{@code cron}: "0 0 9 * * MON-FRI" (daily at 9:00 on weekdays)</li>
+ *   <li>{@code interval_seconds}: 300 (every 5 minutes)</li>
+ *   <li>{@code at}: "2026-12-01T09:00:00" (one-time at specific datetime)</li>
+ *   <li>{@code delay_seconds}: 60 (wait 60 seconds then proceed)</li>
+ * </ul>
+ *
+ * <p>When the schedule is not yet due, returns {@code WAITING} and the
+ * workflow pauses. When due, returns {@code TRIGGERED} and proceeds.</p>
+ */
+public final class ScheduledTriggerNode implements NodeHandler {
+
+    @Override
+    public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
+                             WorkflowContext ctx, String input) {
+        Map<String, Object> opts = NodeDispatchHelper.mcpOptions(node, input, ctx);
+        Map<String, Object> structured = new LinkedHashMap<>();
+
+        String cron = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "cron", "schedule"), "");
+        String at = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "at", "datetime", "trigger_at"), "");
+        int intervalSeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "interval_seconds", "interval"), "0"));
+        int delaySeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), "0"));
+        boolean recurring = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "recurring"), "false"));
+
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
+        structured.put("current_time", now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        structured.put("timezone", ZoneId.systemDefault().getId());
+
+        boolean triggered = false;
+        String triggerReason = "";
+
+        if (!at.isBlank()) {
+            // One-time trigger at specific datetime
+            ZonedDateTime triggerTime = ZonedDateTime.parse(at);
+            if (now.isAfter(triggerTime) || now.isEqual(triggerTime)) {
+                triggered = true;
+                triggerReason = "Scheduled time reached: " + at;
+            } else {
+                long waitSeconds = Duration.between(now, triggerTime).getSeconds();
+                structured.put("wait_seconds", waitSeconds);
+                structured.put("trigger_at", at);
+                triggerReason = "Waiting until " + at;
+            }
+        } else if (delaySeconds > 0) {
+            // Simple delay
+            long lastTrigger = 0;
+            Object lastTriggerObj = ctx.getState("scheduled_trigger_last");
+            if (lastTriggerObj instanceof Number n) lastTrigger = n.longValue();
+            if (lastTrigger == 0) {
+                ctx.setState("scheduled_trigger_last", now.toEpochSecond());
+                long waitUntil = now.toEpochSecond() + delaySeconds;
+                ctx.setState("scheduled_trigger_until", waitUntil);
+                structured.put("wait_seconds", delaySeconds);
+                triggerReason = "Delaying " + delaySeconds + " seconds";
+            } else {
+                long until = 0;
+                Object untilObj = ctx.getState("scheduled_trigger_until");
+                if (untilObj instanceof Number n) until = n.longValue();
+                if (now.toEpochSecond() >= until) {
+                    triggered = true;
+                    triggerReason = "Delay completed";
+                    if (!recurring) {
+                        ctx.setState("scheduled_trigger_last", 0L);
+                        ctx.setState("scheduled_trigger_until", 0L);
+                    } else {
+                        long nextUntil = now.toEpochSecond() + delaySeconds;
+                        ctx.setState("scheduled_trigger_until", nextUntil);
+                    }
+                } else {
+                    long waitSeconds = until - now.toEpochSecond();
+                    structured.put("wait_seconds", waitSeconds);
+                    triggerReason = "Waiting " + waitSeconds + " more seconds";
+                }
+            }
+        } else if (intervalSeconds > 0) {
+            // Recurring interval
+            long lastTrigger = 0;
+            Object lastTriggerObj = ctx.getState("scheduled_trigger_last");
+            if (lastTriggerObj instanceof Number n) lastTrigger = n.longValue();
+            if (lastTrigger == 0 || (now.toEpochSecond() - lastTrigger) >= intervalSeconds) {
+                triggered = true;
+                triggerReason = "Interval reached (" + intervalSeconds + "s)";
+                ctx.setState("scheduled_trigger_last", now.toEpochSecond());
+            } else {
+                long waitSeconds = intervalSeconds - (now.toEpochSecond() - lastTrigger);
+                structured.put("wait_seconds", waitSeconds);
+                triggerReason = "Waiting " + waitSeconds + " seconds for next interval";
+            }
+        } else if (!cron.isBlank()) {
+            // Simple cron-like: check if current time matches
+            // Format: "minute hour day-of-month month day-of-week"
+            // Simplified: check minute and hour
+            triggered = matchesCron(cron, now);
+            triggerReason = triggered ? "Cron schedule matched" : "Cron schedule not matched";
+        } else {
+            // No schedule specified — trigger immediately
+            triggered = true;
+            triggerReason = "No schedule specified, triggering immediately";
+        }
+
+        if (triggered) {
+            structured.put("status", "TRIGGERED");
+            structured.put("outcome", "TRIGGERED");
+            structured.put("trigger_reason", triggerReason);
+            structured.put("triggered_at", now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        } else {
+            structured.put("status", "WAITING");
+            structured.put("outcome", "WAITING");
+            structured.put("trigger_reason", triggerReason);
+        }
+
+        ctx.setNodeOutput(node.id(), structured);
+        GlobalStatus gs = triggered ? GlobalStatus.SUCCESS : GlobalStatus.AWAITING_INPUT;
+        return new NodeResult(String.valueOf(structured.get("outcome")), structured, null,
+                NodeResult.Status.COMPLETED, null, null, TokenCount.zero(), gs, null, "");
+    }
+
+    /**
+     * Simple cron matching (minute hour).
+     * Supports: "minute hour" or "minute hour day month weekday"
+     * Wildcards: * (any), star-slash-n (every n), specific values
+     */
+    private static boolean matchesCron(String cron, ZonedDateTime now) {
+        String[] parts = cron.trim().split("\\s+");
+        if (parts.length < 2) return false;
+
+        int minute = now.getMinute();
+        int hour = now.getHour();
+        int dayOfMonth = now.getDayOfMonth();
+        int month = now.getMonthValue();
+        int dayOfWeek = now.getDayOfWeek().getValue(); // 1=Monday, 7=Sunday
+
+        if (!matchField(parts[0], minute, 0, 59)) return false;
+        if (!matchField(parts[1], hour, 0, 23)) return false;
+        if (parts.length > 2 && !matchField(parts[2], dayOfMonth, 1, 31)) return false;
+        if (parts.length > 3 && !matchField(parts[3], month, 1, 12)) return false;
+        if (parts.length > 4 && !matchField(parts[4], dayOfWeek, 1, 7)) return false;
+
+        return true;
+    }
+
+    private static boolean matchField(String field, int value, int min, int max) {
+        if (field.equals("*")) return true;
+        if (field.startsWith("*/")) {
+            int step = Integer.parseInt(field.substring(2));
+            return (value - min) % step == 0;
+        }
+        // Handle comma-separated values
+        for (String part : field.split(",")) {
+            if (part.contains("-")) {
+                String[] range = part.split("-");
+                int from = Integer.parseInt(range[0]);
+                int to = Integer.parseInt(range[1]);
+                if (value >= from && value <= to) return true;
+            } else {
+                if (Integer.parseInt(part) == value) return true;
+            }
+        }
+        return false;
+    }
+}

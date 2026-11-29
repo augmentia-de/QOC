@@ -1,0 +1,1 @@
+Dies ist eine Beispielimplementierung deterministischer Nodes zur Nutzung im Workflow.
