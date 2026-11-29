@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; }
+interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; resumable?: boolean; }
 
 export default function Runs() {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -112,7 +112,18 @@ export default function Runs() {
     } catch (e) { console.error(e); alert('Beenden fehlgeschlagen'); }
   };
 
-  const statusColor = (s: string, waiting?: boolean) => waiting ? '#f0ad4e' : (s === 'COMPLETED' ? '#5cb85c' : s === 'RUNNING' ? '#5bc0de' : s === 'FAILED' ? '#d9534f' : s === 'PAUSED' ? '#f0ad4e' : '#999');
+  const resumeRun = async (run: Run) => {
+    try {
+      const res = await fetch(`/api/workflows/runs/${encodeURIComponent(run.runId)}/resume`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(data.error || 'Resume fehlgeschlagen');
+      alert('Run fortgesetzt: ' + (data.result || 'OK'));
+      load();
+      if (selected === run.runId) showDetail(run.runId);
+    } catch (e) { console.error(e); alert('Resume fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e))); }
+  };
+
+  const statusColor = (s: string, waiting?: boolean) => (waiting || s === 'PAUSED' || s === 'AWAITING_INPUT') ? '#f0ad4e' : (s === 'COMPLETED' ? '#5cb85c' : s === 'RUNNING' ? '#5bc0de' : s === 'FAILED' ? '#d9534f' : '#999');
 
   return (
     <div style={{ padding: 24, color: '#d4d4d4' }}>
@@ -136,6 +147,7 @@ export default function Runs() {
                 </div>
                 <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>{r.workflowName || r.workflowId} · {r.currentNodeId || '—'} · {r.startedAt}</div>
                 {(r.status === 'RUNNING' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
+                {r.resumable && <button onClick={(e) => { e.stopPropagation(); resumeRun(r); }} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6, marginLeft: 6 }}>Resume</button>}
                 {showAgentRuns && details[r.runId]?.nodeSessions && Object.keys(details[r.runId].nodeSessions).length > 0 && (
                   <div style={{ marginTop: 6, paddingLeft: 8, borderLeft: '2px solid #333' }}>
                     <div style={{ fontSize: 10, color: '#5bc0de', marginBottom: 2 }}>Agent-Sessions</div>
@@ -153,6 +165,7 @@ export default function Runs() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <h3 style={{ fontSize: 14, color: '#5bc0de' }}>Detail</h3>
                   {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream(detail)} disabled={!detail.sessionId} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: detail.sessionId ? 1 : 0.5 }}>Live Stream</button>}
+                  {detail.resumable && <button onClick={() => resumeRun(detail as any)} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginLeft: 6 }}>Resume</button>}
                 </div>
                 <div style={{ marginBottom: 8, fontSize: 11 }}>
                   <div><strong style={{ color: '#5bc0de' }}>Name:</strong> {detail.workflowName || detail.workflowId}</div>
