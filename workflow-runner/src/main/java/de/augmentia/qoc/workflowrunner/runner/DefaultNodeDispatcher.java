@@ -401,6 +401,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
         Map<String, Object> structured = StructuredOutputConverter.toMap(result.structured());
         ctx.setNodeOutput(node.id(), structured != null ? structured : result.text());
+        // Track retry count for max-retry enforcement when used as back-jump.
+        Object rc = ctx.getState("retry_count");
+        int count = (rc instanceof Number n) ? n.intValue() : 0;
+        ctx.setState("retry_count", count + 1);
         // Update stored session ID
         ctx.setState("agentSession:" + node.id(), sessionId.value());
         ctx.setState("agentSession", sessionId.value());
