@@ -133,21 +133,39 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private void loadContributors() {
-        // Explicit registration (instead of ServiceLoader) so the contributors
-        // are reachable in GraalVM native images where ServiceLoader providers
-        // are not auto-discovered. Keep the ServiceLoader path as a fallback
-        // for any third-party contributors on the classpath.
-        List<NodeContributor> explicit = List.of(
-                new de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
-                new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor()
-        );
-        for (NodeContributor c : explicit) {
-            registerContributor(c);
+        // Factory contributors can be disabled via property for simple workflows
+        // that don't need factory nodes.
+        // Property: engine.factory.enabled (default: true)
+        // Env:     ENGINE_FACTORY_ENABLED
+        String enabledProp = System.getProperty("engine.factory.enabled");
+        String enabledEnv = System.getenv("ENGINE_FACTORY_ENABLED");
+        boolean factoryEnabled = true;
+        if (enabledProp != null && !enabledProp.isBlank()) {
+            factoryEnabled = Boolean.parseBoolean(enabledProp.trim());
+        } else if (enabledEnv != null && !enabledEnv.isBlank()) {
+            factoryEnabled = Boolean.parseBoolean(enabledEnv.trim());
         }
+
+        if (factoryEnabled) {
+            // Explicit registration so the contributors are reachable in
+            // GraalVM native images where ServiceLoader providers are not
+            // auto-discovered.
+            List<NodeContributor> explicit = List.of(
+                    new de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor()
+            );
+            for (NodeContributor c : explicit) {
+                registerContributor(c);
+            }
+        } else {
+            LOG.info("Factory nodes disabled (engine.factory.enabled=false)");
+        }
+
+        // ServiceLoader fallback for third-party contributors
         try {
             ServiceLoader.load(NodeContributor.class, NodeContributor.class.getClassLoader())
                     .forEach(this::registerContributor);
