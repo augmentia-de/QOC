@@ -18,7 +18,6 @@ import de.augmentia.qoc.workflowrunner.factory.patch.PatchApplier;
 import de.augmentia.qoc.workflowrunner.factory.scaffold.Scaffolder;
 import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapshot;
 import de.augmentia.qoc.workflowrunner.factory.intake.PolicyIntakeValidator;
-import de.augmentia.qoc.workflowrunner.factory.slicer.SpecCompletenessAndSlicer;
 import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery;
 import de.augmentia.qoc.workflowrunner.factory.contractvalidator.ContractValidator;
 import de.augmentia.qoc.workflowrunner.factory.incrementdispatcher.IncrementDispatcher;
@@ -910,11 +909,6 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return dispatchPolicyIntakeValidator(node, ctx, input);
     }
 
-    public NodeResult handleSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowDefinition def,
-                       WorkflowContext ctx, String input) {
-        return dispatchSpecCompletenessAndSlicer(node, ctx, input);
-    }
-
     public NodeResult handleSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchSharedAssetDiscovery(node, ctx, input);
@@ -1392,52 +1386,6 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     de.augmentia.oc.engine.core.model.TokenCount.zero(),
                     de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
                     null, "REJECTED_POLICY");
-        }
-    }
-
-    private NodeResult dispatchSpecCompletenessAndSlicer(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            if (!(parsed instanceof Map<?, ?>)) {
-                // Combined workflow: input may be previous node output text.
-                // Fall back to initial input from context.
-                Object ii = ctx.getInitialInput();
-                if (ii == null) ii = ctx.getInitialPrompt();
-                if (ii instanceof Map<?, ?>) parsed = ii;
-                else if (ii instanceof String s2 && !s2.isBlank()) {
-                    Map<String, Object> wrap = new LinkedHashMap<>();
-                    wrap.put("spec", s2);
-                    parsed = wrap;
-                } else if (ii != null) parsed = tryParseJson(String.valueOf(ii));
-            }
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-            SpecCompletenessAndSlicer.Result result = new SpecCompletenessAndSlicer().slice(inputData);
-
-            structured.put("outcome", result.outcome());
-            structured.put("missing_spec_items", result.missingSpecItems());
-            structured.put("increment_plan", result.incrementPlan());
-            structured.put("rationale", result.rationale());
-            ctx.setNodeOutput(node.id(), structured);
-
-            return "SPEC_COMPLETE".equals(result.outcome())
-                    ? new NodeResult("SPEC_COMPLETE", structured)
-                    : new NodeResult("SPEC_INCOMPLETE", structured, null,
-                            NodeResult.Status.FAILED, null, null,
-                            de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                            de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
-                            null, "SPEC_INCOMPLETE");
-        } catch (RuntimeException e) {
-            structured.put("outcome", "SPEC_INCOMPLETE");
-            structured.put("missing_spec_items", List.of("service_spec_ref"));
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("SPEC_INCOMPLETE", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
-                    null, "SPEC_INCOMPLETE");
         }
     }
 

@@ -11,6 +11,8 @@ import java.util.Set;
  * Optional contributor for factory intake & analysis nodes.
  * Can be disabled via {@link #enabled()} or excluded from the classpath.
  */
+import de.augmentia.qoc.workflowrunner.factory.intake.SpecCompletenessAndSlicerNode;
+
 public final class FactoryIntakeContributor implements NodeContributor {
 
     @Override
@@ -35,8 +37,8 @@ public final class FactoryIntakeContributor implements NodeContributor {
         }
         d.registerHandler("policy_intake_validator", d::handlePolicyIntakeValidator);
         d.registerHandler("node_policy_intake_validator", d::handlePolicyIntakeValidator);
-        d.registerHandler("spec_completeness_and_slicer", d::handleSpecCompletenessAndSlicer);
-        d.registerHandler("node_spec_completeness_and_slicer", d::handleSpecCompletenessAndSlicer);
+        d.registerHandler("spec_completeness_and_slicer", new SpecCompletenessAndSlicerNode()::handle);
+        d.registerHandler("node_spec_completeness_and_slicer", new SpecCompletenessAndSlicerNode()::handle);
         d.registerHandler("shared_asset_discovery", d::handleSharedAssetDiscovery);
         d.registerHandler("node_shared_asset_discovery", d::handleSharedAssetDiscovery);
     }
