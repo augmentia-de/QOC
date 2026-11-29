@@ -31,6 +31,9 @@ public class SessionResource {
     @Inject
     AgentStorePort agentStore;
 
+    @Inject
+    AgentCatalogue agentCatalogue;
+
     @POST
     @Path("/session")
     public Response createSession(CreateSessionRequest request,
@@ -55,11 +58,11 @@ public class SessionResource {
                                 || lookup.equalsIgnoreCase(cand.name()))) { a = cand; break; }
                     }
                 }
-                if (a != null && engine.agentCatalogue != null) {
+                if (a != null && agentCatalogue != null) {
                     // Register the workflow agent in the QOC catalogue (if not already)
                     // so the engine can resolve it by name/ID.
-                    if (engine.agentCatalogue.config(a.name()) == null
-                            && engine.agentCatalogue.config(lookup) == null) {
+                    if (agentCatalogue.config(a.name()) == null
+                            && agentCatalogue.config(lookup) == null) {
                         java.util.List<String> tools = a.tools() == null ? java.util.List.of() : a.tools();
                         de.augmentia.oc.engine.http.EngineConfig.AgentConfig cfg =
                                 new de.augmentia.oc.engine.http.EngineConfig.AgentConfig(
@@ -74,9 +77,9 @@ public class SessionResource {
                                         java.util.List.of(),
                                         java.util.List.of("*"),
                                         a.rolesAllowed() == null || a.rolesAllowed().isEmpty() ? java.util.List.of("*") : a.rolesAllowed());
-                        engine.agentCatalogue.define(a.name(), cfg, null);
+                        agentCatalogue.define(a.name(), cfg, null);
                     }
-                    de.augmentia.oc.engine.core.model.AgentId resolvedId = engine.agentCatalogue.resolve(a.name());
+                    de.augmentia.oc.engine.core.model.AgentId resolvedId = agentCatalogue.resolve(a.name());
                     if (resolvedId != null) {
                         agent = resolvedId.value();
                     }

@@ -13,3 +13,4 @@ timestamp,project,task,result,cost_usd,notes
 2026-11-29 12:10,qoc,"Workflow-Run-Namen persistieren + Runs-UI Agent-Checkbox",success,0.00,"workflowName=Workflow+Timestamp in Event/Snapshot; Runs-UI Checkbox Agent-Sessions; Inlining beibehalten. engine/workflow-runner/quarkus tests gruen."
 2026-11-29 12:15,qoc,"DB cleanup A/C/E",success,0.00,"32 Workflows und 15 Agents geloescht; System-Agents (all/build/plan/codebase-memory/qoc-instance) bewusst behalten. Verbleibend: 13 Workflows, 18 Agents."
 2026-11-29 15:12,qoc,"mcpArgs -> args Rename",success,0.00,"NodeData args mit JsonAlias mcpArgs; Java/TS/tests aktualisiert; commit 8d0640e."
+2026-11-29 16:00,qoc,"Chat-Agent-Wechsel Fix",success,0.00,"SessionResource.agentCatalogue als Feld injiziert; wf-Agenten werden korrekt aufgeloest. Commit f9830f4."
