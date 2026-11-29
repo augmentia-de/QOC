@@ -152,7 +152,7 @@ public class EmailNotificationChannel implements NotificationChannel {
             message.setText("A QOC agent has a question for you.\n\n"
                     + "Question: " + (questionText == null ? "" : questionText) + "\n"
                     + "Session: " + (sessionId == null ? "" : sessionId.value()) + "\n\n"
-                    + "Answer in the QOC UI: " + baseUrl + "/?question=" + questionId + "\n\n"
+                    + "Answer in the QOC UI: " + baseUrl + "/chat?question=" + questionId + "\n\n"
                     + "This question expires in " + timeoutSeconds + " seconds.");
             Transport.send(message);
             LOG.info("Question email sent to " + toVal + " for " + questionId);

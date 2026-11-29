@@ -39,6 +39,14 @@ function Stub({ title }: { title: string }) {
 export default function App() {
   const isMobile = useIsMobile();
   const [authed, setAuthed] = useState<boolean>(!!getToken());
+
+  useEffect(() => {
+    // Deep-link from question notification emails: /?question=... or /chat?question=...
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('question') && window.location.pathname !== '/chat') {
+      window.location.replace('/chat' + window.location.search);
+    }
+  }, []);
   const generateEnabled = (typeof window !== 'undefined' && (window as any).QOC_AUTH?.generateEnabled === true);
   const oidc = isOidcEnabled();
   useEffect(() => {

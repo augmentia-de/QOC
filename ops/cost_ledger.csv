@@ -15,3 +15,4 @@ timestamp,project,task,result,cost_usd,notes
 2026-11-29 15:12,qoc,"mcpArgs -> args Rename",success,0.00,"NodeData args mit JsonAlias mcpArgs; Java/TS/tests aktualisiert; commit 8d0640e."
 2026-11-29 16:00,qoc,"Chat-Agent-Wechsel Fix",success,0.00,"SessionResource.agentCatalogue als Feld injiziert; wf-Agenten werden korrekt aufgeloest. Commit f9830f4."
 2026-11-29 16:20,qoc,"Question-Tool Timeout 3 Tage",success,0.00,"question long-running; Default 259200s; clamp; Commit 4855d7b."
+2026-11-29 16:25,qoc,"Question-Link Routing Fix",success,0.00,"Email-Link auf /chat?question=..., SPA redirect. Commit b3d5090."
