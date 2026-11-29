@@ -12,6 +12,42 @@ export type FieldDef = {
 
 // Node-specific field definitions for deterministic nodes
 export const NODE_FIELD_DEFS: Record<string, FieldDef[]> = {
+  // Core nodes
+  'mcp_call': [
+    { name: 'mcpServer', label: 'MCP Server', type: 'text', placeholder: 'server-name' },
+    { name: 'mcpTool', label: 'MCP Tool', type: 'text', placeholder: 'tool-name' },
+    { name: 'args', label: 'Arguments (JSON)', type: 'textarea' },
+  ],
+  'rest_call': [
+    { name: 'url', label: 'URL', type: 'text', placeholder: 'https://api.example.com/endpoint' },
+    { name: 'method', label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
+    { name: 'headers', label: 'Headers (JSON)', type: 'textarea' },
+    { name: 'body', label: 'Request Body', type: 'textarea' },
+    { name: 'timeout_ms', label: 'Timeout (ms)', type: 'number', min: 1000, max: 300000 },
+  ],
+  'inject': [
+    { name: 'injectRefs', label: 'Inject References', type: 'textarea', placeholder: 'node1,node2' },
+  ],
+  'compact': [
+    { name: 'mode', label: 'Mode', type: 'select', options: ['truncate', 'summarize', 'extract'] },
+    { name: 'maxTokens', label: 'Max Tokens', type: 'number', min: 100 },
+  ],
+  'loop': [
+    { name: 'maxIterations', label: 'Max Iterations', type: 'number', min: 1, max: 100 },
+    { name: 'exitCondition', label: 'Exit Condition', type: 'text', placeholder: 'status == "DONE"' },
+  ],
+  'hitl': [
+    { name: 'assignee', label: 'Assignee', type: 'text', placeholder: 'human' },
+    { name: 'approvalMessage', label: 'Approval Message', type: 'textarea' },
+  ],
+  'subworkflow': [
+    { name: 'workflowRef', label: 'Workflow Reference', type: 'text', placeholder: 'sub_workflow_id' },
+  ],
+  'classify': [
+    { name: 'modelName', label: 'Model Name', type: 'text', placeholder: 'jev-latest' },
+    { name: 'baseUrl', label: 'Base URL', type: 'text' },
+    { name: 'input', label: 'Input', type: 'text' },
+  ],
   'node_http_request': [
     { name: 'url', label: 'URL', type: 'text', placeholder: 'https://api.example.com/endpoint' },
     { name: 'method', label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },

@@ -150,8 +150,11 @@ export function CompactNode({ data, selected }) {
 export function McpCallNode({ data, selected }) {
   const server = String(data?.mcpServer || '');
   const tool = String(data?.mcpTool || '');
+  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const argCount = Object.keys(args).length;
   return (
     <NodeShell title={String(data?.title || 'MCP Call')} subtitle={server || tool ? `${server || '?'} / ${tool || '?'}` : 'no tool selected'} color="bg-fuchsia-700 border-fuchsia-400" selected={selected}>
+      {argCount > 0 && <div className="px-3 py-1 text-[9px] text-white/70">{argCount} args configured</div>}
       <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Out' }} />
       <PortRow right={{ id: 'error', label: 'Error' }} />
     </NodeShell>
