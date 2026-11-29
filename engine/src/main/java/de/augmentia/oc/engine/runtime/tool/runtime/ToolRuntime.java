@@ -120,7 +120,9 @@ public final class ToolRuntime {
             permission.assertAllowed(request);
 
             ToolOutcome outcome;
-            boolean longRunning = call.name().value().equals("subagent") || call.name().value().equals("task");
+            boolean longRunning = call.name().value().equals("subagent")
+                || call.name().value().equals("task")
+                || call.name().value().equals("question");
             if (stepTimeoutSeconds > 0 && !longRunning) {
                 java.util.concurrent.Future<ToolOutcome> future = TIMEOUT_EXECUTOR.submit(() ->
                         definition.execute().execute(decodedInput, context));

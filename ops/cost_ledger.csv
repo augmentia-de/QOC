@@ -14,3 +14,4 @@ timestamp,project,task,result,cost_usd,notes
 2026-11-29 12:15,qoc,"DB cleanup A/C/E",success,0.00,"32 Workflows und 15 Agents geloescht; System-Agents (all/build/plan/codebase-memory/qoc-instance) bewusst behalten. Verbleibend: 13 Workflows, 18 Agents."
 2026-11-29 15:12,qoc,"mcpArgs -> args Rename",success,0.00,"NodeData args mit JsonAlias mcpArgs; Java/TS/tests aktualisiert; commit 8d0640e."
 2026-11-29 16:00,qoc,"Chat-Agent-Wechsel Fix",success,0.00,"SessionResource.agentCatalogue als Feld injiziert; wf-Agenten werden korrekt aufgeloest. Commit f9830f4."
+2026-11-29 16:20,qoc,"Question-Tool Timeout 3 Tage",success,0.00,"question long-running; Default 259200s; clamp; Commit 4855d7b."

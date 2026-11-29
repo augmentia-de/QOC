@@ -227,7 +227,7 @@ public class Engine {
 
 
     @Inject
-    @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "300")
+    @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "259200")
     int questionTimeoutSeconds;
 
     @Inject

@@ -57,7 +57,7 @@ public class DurableQuestionSource implements QuestionSource {
     WebQuestionSource webQuestionSource;
 
     @Inject
-    @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "300")
+    @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "259200")
     long timeoutSeconds;
 
     @Inject
@@ -75,8 +75,9 @@ public class DurableQuestionSource implements QuestionSource {
             return webQuestionSource.ask(session, questions);
         }
         String id = "q_" + System.currentTimeMillis() + "_" + random.nextInt(1000);
+        long effectiveTimeout = timeoutSeconds <= 0 ? 259200L : Math.min(timeoutSeconds, 259200L);
         Instant now = Instant.now();
-        Instant deadline = now.plus(timeoutSeconds, ChronoUnit.SECONDS);
+        Instant deadline = now.plus(effectiveTimeout, ChronoUnit.SECONDS);
         String token = generateToken();
         String tokenHash = sha256(token);
         String url = baseUrl + "/api/question/" + token;
@@ -129,7 +130,7 @@ public class DurableQuestionSource implements QuestionSource {
         // Block on our own future (UI can answer via REST → webQuestionSource.resolve(webId, ...) )
         Answer result;
         try {
-            result = future.get(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS);
+            result = future.get(effectiveTimeout, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception e) {
             result = new Answer(List.of(), "");
         }
