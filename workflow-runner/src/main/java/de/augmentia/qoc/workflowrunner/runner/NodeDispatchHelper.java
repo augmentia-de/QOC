@@ -31,8 +31,8 @@ public final class NodeDispatchHelper {
                 }
             }
         }
-        if (node != null && node.data() != null && node.data().mcpArgs() != null) {
-            options.putAll(node.data().mcpArgs());
+        if (node != null && node.data() != null && node.data().args() != null) {
+            options.putAll(node.data().args());
         }
         return options;
     }

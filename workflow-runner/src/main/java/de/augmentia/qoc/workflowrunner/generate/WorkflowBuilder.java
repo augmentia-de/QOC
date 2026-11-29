@@ -46,10 +46,10 @@ public final class WorkflowBuilder {
                         List.of(), "all", null, List.of(), "", "", null, "", "", Map.of(), null, null, List.of())));
         y += 120;
         for (WorkflowPlanParser.GeneratedStep step : result.steps()) {
-            Map<String, Object> mcpArgs = Map.of();
+            Map<String, Object> args = Map.of();
             WorkflowDefinition.NodeData data = new WorkflowDefinition.NodeData(
                     step.agentRole(), step.agentRole(), false, "human", 3, "",
-                    List.of(), "all", null, List.of(), "", "", null, "", "", mcpArgs, null,
+                    List.of(), "all", null, List.of(), "", "", null, "", "", args, null,
                     null, List.of(), false, List.of());
             nodes.add(new WorkflowDefinition.Node(
                     step.agentRole(), "agent", new WorkflowDefinition.Point(100, y),

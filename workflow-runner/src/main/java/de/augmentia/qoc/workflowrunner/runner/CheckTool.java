@@ -22,7 +22,7 @@ public interface CheckTool {
      * Executes the check.
      *
      * @param workDir  the workflow run's working directory (repo root)
-     * @param args     arguments from the node data ({@code mcpArgs}, templates resolved)
+     * @param args     arguments from the node data ({@code args}, templates resolved)
      * @param context  the workflow context (read-only access to node outputs)
      * @return structured result; must contain at least a {@code status} key
      */

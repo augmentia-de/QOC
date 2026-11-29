@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.LinkedHashMap;
@@ -89,7 +90,7 @@ public record WorkflowDefinition(
             Map<String, Object> responseSchema,
             String mcpServer,
             String mcpTool,
-            Map<String, Object> mcpArgs,
+            @JsonAlias("mcpArgs") Map<String, Object> args,
             Boolean jsonOutput,
             Map<String, Object> outputContract,
             List<String> contextRefs,
@@ -102,12 +103,12 @@ public record WorkflowDefinition(
                         int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
                         Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
                         Map<String, Object> responseSchema, String mcpServer, String mcpTool,
-                        Map<String, Object> mcpArgs, Boolean jsonOutput,
+                        Map<String, Object> args, Boolean jsonOutput,
                         Map<String, Object> outputContract, List<String> contextRefs, Boolean strict,
                         List<String> verifyOnStop) {
             this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
                     joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
-                    mcpArgs, jsonOutput, outputContract, contextRefs, strict, verifyOnStop, Map.of());
+                    args, jsonOutput, outputContract, contextRefs, strict, verifyOnStop, Map.of());
         }
 
         /** Backwards-compatible constructor without outputContract/contextRefs (legacy callers). */
@@ -115,10 +116,10 @@ public record WorkflowDefinition(
                         int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
                         Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
                         Map<String, Object> responseSchema, String mcpServer, String mcpTool,
-                        Map<String, Object> mcpArgs, Boolean jsonOutput) {
+                        Map<String, Object> args, Boolean jsonOutput) {
         this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
                 joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
-                mcpArgs, jsonOutput, null, List.of(), false, List.of());
+                args, jsonOutput, null, List.of(), false, List.of());
     }
 
     /** Backwards-compatible constructor without strict flag. */
@@ -126,22 +127,22 @@ public record WorkflowDefinition(
                     int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
                     Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
                     Map<String, Object> responseSchema, String mcpServer, String mcpTool,
-                    Map<String, Object> mcpArgs, Boolean jsonOutput,
+                    Map<String, Object> args, Boolean jsonOutput,
                     Map<String, Object> outputContract, List<String> contextRefs) {
         this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
                 joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
-                mcpArgs, jsonOutput, outputContract, contextRefs, false);
+                args, jsonOutput, outputContract, contextRefs, false);
     }
 
     public NodeData(String title, String agentRef, boolean requiresHumanApproval, String assignee,
                     int maxIterations, String exitCondition, List<String> bodySteps, String joinType,
                     Integer joinN, List<Branch> branches, String defaultTarget, String workflowRef,
                     Map<String, Object> responseSchema, String mcpServer, String mcpTool,
-                    Map<String, Object> mcpArgs, Boolean jsonOutput,
+                    Map<String, Object> args, Boolean jsonOutput,
                     Map<String, Object> outputContract, List<String> contextRefs, Boolean strict) {
         this(title, agentRef, requiresHumanApproval, assignee, maxIterations, exitCondition, bodySteps,
                 joinType, joinN, branches, defaultTarget, workflowRef, responseSchema, mcpServer, mcpTool,
-                mcpArgs, jsonOutput, outputContract, contextRefs, strict, List.of());
+                args, jsonOutput, outputContract, contextRefs, strict, List.of());
     }
 
     public NodeData {
@@ -158,7 +159,7 @@ public record WorkflowDefinition(
             // responseSchema may be null (no structured output)
             if (mcpServer == null) mcpServer = "";
             if (mcpTool == null) mcpTool = "";
-            if (mcpArgs == null) mcpArgs = Map.of();
+            if (args == null) args = Map.of();
             // outputContract may be null (no contract declared -> legacy passthrough)
             if (contextRefs == null) contextRefs = List.of();
             else contextRefs = List.copyOf(contextRefs);

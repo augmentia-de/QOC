@@ -274,7 +274,7 @@ public class GraphCompiler {
      *
      * <p>Checked fields: {@code title} (prompt templates), {@code defaultTarget}
      * ({@code defaultTarget} input), {@code exitCondition} and branch conditions
-     * (condition paths), plus string values in {@code mcpArgs} (tool arguments).
+     * (condition paths), plus string values in {@code args} (tool arguments).
      * Node IDs with hyphens are supported because that is what the editor
      * generates.</p>
      */
@@ -289,9 +289,9 @@ public class GraphCompiler {
             for (WorkflowDefinition.Branch b : d.branches()) {
                 checkCondition(n.id(), "branch condition", b.condition(), nodeIds, errors);
             }
-            for (Map.Entry<String, Object> arg : d.mcpArgs().entrySet()) {
+            for (Map.Entry<String, Object> arg : d.args().entrySet()) {
                 if (arg.getValue() instanceof String s) {
-                    checkTemplate(n.id(), "mcpArgs." + arg.getKey(), s, nodeIds, errors);
+                    checkTemplate(n.id(), "args." + arg.getKey(), s, nodeIds, errors);
                 }
             }
         }

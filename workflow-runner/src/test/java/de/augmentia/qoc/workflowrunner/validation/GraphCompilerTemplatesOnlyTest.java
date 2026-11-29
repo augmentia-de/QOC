@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GraphCompilerTemplatesOnlyTest {
 
     private static WorkflowDefinition.Node node(String id, String type, String title,
-                                                Map<String, Object> mcpArgs) {
+                                                Map<String, Object> args) {
         return new WorkflowDefinition.Node(id, type, new WorkflowDefinition.Point(0, 0),
                 new WorkflowDefinition.NodeData(title, "", false, "human", 3, "",
                         List.of(), "all", null, List.of(), "", "", null,
-                        "", "", mcpArgs, null));
+                        "", "", args, null));
     }
 
     private static WorkflowDefinition def(WorkflowDefinition.Node... nodes) {
@@ -74,7 +74,7 @@ class GraphCompilerTemplatesOnlyTest {
                 Map.of("url", "https://x/${ghost.output.id}")));
         GraphCompiler.ValidationResult result = GraphCompiler.validateTemplatesOnly(def);
         assertFalse(result.valid());
-        assertTrue(result.errors().stream().anyMatch(e -> e.contains("mcpArgs.url")),
+        assertTrue(result.errors().stream().anyMatch(e -> e.contains("args.url")),
                 result.errors().toString());
     }
 

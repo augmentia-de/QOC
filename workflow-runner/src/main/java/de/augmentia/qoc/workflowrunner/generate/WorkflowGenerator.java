@@ -134,7 +134,7 @@ public class WorkflowGenerator {
                             d.assignee(), d.maxIterations(), d.exitCondition(), d.bodySteps(),
                             d.joinType(), d.joinN(), d.branches(), d.defaultTarget(),
                             d.workflowRef(), d.responseSchema(), d.mcpServer(), d.mcpTool(),
-                            d.mcpArgs(), d.jsonOutput(), d.outputContract(), d.contextRefs(),
+                            d.args(), d.jsonOutput(), d.outputContract(), d.contextRefs(),
                             d.strict(), d.verifyOnStop());
                     newNodes.add(new WorkflowDefinition.Node(n.id(), n.type(), n.position(), nd));
                 } else {

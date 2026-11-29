@@ -20,11 +20,11 @@ class GraphCompilerTemplateTest {
 
     private static WorkflowDefinition.Node node(String id, String type, String title,
                                                 String defaultTarget, String exitCondition,
-                                                Map<String, Object> mcpArgs) {
+                                                Map<String, Object> args) {
         return new WorkflowDefinition.Node(id, type, new WorkflowDefinition.Point(0, 0),
                 new WorkflowDefinition.NodeData(title, "", false, "human", 3, exitCondition,
                         List.of(), "all", null, List.of(), defaultTarget, "", null,
-                        "", "", mcpArgs, null));
+                        "", "", args, null));
     }
 
     private static WorkflowDefinition def(WorkflowDefinition.Node... nodes) {
@@ -95,7 +95,7 @@ class GraphCompilerTemplateTest {
                 node("end", "end", "Done", "", "", Map.of()));
         GraphCompiler.ValidationResult result = GraphCompiler.validate(def);
         assertFalse(result.valid());
-        assertTrue(result.errors().stream().anyMatch(e -> e.contains("mcpArgs.url")), result.errors().toString());
+        assertTrue(result.errors().stream().anyMatch(e -> e.contains("args.url")), result.errors().toString());
     }
 
     @Test

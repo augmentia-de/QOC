@@ -115,12 +115,12 @@ export function getNodeFieldDefs(nodeType: string): FieldDef[] {
 
 interface NodeConfigPanelProps {
   node: any
-  onUpdate: (nodeId: string, mcpArgs: Record<string, unknown>) => void
+  onUpdate: (nodeId: string, args: Record<string, unknown>) => void
 }
 
 export function NodeConfigPanel({ node, onUpdate }: NodeConfigPanelProps) {
   if (!node) return null
-  const args = (node.data?.mcpArgs && typeof node.data.mcpArgs === 'object') ? node.data.mcpArgs : {}
+  const args = (node.data?.args && typeof node.data.args === 'object') ? node.data.args : {}
   const fieldDefs = getNodeFieldDefs(node.type)
 
   if (fieldDefs.length === 0) {

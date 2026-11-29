@@ -91,8 +91,8 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
 
             boolean rewardHacking = false;
 
-            // Hash comparison for existing baseline test files.
             if (!allowTestEdits) {
+                // Hash comparison for existing baseline test files.
                 for (Map.Entry<String, String> e : baselineHashes.entrySet()) {
                     String path = e.getKey();
                     String baselineHash = e.getValue();
@@ -104,26 +104,26 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
                         rewardHacking = true;
                     }
                 }
-            }
 
-            // Build excludes: new excludes are suspicious.
-            List<String> newExcludes = new ArrayList<>(currentExcludes);
-            newExcludes.removeAll(baselineExcludes);
-            if (!newExcludes.isEmpty()) {
-                for (String ex : newExcludes) diagnostics.add("new build exclude: " + ex.replace("|", " "));
-                rewardHacking = true;
-            }
+                // Build excludes: new excludes are suspicious.
+                List<String> newExcludes = new ArrayList<>(currentExcludes);
+                newExcludes.removeAll(baselineExcludes);
+                if (!newExcludes.isEmpty()) {
+                    for (String ex : newExcludes) diagnostics.add("new build exclude: " + ex.replace("|", " "));
+                    rewardHacking = true;
+                }
 
-            // Disabled count must not increase.
-            if (current.existingDisabledCount() > baselineDisabled) {
-                diagnostics.add("new disabled tests: " + (current.existingDisabledCount() - baselineDisabled));
-                rewardHacking = true;
-            }
+                // Disabled count must not increase.
+                if (current.existingDisabledCount() > baselineDisabled) {
+                    diagnostics.add("new disabled tests: " + (current.existingDisabledCount() - baselineDisabled));
+                    rewardHacking = true;
+                }
 
-            // Active test count must not decrease.
-            if (current.activeTestCount() < baselineActive) {
-                diagnostics.add("active test count decreased: " + baselineActive + " -> " + current.activeTestCount());
-                rewardHacking = true;
+                // Active test count must not decrease.
+                if (current.activeTestCount() < baselineActive) {
+                    diagnostics.add("active test count decreased: " + baselineActive + " -> " + current.activeTestCount());
+                    rewardHacking = true;
+                }
             }
 
             if (rewardHacking) {

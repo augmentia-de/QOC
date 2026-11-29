@@ -137,7 +137,7 @@ export function SubworkflowNode({ data, selected }) {
 }
 
 export function CompactNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const mode = String(args.mode || 'truncate');
   return (
     <NodeShell title={String(data?.title || 'Compact')} subtitle={`compact: ${mode}`} color="bg-emerald-600 border-emerald-400" selected={selected}>
@@ -150,7 +150,7 @@ export function CompactNode({ data, selected }) {
 export function McpCallNode({ data, selected }) {
   const server = String(data?.mcpServer || '');
   const tool = String(data?.mcpTool || '');
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const argCount = Object.keys(args).length;
   return (
     <NodeShell title={String(data?.title || 'MCP Call')} subtitle={server || tool ? `${server || '?'} / ${tool || '?'}` : 'no tool selected'} color="bg-fuchsia-700 border-fuchsia-400" selected={selected}>
@@ -171,7 +171,7 @@ export function CustomNode({ data, selected }) {
 }
 
 export function RestCallNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   return (
     <NodeShell title={String(data?.title || 'REST Call')} subtitle={String(args.method || 'GET') + ' ' + String(args.url || '')} color="bg-cyan-700 border-cyan-400" selected={selected}>
       <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Out' }} />
@@ -181,7 +181,7 @@ export function RestCallNode({ data, selected }) {
 }
 
 export function GuardNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const condition = String(args.condition || '');
   const timeout = args.timeout_ms ? ` (timeout: ${args.timeout_ms}ms)` : '';
   return (
@@ -193,7 +193,7 @@ export function GuardNode({ data, selected }) {
 }
 
 export function InjectNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const refs = Array.isArray(args.injectRefs) ? args.injectRefs : [];
   return (
     <NodeShell title={String(data?.title || 'Inject')} subtitle={refs.length ? `inject: ${refs.join(', ')}` : 'inject'} color="bg-lime-600 border-lime-400" selected={selected}>
@@ -203,7 +203,7 @@ export function InjectNode({ data, selected }) {
   );
 }
 export function ClassifyNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const modelName = String(args.modelName || args.model || 'jev-latest');
   return (
     <NodeShell title={String(data?.title || 'Classify')} subtitle={'classify: ' + modelName} color="bg-violet-600 border-violet-400" selected={selected}>
@@ -213,7 +213,7 @@ export function ClassifyNode({ data, selected }) {
   );
 }
 export function DeterministicNode({ data, selected }) {
-  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const args = (data?.args && typeof data.args === 'object') ? data.args : {};
   const configEntries = Object.entries(args).slice(0, 3);
   return (
     <NodeShell title={String(data?.title || 'Deterministic')} subtitle={String(data?.mcpTool || data?.type || 'deterministic')} color="bg-teal-700 border-teal-400" selected={selected}>

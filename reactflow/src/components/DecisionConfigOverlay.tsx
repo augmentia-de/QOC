@@ -45,7 +45,7 @@ export const emptyDecisionForm = (): DecisionForm => ({
   outputMapping: [],
 })
 
-// Convert form to mcpArgs JSON
+// Convert form to args JSON
 export function formToMcpArgs(form: DecisionForm): Record<string, unknown> {
   const questions = form.questions.map((q) => {
     const base: Record<string, unknown> = { name: q.name, type: q.type, text: q.text }
@@ -82,8 +82,8 @@ export function formToMcpArgs(form: DecisionForm): Record<string, unknown> {
   return result
 }
 
-// Convert mcpArgs JSON to form
-export function mcpArgsToForm(args: Record<string, unknown> | null | undefined): DecisionForm {
+// Convert args JSON to form
+export function argsToForm(args: Record<string, unknown> | null | undefined): DecisionForm {
   const a = args || {}
   const form = emptyDecisionForm()
   form.modelName = (a.modelName as string) || ''
@@ -127,17 +127,17 @@ export function mcpArgsToForm(args: Record<string, unknown> | null | undefined):
 
 interface Props {
   open: boolean
-  mcpArgs: Record<string, unknown> | null
+  args: Record<string, unknown> | null
   onChange: (args: Record<string, unknown>) => void
   onClose: () => void
 }
 
-export function DecisionConfigOverlay({ open, mcpArgs, onChange, onClose }: Props) {
-  const [form, setForm] = useState<DecisionForm>(() => mcpArgsToForm(mcpArgs))
+export function DecisionConfigOverlay({ open, args, onChange, onClose }: Props) {
+  const [form, setForm] = useState<DecisionForm>(() => argsToForm(args))
 
   useEffect(() => {
-    if (open) setForm(mcpArgsToForm(mcpArgs))
-  }, [open, mcpArgs])
+    if (open) setForm(argsToForm(args))
+  }, [open, args])
 
   if (!open) return null
 

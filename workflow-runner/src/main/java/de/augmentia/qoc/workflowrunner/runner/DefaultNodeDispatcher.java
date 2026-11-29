@@ -297,12 +297,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
      * Follow-up on an existing agent session instead of starting a new one.
      *
      * <p>Retrieves the session ID stored by a previous {@code agent} node
-     * (referenced via {@code mcpArgs.sessionRef} or the last agent session)
+     * (referenced via {@code args.sessionRef} or the last agent session)
      * and sends a follow-up prompt to that session. The LLM retains all
      * previous context (Vorarbeit) and only needs to address the new
      * feedback/questions.</p>
      *
-     * <p>Configuration via mcpArgs:</p>
+     * <p>Configuration via args:</p>
      * <ul>
      *   <li>{@code sessionRef} — node ID of the original agent (default: last agent session)</li>
      *   <li>{@code feedbackRef} — node ID whose output contains the feedback/errors</li>
@@ -312,7 +312,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
      */
     NodeResult handleAgentFollowUp(WorkflowDefinition.Node node, WorkflowDefinition def,
                                    WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         String sessionRef = str(opts.get("sessionRef"), "");
         if (sessionRef.isBlank()) {
             // Fall back to the last stored agent session
@@ -449,7 +449,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         // Generic user message (task) for context agents. The system prompt
         // is designed in the workflow; the task defaults to a minimal
         // trigger and can be overridden via node.data().title() or
-        // mcpArgs.userMessage (configurable).
+        // args.userMessage (configurable).
         // The user task for a context agent is a generic default ("start"),
         // defined in application.properties (engine.context.default-task).
         // The title is NOT used as a task; the system prompt is designed
@@ -668,7 +668,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleGuard(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         String condition = str(opts.get("condition"), "");
         boolean matched = condition.isBlank() || ConditionEvaluator.matches(condition, ctx);
 
@@ -703,7 +703,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleInject(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         List<String> refs = strList(opts.get("injectRefs"));
         refs.forEach(ctx::includeContext);
         ctx.setNodeOutput(node.id(), "injected:" + refs);
@@ -712,7 +712,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleClassify(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         // Input resolution (template-aware).
         String inputTemplate = str(opts.get("input"), "");
         Object resolvedInput;
@@ -786,7 +786,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                        WorkflowContext ctx, String input) {
         String server = node.data().mcpServer();
         String tool = node.data().mcpTool();
-        Map<String, Object> args = node.data().mcpArgs();
+        Map<String, Object> args = node.data().args();
         if (args == null) args = Map.of();
         // Resolve template strings in args
         Map<String, Object> resolvedArgs = new HashMap<>();
@@ -842,7 +842,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleRestCall(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         String url = str(opts.get("url"), "");
         String method = str(opts.get("method"), "GET").toUpperCase(java.util.Locale.ROOT);
         Map<String, Object> headers = mapOpt(opts.get("headers"));
@@ -946,7 +946,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         try {
             Object parsed = tryParseJson(input);
             Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-            // Merge node mcpArgs (recovery_count, max_recoveries, target_node)
+            // Merge node args (recovery_count, max_recoveries, target_node)
             inputData = new LinkedHashMap<>(inputData);
             inputData.putAll(opts);
             int maxRec = 2;
@@ -1596,9 +1596,9 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 }
             }
         }
-        // Priority 1: node-specific mcpArgs
-        if (node != null && node.data() != null && node.data().mcpArgs() != null) {
-            options.putAll(node.data().mcpArgs());
+        // Priority 1: node-specific args
+        if (node != null && node.data() != null && node.data().args() != null) {
+            options.putAll(node.data().args());
         }
         return options;
     }
@@ -1766,8 +1766,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     private void applyPostGuard(WorkflowDefinition.Node node, WorkflowContext ctx, NodeResult result) {
         if (node == null || ctx == null || result == null) return;
-        Map<String, Object> guard = mapOpt(node.data() == null || node.data().mcpArgs() == null
-                ? null : node.data().mcpArgs().get("postGuard"));
+        Map<String, Object> guard = mapOpt(node.data() == null || node.data().args() == null
+                ? null : node.data().args().get("postGuard"));
         if (guard.isEmpty()) return;
         if (result.structured() != null && !result.structured().isEmpty()) {
             ctx.setLastStructuredResult(result.structured());
@@ -1785,8 +1785,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private static Object opt(WorkflowDefinition.Node node, String key) {
-        if (node == null || node.data() == null || node.data().mcpArgs() == null) return null;
-        return node.data().mcpArgs().get(key);
+        if (node == null || node.data() == null || node.data().args() == null) return null;
+        return node.data().args().get(key);
     }
 
     private static Map<String, Object> mapOpt(Object o) {
@@ -2034,7 +2034,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
      * <ul>
      *   <li>{@code defaultTarget}: comma-separated node IDs or {@code ${node.output}}
      *       templates to compact; empty = all available node outputs</li>
-     *   <li>{@code mcpArgs} (options bag):
+     *   <li>{@code args} (options bag):
      *     <ul>
      *       <li>{@code mode}: "truncate" (default) | "filter_keys" | "bulletize" | "llm"</li>
      *       <li>{@code maxChars}: hard limit for truncate (default 4000)</li>
@@ -2051,7 +2051,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
      */
     private NodeResult dispatchCompact(WorkflowDefinition.Node node, WorkflowDefinition def,
                                        WorkflowContext ctx, Principal principal) {
-        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
         String mode = str(opts.get("mode"), "truncate");
         String sectionTitle = str(opts.get("sectionTitle"), "Compacted context");
 
@@ -2248,8 +2248,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private static boolean boolOpt(WorkflowDefinition.Node node, String key, boolean dflt) {
-        if (node == null || node.data() == null || node.data().mcpArgs() == null) return dflt;
-        return boolOpt(node.data().mcpArgs().get(key), dflt);
+        if (node == null || node.data() == null || node.data().args() == null) return dflt;
+        return boolOpt(node.data().args().get(key), dflt);
     }
 
     private static int intOpt(Object o, int dflt) {

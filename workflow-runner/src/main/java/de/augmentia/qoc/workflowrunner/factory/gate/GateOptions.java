@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * Shared option parsing for the deterministic gate nodes.
  *
- * <p>A gate node receives its inputs from two places: the {@code mcpArgs} of
+ * <p>A gate node receives its inputs from two places: the {@code args} of
  * the node data (static configuration) and the JSON-encoded input produced by
  * the previous node (runtime data). Both are merged into one option map.</p>
  */
@@ -22,7 +22,7 @@ public final class GateOptions {
 
     private GateOptions() {}
 
-    /** Merges the input JSON and the node's mcpArgs into one option map. */
+    /** Merges the input JSON and the node's args into one option map. */
     public static Map<String, Object> from(WorkflowDefinition.Node node, String input) {
         return from(node, input, null);
     }
@@ -46,9 +46,9 @@ public final class GateOptions {
                 }
             }
         }
-        // Priority 1: node-specific mcpArgs (highest priority)
-        if (node != null && node.data() != null && node.data().mcpArgs() != null) {
-            options.putAll(node.data().mcpArgs());
+        // Priority 1: node-specific args (highest priority)
+        if (node != null && node.data() != null && node.data().args() != null) {
+            options.putAll(node.data().args());
         }
         return options;
     }

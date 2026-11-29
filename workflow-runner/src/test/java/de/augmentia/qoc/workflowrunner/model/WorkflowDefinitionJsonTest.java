@@ -146,6 +146,6 @@ class WorkflowDefinitionJsonTest {
         assertEquals("a1", node.data().agentRef());
         assertEquals("Context Agent", node.data().title() == null ? "" : node.data().title());
         assertNotNull(node.data());
-        assertEquals(Map.of(), node.data().mcpArgs());
+        assertEquals(Map.of(), node.data().args());
     }
 }

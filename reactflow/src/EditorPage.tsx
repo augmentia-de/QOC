@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { AgentConfigOverlay } from './components/AgentConfigOverlay.tsx';
-import { DecisionConfigOverlay, mcpArgsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
+import { DecisionConfigOverlay, argsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
 import { NodeConfigPanel } from './components/NodeConfigPanel.tsx';
 import { useParams } from 'react-router-dom';
 import { useWorkflowStore } from './store/useWorkflowStore.ts';
@@ -416,7 +416,7 @@ const [openContributors, setOpenContributors] = useState(() => {
           { id: 'start-1', type: 'start', position: { x: 50, y: 100 }, data: { title: 'Start', structure: '{\n  "input": "any"\n}' } },
           { id: 'agent-1', type: 'agent', position: { x: 200, y: 50 }, data: { title: 'Code Reviewer', agentRef: 'code-reviewer', model: 'gpt-4o-mini', systemPrompt: 'Review the provided code and return issues.', jsonOutput: true, responseSchema: { type: 'object', properties: { summary: { type: 'string' }, issues: { type: 'array' } } } } },
           { id: 'decision-1', type: 'decision', position: { x: 400, y: 50 }, data: { title: 'Severity Check', condition: "input.severity === 'critical'" } },
-          { id: 'rest-1', type: 'rest_call', position: { x: 600, y: 50 }, data: { title: 'HTTP Request', mcpArgs: { method: 'GET', url: 'https://api.example.com/data' } } },
+          { id: 'rest-1', type: 'rest_call', position: { x: 600, y: 50 }, data: { title: 'HTTP Request', args: { method: 'GET', url: 'https://api.example.com/data' } } },
           { id: 'end-1', type: 'end', position: { x: 800, y: 100 }, data: { title: 'End' } },
         ]);
       });
@@ -1065,9 +1065,9 @@ const [openContributors, setOpenContributors] = useState(() => {
               <div style={{ marginTop: 8, borderTop: '1px solid #444', paddingTop: 8 }}>
                 <NodeConfigPanel
                   node={selectedNode}
-                  onUpdate={(nodeId, mcpArgs) => {
+                  onUpdate={(nodeId, args) => {
                     setNodes((prev) => prev.map((n) =>
-                      n.id === nodeId ? { ...n, data: { ...n.data, mcpArgs } } : n
+                      n.id === nodeId ? { ...n, data: { ...n.data, args } } : n
                     ))
                   }}
                 />
@@ -1208,9 +1208,9 @@ const [openContributors, setOpenContributors] = useState(() => {
                 <button onClick={() => setShowDecisionOverlay(true)} style={{ padding: '6px 12px', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>
                   ⚙ Decision Model Config
                 </button>
-                {selectedNode.data?.mcpArgs?.questions && (
+                {selectedNode.data?.args?.questions && (
                   <div style={{ fontSize: 10, color: '#5bc0de', marginTop: 4 }}>
-                    {(selectedNode.data.mcpArgs.questions as any[]).length} question(s) configured
+                    {(selectedNode.data.args.questions as any[]).length} question(s) configured
                   </div>
                 )}
               </div>
@@ -1295,8 +1295,8 @@ const [openContributors, setOpenContributors] = useState(() => {
         {showDecisionOverlay && selectedNode && selectedNode.type === 'classify' && (
           <DecisionConfigOverlay
             open={true}
-            mcpArgs={selectedNode.data?.mcpArgs || null}
-            onChange={(args) => updateSelected('mcpArgs', args)}
+            args={selectedNode.data?.args || null}
+            onChange={(args) => updateSelected('args', args)}
             onClose={() => setShowDecisionOverlay(false)}
           />
         )}

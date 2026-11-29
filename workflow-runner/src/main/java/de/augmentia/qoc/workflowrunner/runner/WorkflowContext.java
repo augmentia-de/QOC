@@ -24,7 +24,7 @@ public class WorkflowContext {
 
     /**
      * Creates a default context with overrides from the parent workflow's node
-     * mcpArgs. The overrides are stored under {@code _mcpOverrides} (with
+     * args. The overrides are stored under {@code _mcpOverrides} (with
      * underscore prefix so they are filtered from LLM context).
      */
     public static WorkflowContext defaultsWithOverrides(Map<String, Object> overrides) {
