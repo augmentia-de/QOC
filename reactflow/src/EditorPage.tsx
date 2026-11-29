@@ -1071,6 +1071,18 @@ const [openContributors, setOpenContributors] = useState(() => {
                     ))
                   }}
                 />
+                {selectedNode.type === 'subworkflow' && (
+                  <button
+                    onClick={() => {
+                      const ref = String(selectedNode.data?.workflowRef || '').trim();
+                      if (ref) window.open(`/workflows/${encodeURIComponent(ref)}`, '_blank');
+                    }}
+                    disabled={!String(selectedNode.data?.workflowRef || '').trim()}
+                    style={{ marginTop: 8, background: '#4f46e5', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12, opacity: String(selectedNode.data?.workflowRef || '').trim() ? 1 : 0.5 }}
+                  >
+                    Edit sub-workflow in new tab
+                  </button>
+                )}
               </div>
             )}
             {selectedNode.type !== 'start' && selectedNode.type !== 'end' && (

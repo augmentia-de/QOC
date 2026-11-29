@@ -41,11 +41,13 @@ public final class FileWriterNode implements NodeHandler {
             structured.put("outcome", "ERROR");
             structured.put("message", e.getMessage());
             structured.put("path", path);
+            ctx.setNodeOutput(node.id(), structured);
+            GlobalStatus gs = GlobalStatus.RETRYABLE_FAILURE;
+            return new NodeResult(String.valueOf(structured.get("outcome")), structured, null,
+                    NodeResult.Status.FAILED, null, null, TokenCount.zero(), gs, null, "WRITE_FAILED");
         }
-
         ctx.setNodeOutput(node.id(), structured);
-        GlobalStatus gs = "SUCCESS".equals(structured.get("status")) ? GlobalStatus.SUCCESS : GlobalStatus.RETRYABLE_FAILURE;
         return new NodeResult(String.valueOf(structured.get("outcome")), structured, null,
-                NodeResult.Status.COMPLETED, null, null, TokenCount.zero(), gs, null, "");
+                NodeResult.Status.COMPLETED, null, null, TokenCount.zero(), GlobalStatus.SUCCESS, null, "");
     }
 }

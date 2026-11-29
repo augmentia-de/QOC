@@ -1430,6 +1430,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                             null, "SPEC_INCOMPLETE");
         } catch (RuntimeException e) {
             structured.put("outcome", "SPEC_INCOMPLETE");
+            structured.put("missing_spec_items", List.of("service_spec_ref"));
             structured.put("rationale", e.getMessage());
             ctx.setNodeOutput(node.id(), structured);
             return new NodeResult("SPEC_INCOMPLETE", structured, null,
