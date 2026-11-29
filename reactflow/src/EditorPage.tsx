@@ -1061,7 +1061,7 @@ const [openContributors, setOpenContributors] = useState(() => {
               <input value={selectedNode.data?.label || ''} onChange={(e) => updateSelected('label', e.target.value)} disabled={selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor'} style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', opacity: (selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor') ? 0.6 : 1 }} />
             </label>
             {/* Node Config Panel for deterministic/utility nodes */}
-            {(selectedNode.type?.startsWith('node_') || selectedNode.type === 'guard' || selectedNode.type === 'mcp_call' || selectedNode.type === 'rest_call' || selectedNode.type === 'inject' || selectedNode.type === 'compact' || selectedNode.type === 'loop' || selectedNode.type === 'hitl' || selectedNode.type === 'subworkflow' || selectedNode.type === 'classify') && (
+            {(selectedNode.type?.startsWith('node_') || selectedNode.type === 'agent' || selectedNode.type === 'agent_followup' || selectedNode.type === 'guard' || selectedNode.type === 'mcp_call' || selectedNode.type === 'rest_call' || selectedNode.type === 'inject' || selectedNode.type === 'compact' || selectedNode.type === 'loop' || selectedNode.type === 'hitl' || selectedNode.type === 'subworkflow' || selectedNode.type === 'classify') && (
               <div style={{ marginTop: 8, borderTop: '1px solid #444', paddingTop: 8 }}>
                 <NodeConfigPanel
                   node={selectedNode}

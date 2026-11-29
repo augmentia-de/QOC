@@ -26,7 +26,7 @@ public final class BuiltInNodeContributor implements NodeContributor {
     @Override
     public Set<String> contributedNodeIds() {
         return Set.of(
-                "agent", "context_agent_executor", "decision", "start", "hitl",
+                "agent", "agent_followup", "context_agent_executor", "decision", "start", "hitl",
                 "subworkflow", "fork", "join", "loop", "compact", "guard", "inject",
                 "classify", "mcp_call", "rest_call", "end"
         );
@@ -39,6 +39,7 @@ public final class BuiltInNodeContributor implements NodeContributor {
                     "BuiltInNodeContributor requires a DefaultNodeDispatcher");
         }
         d.registerHandler("agent", d::handleAgent);
+        d.registerHandler("agent_followup", d::handleAgentFollowUp);
         d.registerHandler("context_agent_executor", d::handleContextAgentExecutor);
         d.registerHandler("decision", d::handleDecision);
         d.registerHandler("start", d::handleStart);

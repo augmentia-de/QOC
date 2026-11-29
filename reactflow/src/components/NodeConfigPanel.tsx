@@ -12,6 +12,12 @@ export type FieldDef = {
 
 // Node-specific field definitions for deterministic nodes
 export const NODE_FIELD_DEFS: Record<string, FieldDef[]> = {
+  'agent_followup': [
+    { name: 'sessionRef', label: 'Session Ref (Agent Node ID)', type: 'text', placeholder: 'n_domain_builder' },
+    { name: 'agentRef', label: 'Agent Ref', type: 'text', placeholder: 'agent_domain_builder' },
+    { name: 'feedbackRef', label: 'Feedback Ref (Validator Node ID)', type: 'text', placeholder: 'n_validator' },
+    { name: 'followUpPrompt', label: 'Follow-up Prompt', type: 'textarea', placeholder: 'The previous output was incomplete...' },
+  ],
   // Core nodes
   'mcp_call': [
     { name: 'mcpServer', label: 'MCP Server', type: 'text', placeholder: 'server-name' },

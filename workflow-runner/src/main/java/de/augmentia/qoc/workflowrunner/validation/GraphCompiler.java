@@ -31,7 +31,7 @@ public class GraphCompiler {
      * and this set is not consulted.
      */
     private static final Set<String> BUILT_IN_NODE_TYPES = Set.of(
-            "agent", "start", "decision", "loop", "fork", "join", "hitl", "subworkflow", "end",
+            "agent", "agent_followup", "start", "decision", "loop", "fork", "join", "hitl", "subworkflow", "end",
             "mcp_call", "rest_call", "context_agent_executor", "compact",
             "guard", "inject", "classify",
             "patch_applier", "test_integrity_snapshot", "deterministic_scaffolder",

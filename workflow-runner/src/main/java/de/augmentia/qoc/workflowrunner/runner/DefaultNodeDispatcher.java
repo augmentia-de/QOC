@@ -283,8 +283,132 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
 
         NodeResult agentResult = runAgent(node, prefixedName, nodeInput, config, ctx, principal);
+        // Store the agent session ID so follow-up nodes can reuse it
+        // instead of re-invoking the agent from scratch.
+        if (agentResult.sessionId() != null && !agentResult.sessionId().isBlank()) {
+            ctx.setState("agentSession:" + node.id(), agentResult.sessionId());
+            ctx.setState("agentSession", agentResult.sessionId());
+        }
         applyPostGuard(node, ctx, agentResult);
         return agentResult;
+    }
+
+    /**
+     * Follow-up on an existing agent session instead of starting a new one.
+     *
+     * <p>Retrieves the session ID stored by a previous {@code agent} node
+     * (referenced via {@code mcpArgs.sessionRef} or the last agent session)
+     * and sends a follow-up prompt to that session. The LLM retains all
+     * previous context (Vorarbeit) and only needs to address the new
+     * feedback/questions.</p>
+     *
+     * <p>Configuration via mcpArgs:</p>
+     * <ul>
+     *   <li>{@code sessionRef} — node ID of the original agent (default: last agent session)</li>
+     *   <li>{@code feedbackRef} — node ID whose output contains the feedback/errors</li>
+     *   <li>{@code followUpPrompt} — template for the follow-up message</li>
+     *   <li>{@code agentRef} — agent reference (must match original for config)</li>
+     * </ul>
+     */
+    NodeResult handleAgentFollowUp(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                   WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().mcpArgs() == null ? Map.of() : node.data().mcpArgs();
+        String sessionRef = str(opts.get("sessionRef"), "");
+        if (sessionRef.isBlank()) {
+            // Fall back to the last stored agent session
+            Object lastSession = ctx.getState("agentSession");
+            sessionRef = (lastSession != null) ? lastSession.toString() : "";
+        } else {
+            // Resolve sessionRef as a node ID
+            Object stored = ctx.getState("agentSession:" + sessionRef);
+            if (stored != null) sessionRef = stored.toString();
+        }
+
+        if (sessionRef.isBlank()) {
+            String msg = "No agent session found for follow-up in node " + node.id();
+            ctx.setNodeOutput(node.id(), msg);
+            return NodeResult.failed("NO_SESSION", msg);
+        }
+
+        String agentRef = node.data().agentRef();
+        if (agentRef == null || agentRef.isBlank()) {
+            agentRef = str(opts.get("agentRef"), "");
+        }
+        WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
+        if (agentDef != null && !agentAllowed(agentDef, principal)) {
+            return new NodeResult("Agent access denied: " + agentRef, null);
+        }
+        String prefixedName = (agentDef != null) ? prefixedName(agentDef, agentRef) : "wf:followup:" + node.id();
+        QocEngine.AgentConfig config = (agentDef != null)
+                ? toAgentConfig(agentDef, prefixedName)
+                : new QocEngine.AgentConfig(prefixedName, null, 0.3, 4096, 1.0, null,
+                        List.of(), List.of(), List.of(), List.of(), false,
+                        de.augmentia.oc.engine.core.model.Option.none());
+
+        // Build follow-up prompt from feedback
+        String feedbackRef = str(opts.get("feedbackRef"), "");
+        Object feedbackOutput = null;
+        if (!feedbackRef.isBlank()) {
+            feedbackOutput = ctx.getNodeOutput(feedbackRef);
+        }
+        String followUpTemplate = str(opts.get("followUpPrompt"),
+                "The previous output was incomplete or incorrect. " +
+                "Please review the feedback below and provide a corrected version. " +
+                "You already have all previous context and work — only fix what is needed.");
+
+        String feedbackText = (feedbackOutput != null) ? feedbackOutput.toString() : "";
+        String followUpPrompt = followUpTemplate;
+        if (!feedbackText.isBlank()) {
+            followUpPrompt = followUpTemplate + "\\n\\n## Feedback / Errors\\n" + feedbackText;
+        }
+        // Also include any additional context from contextRefs
+        List<String> ctxRefs = node.data().contextRefs();
+        if (ctxRefs == null || ctxRefs.isEmpty()) {
+            ctxRefs = strList(opt(node, "contextRefs"));
+        }
+        if (ctxRefs != null && !ctxRefs.isEmpty()) {
+            String assembled = ContextAssembler.assemble(def, ctx,
+                    ContextAssembler.Policy.CUSTOM, "followup", ctxRefs);
+            if (assembled != null && !assembled.isBlank()) {
+                followUpPrompt = "## Previous context\\n" + assembled
+                        + "\\n\\n## Follow-up task\\n" + followUpPrompt;
+            }
+        }
+
+        // Parse session ID
+        SessionId sessionId;
+        try {
+            sessionId = SessionId.parse(sessionRef);
+        } catch (IllegalArgumentException e) {
+            String msg = "Invalid session ID for follow-up: " + sessionRef;
+            ctx.setNodeOutput(node.id(), msg);
+            return NodeResult.failed("INVALID_SESSION", msg);
+        }
+
+        // Run prompt on existing session (preserves all previous conversation)
+        EngineResult result = engine.runPrompt(sessionId, prefixedName, followUpPrompt, config,
+                true, null, null, principal, null);
+
+        if (result.failed()) {
+            throw new IllegalStateException("Agent follow-up " + node.id() + " failed: "
+                    + (result.errorMessage() == null ? "unknown" : result.errorMessage()));
+        }
+        if (result.paused()) {
+            String approvalId = result.approvalId() == null || result.approvalId().isBlank()
+                    ? java.util.UUID.randomUUID().toString() : result.approvalId();
+            return NodeResult.paused(approvalId, result.text());
+        }
+
+        Map<String, Object> structured = StructuredOutputConverter.toMap(result.structured());
+        ctx.setNodeOutput(node.id(), structured != null ? structured : result.text());
+        // Update stored session ID
+        ctx.setState("agentSession:" + node.id(), sessionId.value());
+        ctx.setState("agentSession", sessionId.value());
+
+        return new NodeResult(result.text(), structured, sessionId.value(),
+                NodeResult.Status.COMPLETED, null, null,
+                de.augmentia.oc.engine.core.model.TokenCount.of(
+                        result.inputTokens(), result.outputTokens()));
     }
 
     NodeResult handleContextAgentExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,

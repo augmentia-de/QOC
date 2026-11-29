@@ -29,6 +29,7 @@ export const nodeTypes = {
   start: StartNode,
   end: EndNode,
   agent: AgentNode,
+  agent_followup: AgentNode,
   context_agent_executor: ContextAgentExecutorNode,
   decision: DecisionNode,
   fork: ForkNode,
