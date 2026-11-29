@@ -1,0 +1,5 @@
+09:44:51.997 DEBUG DefaultNodeDispatcher - Dispatching node: snapshot (type: node_test_integrity_snapshot)
+09:44:52.025 DEBUG DefaultNodeDispatcher - Dispatching node: patch (type: node_patch_applier)
+09:44:52.058 DEBUG DefaultNodeDispatcher - Dispatching node: recovery-1 (type: recovery_applier)
+09:44:52.083 DEBUG DefaultNodeDispatcher - Dispatching node: scaffold (type: deterministic_scaffolder)
+09:44:52.100 DEBUG DefaultNodeDispatcher - Dispatching node: patch (type: patch_applier)
