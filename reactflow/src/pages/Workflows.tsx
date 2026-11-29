@@ -6,6 +6,10 @@ export default function Workflows() {
   const [workflows, setWorkflows] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
+  const [runTarget, setRunTarget] = useState<string | null>(null);
+  const [runInput, setRunInput] = useState('Hello');
+  const [runBusy, setRunBusy] = useState(false);
+  const [runResult, setRunResult] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -44,6 +48,33 @@ export default function Workflows() {
     }
   };
 
+  const openRun = (id: string) => {
+    setRunTarget(id);
+    setRunInput('Hello');
+    setRunResult(null);
+  };
+
+  const closeRun = () => {
+    if (runBusy) return;
+    setRunTarget(null);
+    setRunResult(null);
+  };
+
+  const handleRun = async () => {
+    if (!runTarget) return;
+    setRunBusy(true);
+    setRunResult(null);
+    try {
+      const res = await QocApi.workflows.runById(runTarget, { input: runInput });
+      setRunResult('Ergebnis: ' + (res.result || 'OK') + (res.runId ? '\nRun: ' + res.runId : ''));
+    } catch (e) {
+      console.error(e);
+      setRunResult('Fehler: ' + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setRunBusy(false);
+    }
+  };
+
   const inputStyle = { padding: '6px 10px', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, fontSize: 13 };
 
   return (
@@ -62,9 +93,30 @@ export default function Workflows() {
           {workflows.map((id) => (
             <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
               <Link to={`/workflows/${id}`} style={{ fontFamily: 'monospace', color: '#5bc0de', textDecoration: 'none' }}>{id}</Link>
-              <button onClick={() => handleDelete(id)} style={{ padding: '4px 10px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Löschen</button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={() => openRun(id)} style={{ padding: '4px 10px', background: '#d9534f', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Run</button>
+                <button onClick={() => handleDelete(id)} style={{ padding: '4px 10px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Löschen</button>
+              </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {runTarget && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 520, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Run workflow – {runTarget}</h3>
+              <button onClick={closeRun} disabled={runBusy} style={{ background: 'none', border: 'none', color: '#999', cursor: runBusy ? 'not-allowed' : 'pointer', fontSize: 16 }}>x</button>
+            </div>
+            <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>Provide the initial data for this run. Prefilled with an example; use JSON when a structure is defined.</p>
+            <textarea value={runInput} onChange={(e) => setRunInput(e.target.value)} style={{ width: '100%', height: 140, background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'vertical' }} />
+            {runResult && <pre style={{ marginTop: 8, fontSize: 11, color: '#5cb85c', background: '#161616', padding: 8, borderRadius: 4, whiteSpace: 'pre-wrap' }}>{runResult}</pre>}
+            <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
+              <button onClick={handleRun} disabled={runBusy} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: runBusy ? 'not-allowed' : 'pointer', opacity: runBusy ? 0.6 : 1 }}>{runBusy ? 'Läuft…' : 'Run'}</button>
+              <button onClick={closeRun} disabled={runBusy} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: runBusy ? 'not-allowed' : 'pointer', opacity: runBusy ? 0.6 : 1 }}>Schließen</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

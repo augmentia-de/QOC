@@ -96,6 +96,11 @@ export const QocApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workflow: def, input }),
     }),
+    runById: (id: string, body: unknown) => request('/workflows/' + encodeURIComponent(id) + '/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }),
     generate: (prompt: string) => request('/workflows/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

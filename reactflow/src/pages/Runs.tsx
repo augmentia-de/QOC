@@ -11,6 +11,10 @@ export default function Runs() {
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
   const [showAgentRuns, setShowAgentRuns] = useState(false);
   const [details, setDetails] = useState<Record<string, any>>({});
+  const [pendingQuestions, setPendingQuestions] = useState<Record<string, any>>({});
+  const [detailQuestion, setDetailQuestion] = useState<any>(null);
+  const [detailAnswer, setDetailAnswer] = useState('');
+  const [detailSelected, setDetailSelected] = useState<string[]>([]);
   const [streaming, setStreaming] = useState(false);
   const streamRef = useRef<EventSource | null>(null);
 
@@ -26,6 +30,14 @@ export default function Runs() {
       const res = await fetch('/api/workflows/runs?limit=50', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
       setRuns(Array.isArray(data.runs) ? data.runs : []);
+      try {
+        const qRes = await fetch('/api/questions', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const qData = await safeJson(qRes);
+        const list = Array.isArray(qData.data) ? qData.data : [];
+        const map: Record<string, any> = {};
+        for (const q of list) { if (q.sessionId) map[q.sessionId] = q; }
+        setPendingQuestions(map);
+      } catch { /* ignore */ }
     } catch (e) { console.error(e); setRuns([]); }
     finally { setLoading(false); }
   };
@@ -68,6 +80,17 @@ export default function Runs() {
       const res = await fetch(`/api/workflows/runs/${encodeURIComponent(runId)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
       setDetail(data as Run);
+      setDetailQuestion(null);
+      setDetailAnswer('');
+      setDetailSelected([]);
+      const sid = (data as any)?.sessionId;
+      if (sid) {
+        try {
+          const qRes = await fetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+          const qData = await safeJson(qRes);
+          if (qData && qData.id) setDetailQuestion(qData);
+        } catch { /* ignore */ }
+      }
     } catch (e) { console.error(e); setDetail(null); }
   };
 
@@ -89,7 +112,7 @@ export default function Runs() {
     } catch (e) { console.error(e); alert('Beenden fehlgeschlagen'); }
   };
 
-  const statusColor = (s: string) => s === 'COMPLETED' ? '#5cb85c' : s === 'RUNNING' ? '#5bc0de' : s === 'FAILED' ? '#d9534f' : s === 'PAUSED' ? '#f0ad4e' : '#999';
+  const statusColor = (s: string, waiting?: boolean) => waiting ? '#f0ad4e' : (s === 'COMPLETED' ? '#5cb85c' : s === 'RUNNING' ? '#5bc0de' : s === 'FAILED' ? '#d9534f' : s === 'PAUSED' ? '#f0ad4e' : '#999');
 
   return (
     <div style={{ padding: 24, color: '#d4d4d4' }}>
@@ -109,7 +132,7 @@ export default function Runs() {
               <div key={r.runId} onClick={() => showDetail(r.runId)} style={{ padding: 10, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', cursor: 'pointer', outline: selected === r.runId ? '2px solid #337ab7' : 'none' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#5bc0de' }}>{r.runId}</span>
-                  <span style={{ fontSize: 12, fontWeight: 'bold', color: statusColor(r.status) }}>{r.status}</span>
+                  <span style={{ fontSize: 12, fontWeight: 'bold', color: statusColor(r.status, !!pendingQuestions[r.sessionId]) }}>{pendingQuestions[r.sessionId] ? 'WAITING' : r.status}</span>
                 </div>
                 <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>{r.workflowName || r.workflowId} · {r.currentNodeId || '—'} · {r.startedAt}</div>
                 {(r.status === 'RUNNING' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
@@ -131,6 +154,42 @@ export default function Runs() {
                   <h3 style={{ fontSize: 14, color: '#5bc0de' }}>Detail</h3>
                   {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream(detail)} disabled={!detail.sessionId} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: detail.sessionId ? 1 : 0.5 }}>Live Stream</button>}
                 </div>
+                <div style={{ marginBottom: 8, fontSize: 11 }}>
+                  <div><strong style={{ color: '#5bc0de' }}>Name:</strong> {detail.workflowName || detail.workflowId}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Status:</strong> {detailQuestion?.id ? 'WAITING (question)' : detail.status}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Ergebnis:</strong> {String((detail as any).workflowState?.lastResult ?? (detail as any).nodeOutputs?.[(detail as any).currentNodeId] ?? '—')}</div>
+                </div>
+                {detailQuestion?.id && (
+                  <div style={{ marginBottom: 8, padding: 8, border: '1px solid #333', borderRadius: 4, background: '#161616' }}>
+                    <div style={{ color: '#5bc0de', fontSize: 11, marginBottom: 4 }}>Offene Frage</div>
+                    {(detailQuestion.questions || []).map((entry: any, index: number) => (
+                      <div key={index} style={{ marginBottom: 6 }}>
+                        <div style={{ fontSize: 11, marginBottom: 4 }}>{entry.question}</div>
+                        {entry.options?.map((opt: any) => (
+                          <label key={opt.label} style={{ display: 'block', fontSize: 11, margin: '2px 0' }}>
+                            <input type={entry.multiple ? 'checkbox' : 'radio'} name={'detail_' + detailQuestion.id + '_' + index} value={opt.label}
+                              checked={detailSelected.includes(opt.label)}
+                              onChange={(e) => {
+                                const cur = detailSelected;
+                                if (entry.multiple) setDetailSelected(e.target.checked ? [...cur, opt.label] : cur.filter((v: string) => v !== opt.label));
+                                else setDetailSelected([opt.label]);
+                              }} style={{ marginRight: 4 }} />
+                            {opt.label}{opt.description ? ' – ' + opt.description : ''}
+                          </label>
+                        ))}
+                        <textarea value={detailAnswer} onChange={(e) => setDetailAnswer(e.target.value)} placeholder="Antwort (optional)…" rows={2}
+                          style={{ width: '100%', marginTop: 4, background: '#0b0d12', color: '#d4d4d4', border: '1px solid #333', borderRadius: 4, padding: 4, fontSize: 11 }} />
+                      </div>
+                    ))}
+                    <button onClick={async () => {
+                      try {
+                        await fetch(`/api/session/${encodeURIComponent(detail.sessionId)}/question/${encodeURIComponent(detailQuestion.id)}/reply`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev'), 'Content-Type': 'application/json' }, body: JSON.stringify({ selected: detailSelected, text: detailAnswer }) });
+                        setDetailQuestion(null);
+                        load();
+                      } catch (e) { console.error(e); }
+                    }} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Antworten</button>
+                  </div>
+                )}
                 <pre style={{ fontSize: 11, color: '#5cb85c', overflow: 'auto', maxHeight: 300, background: '#161616', padding: 8, borderRadius: 4 }}>{JSON.stringify(detail, null, 2)}</pre>
                 {streamEvents.length > 0 && (
                   <div style={{ marginTop: 8 }}>

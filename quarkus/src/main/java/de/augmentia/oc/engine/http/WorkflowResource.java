@@ -221,6 +221,41 @@ public class WorkflowResource {
         }
     }
 
+    @POST
+    @Path("/workflows/{id}/run")
+    public Response runById(@PathParam("id") String id, Map<String, Object> request,
+                            @HeaderParam("X-QOC-User") String user) {
+        WorkflowDefinition def = store.get(id);
+        if (def == null) return Response.status(Response.Status.NOT_FOUND)
+                .entity(Map.of("error", "not found")).build();
+        Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(def.ownerId());
+        if (denied != null) return denied;
+        try {
+            String input = request == null ? "" : String.valueOf(request.getOrDefault("input", ""));
+            var validation = GraphCompiler.validate(def, knownAgentIds());
+            if (!validation.valid()) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of("valid", false, "errors", validation.errors())).build();
+            }
+            String principalUser = user;
+            if (principalUser == null || principalUser.isBlank()) {
+                principalUser = accessGuard == null ? null : accessGuard.currentUser();
+            }
+            WorkflowExecutor executor = executor();
+            WorkflowExecution execution = principalUser == null || principalUser.isBlank()
+                    ? executor.executeRun(def, input)
+                    : executor.executeRun(def, input, principalUser);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("result", execution.result());
+            body.put("valid", true);
+            body.putAll(executionFields(execution));
+            return Response.ok(body).build();
+        } catch (Exception e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", e.getMessage())).build();
+        }
+    }
+
     @GET
     @Path("/workflows/runs")
     public Response listRuns(@QueryParam("limit") @DefaultValue("50") int limit) {
