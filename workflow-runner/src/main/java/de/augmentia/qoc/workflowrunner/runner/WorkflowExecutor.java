@@ -162,6 +162,10 @@ public class WorkflowExecutor {
         Object parsedInput = tryParseJson(context);
         if (parsedInput != null) {
             ctx.setInitialInput(parsedInput);
+        } else if (context != null && !context.isBlank()) {
+            // Free-text input: keep it as the initial input so downstream
+            // nodes (e.g. spec completeness) can use it as a spec.
+            ctx.setInitialInput(context);
         }
         Map<String, Object> inputSchema = expanded.inputSchema();
         if (inputSchema != null && !inputSchema.isEmpty() && parsedInput != null) {

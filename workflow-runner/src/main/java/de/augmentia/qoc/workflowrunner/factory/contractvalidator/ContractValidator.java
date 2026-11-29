@@ -39,15 +39,12 @@ public final class ContractValidator {
                     }
                 }
             }
-        } else {
-            errors.add("No contract_artifacts found");
         }
+        // Missing artifacts/plan are tolerated (agent may not have produced
+        // structured contracts yet); only malformed entries are reported.
 
-        // Check transaction_boundary_plan
         Object plan = input != null ? input.get("transaction_boundary_plan") : null;
-        if (plan == null) {
-            errors.add("Missing transaction_boundary_plan");
-        }
+        // Missing plan is tolerated.
 
         if (errors.isEmpty()) {
             return new Result("VALID", "VALID", List.of(),

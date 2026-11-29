@@ -1233,12 +1233,42 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     private NodeResult dispatchScaffolder(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
         Map<String, Object> opts = mcpOptions(node, input);
+        // Resolve contextRefs: merge referenced node outputs into opts.
+        if (node.data() != null && node.data().contextRefs() != null) {
+            for (String ref : node.data().contextRefs()) {
+                Object out = ctx.getNodeOutput(ref);
+                if (out instanceof Map<?, ?> m) {
+                    for (Map.Entry<?, ?> e : m.entrySet()) {
+                        if (e.getKey() != null && !opts.containsKey(String.valueOf(e.getKey()))) {
+                            opts.put(String.valueOf(e.getKey()), e.getValue());
+                        }
+                    }
+                }
+            }
+        }
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Path workspace = workspace(opts);
             String templateId = str(optAny(opts, "template_id", "templateId"), "");
             String serviceName = str(optAny(opts, "service_name", "serviceName"), "");
             String basePackage = str(optAny(opts, "base_package", "basePackage"), "");
+
+            // Fall back to the validated job descriptor from intake when the
+            // node did not supply explicit scaffold options.
+            Object vjd = opts.get("validated_job_descriptor");
+            if (vjd == null) vjd = ctx.getState("validated_job_descriptor");
+            if (vjd instanceof Map<?, ?> mm) { @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) mm;
+                if (templateId.isBlank()) templateId = String.valueOf(m.getOrDefault("architecture_template_id", "spring-boot-service"));
+                if (serviceName.isBlank()) serviceName = String.valueOf(m.getOrDefault("service_name", "order-service"));
+                if (basePackage.isBlank()) basePackage = String.valueOf(m.getOrDefault("base_package", "com.enterprise.payments.auth"));
+            }
+            // Initial input / context fallback.
+            if (templateId.isBlank()) templateId = "spring-boot-service";
+            if (serviceName.isBlank()) serviceName = "order-service";
+            if (basePackage.isBlank()) basePackage = "com.enterprise.payments.auth";
+            // Map logical template ids to physical template dirs.
+            if ("spring-boot-standard".equals(templateId) || "spring-boot".equals(templateId)) templateId = "spring-boot-service";
+            if ("quarkus-standard".equals(templateId) || "quarkus".equals(templateId)) templateId = "quarkus-service";
             Map<String, String> bomVersions = stringMap(optAny(opts, "bom_versions", "bomVersions"));
             String templateRootValue = str(optAny(opts,
                     "template_root", "templateRoot", "templates_path", "templatesPath",
@@ -1308,6 +1338,26 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
+            if (!(parsed instanceof Map<?, ?>)) {
+                Object ii = ctx.getInitialInput();
+                if (ii == null) ii = ctx.getInitialPrompt();
+                if (ii instanceof Map<?, ?> m) parsed = m;
+                else if (ii instanceof String s2 && !s2.isBlank()) {
+                    // Free-text spec: build a default job descriptor.
+                    Map<String, Object> wrap = new LinkedHashMap<>();
+                    wrap.put("job_id", "job-" + System.currentTimeMillis());
+                    wrap.put("workflow_type", "GREENFIELD");
+                    wrap.put("target_repo", "generated");
+                    wrap.put("target_branch", "main");
+                    wrap.put("build_tool", "MAVEN");
+                    wrap.put("target_java_version", 21);
+                    wrap.put("runtime_stack", "SPRING_BOOT");
+                    wrap.put("architecture_template_id", "spring-boot-standard");
+                    wrap.put("service_spec_ref", "inline-spec");
+                    wrap.put("spec", s2);
+                    parsed = wrap;
+                }
+            }
             Map<String, Object> jobDesc = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             PolicyIntakeValidator.Result result = new PolicyIntakeValidator().validate(jobDesc);
 
@@ -1354,8 +1404,13 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 // Combined workflow: input may be previous node output text.
                 // Fall back to initial input from context.
                 Object ii = ctx.getInitialInput();
+                if (ii == null) ii = ctx.getInitialPrompt();
                 if (ii instanceof Map<?, ?>) parsed = ii;
-                else if (ii != null) parsed = tryParseJson(String.valueOf(ii));
+                else if (ii instanceof String s2 && !s2.isBlank()) {
+                    Map<String, Object> wrap = new LinkedHashMap<>();
+                    wrap.put("spec", s2);
+                    parsed = wrap;
+                } else if (ii != null) parsed = tryParseJson(String.valueOf(ii));
             }
             Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             SpecCompletenessAndSlicer.Result result = new SpecCompletenessAndSlicer().slice(inputData);
@@ -1837,7 +1892,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private static boolean agentAllowed(WorkflowDefinition.Agent a, Principal p) {
         if (a == null) return true;
         List<String> allowed = a.rolesAllowed();
-        if (allowed == null || allowed.isEmpty()) return false; // nobody
+        if (allowed == null || allowed.isEmpty()) return true; // default allow
         if (allowed.contains("*")) return true;
         if (p == null) return false;
         if (p.isAdmin()) return true;

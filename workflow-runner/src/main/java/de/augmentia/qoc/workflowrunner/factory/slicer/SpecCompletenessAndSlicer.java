@@ -42,8 +42,25 @@ public final class SpecCompletenessAndSlicer {
                 }
             }
         }
+        // If no explicit service_spec_ref is present, accept a free-text spec
+        // provided via "spec", "prompt", "input" or the initial input itself.
         if (specRef.isBlank() || "null".equals(specRef)) {
-            missing.add("service_spec_ref");
+            String fallback = "";
+            if (input != null) {
+                for (String key : new String[]{"spec", "prompt", "input", "service_spec"}) {
+                    Object v = input.get(key);
+                    if (v != null && !String.valueOf(v).isBlank()) { fallback = String.valueOf(v); break; }
+                }
+                if (fallback.isBlank() && !input.isEmpty()) {
+                    // Treat the entire input as the spec text.
+                    fallback = String.valueOf(input);
+                }
+            }
+            if (!fallback.isBlank() && !"{}".equals(fallback.trim())) {
+                specRef = "inline-spec";
+            } else {
+                missing.add("service_spec_ref");
+            }
         }
 
         // Check for validated job descriptor

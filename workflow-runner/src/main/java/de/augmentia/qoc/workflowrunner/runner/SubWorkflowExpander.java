@@ -28,16 +28,18 @@ public class SubWorkflowExpander {
     public WorkflowDefinition expand(WorkflowDefinition wf) {
         List<WorkflowDefinition.Node> flatNodes = new ArrayList<>();
         List<WorkflowDefinition.Edge> flatEdges = new ArrayList<>();
-        Map<String, String> alias = new HashMap<>();
+        Map<String, String> alias = new HashMap<>();          // subworkflow -> exit (end) node
+        Map<String, String> startAlias = new HashMap<>();     // subworkflow -> entry (start) node
         List<WorkflowDefinition.Agent> collectedAgents = new ArrayList<>(wf.agents());
 
-        expandWorkflow(wf, "", 0, flatNodes, flatEdges, alias, collectedAgents);
+        expandWorkflow(wf, "", 0, flatNodes, flatEdges, alias, startAlias, collectedAgents);
 
-        // Remap edges: resolve aliases
+        // Remap edges: a sub-workflow node used as a SOURCE continues from its
+        // exit (end) node; used as a TARGET enters via its entry (start) node.
         List<WorkflowDefinition.Edge> rewrittenEdges = new ArrayList<>();
         for (WorkflowDefinition.Edge e : flatEdges) {
-            String src = resolve(e.source(), alias);
-            String tgt = resolve(e.target(), alias);
+            String src = resolveSource(e.source(), alias);
+            String tgt = resolveTarget(e.target(), alias, startAlias);
             rewrittenEdges.add(new WorkflowDefinition.Edge(
                     e.id(), src, tgt, e.type(), e.condition(),
                     e.sourceHandle(), e.targetHandle()));
@@ -60,6 +62,7 @@ public class SubWorkflowExpander {
                                List<WorkflowDefinition.Node> outNodes,
                                List<WorkflowDefinition.Edge> outEdges,
                                Map<String, String> alias,
+                               Map<String, String> startAlias,
                                List<WorkflowDefinition.Agent> collectedAgents) {
         if (depth > MAX_DEPTH) {
             throw new IllegalStateException("subworkflow nesting exceeds " + MAX_DEPTH);
@@ -77,8 +80,9 @@ public class SubWorkflowExpander {
                 }
                 // Merge agents from sub-workflow
                 if (subWf.agents() != null) collectedAgents.addAll(subWf.agents());
-                expandWorkflow(subWf, id, depth + 1, outNodes, outEdges, alias, collectedAgents);
+                expandWorkflow(subWf, id, depth + 1, outNodes, outEdges, alias, startAlias, collectedAgents);
                 alias.put(id, id + "/" + resolveExitNode(subWf));
+                startAlias.put(id, id + "/start");
                 // Add sub-workflow edges (prefixed)
                 for (WorkflowDefinition.Edge e : subWf.edges()) {
                     outEdges.add(new WorkflowDefinition.Edge(
@@ -117,6 +121,33 @@ public class SubWorkflowExpander {
             if (e.toLowerCase().contains("success")) return e;
         }
         return endIds.get(0);
+    }
+
+    private String resolveSource(String id, Map<String, String> alias) {
+        String current = id;
+        for (int i = 0; i <= MAX_DEPTH + 2; i++) {
+            String next = alias.get(current);
+            if (next == null || next.equals(current)) {
+                return current;
+            }
+            current = next;
+        }
+        return current;
+    }
+
+    private String resolveTarget(String id, Map<String, String> alias, Map<String, String> startAlias) {
+        if (startAlias.containsKey(id)) {
+            return startAlias.get(id);
+        }
+        String current = id;
+        for (int i = 0; i <= MAX_DEPTH + 2; i++) {
+            String next = alias.get(current);
+            if (next == null || next.equals(current)) {
+                return current;
+            }
+            current = next;
+        }
+        return current;
     }
 
     private String resolve(String id, Map<String, String> alias) {
