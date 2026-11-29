@@ -78,7 +78,7 @@ public class SubWorkflowExpander {
                 // Merge agents from sub-workflow
                 if (subWf.agents() != null) collectedAgents.addAll(subWf.agents());
                 expandWorkflow(subWf, id, depth + 1, outNodes, outEdges, alias, collectedAgents);
-                alias.put(id, id + "/end");
+                alias.put(id, id + "/" + resolveExitNode(subWf));
                 // Add sub-workflow edges (prefixed)
                 for (WorkflowDefinition.Edge e : subWf.edges()) {
                     outEdges.add(new WorkflowDefinition.Edge(
@@ -105,6 +105,18 @@ public class SubWorkflowExpander {
                     e.id(), src, tgt, e.type(), e.condition(),
                     e.sourceHandle(), e.targetHandle()));
         }
+    }
+
+    private static String resolveExitNode(WorkflowDefinition subWf) {
+        java.util.List<String> endIds = new java.util.ArrayList<>();
+        for (WorkflowDefinition.Node n : subWf.nodes()) {
+            if ("end".equals(n.type())) endIds.add(n.id());
+        }
+        if (endIds.isEmpty()) return "end";
+        for (String e : endIds) {
+            if (e.toLowerCase().contains("success")) return e;
+        }
+        return endIds.get(0);
     }
 
     private String resolve(String id, Map<String, String> alias) {
