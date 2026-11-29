@@ -34,11 +34,54 @@ public final class ScheduledTriggerNode implements NodeHandler {
         Map<String, Object> opts = NodeDispatchHelper.mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
 
+        // Mutable schedule variables (defaults from opts)
         String cron = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "cron", "schedule"), "");
         String at = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "at", "datetime", "trigger_at"), "");
         int intervalSeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "interval_seconds", "interval"), "0"));
         int delaySeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), "0"));
         boolean recurring = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "recurring"), "false"));
+
+        // Support input as text or file path
+        String inputText = input;
+        String inputPath = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "input_path", "inputPath", "file", "file_path", "filePath"), "");
+        if (!inputPath.isBlank()) {
+            try {
+                inputText = java.nio.file.Files.readString(java.nio.file.Path.of(inputPath));
+                structured.put("input_source", "file");
+                structured.put("input_path", inputPath);
+            } catch (Exception e) {
+                structured.put("input_source", "file_error");
+                structured.put("input_error", e.getMessage());
+                inputText = input;
+            }
+        } else {
+            structured.put("input_source", "text");
+        }
+
+        // Parse schedule from input text if present (JSON or direct cron)
+        if (inputText != null && !inputText.isBlank()) {
+            try {
+                Object parsed = NodeDispatchHelper.tryParseJson(inputText);
+                if (parsed instanceof Map<?, ?> m) {
+                    if (m.containsKey("cron")) cron = String.valueOf(m.get("cron"));
+                    if (m.containsKey("at")) at = String.valueOf(m.get("at"));
+                    if (m.containsKey("interval_seconds")) intervalSeconds = ((Number) m.get("interval_seconds")).intValue();
+                    if (m.containsKey("delay_seconds")) delaySeconds = ((Number) m.get("delay_seconds")).intValue();
+                    if (m.containsKey("recurring")) recurring = Boolean.parseBoolean(String.valueOf(m.get("recurring")));
+                }
+            } catch (Exception ignored) {
+                if (inputText.trim().matches("\\d+[\\s\\*/,-]+.*")) {
+                    cron = inputText.trim();
+                }
+            }
+        }
+
+        // Override with opts (opts take precedence over input)
+        cron = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "cron", "schedule"), cron);
+        at = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "at", "datetime", "trigger_at"), at);
+        intervalSeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "interval_seconds", "interval"), String.valueOf(intervalSeconds)));
+        delaySeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), String.valueOf(delaySeconds)));
+        recurring = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "recurring"), String.valueOf(recurring)));
 
         ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
         structured.put("current_time", now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
