@@ -75,6 +75,17 @@ public final class NodeRegistry {
         return reg;
     }
 
+    /**
+     * Register a node type dynamically (e.g. from a JAR loaded at runtime).
+     * This allows the GraphCompiler to accept workflows using dynamically loaded node types.
+     */
+    public void registerDynamic(String id, String type, String displayName, String description) {
+        if (id == null || id.isBlank()) return;
+        if (byId.containsKey(id)) return; // already registered
+        NodeDescriptor desc = new NodeDescriptor(id, type, displayName, description, null, null, List.of());
+        byId.put(id, desc);
+    }
+
     public Optional<NodeDescriptor> find(String id) {
         if (id == null) return Optional.empty();
         String canonical = aliases.getOrDefault(id, id);

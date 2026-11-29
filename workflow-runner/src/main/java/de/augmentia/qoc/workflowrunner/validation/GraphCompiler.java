@@ -82,6 +82,17 @@ public class GraphCompiler {
         nodeRegistry = (registry == null || registry.size() == 0) ? null : registry;
     }
 
+    /**
+     * Register a dynamically loaded node type.
+     * Must be called after loading a JAR via DynamicNodeLoader.
+     */
+    public static void registerDynamicNodeType(String id, String type, String displayName, String description) {
+        NodeRegistry registry = nodeRegistry();
+        if (registry != null) {
+            registry.registerDynamic(id, type, displayName, description);
+        }
+    }
+
     /** The registry currently in effect, or {@code null} when none is configured. */
     public static NodeRegistry nodeRegistry() {
         return nodeRegistry;
