@@ -1,6 +1,0 @@
-de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor
-de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor
-de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor
-de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor
-de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor
-de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor

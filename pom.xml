@@ -26,7 +26,6 @@
         <module>quarkus</module>
         <module>cli</module>
         <module>workflow-runner</module>
-        <module>workflow-runner-factory</module>
     </modules>
 
     <properties>
