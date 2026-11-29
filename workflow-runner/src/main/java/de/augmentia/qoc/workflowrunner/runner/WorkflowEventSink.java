@@ -11,7 +11,11 @@ import java.util.Map;
  */
 public interface WorkflowEventSink {
 
-    void runStarted(String workflowId, String definitionVersion, String contentHash, String input);
+    void runStarted(String workflowId, String definitionVersion, String contentHash, String input, String workflowName);
+
+    default void runStarted(String workflowId, String definitionVersion, String contentHash, String input) {
+        runStarted(workflowId, definitionVersion, contentHash, input, "");
+    }
 
     void nodeStarted(String nodeId, int attempt);
 
@@ -30,7 +34,7 @@ public interface WorkflowEventSink {
     static WorkflowEventSink none() {
         return new WorkflowEventSink() {
             @Override public void runStarted(String workflowId, String definitionVersion,
-                                             String contentHash, String input) {}
+                                             String contentHash, String input, String workflowName) {}
             @Override public void nodeStarted(String nodeId, int attempt) {}
             @Override public void nodeCompleted(String nodeId, String status, String outputText,
                                                 Object output, String childSessionId,

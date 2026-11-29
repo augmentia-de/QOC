@@ -13,6 +13,7 @@ public record WorkflowRunSnapshot(
         String runId,
         String sessionId,
         String workflowId,
+        String workflowName,
         String definitionVersion,
         String contentHash,
         String input,
@@ -34,6 +35,7 @@ public record WorkflowRunSnapshot(
         if (runId == null) runId = "";
         if (sessionId == null) sessionId = "";
         if (workflowId == null) workflowId = "";
+        if (workflowName == null || workflowName.isBlank()) workflowName = workflowId;
         if (definitionVersion == null) definitionVersion = "";
         if (contentHash == null) contentHash = "";
         if (input == null) input = "";

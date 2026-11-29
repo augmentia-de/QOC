@@ -172,7 +172,7 @@ public class WorkflowExecutor {
             }
         }
 
-        sink.runStarted(workflowId, definitionVersion, contentHash, context);
+        sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name());
 
         return run(session, runId, expanded, ctx, context, sink, true, principal);
     }

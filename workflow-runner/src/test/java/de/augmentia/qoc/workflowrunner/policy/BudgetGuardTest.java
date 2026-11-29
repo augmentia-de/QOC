@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BudgetGuardTest {
 
     private WorkflowRunSnapshot snapshot(int completed, long tokens, double cost, long tools, long subagents, Instant start) {
-        return new WorkflowRunSnapshot("run1", "s1", "wf", "1.0", "hash", "in",
+        return new WorkflowRunSnapshot("run1", "s1", "wf", "wf run", "1.0", "hash", "in",
                 "RUNNING", "n1", "n1", Map.of(), Map.of(),
                 Map.of("tokens_used", tokens, "cost_usd_used", cost,
                         "tool_calls_used", tools, "subagent_invocations_used", subagents),

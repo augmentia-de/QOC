@@ -54,6 +54,7 @@ public final class WorkflowRunJournal {
 
         String runId = null;
         String workflowId = null;
+        String workflowName = null;
         String definitionVersion = "";
         String contentHash = "";
         String input = "";
@@ -77,6 +78,9 @@ public final class WorkflowRunJournal {
             if (event.payload() instanceof SessionEvent.WorkflowRunStarted started) {
                 runId = started.runId();
                 workflowId = started.workflowId();
+                if (started.workflowName() != null && !started.workflowName().isBlank()) {
+                    workflowName = started.workflowName();
+                }
                 definitionVersion = started.definitionVersion();
                 contentHash = started.contentHash();
                 input = started.input();
@@ -114,6 +118,10 @@ public final class WorkflowRunJournal {
             }
         }
 
+        if (workflowName == null || workflowName.isBlank()) {
+            String base = (workflowId == null || workflowId.isBlank()) ? runId : workflowId;
+            workflowName = base + " " + (startedAt == null ? Instant.EPOCH : startedAt);
+        }
         if (runId == null) return Optional.empty();
         if (status == null) status = "RUNNING";
         boolean active = engine.isActive(session);
@@ -121,7 +129,7 @@ public final class WorkflowRunJournal {
                 && !"CANCELLED".equalsIgnoreCase(status);
 
         return Optional.of(new WorkflowRunSnapshot(
-                runId, session.value(), workflowId, definitionVersion, contentHash, input,
+                runId, session.value(), workflowId, workflowName, definitionVersion, contentHash, input,
                 status, currentNodeId, activeNodeId,
                 Collections.unmodifiableMap(new LinkedHashMap<>(nodeOutputs)),
                 Collections.unmodifiableMap(new LinkedHashMap<>(nodeSessions)),

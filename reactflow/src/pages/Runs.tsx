@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-interface Run { runId: string; sessionId: string; workflowId: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; }
+interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; }
 
 export default function Runs() {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -9,6 +9,8 @@ export default function Runs() {
   const [detail, setDetail] = useState<Run | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
+  const [showAgentRuns, setShowAgentRuns] = useState(false);
+  const [details, setDetails] = useState<Record<string, any>>({});
   const [streaming, setStreaming] = useState(false);
   const streamRef = useRef<EventSource | null>(null);
 
@@ -40,6 +42,25 @@ export default function Runs() {
     return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
   }, [autoRefresh]);
   useEffect(() => () => streamRef.current?.close(), []);
+
+  useEffect(() => {
+    if (!showAgentRuns) return;
+    let cancelled = false;
+    const fetchDetails = async () => {
+      const map: Record<string, any> = { ...details };
+      await Promise.all(runs.map(async (r) => {
+        if (map[r.runId]) return;
+        try {
+          const res = await fetch(`/api/workflows/runs/${encodeURIComponent(r.runId)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+          const data = await safeJson(res);
+          if (!cancelled) map[r.runId] = data;
+        } catch { /* ignore */ }
+      }));
+      if (!cancelled) setDetails(map);
+    };
+    fetchDetails();
+    return () => { cancelled = true; };
+  }, [showAgentRuns, runs]);
 
   const showDetail = async (runId: string) => {
     setSelected(runId);
@@ -76,6 +97,10 @@ export default function Runs() {
       <div style={{ marginBottom: 12 }}>
         <button onClick={load} disabled={loading} style={{ padding: '6px 12px', background: '#555', color: '#fff', border: 'none', borderRadius: 4, fontSize: 12, opacity: loading ? 0.5 : 1, cursor: loading ? 'not-allowed' : 'pointer' }}>Aktualisieren</button>
         <button onClick={() => setAutoRefresh(!autoRefresh)} style={{ padding: '6px 12px', background: autoRefresh ? '#27ae60' : '#555', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, marginLeft: 8 }}>Auto-Refresh: {autoRefresh ? 'AN' : 'AUS'}</button>
+        <label style={{ marginLeft: 12, fontSize: 12, color: '#d4d4d4', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <input type="checkbox" checked={showAgentRuns} onChange={(e) => setShowAgentRuns(e.target.checked)} />
+          Agent-Runs anzeigen
+        </label>
       </div>
       {loading ? <p style={{ color: '#999' }}>Lade...</p> : runs.length === 0 ? <p style={{ color: '#999' }}>Keine Runs vorhanden.</p> : (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -86,8 +111,16 @@ export default function Runs() {
                   <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#5bc0de' }}>{r.runId}</span>
                   <span style={{ fontSize: 12, fontWeight: 'bold', color: statusColor(r.status) }}>{r.status}</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>{r.workflowId} · {r.currentNodeId || '—'} · {r.startedAt}</div>
+                <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>{r.workflowName || r.workflowId} · {r.currentNodeId || '—'} · {r.startedAt}</div>
                 {(r.status === 'RUNNING' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
+                {showAgentRuns && details[r.runId]?.nodeSessions && Object.keys(details[r.runId].nodeSessions).length > 0 && (
+                  <div style={{ marginTop: 6, paddingLeft: 8, borderLeft: '2px solid #333' }}>
+                    <div style={{ fontSize: 10, color: '#5bc0de', marginBottom: 2 }}>Agent-Sessions</div>
+                    {Object.entries(details[r.runId].nodeSessions).map(([node, sid]) => (
+                      <div key={node} style={{ fontSize: 10, color: '#999', fontFamily: 'monospace' }}>{node}: {String(sid)}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
