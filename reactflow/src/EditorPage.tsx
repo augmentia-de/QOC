@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { AgentConfigOverlay } from './components/AgentConfigOverlay.tsx';
 import { DecisionConfigOverlay, mcpArgsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
+import { NodeConfigPanel } from './components/NodeConfigPanel.tsx';
 import { useParams } from 'react-router-dom';
 import { useWorkflowStore } from './store/useWorkflowStore.ts';
 import {
@@ -1059,6 +1060,19 @@ const [openContributors, setOpenContributors] = useState(() => {
             <label style={{ display: 'block', marginTop: 8 }}>Label<br />
               <input value={selectedNode.data?.label || ''} onChange={(e) => updateSelected('label', e.target.value)} disabled={selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor'} style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', opacity: (selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor') ? 0.6 : 1 }} />
             </label>
+            {/* Node Config Panel for deterministic/utility nodes */}
+            {(selectedNode.type?.startsWith('node_') || selectedNode.type === 'guard' || selectedNode.type === 'mcp_call' || selectedNode.type === 'rest_call') && (
+              <div style={{ marginTop: 8, borderTop: '1px solid #444', paddingTop: 8 }}>
+                <NodeConfigPanel
+                  node={selectedNode}
+                  onUpdate={(nodeId, mcpArgs) => {
+                    setNodes((prev) => prev.map((n) =>
+                      n.id === nodeId ? { ...n, data: { ...n.data, mcpArgs } } : n
+                    ))
+                  }}
+                />
+              </div>
+            )}
             {selectedNode.type !== 'start' && selectedNode.type !== 'end' && (
               <>
                 <hr style={{ border: 'none', borderTop: '1px solid #444', margin: '8px 0' }} />

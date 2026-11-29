@@ -180,10 +180,11 @@ export function RestCallNode({ data, selected }) {
 export function GuardNode({ data, selected }) {
   const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
   const condition = String(args.condition || '');
+  const timeout = args.timeout_ms ? ` (timeout: ${args.timeout_ms}ms)` : '';
   return (
-    <NodeShell title={String(data?.title || 'Guard')} subtitle={condition ? `guard: ${condition}` : 'guard'} color="bg-rose-600 border-rose-400" selected={selected}>
-      <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Out' }} />
-      <PortRow right={{ id: 'error', label: 'Error' }} />
+    <NodeShell title={String(data?.title || 'Guard')} subtitle={condition ? `guard: ${condition}${timeout}` : 'guard'} color="bg-rose-600 border-rose-400" selected={selected}>
+      <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Pass' }} />
+      <PortRow right={{ id: 'error', label: 'Fail' }} />
     </NodeShell>
   );
 }
@@ -209,8 +210,18 @@ export function ClassifyNode({ data, selected }) {
   );
 }
 export function DeterministicNode({ data, selected }) {
+  const args = (data?.mcpArgs && typeof data.mcpArgs === 'object') ? data.mcpArgs : {};
+  const configEntries = Object.entries(args).slice(0, 3);
   return (
     <NodeShell title={String(data?.title || 'Deterministic')} subtitle={String(data?.mcpTool || data?.type || 'deterministic')} color="bg-teal-700 border-teal-400" selected={selected}>
+      {configEntries.length > 0 && (
+        <div className="px-3 py-1 text-[9px] text-white/70 border-t border-white/10">
+          {configEntries.map(([k, v]) => (
+            <div key={k} className="truncate" title={String(v)}>{k}: {String(v).slice(0, 25)}</div>
+          ))}
+          {Object.keys(args).length > 3 && <div className="text-white/50">+{Object.keys(args).length - 3} more</div>}
+        </div>
+      )}
       <PortRow left={{ id: 'in', label: 'In' }} right={{ id: 'out', label: 'Out' }} />
       <PortRow right={{ id: 'error', label: 'Error' }} />
     </NodeShell>

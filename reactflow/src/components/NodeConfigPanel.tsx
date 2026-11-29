@@ -1,0 +1,151 @@
+import { useState, useEffect } from 'react'
+
+export type FieldDef = {
+  name: string
+  label: string
+  type: 'text' | 'number' | 'textarea' | 'select' | 'checkbox' | 'password'
+  options?: string[]
+  min?: number
+  max?: number
+  placeholder?: string
+}
+
+// Node-specific field definitions for deterministic nodes
+export const NODE_FIELD_DEFS: Record<string, FieldDef[]> = {
+  'node_http_request': [
+    { name: 'url', label: 'URL', type: 'text', placeholder: 'https://api.example.com/endpoint' },
+    { name: 'method', label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
+    { name: 'timeout_seconds', label: 'Timeout (s)', type: 'number', min: 1, max: 300 },
+    { name: 'retries', label: 'Retries', type: 'number', min: 0, max: 5 },
+    { name: 'body', label: 'Request Body', type: 'textarea' },
+    { name: 'headers', label: 'Headers (JSON)', type: 'textarea' },
+  ],
+  'node_json_validator': [
+    { name: 'schema', label: 'JSON Schema', type: 'textarea', placeholder: '{"type": "object", ...}' },
+    { name: 'data', label: 'Data (JSON)', type: 'textarea' },
+  ],
+  'node_email_sender': [
+    { name: 'smtp_host', label: 'SMTP Host', type: 'text', placeholder: 'smtp.example.com' },
+    { name: 'smtp_port', label: 'SMTP Port', type: 'number', min: 1, max: 65535 },
+    { name: 'from', label: 'From', type: 'text' },
+    { name: 'to', label: 'To', type: 'text' },
+    { name: 'subject', label: 'Subject', type: 'text' },
+    { name: 'body', label: 'Body', type: 'textarea' },
+    { name: 'tls', label: 'Use TLS', type: 'checkbox' },
+  ],
+  'node_file_reader': [
+    { name: 'path', label: 'File Path', type: 'text', placeholder: './data/input.txt' },
+    { name: 'encoding', label: 'Encoding', type: 'text', placeholder: 'UTF-8' },
+  ],
+  'node_file_writer': [
+    { name: 'path', label: 'File Path', type: 'text', placeholder: './output.txt' },
+    { name: 'content', label: 'Content', type: 'textarea' },
+    { name: 'encoding', label: 'Encoding', type: 'text', placeholder: 'UTF-8' },
+    { name: 'append', label: 'Append', type: 'checkbox' },
+  ],
+  'node_database_query': [
+    { name: 'jdbc_url', label: 'JDBC URL', type: 'text', placeholder: 'jdbc:postgresql://localhost:5432/db' },
+    { name: 'username', label: 'Username', type: 'text' },
+    { name: 'password', label: 'Password', type: 'password' },
+    { name: 'query', label: 'SQL Query', type: 'textarea' },
+  ],
+  'guard': [
+    { name: 'condition', label: 'Condition', type: 'text', placeholder: 'status == "OK"' },
+    { name: 'timeout_ms', label: 'Timeout (ms)', type: 'number', min: 0 },
+  ],
+}
+
+// Aliases for node types without 'node_' prefix
+const ALIASES: Record<string, string> = {
+  'http_request': 'node_http_request',
+  'json_validator': 'node_json_validator',
+  'email_sender': 'node_email_sender',
+  'file_reader': 'node_file_reader',
+  'file_writer': 'node_file_writer',
+  'database_query': 'node_database_query',
+  'scheduled_trigger': 'node_scheduled_trigger',
+}
+
+export function getNodeFieldDefs(nodeType: string): FieldDef[] {
+  const type = ALIASES[nodeType] || nodeType;
+  return NODE_FIELD_DEFS[type] || [];
+}
+
+interface NodeConfigPanelProps {
+  node: any
+  onUpdate: (nodeId: string, mcpArgs: Record<string, unknown>) => void
+}
+
+export function NodeConfigPanel({ node, onUpdate }: NodeConfigPanelProps) {
+  if (!node) return null
+  const args = (node.data?.mcpArgs && typeof node.data.mcpArgs === 'object') ? node.data.mcpArgs : {}
+  const fieldDefs = getNodeFieldDefs(node.type)
+
+  if (fieldDefs.length === 0) {
+    return (
+      <div className="p-3 text-sm text-gray-500">
+        No configurable properties for this node type.
+      </div>
+    )
+  }
+
+  const handleChange = (name: string, value: any) => {
+    onUpdate(node.id, { ...args, [name]: value })
+  }
+
+  return (
+    <div className="node-config-panel p-3 space-y-3">
+      <h3 className="text-sm font-bold text-gray-700">{node.data?.title || node.type}</h3>
+      <p className="text-xs text-gray-500">{node.id}</p>
+      {fieldDefs.map(field => (
+        <div key={field.name} className="field-group">
+          <label className="block text-xs font-medium text-gray-600 mb-1">{field.label}</label>
+          {field.type === 'select' && (
+            <select
+              className="w-full border rounded px-2 py-1 text-sm"
+              value={String(args[field.name] ?? '')}
+              onChange={e => handleChange(field.name, e.target.value)}
+            >
+              {(field.options || []).map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+          )}
+          {field.type === 'textarea' && (
+            <textarea
+              className="w-full border rounded px-2 py-1 text-sm font-mono"
+              rows={3}
+              value={String(args[field.name] ?? '')}
+              placeholder={field.placeholder}
+              onChange={e => handleChange(field.name, e.target.value)}
+            />
+          )}
+          {field.type === 'checkbox' && (
+            <input
+              type="checkbox"
+              checked={Boolean(args[field.name])}
+              onChange={e => handleChange(field.name, e.target.checked)}
+            />
+          )}
+          {field.type === 'number' && (
+            <input
+              type="number"
+              className="w-full border rounded px-2 py-1 text-sm"
+              value={String(args[field.name] ?? '')}
+              min={field.min}
+              max={field.max}
+              onChange={e => handleChange(field.name, Number(e.target.value))}
+            />
+          )}
+          {(field.type === 'text' || field.type === 'password') && (
+            <input
+              type={field.type}
+              className="w-full border rounded px-2 py-1 text-sm"
+              value={String(args[field.name] ?? '')}
+              placeholder={field.placeholder}
+              onChange={e => handleChange(field.name, e.target.value)}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
