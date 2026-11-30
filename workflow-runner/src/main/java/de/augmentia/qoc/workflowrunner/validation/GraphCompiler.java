@@ -117,6 +117,22 @@ public class GraphCompiler {
         return registry == null || type == null ? type : registry.resolve(type);
     }
 
+    public static ValidationResult validateSemantics(WorkflowDefinition def) {
+        List<String> errors = new ArrayList<>();
+        if (def == null) {
+            return new ValidationResult(false, List.of("Definition is null"), null);
+        }
+        for (String finding : GraphSemanticsValidator.validate(def, nodeRegistry())) {
+            if (!finding.startsWith("WARN:")) {
+                errors.add(finding);
+            }
+        }
+        String summary = errors.isEmpty()
+                ? def.name() + " (" + def.nodes().size() + " nodes, semantics ok)"
+                : null;
+        return new ValidationResult(errors.isEmpty(), errors, summary);
+    }
+
     public static ValidationResult validate(WorkflowDefinition def) {
         return validate(def, Set.of());
     }
