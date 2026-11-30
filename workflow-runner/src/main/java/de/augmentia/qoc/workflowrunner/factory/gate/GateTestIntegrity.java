@@ -154,6 +154,25 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
                 diagnostics.add("coverage check skipped (missing report on one side)");
             }
 
+            // Absolute coverage floor.
+            double minCoverage = GateOptions.doubleValue(opts, "min_line_coverage", 80.0);
+            if (minCoverage == 80.0 && GateOptions.opt(opts, "minLineCoverage") != null) {
+                try { minCoverage = Double.parseDouble(String.valueOf(GateOptions.opt(opts, "minLineCoverage"))); }
+                catch (NumberFormatException ignored) {}
+            }
+            if (minCoverage > 0 && currentCoverage != null && currentCoverage < minCoverage) {
+                diagnostics.add("coverage below floor: " + currentCoverage + " < " + minCoverage);
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COVERAGE_DROP, "coverage",
+                        diagnostics, metrics, null, GlobalStatus.NON_RETRYABLE_FAILURE);
+            }
+            boolean failOnMissing = GateOptions.boolValue(opts, "fail_on_missing_coverage", false)
+                    || GateOptions.boolValue(opts, "failOnMissingCoverage", false);
+            if (failOnMissing && currentCoverage == null) {
+                diagnostics.add("coverage report missing");
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COVERAGE_MISSING, "coverage",
+                        diagnostics, metrics, null, GlobalStatus.NON_RETRYABLE_FAILURE);
+            }
+
             metrics.put("allow_test_edits", allowTestEdits);
             return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
