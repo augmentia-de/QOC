@@ -21,6 +21,7 @@ import de.augmentia.qoc.workflowrunner.factory.intake.PolicyIntakeValidator;
 import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery;
 import de.augmentia.qoc.workflowrunner.factory.contractvalidator.ContractValidator;
 import de.augmentia.qoc.workflowrunner.factory.incrementdispatcher.IncrementDispatcher;
+import de.augmentia.qoc.workflowrunner.factory.context.ProjectContextWriterNode;
 import de.augmentia.qoc.workflowrunner.factory.recovery.RecoveryApplier;
 import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
@@ -155,7 +156,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
-                    new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor()
+                    new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.context.FactoryContextContributor()
             );
             for (NodeContributor c : explicit) {
                 registerContributor(c);
@@ -910,6 +912,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     public NodeResult handleScaffolder(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchScaffolder(node, ctx, input);
+    }
+
+    public NodeResult handleProjectContextWriter(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return new ProjectContextWriterNode().handle(node, def, ctx, input);
     }
 
     public NodeResult handlePolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
