@@ -384,6 +384,20 @@ public static record EngineConfig(
                                   TracerProvider tracerProvider,
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
+                                  java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors) {
+        return create(stores, config, clock, recoveryEnabled, provider, engineConfig,
+                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, contributors, null);
+    }
+
+    public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
+                                  boolean recoveryEnabled,
+                                  de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider,
+                                  EngineConfig engineConfig,
+                                  EventPublisher eventPublisher,
+                                  AgentResolver agentResolver,
+                                  TracerProvider tracerProvider,
+                                  de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
+                                  de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
                                   java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors,
                                   de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder) {
         if (stores == null) throw new IllegalArgumentException("stores must not be null");
