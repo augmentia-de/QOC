@@ -1,12 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 
-interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; resumable?: boolean; }
+interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; resumable?: boolean; nodeSessions?: Record<string, string>; nodeOutputs?: Record<string, any>; }
+
+type RunKind = 'workflow' | 'agent' | 'subworkflow';
+
+interface RunEntry {
+  kind: RunKind;
+  id: string;
+  parentId?: string;
+  nodeId?: string;
+  label: string;
+  name: string;
+  timestamp: string;
+  sessionId?: string;
+  runId?: string;
+}
 
 export default function Runs() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<Run | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<RunEntry | null>(null);
+  const [detail, setDetail] = useState<any>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
   const [showAgentRuns, setShowAgentRuns] = useState(false);
@@ -74,33 +89,58 @@ export default function Runs() {
     return () => { cancelled = true; };
   }, [showAgentRuns, runs]);
 
-  const showDetail = async (runId: string) => {
-    setSelected(runId);
+  const showEntryDetail = async (entry: RunEntry) => {
+    setSelected(entry.id);
+    setSelectedEntry(entry);
+    setDetailQuestion(null);
+    setDetailAnswer('');
+    setDetailSelected([]);
+    setStreamEvents([]);
     try {
-      const res = await fetch(`/api/workflows/runs/${encodeURIComponent(runId)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
-      const data = await safeJson(res);
-      setDetail(data as Run);
-      setDetailQuestion(null);
-      setDetailAnswer('');
-      setDetailSelected([]);
-      const sid = (data as any)?.sessionId;
-      if (sid) {
+      if (entry.kind === 'agent') {
+        const sid = entry.sessionId || entry.id;
+        const res = await fetch(`/api/session/${encodeURIComponent(sid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const data = await safeJson(res);
+        setDetail({ kind: 'agent', sessionId: sid, ...data });
         try {
           const qRes = await fetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
           const qData = await safeJson(qRes);
           if (qData && qData.id) setDetailQuestion(qData);
         } catch { /* ignore */ }
+      } else {
+        const rid = entry.runId || entry.id;
+        const res = await fetch(`/api/workflows/runs/${encodeURIComponent(rid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const data = await safeJson(res);
+        setDetail({ kind: entry.kind, ...data });
+        const sid = (data as any)?.sessionId;
+        if (sid) {
+          try {
+            const qRes = await fetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+            const qData = await safeJson(qRes);
+            if (qData && qData.id) setDetailQuestion(qData);
+          } catch { /* ignore */ }
+        }
       }
     } catch (e) { console.error(e); setDetail(null); }
   };
 
-  const startStream = (run: Run) => {
+  const showDetail = (runId: string) => {
+    const run = runs.find((r) => r.runId === runId);
+    if (!run) return;
+    showEntryDetail({ kind: 'workflow', id: run.runId, runId: run.runId, label: run.workflowName || run.workflowId, name: run.workflowName || run.workflowId, timestamp: run.startedAt, sessionId: run.sessionId });
+  };
+
+  const startStream = (entry?: RunEntry | null) => {
+    const e = entry || selectedEntry;
+    const sid = e?.sessionId || (detail as any)?.sessionId;
+    if (!sid) return;
     streamRef.current?.close();
     setStreamEvents([]); setStreaming(true);
-    const es = new EventSource(`/api/event?session=${encodeURIComponent(run.sessionId)}`);
+    const es = new EventSource(`/api/event?session=${encodeURIComponent(sid)}`);
     streamRef.current = es;
     es.onmessage = (ev) => { try { setStreamEvents((p) => [...p, JSON.parse(ev.data)]); } catch { setStreamEvents((p) => [...p, { raw: ev.data }]); } };
     es.onerror = () => { es.close(); setStreaming(false); };
+    return;
   };
   const stopStream = () => { streamRef.current?.close(); streamRef.current = null; setStreaming(false); };
 
@@ -137,40 +177,69 @@ export default function Runs() {
         </label>
       </div>
       {loading ? <p style={{ color: '#999' }}>Lade...</p> : runs.length === 0 ? <p style={{ color: '#999' }}>Keine Runs vorhanden.</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div style={{ display: 'grid', gap: 6 }}>
-            {runs.map((r) => (
-              <div key={r.runId} onClick={() => showDetail(r.runId)} style={{ padding: 10, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', cursor: 'pointer', outline: selected === r.runId ? '2px solid #337ab7' : 'none' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#5bc0de' }}>{r.runId}</span>
-                  <span style={{ fontSize: 12, fontWeight: 'bold', color: statusColor(r.status, !!pendingQuestions[r.sessionId]) }}>{pendingQuestions[r.sessionId] ? 'WAITING' : r.status}</span>
-                </div>
-                <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>{r.workflowName || r.workflowId} · {r.currentNodeId || '—'} · {r.startedAt}</div>
-                {(r.status === 'RUNNING' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
-                {r.resumable && <button onClick={(e) => { e.stopPropagation(); resumeRun(r); }} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6, marginLeft: 6 }}>Resume</button>}
-                {showAgentRuns && details[r.runId]?.nodeSessions && Object.keys(details[r.runId].nodeSessions).length > 0 && (
-                  <div style={{ marginTop: 6, paddingLeft: 8, borderLeft: '2px solid #333' }}>
-                    <div style={{ fontSize: 10, color: '#5bc0de', marginBottom: 2 }}>Agent-Sessions</div>
-                    {Object.entries(details[r.runId].nodeSessions).map(([node, sid]) => (
-                      <div key={node} style={{ fontSize: 10, color: '#999', fontFamily: 'monospace' }}>{node}: {String(sid)}</div>
-                    ))}
+        <div style={{ display: 'flex', gap: 12, height: 'calc(100vh - 160px)', overflow: 'hidden' }}>
+          <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingRight: 4, display: 'grid', gap: 6, alignContent: 'start' }}>
+            {runs.map((r) => {
+              const detail = details[r.runId];
+              const childEntries: RunEntry[] = [];
+              if (showAgentRuns && detail) {
+                const ns = detail.nodeSessions || {};
+                for (const [node, sid] of Object.entries(ns)) {
+                  childEntries.push({ kind: 'agent', id: String(sid), parentId: r.runId, nodeId: node, label: node, name: node, timestamp: r.startedAt, sessionId: String(sid) });
+                }
+                const no = detail.nodeOutputs || {};
+                for (const [node, out] of Object.entries(no)) {
+                  const o = out as any;
+                  if (o && (o.runId || o.sessionId) && (o.subworkflow || o.workflowRef)) {
+                    childEntries.push({ kind: 'subworkflow', id: String(o.runId || o.sessionId), parentId: r.runId, nodeId: node, label: o.subworkflow || o.workflowRef || node, name: o.subworkflow || o.workflowRef || node, timestamp: r.startedAt, sessionId: o.sessionId, runId: o.runId });
+                  }
+                }
+              }
+              const isSelected = selected === r.runId;
+              return (
+                <div key={r.runId} style={{ display: 'grid', gap: 4 }}>
+                  <div onClick={() => showDetail(r.runId)} style={{ padding: 10, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', cursor: 'pointer', outline: isSelected ? '2px solid #337ab7' : 'none' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 13, fontWeight: 'bold', color: '#5bc0de' }} title={r.runId}>{r.workflowName || r.workflowId}</span>
+                      <span style={{ fontSize: 12, fontWeight: 'bold', color: statusColor(r.status, !!pendingQuestions[r.sessionId]) }}>{pendingQuestions[r.sessionId] ? 'WAITING' : r.status}</span>
+                    </div>
+                    <div style={{ fontSize: 10, color: '#888', marginTop: 2, fontFamily: 'monospace' }}>{r.currentNodeId || '—'}</div>
+                    <div style={{ fontSize: 10, color: '#666', marginTop: 2 }}>{new Date(r.startedAt).toLocaleString()}</div>
+                    {(r.status === 'RUNNING' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
+                    {r.resumable && <button onClick={(e) => { e.stopPropagation(); resumeRun(r); }} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6, marginLeft: 6 }}>Resume</button>}
                   </div>
-                )}
-              </div>
-            ))}
+                  {showAgentRuns && childEntries.length > 0 && (
+                    <div style={{ paddingLeft: 12, display: 'grid', gap: 4 }}>
+                      {childEntries.map((ce) => (
+                        <div key={ce.kind + ':' + ce.id + ':' + (ce.nodeId || '')} onClick={() => showEntryDetail(ce)} style={{ padding: 8, background: '#161616', borderRadius: 4, border: '1px solid #2a2a2a', cursor: 'pointer', outline: selected === ce.id ? '2px solid #337ab7' : 'none' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: 11, color: ce.kind === 'agent' ? '#9ecbff' : '#c9a0ff' }}>{ce.kind === 'agent' ? 'Agent' : 'Subworkflow'}: {ce.name}</span>
+                            <span style={{ fontSize: 9, color: '#555' }}>{ce.nodeId}</span>
+                          </div>
+                          <div style={{ fontSize: 9, color: '#555', marginTop: 2, fontFamily: 'monospace' }} title={ce.sessionId || ce.runId}>{(ce.sessionId || ce.runId || '').slice(0, 12)}…</div>
+                          <div style={{ fontSize: 9, color: '#444', marginTop: 2 }}>{new Date(ce.timestamp).toLocaleString()}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-          <div>
+          <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingLeft: 4 }}>
             {detail ? (
               <div style={{ background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <h3 style={{ fontSize: 14, color: '#5bc0de' }}>Detail</h3>
-                  {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream(detail)} disabled={!detail.sessionId} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: detail.sessionId ? 1 : 0.5 }}>Live Stream</button>}
+                  {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream()} disabled={!(selectedEntry?.sessionId || detail?.sessionId)} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: (selectedEntry?.sessionId || detail?.sessionId) ? 1 : 0.5 }}>Live Stream</button>}
                   {detail.resumable && <button onClick={() => resumeRun(detail as any)} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginLeft: 6 }}>Resume</button>}
                 </div>
                 <div style={{ marginBottom: 8, fontSize: 11 }}>
-                  <div><strong style={{ color: '#5bc0de' }}>Name:</strong> {detail.workflowName || detail.workflowId}</div>
-                  <div><strong style={{ color: '#5bc0de' }}>Status:</strong> {detailQuestion?.id ? 'WAITING (question)' : detail.status}</div>
-                  <div><strong style={{ color: '#5bc0de' }}>Ergebnis:</strong> {String((detail as any).workflowState?.lastResult ?? (detail as any).nodeOutputs?.[(detail as any).currentNodeId] ?? '—')}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Typ:</strong> {selectedEntry?.kind || 'workflow'}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Name:</strong> {selectedEntry?.name || detail.workflowName || detail.workflowId || detail.id || '—'}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Status:</strong> {detailQuestion?.id ? 'WAITING (question)' : (detail.status || '—')}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Ergebnis:</strong> {String(detail.workflowState?.lastResult ?? detail.nodeOutputs?.[detail.currentNodeId] ?? detail.result ?? '—')}</div>
+                  {(detail.sessionId || selectedEntry?.sessionId) && <div style={{ fontSize: 10, color: '#666', fontFamily: 'monospace' }}>Session: {detail.sessionId || selectedEntry?.sessionId}</div>}
                 </div>
                 {detailQuestion?.id && (
                   <div style={{ marginBottom: 8, padding: 8, border: '1px solid #333', borderRadius: 4, background: '#161616' }}>
@@ -203,12 +272,12 @@ export default function Runs() {
                     }} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Antworten</button>
                   </div>
                 )}
-                <pre style={{ fontSize: 11, color: '#5cb85c', overflow: 'auto', maxHeight: 300, background: '#161616', padding: 8, borderRadius: 4 }}>{JSON.stringify(detail, null, 2)}</pre>
+                <pre style={{ fontSize: 11, color: '#5cb85c', overflow: 'auto', maxHeight: 450, background: '#161616', padding: 8, borderRadius: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere', maxWidth: '100%', boxSizing: 'border-box' }}>{JSON.stringify(detail, null, 2)}</pre>
                 {streamEvents.length > 0 && (
                   <div style={{ marginTop: 8 }}>
                     <h4 style={{ fontSize: 12, color: '#5bc0de', marginBottom: 4 }}>Live Events ({streamEvents.length})</h4>
-                    <div style={{ maxHeight: 180, overflow: 'auto', fontSize: 11, fontFamily: 'monospace' }}>
-                      {streamEvents.map((ev, i) => <div key={i} style={{ color: '#d4d4d4' }}><span style={{ color: '#5bc0de' }}>{ev.type || ev.eventType || 'event'}</span> {JSON.stringify(ev)}</div>)}
+                    <div style={{ maxHeight: 450, overflow: 'auto', fontSize: 11, fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+                      {streamEvents.map((ev, i) => <div key={i} style={{ color: '#d4d4d4', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere', marginBottom: 2 }}>{JSON.stringify(ev)}</div>)}
                     </div>
                   </div>
                 )}
