@@ -245,8 +245,8 @@ class GreenfieldWorkflowValidationTest {
         assumeTrue(m.find(), "max_increments not declared");
         int maxIncrements = Integer.parseInt(m.group(1));
 
-        // Breaker from config chain: system property, env, then default 5.
-        int breaker = 5;
+        // Breaker from config chain: system property, env, then default 13.
+        int breaker = 13;
         String prop = System.getProperty("engine.workflow.node-max-repetitions");
         String env = System.getenv("ENGINE_WORKFLOW_NODE_MAX_REPETITIONS");
         if (prop != null && !prop.isBlank()) breaker = Integer.parseInt(prop.trim());

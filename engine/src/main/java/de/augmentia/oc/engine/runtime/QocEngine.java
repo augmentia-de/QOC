@@ -250,7 +250,7 @@ public static record EngineConfig(
     }
     private final de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo;
     private int workflowMaxSteps = 100;
-    private int workflowNodeMaxRepetitions = 5;
+    private int workflowNodeMaxRepetitions = 13;
     private de.augmentia.oc.engine.runtime.resilience.PreflightChecker.PreflightContext preflightContext;
 
     /** Loop mode of a single {@link #runPrompt} invocation. */

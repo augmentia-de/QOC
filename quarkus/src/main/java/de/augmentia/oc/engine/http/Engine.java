@@ -647,7 +647,7 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.workflow.max-steps", defaultValue = "100")
     int workflowMaxSteps;
 
-    @ConfigProperty(name = "engine.workflow.node-max-repetitions", defaultValue = "5")
+    @ConfigProperty(name = "engine.workflow.node-max-repetitions", defaultValue = "13")
     int workflowNodeMaxRepetitions;
 
     // Decision Layer (ext-04, optional)
@@ -2323,7 +2323,13 @@ commandLoader = new CommandLoader(workspacePath,
 
         // Resolve per-agent hooks: global webhook guardrail + built-in guardrails
         // from the DB agent store (if this agent originates from there).
-        Hooks effectiveHooks = (guardrailHooks != null) ? guardrailHooks : toolHooks;
+        // Wire ValidationHook (basic file checks after edit/write/patch) into
+        // the hook chain per the "move repeated checks into the build" learning.
+        de.augmentia.oc.engine.runtime.tool.validation.ValidationHook validationHook =
+                new de.augmentia.oc.engine.runtime.tool.validation.ValidationHook();
+        Hooks effectiveHooks = (guardrailHooks != null)
+                ? new de.augmentia.oc.engine.guardrail.CompositeHooks(guardrailHooks, validationHook)
+                : new de.augmentia.oc.engine.guardrail.CompositeHooks(toolHooks, validationHook);
         // Resolve per-agent built-in guardrails from the workflow agent store (if any).
         de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent storeAgent = null;
         try {

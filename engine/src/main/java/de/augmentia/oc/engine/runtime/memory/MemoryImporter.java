@@ -26,7 +26,9 @@ public final class MemoryImporter {
         try {
             List<String> lines = Files.readAllLines(file);
             String currentEntity = null;
+            int lineNumber = 0;
             for (String raw : lines) {
+                lineNumber++;
                 String line = raw.trim();
                 if (line.startsWith("## ") || line.startsWith("# ")) {
                     currentEntity = line.replaceFirst("^#+\\s*", "").trim();
@@ -49,7 +51,9 @@ public final class MemoryImporter {
                         continue;
                     }
                     String factId = "import_" + UUID.nameUUIDFromBytes((entity + "|" + relation + "|" + value).getBytes()).toString().replace("-", "");
-                    Fact fact = new Fact(factId, entity, relation, value, Instant.now(), Instant.now(), null, List.of(file.toString()), 0.8, 0);
+                    // Provenance includes file path and line number for staleness detection
+                    String provenance = file.toString() + ":" + lineNumber;
+                    Fact fact = new Fact(factId, entity, relation, value, Instant.now(), Instant.now(), null, List.of(provenance), 0.8, 0);
                     store.upsert(fact);
                     count++;
                 }
