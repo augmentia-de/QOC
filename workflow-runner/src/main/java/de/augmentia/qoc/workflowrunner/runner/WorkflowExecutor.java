@@ -189,6 +189,9 @@ public class WorkflowExecutor {
         WorkflowContext ctx = (providedContext != null) ? providedContext : new WorkflowContext();
         ctx.setInitialPrompt(context);
         ctx.setState("lastResult", context);
+        if (runWorkspace != null) {
+            ctx.setState("_toolSnapshot", engine.toolSnapshotForWorkspace(runWorkspace));
+        }
 
         // Phase 0b: structured initial input + schema validation.
         Object parsedInput = tryParseJson(context);

@@ -1149,7 +1149,25 @@ commandLoader = new CommandLoader(workspacePath,
                         }),
                 buildExtensionPorts(),
                 null,
-                contextBuilder);
+                contextBuilder,
+                workspace -> {
+                    java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
+                    de.augmentia.oc.engine.adapter.fs.NioFileSystem nioFs = new de.augmentia.oc.engine.adapter.fs.NioFileSystem(ws);
+                    de.augmentia.oc.engine.adapter.fs.CachedFileSystem cachedFs = new de.augmentia.oc.engine.adapter.fs.CachedFileSystem(nioFs);
+                    de.augmentia.oc.engine.core.wiring.ToolDependencies deps = new de.augmentia.oc.engine.core.wiring.ToolDependencies(
+                            cachedFs, new de.augmentia.oc.engine.adapter.process.JdkProcessRunner(),
+                            new de.augmentia.oc.engine.adapter.net.JdkHttpTransport(), ws, sink -> {});
+                    de.augmentia.oc.engine.core.wiring.ToolContributorContext ctx = new de.augmentia.oc.engine.core.wiring.ToolContributorContext(
+                            storesField, deps, buildExtensionPorts(), ws,
+                            request -> {});
+                    de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry reg = new de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry();
+                    de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor core = new de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor();
+                    core.register(ctx, reg::register);
+                    java.util.List<de.augmentia.oc.engine.core.model.Rule> allowAll =
+                            java.util.List.of(new de.augmentia.oc.engine.core.model.Rule("*", "*",
+                                    de.augmentia.oc.engine.core.model.Effect.ALLOW));
+                    return reg.snapshot(allowAll);
+                });
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);

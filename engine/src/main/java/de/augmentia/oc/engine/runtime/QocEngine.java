@@ -124,7 +124,28 @@ public static record EngineConfig(
     private final de.augmentia.oc.engine.runtime.step.Step step;
     private final de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider;
     private final de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot;
+    private final de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps;
+    private final java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> toolContributors;
+    private final java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> toolSnapshotFactory;
     public de.augmentia.oc.engine.core.contract.tool.ToolSnapshot globalToolSnapshot() {
+        return toolSnapshot;
+    }
+
+    /**
+     * Builds a tool snapshot rooted at the given workspace, reusing the engine's
+     * process runner, HTTP transport and tool registrar. Used by workflow runs
+     * to give agent nodes a workspace-scoped tool set (P7.1).
+     *
+     * <p>If {@code workspace} is null or blank, the global snapshot is returned.</p>
+     */
+    public de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshotForWorkspace(java.nio.file.Path workspace) {
+        if (workspace == null) return toolSnapshot;
+        if (toolSnapshotFactory != null) {
+            try {
+                de.augmentia.oc.engine.core.contract.tool.ToolSnapshot ts = toolSnapshotFactory.apply(workspace.toAbsolutePath().normalize());
+                if (ts != null) return ts;
+            } catch (RuntimeException ignored) {}
+        }
         return toolSnapshot;
     }
 
@@ -277,7 +298,10 @@ public static record EngineConfig(
                       de.augmentia.oc.engine.runtime.step.Step step,
                       de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider,
                       de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot,
-                      de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo) {
+                      de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo,
+                      de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
+                      java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> toolContributors,
+                      java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> toolSnapshotFactory) {
         this.stores = stores;
         this.extensionPorts = extensionPorts == null ? ExtensionPorts.defaults() : extensionPorts;
         this.storageConfig = storageConfig;
@@ -302,6 +326,9 @@ public static record EngineConfig(
         this.workflowStepProvider = workflowStepProvider;
         this.toolSnapshot = toolSnapshot;
         this.modelInfo = modelInfo;
+        this.toolDeps = toolDeps == null ? de.augmentia.oc.engine.core.wiring.ToolDependencies.none() : toolDeps;
+        this.toolContributors = toolContributors == null ? java.util.List.of() : java.util.List.copyOf(toolContributors);
+        this.toolSnapshotFactory = toolSnapshotFactory;
     }
 
     private static java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> defaultContributors() {
@@ -372,7 +399,7 @@ public static record EngineConfig(
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts) {
         return create(stores, config, clock, recoveryEnabled, provider, engineConfig,
-                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, null, null);
+                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, null, null, null);
     }
 
     public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
@@ -386,7 +413,7 @@ public static record EngineConfig(
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
                                   java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors) {
         return create(stores, config, clock, recoveryEnabled, provider, engineConfig,
-                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, contributors, null);
+                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, contributors, null, null);
     }
 
     public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
@@ -399,7 +426,8 @@ public static record EngineConfig(
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
                                   java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors,
-                                  de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder) {
+                                  de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder,
+                                  java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> toolSnapshotFactory) {
         if (stores == null) throw new IllegalArgumentException("stores must not be null");
         if (clock == null) throw new IllegalArgumentException("clock must not be null");
         Clock c = clock;
@@ -568,7 +596,8 @@ public static record EngineConfig(
         return new QocEngine(stores, extensionPorts, cfg, c, sessionService, coordinator, recoveryEnabled, provider,
                 cfg2,
                 errClassifier, rPolicy, lDetector, triageSvc, preflightChk, webhookAlt,
-                eventPublisher, agentResolver, tracerProvider, compService, cb, st, null, ts, mi);
+                eventPublisher, agentResolver, tracerProvider, compService, cb, st, null, ts, mi,
+                safeToolDeps, activeContributors, toolSnapshotFactory);
     }
 
     /**

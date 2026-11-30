@@ -1671,6 +1671,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         // Enforce the agent's tool allow-list (empty = no tools, "*" = all).
         if (overrides == null || overrides.toolSnapshot() == null) {
             de.augmentia.oc.engine.core.contract.tool.ToolSnapshot global = engine.globalToolSnapshot();
+            Object ts = ctx.getState("_toolSnapshot");
+            if (ts instanceof de.augmentia.oc.engine.core.contract.tool.ToolSnapshot s) {
+                global = s;
+            }
             de.augmentia.oc.engine.core.contract.tool.ToolSnapshot filtered = filterToolSnapshotForAgent(global, config);
             de.augmentia.oc.engine.runtime.skill.SkillSelection skillSel = (overrides != null) ? overrides.skillSelection() : null;
             de.augmentia.oc.engine.runtime.context.ContextBuilder cb = (overrides != null)
