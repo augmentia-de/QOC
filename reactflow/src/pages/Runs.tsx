@@ -25,6 +25,8 @@ export default function Runs() {
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
   const [showAgentRuns, setShowAgentRuns] = useState(false);
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const [details, setDetails] = useState<Record<string, any>>({});
   const [pendingQuestions, setPendingQuestions] = useState<Record<string, any>>({});
   const [detailQuestion, setDetailQuestion] = useState<any>(null);
@@ -90,6 +92,7 @@ export default function Runs() {
   }, [showAgentRuns, runs]);
 
   const showEntryDetail = async (entry: RunEntry) => {
+    if (isMobile) setShowLeftPanel(false);
     setSelected(entry.id);
     setSelectedEntry(entry);
     setDetailQuestion(null);
@@ -127,6 +130,7 @@ export default function Runs() {
   const showDetail = (runId: string) => {
     const run = runs.find((r) => r.runId === runId);
     if (!run) return;
+    if (isMobile) setShowLeftPanel(false);
     showEntryDetail({ kind: 'workflow', id: run.runId, runId: run.runId, label: run.workflowName || run.workflowId, name: run.workflowName || run.workflowId, timestamp: run.startedAt, sessionId: run.sessionId });
   };
 
@@ -177,8 +181,17 @@ export default function Runs() {
         </label>
       </div>
       {loading ? <p style={{ color: '#999' }}>Lade...</p> : runs.length === 0 ? <p style={{ color: '#999' }}>Keine Runs vorhanden.</p> : (
+        <>
+        {isMobile && (
+          <div style={{ marginBottom: 8 }}>
+            <button onClick={() => setShowLeftPanel((v) => !v)} style={{ padding: '4px 10px', background: '#555', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>
+              {showLeftPanel ? '✕ Schließen' : '☰ Liste'}
+            </button>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 12, height: 'calc(100vh - 160px)', overflow: 'hidden' }}>
-          <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingRight: 4, display: 'grid', gap: 6, alignContent: 'start' }}>
+          {showLeftPanel && (
+            <div style={{ flex: '0 0 25%', overflowY: 'auto', minWidth: 0, paddingRight: 4, display: 'grid', gap: 6, alignContent: 'start' }}>
             {runs.map((r) => {
               const detail = details[r.runId];
               const childEntries: RunEntry[] = [];
@@ -226,7 +239,8 @@ export default function Runs() {
               );
             })}
           </div>
-          <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingLeft: 4 }}>
+          )}
+          <div style={{ flex: showLeftPanel ? '0 0 75%' : '1 1 100%', overflowY: 'auto', minWidth: 0, paddingLeft: 4 }}>
             {detail ? (
               <div style={{ background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -285,6 +299,7 @@ export default function Runs() {
             ) : <p style={{ color: '#999' }}>Select a run for details.</p>}
           </div>
         </div>
+        </>
       )}
     </div>
   );
