@@ -46,7 +46,13 @@ public class SessionMessageResource {
             List<MessageDto> messages = engine.messages(session).stream()
                     .map(m -> SessionDtos.message(m, details)).toList();
             if (limit != null && limit > 0 && messages.size() > limit) {
-                messages = messages.subList(messages.size() - limit, messages.size());
+                int start = messages.size() - limit;
+                // Turn-snap: extend the window back to the nearest user turn so a
+                // tool call and its result are never split (Spring AI Window.Last).
+                while (start > 0 && !"UserMessage".equals(messages.get(start).type())) {
+                    start--;
+                }
+                messages = messages.subList(Math.max(0, start), messages.size());
             }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("data", messages);

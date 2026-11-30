@@ -1212,7 +1212,8 @@ public static record EngineConfig(
                     "The previous attempt returned provider-native tool-call markup instead of a final answer. "
                             + "Do not emit DSML or other provider-native tool-call markup; use proper tool calls or plain text.";
             int totalToolCalls = 0;
-            long totalTokens = 0;
+            long totalInputTokens = 0;
+long totalOutputTokens = 0;
             boolean workflowDone = false;
             java.time.Instant turnStarted = clock.now();
             java.util.List<de.augmentia.oc.engine.core.contract.tool.ToolCall> recentToolCalls = new java.util.ArrayList<>();
@@ -1368,8 +1369,15 @@ public static record EngineConfig(
                     if (retryAttempts < maxAttempts) {
                         // Phase 1: Error classification
                         de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType errorType =
-                                errorClassifier.classify(new IllegalStateException(failed.message()),                                        new de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorContext(
-                                                null, failed.message(), 0));
+                                classifyFailureKind(failed.kind());
+
+                        // Honor retryAfter from RateLimited/ProviderInternal when present.
+                        java.time.Duration retryAfter = null;
+                        if (failed.kind() instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.RateLimited rl) {
+                            retryAfter = rl.retryAfter().orElse(null);
+                        } else if (failed.kind() instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.ProviderInternal pi) {
+                            retryAfter = pi.retryAfter().orElse(null);
+                        }
 
                         if (errorType == de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.PERMANENT) {
                             if (engineConfig.webhookEnabled() && webhookAlerter != null) {
@@ -1395,9 +1403,11 @@ public static record EngineConfig(
                             }
                         }
 
-                        // Delay
+                        // Delay (honor retryAfter from FailureKind when present)
                         long delaySeconds;
-                        if (retryPolicy != null) {
+                        if (retryAfter != null) {
+                            delaySeconds = Math.max(0, retryAfter.toSeconds());
+                        } else if (retryPolicy != null) {
                             java.time.Duration d = retryPolicy.delay(retryAttempts, errorType);
                             delaySeconds = d.toSeconds();
                         } else if (retryAttempts == 0) {
@@ -1542,7 +1552,8 @@ public static record EngineConfig(
                     // now" (TurnPolicy reserves headroom for it); the turn
                     // must not end silently with only tool calls.
                     totalToolCalls += finished.toolCalls().size();
-                    totalTokens += finished.usage().total();
+                    totalInputTokens += finished.usage().input();
+                    totalOutputTokens += finished.usage().output();
                     if (workflowMode) {
                         // Workflow mode never runs TurnPolicy or a forced final LLM step.
                         stepNo++;
@@ -1584,7 +1595,7 @@ public static record EngineConfig(
                     }
                     de.augmentia.oc.engine.core.eval.TurnPolicy.Decision decision =
                             turnPolicy.decide(stepNo, totalToolCalls,
-                                    de.augmentia.oc.engine.core.model.TokenCount.of(totalTokens, 0),
+                                    de.augmentia.oc.engine.core.model.TokenCount.of(totalInputTokens, totalOutputTokens),
                                     java.time.Duration.between(turnStarted, clock.now()));
                     if (decision == de.augmentia.oc.engine.core.eval.TurnPolicy.Decision.CONTINUE) {
                         stepNo++;
@@ -1728,7 +1739,7 @@ public static record EngineConfig(
             }
             return de.augmentia.oc.engine.core.model.EngineResult.completed(
                     "Session " + session.value() + " — LLM response: " + answer,
-                    "COMPLETED", 0, (long) totalTokens, structured);
+                    "COMPLETED", totalInputTokens, totalOutputTokens, structured);
         } catch (RuntimeException e) {
             try {
                 stores.journal().append(new de.augmentia.oc.engine.core.model.EventDraft(
@@ -1854,6 +1865,25 @@ public static record EngineConfig(
     public void setToolSnapshotFactory(
             java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> factory) {
         this.toolSnapshotFactory = factory;
+    }
+
+    /** Maps a FailureKind to an ErrorClassifier.ErrorType (structural, no message matching). */
+    private static de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType classifyFailureKind(
+            de.augmentia.oc.engine.core.contract.provider.FailureKind kind) {
+        if (kind == null) return de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.TRANSIENT;
+        if (kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput) {
+            return de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.CORRECTABLE;
+        }
+        if (kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidRequest
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.Authentication
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.QuotaExceeded
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.ContentPolicy
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.UnsupportedOperation
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.NoRoute
+                || kind instanceof de.augmentia.oc.engine.core.contract.provider.FailureKind.UnknownProvider) {
+            return de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.PERMANENT;
+        }
+        return de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.TRANSIENT;
     }
 
 }

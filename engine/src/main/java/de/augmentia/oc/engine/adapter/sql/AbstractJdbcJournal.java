@@ -142,8 +142,10 @@ public abstract class AbstractJdbcJournal implements Journal {
                     JsonValue data = Sql.parse(resultSet.getString("data"));
                     Result<Payload> payload = codec.decode(type, version, data);
                     if (payload instanceof Result.Err<Payload> error) {
-                        throw new StoreFailure("cannot decode event " + type + ": "
-                                + error.error().message());
+                        // Degraded read: skip undecodable events instead of failing the whole history.
+                        java.util.logging.Logger.getLogger(AbstractJdbcJournal.class.getName())
+                                .warning("Skipping undecodable event " + type + " v" + version + ": " + error.error().message());
+                        continue;
                     }
                     events.add(new StoredEvent(resultSet.getString("aggregate_id"),
                             Seq.of(resultSet.getLong("seq")), type, version,
