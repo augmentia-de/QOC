@@ -281,7 +281,15 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
         nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
 
-        NodeResult agentResult = runAgent(node, prefixedName, nodeInput, config, ctx, principal);
+        de.augmentia.oc.engine.runtime.skill.SkillSelection skillSel = null;
+        if (agentDef != null && agentDef.skills() != null && !agentDef.skills().isEmpty()) {
+            skillSel = de.augmentia.oc.engine.runtime.skill.SkillSelection.core(agentDef.skills(), 0);
+        }
+        QocEngine.ExecutionOverrides agentOverrides = new QocEngine.ExecutionOverrides(
+                null, null, null, null, engine.contextBuilder(), skillSel, false,
+                de.augmentia.oc.engine.core.model.Option.none());
+
+        NodeResult agentResult = runAgent(node, prefixedName, nodeInput, config, ctx, principal, agentOverrides);
         // Store the agent session ID so follow-up nodes can reuse it
         // instead of re-invoking the agent from scratch.
         if (agentResult.sessionId() != null && !agentResult.sessionId().isBlank()) {
@@ -1651,12 +1659,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         if (overrides == null || overrides.toolSnapshot() == null) {
             de.augmentia.oc.engine.core.contract.tool.ToolSnapshot global = engine.globalToolSnapshot();
             de.augmentia.oc.engine.core.contract.tool.ToolSnapshot filtered = filterToolSnapshotForAgent(global, config);
+            de.augmentia.oc.engine.runtime.skill.SkillSelection skillSel = (overrides != null) ? overrides.skillSelection() : null;
+            de.augmentia.oc.engine.runtime.context.ContextBuilder cb = (overrides != null)
+                    ? overrides.contextBuilder() : null;
+            if (cb == null) cb = engine.contextBuilder();
             QocEngine.ExecutionOverrides ov = new QocEngine.ExecutionOverrides(
-                    null, null, null, filtered, null, null);
+                    null, null, null, filtered, cb, skillSel,
+                    overrides != null && overrides.compactionEnabled(),
+                    overrides != null ? overrides.promptCacheKey()
+                            : de.augmentia.oc.engine.core.model.Option.none());
             if (overrides != null) {
                 ov = new QocEngine.ExecutionOverrides(
                         overrides.agentProfile(), overrides.modelInfo(), overrides.step(),
-                        filtered, overrides.contextBuilder(), overrides.skillSelection(),
+                        filtered, cb, skillSel,
                         overrides.compactionEnabled(), overrides.promptCacheKey());
             }
             overrides = ov;

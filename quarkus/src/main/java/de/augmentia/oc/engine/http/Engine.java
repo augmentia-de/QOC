@@ -1147,7 +1147,9 @@ commandLoader = new CommandLoader(workspacePath,
                                 LOG.warnf("MCP tool registration for QocEngine failed: %s", e.getMessage());
                             }
                         }),
-                buildExtensionPorts());
+                buildExtensionPorts(),
+                null,
+                contextBuilder);
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);

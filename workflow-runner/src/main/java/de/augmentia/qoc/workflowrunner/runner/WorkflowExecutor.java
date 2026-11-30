@@ -110,6 +110,37 @@ public class WorkflowExecutor {
     /**
      * Starts a workflow run and returns its identity plus the engine result.
      */
+    /**
+     * Resolves the run workspace from (1) the provided context's {@code _mcpOverrides},
+     * (2) a {@code workspace}/workspace_path/workspacePath} key in the parsed input,
+     * or (3) {@code null} (engine falls back to CWD).
+     */
+    private static java.nio.file.Path resolveRunWorkspace(String input, WorkflowContext providedContext) {
+        if (providedContext != null) {
+            Object overrides = providedContext.getState("_mcpOverrides");
+            if (overrides instanceof java.util.Map<?, ?> om) {
+                for (String key : new String[]{"workspace_path", "workspace", "workspacePath"}) {
+                    Object v = om.get(key);
+                    if (v != null && !String.valueOf(v).isBlank()) {
+                        try { return java.nio.file.Path.of(String.valueOf(v).trim()).toAbsolutePath().normalize(); }
+                        catch (Exception ignored) {}
+                    }
+                }
+            }
+        }
+        Object parsed = tryParseJson(input);
+        if (parsed instanceof java.util.Map<?, ?> m) {
+            for (String key : new String[]{"workspace_path", "workspace", "workspacePath"}) {
+                Object v = m.get(key);
+                if (v != null && !String.valueOf(v).isBlank()) {
+                    try { return java.nio.file.Path.of(String.valueOf(v).trim()).toAbsolutePath().normalize(); }
+                    catch (Exception ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
     public WorkflowExecution executeRun(WorkflowDefinition def, String input) {
         return executeRun(def, input, de.augmentia.oc.engine.core.model.Principal.anonymous());
     }
@@ -148,7 +179,8 @@ public class WorkflowExecutor {
         store.snapshot(workflowId, definitionVersion, expanded);
 
         String user = principal.id();
-        SessionId session = engine.createSession("workflow:" + workflowId, user, "workspace");
+        java.nio.file.Path runWorkspace = resolveRunWorkspace(input, providedContext);
+        SessionId session = engine.createSession("workflow:" + workflowId, user, "workspace", null, runWorkspace);
         String runId = session.value();
         JournalWorkflowEventSink sink = new JournalWorkflowEventSink(
                 engine.stores().journal(), session, runId, engine.clock(), ownerId);

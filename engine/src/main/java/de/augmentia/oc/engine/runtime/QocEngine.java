@@ -372,7 +372,7 @@ public static record EngineConfig(
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts) {
         return create(stores, config, clock, recoveryEnabled, provider, engineConfig,
-                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, null);
+                eventPublisher, agentResolver, tracerProvider, toolDeps, extensionPorts, null, null);
     }
 
     public static QocEngine create(Stores stores, StorageConfig config, Clock clock,
@@ -384,7 +384,8 @@ public static record EngineConfig(
                                   TracerProvider tracerProvider,
                                   de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
                                   de.augmentia.oc.engine.core.wiring.ExtensionPorts extensionPorts,
-                                  java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors) {
+                                  java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> contributors,
+                                  de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder) {
         if (stores == null) throw new IllegalArgumentException("stores must not be null");
         if (clock == null) throw new IllegalArgumentException("clock must not be null");
         Clock c = clock;
@@ -454,15 +455,20 @@ public static record EngineConfig(
         }
 
         // ContextBuilder (without security — least-privilege defaults)
-        de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =
-                de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
-        de.augmentia.oc.engine.core.port.world.InstructionLoader instructionLoader =
-                de.augmentia.oc.engine.core.port.world.InstructionLoader.none();
-        de.augmentia.oc.engine.runtime.context.ContextBuilder cb = new de.augmentia.oc.engine.runtime.context.ContextBuilder(
-                stores.conversation(), skillCatalog, instructionLoader,
-                de.augmentia.oc.engine.core.model.Option.none(),
-                de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
-                de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
+        de.augmentia.oc.engine.runtime.context.ContextBuilder cb;
+        if (contextBuilder != null) {
+            cb = contextBuilder;
+        } else {
+            de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =
+                    de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
+            de.augmentia.oc.engine.core.port.world.InstructionLoader instructionLoader =
+                    de.augmentia.oc.engine.core.port.world.InstructionLoader.none();
+            cb = new de.augmentia.oc.engine.runtime.context.ContextBuilder(
+                    stores.conversation(), skillCatalog, instructionLoader,
+                    de.augmentia.oc.engine.core.model.Option.none(),
+                    de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
+                    de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
+        }
         cb.setDecisionModel(dm);
 
         // ToolRegistry with basic file tools (without security/permission checks)
@@ -610,15 +616,25 @@ public static record EngineConfig(
     public TracerProvider tracerProvider() { return tracerProvider; }
 
     public SessionId createSession(String agentName, String user, String mode) {
-        return createSession(agentName, user, mode, null);
+        return createSession(agentName, user, mode, null, null);
+    }
+
+    public SessionId createSession(String agentName, String user, String mode, SessionId parent) {
+        return createSession(agentName, user, mode, parent, null);
+    }
+
+    public SessionId createSession(String agentName, String user, String mode, java.nio.file.Path directory) {
+        return createSession(agentName, user, mode, null, directory);
     }
 
     /**
      * Creates a session. A non-null {@code parent} encodes the parent in the
      * child's {@link SessionId} so crash recovery can recognise the child
-     * without an extra in-memory registry.
+     * without an extra in-memory registry. A non-null {@code directory} sets
+     * the session location (used for AGENTS.md/skill discovery); otherwise the
+     * current working directory is used.
      */
-    public SessionId createSession(String agentName, String user, String mode, SessionId parent) {
+    public SessionId createSession(String agentName, String user, String mode, SessionId parent, java.nio.file.Path directory) {
         String normalizedUser = (user == null || user.isBlank()) ? "anonymous" : user.trim();
         String normalizedMode = (mode == null || mode.isBlank()) ? "workspace" : mode.trim().toLowerCase();
         AgentId agent;
@@ -627,7 +643,9 @@ public static record EngineConfig(
         } catch (IllegalArgumentException e) {
             agent = AgentId.create();
         }
-        java.nio.file.Path dir = java.nio.file.Path.of(".").toAbsolutePath().normalize();
+        java.nio.file.Path dir = (directory == null)
+                ? java.nio.file.Path.of(".").toAbsolutePath().normalize()
+                : directory.toAbsolutePath().normalize();
         Location location = new Location(dir, ProjectId.create(), Option.none());
         Instant now = clock.now();
         SessionId id = sessionService.create(location, agent, Option.none(), now, parent);
