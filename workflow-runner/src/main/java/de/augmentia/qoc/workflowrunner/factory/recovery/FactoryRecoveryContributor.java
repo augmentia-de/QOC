@@ -17,7 +17,8 @@ public final class FactoryRecoveryContributor implements NodeContributor {
 
     @Override
     public Set<String> contributedNodeIds() {
-        return Set.of("recovery_applier", "node_recovery_applier");
+        return Set.of("recovery_applier", "node_recovery_applier",
+                "gate_triage", "node_gate_triage");
     }
 
     @Override
@@ -27,5 +28,7 @@ public final class FactoryRecoveryContributor implements NodeContributor {
         }
         d.registerHandler("recovery_applier", d::handleRecoveryApplier);
         d.registerHandler("node_recovery_applier", d::handleRecoveryApplier);
+        d.registerHandler("gate_triage", d::handleGateFailureTriage);
+        d.registerHandler("node_gate_triage", d::handleGateFailureTriage);
     }
 }

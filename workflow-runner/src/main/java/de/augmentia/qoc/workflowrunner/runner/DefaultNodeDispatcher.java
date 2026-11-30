@@ -22,6 +22,7 @@ import de.augmentia.qoc.workflowrunner.factory.sharedassets.SharedAssetDiscovery
 import de.augmentia.qoc.workflowrunner.factory.contractvalidator.ContractValidator;
 import de.augmentia.qoc.workflowrunner.factory.incrementdispatcher.IncrementDispatcher;
 import de.augmentia.qoc.workflowrunner.factory.context.ProjectContextWriterNode;
+import de.augmentia.qoc.workflowrunner.factory.recovery.GateFailureTriage;
 import de.augmentia.qoc.workflowrunner.factory.recovery.RecoveryApplier;
 import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
@@ -947,6 +948,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     public NodeResult handleRecoveryApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         return dispatchRecoveryApplier(node, ctx, input);
+    }
+
+    public NodeResult handleGateFailureTriage(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return new GateFailureTriage().handle(node, def, ctx, input);
     }
 
     private NodeResult dispatchRecoveryApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
