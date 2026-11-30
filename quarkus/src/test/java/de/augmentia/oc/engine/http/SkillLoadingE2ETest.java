@@ -42,6 +42,7 @@ class SkillLoadingE2ETest {
                 Path file = Files.createTempFile("qoc-skill-e2e-global", ".json");
                 Files.writeString(file, """
                         {
+                          "skills": { "enabled": true },
                           "agents": [
                             {
                               "name": "build",

@@ -142,6 +142,10 @@ public class EngineConfig {
     private static volatile String agentDefaultRoles = "admin";
     private List<AgentConfig> agents;
     private List<de.augmentia.oc.engine.runtime.tool.mcp.McpServerConfig> mcpServers;
+    @Inject
+    @ConfigProperty(name = "engine.skills.enabled", defaultValue = "false")
+    boolean skillsEnabledProperty;
+
     private boolean skillsEnabled;
     private List<String> skillPaths;
     private List<String> skillAllow;
@@ -181,7 +185,7 @@ public class EngineConfig {
                 ? "admin" : agentDefaultRolesProperty.trim();
         agents = new ArrayList<>();
         mcpServers = new ArrayList<>();
-        skillsEnabled = true;
+        skillsEnabled = skillsEnabledProperty;
         skillPaths = new ArrayList<>();
         skillAllow = new ArrayList<>();
         skillDeny = new ArrayList<>();
@@ -284,7 +288,8 @@ public class EngineConfig {
             ensureBaselineAgents(agents);
         }
         if (merged.get("skills") instanceof JsonValue.Obj skillsObject) {
-            if (Boolean.FALSE.equals(bool(skillsObject, "enabled"))) skillsEnabled = false;
+            JsonValue enabledVal = skillsObject.values().get("enabled");
+            if (enabledVal instanceof JsonValue.Bool b) skillsEnabled = b.value();
             skillAllow = patterns(skillsObject, "allow");
             skillDeny = patterns(skillsObject, "deny");
             skillMax = (int) Math.max(0, number(skillsObject, "max", 0));

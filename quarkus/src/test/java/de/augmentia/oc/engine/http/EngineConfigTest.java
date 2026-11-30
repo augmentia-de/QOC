@@ -76,7 +76,7 @@ class EngineConfigTest {
         assertThat(config.agents()).extracting(EngineConfig.AgentConfig::name)
                 .containsExactly("build", "plan");
         assertThat(config.agents()).allMatch(agent -> agent.maxSteps() == 0);
-        assertThat(config.skillsEnabled()).isTrue();
+        assertThat(config.skillsEnabled()).isFalse();
         assertThat(config.skillPaths()).isEmpty();
     }
 

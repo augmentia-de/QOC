@@ -25,10 +25,20 @@ public final class NioInstructionLoader implements InstructionLoader {
     private static final Logger LOG = Logger.getLogger(NioInstructionLoader.class.getName());
 
     private final Path globalDirectory;
+    private final boolean loadGlobal;
+    private final boolean loadAncestors;
+    private final int maxBytes;
 
     public NioInstructionLoader(Path globalDirectory) {
+        this(globalDirectory, true, true, MAX_FILE_BYTES);
+    }
+
+    public NioInstructionLoader(Path globalDirectory, boolean loadGlobal, boolean loadAncestors, int maxBytes) {
         if (globalDirectory == null) throw new IllegalArgumentException("globalDirectory must not be null");
         this.globalDirectory = globalDirectory.toAbsolutePath().normalize();
+        this.loadGlobal = loadGlobal;
+        this.loadAncestors = loadAncestors;
+        this.maxBytes = maxBytes <= 0 ? MAX_FILE_BYTES : maxBytes;
     }
 
     @Override
@@ -48,17 +58,22 @@ public final class NioInstructionLoader implements InstructionLoader {
     }
 
     private void addContextFiles(List<InstructionFile> files, Path directory) {
-        Path global = firstReadable(globalDirectory.resolve("AGENTS.md"),
-                globalDirectory.resolve("CLAUDE.md"));
-        if (global != null) {
-            files.add(new InstructionFile(global, read(global), Kind.AGENTS));
+        Path global = null;
+        if (loadGlobal) {
+            global = firstReadable(globalDirectory.resolve("AGENTS.md"),
+                    globalDirectory.resolve("CLAUDE.md"));
+            if (global != null) {
+                files.add(new InstructionFile(global, read(global), Kind.AGENTS));
+            }
         }
+
+        if (!loadAncestors) return;
 
         List<Path> ancestors = new ArrayList<>();
         Path current = directory;
         while (true) {
             Path context = firstReadable(current.resolve("AGENTS.md"), current.resolve("CLAUDE.md"));
-            if (context != null && !same(context, global)) {
+            if (context != null && (global == null || !same(context, global))) {
                 ancestors.add(context);
             }
             Path parent = current.getParent();
@@ -72,7 +87,7 @@ public final class NioInstructionLoader implements InstructionLoader {
     }
 
     /** Adds the first existing candidate (project .opencode, project, global). */
-    private static void addSingle(List<InstructionFile> files, Kind kind, Path... candidates) {
+    private void addSingle(List<InstructionFile> files, Kind kind, Path... candidates) {
         Path found = firstReadable(candidates);
         if (found == null) return;
         String text = read(found);
@@ -80,11 +95,11 @@ public final class NioInstructionLoader implements InstructionLoader {
         files.add(new InstructionFile(found, text, kind));
     }
 
-    private static Path firstReadable(Path... candidates) {
+    private Path firstReadable(Path... candidates) {
         for (Path candidate : candidates) {
             if (candidate == null) continue;
             try {
-                if (Files.isRegularFile(candidate) && Files.size(candidate) <= MAX_FILE_BYTES) {
+                if (Files.isRegularFile(candidate) && Files.size(candidate) <= maxBytes) {
                     return candidate;
                 }
             } catch (IOException e) {
