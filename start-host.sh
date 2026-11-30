@@ -3,7 +3,18 @@
 # Runs Quarkus in dev mode on the host (no Docker, no native build).
 #
 # Usage:
-#   ./deploy/docker-dev-native/start-host.sh [up|down|logs]
+#   ./start-host.sh [up|down|logs|debug]
+#
+#   up     - build & start (default)
+#   debug  - build & start with JDWP remote debugging enabled (port $DEBUG_PORT, default 5005)
+#   down   - stop the running instance
+#   logs   - tail the host log
+#
+# Remote debugging:
+#   DEBUG_ENABLED=true ./start-host.sh up
+#   DEBUG_PORT=5006 DEBUG_ENABLED=true ./start-host.sh up
+#   ./start-host.sh debug
+#   Then attach your IDE to localhost:$DEBUG_PORT (suspend=n).
 #
 # Reads LLM/DB settings from deploy/.env (gitignored). host.docker.internal
 # is rewritten to localhost for host execution.
@@ -15,6 +26,8 @@ REPO_ROOT="$SCRIPT_DIR"
 QUARKUS_DIR="$REPO_ROOT/quarkus"
 LOG_FILE="${LOG_DIR:-../log}/qoc-host.log"
 PORT="${PORT:-8090}"
+DEBUG_PORT="${DEBUG_PORT:-5005}"
+DEBUG_ENABLED="${DEBUG_ENABLED:-false}"
 
 # Load .env
 if [ -f "$REPO_ROOT/deploy/.env" ]; then
@@ -70,12 +83,22 @@ mkdir -p "$(dirname "$LOG_FILE")"
 ACTION="${1:-up}"
 
 case "$ACTION" in
-    up)
+    up|debug)
+        if [ "$ACTION" = "debug" ]; then
+            DEBUG_ENABLED=true
+        fi
         echo "Installing engine + workflow-runner into local Maven repo..."
         cd "$REPO_ROOT"
         mvn -q -pl engine,workflow-runner -am clean install -DskipTests -Djacoco.skip=true
         echo "Starting Quarkus dev mode on port $PORT..."
         cd "$QUARKUS_DIR"
+        # Remote debugging (JDWP): enabled via DEBUG_ENABLED=true or 'debug' action
+        DEBUG_ARGS=()
+        if [ "$DEBUG_ENABLED" = "true" ]; then
+            DEBUG_ARGS+=("-Ddebug=${DEBUG_PORT}")
+            echo "JDWP remote debug enabled on port ${DEBUG_PORT} (suspend=n)."
+            echo "Attach your IDE to localhost:${DEBUG_PORT}"
+        fi
         nohup mvn quarkus:dev \
             -Dquarkus.dev-services.enabled=false \
             -Dquarkus.observability.enabled=false \
@@ -83,11 +106,15 @@ case "$ACTION" in
             -Dquarkus.http.port="$PORT" \
             -Dquarkus.test.continuous-testing=disabled \
             -Dmaven.test.skip=true \
+            "${DEBUG_ARGS[@]}" \
             > "$LOG_FILE" 2>&1 &
         echo "PID: $!"
         echo "Logs: $LOG_FILE"
         echo "UI: http://localhost:$PORT"
         echo "Workflow UI: http://localhost:$PORT/workflow/"
+        if [ "$DEBUG_ENABLED" = "true" ]; then
+            echo "Debug: localhost:${DEBUG_PORT} (JDWP, suspend=n)"
+        fi
         ;;
     down)
         pkill -f "quarkus.http.port=$PORT" 2>/dev/null || true
@@ -97,7 +124,8 @@ case "$ACTION" in
         tail -f "$LOG_FILE"
         ;;
     *)
-        echo "Usage: $0 [up|down|logs]"
+        echo "Usage: $0 [up|down|logs|debug]"
+        echo "  DEBUG_ENABLED=true DEBUG_PORT=5005 $0 up   # enable JDWP remote debug"
         exit 2
         ;;
 esac
