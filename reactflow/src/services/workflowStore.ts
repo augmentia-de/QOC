@@ -23,21 +23,25 @@ export function loadWorkflow(id) {
   return readAll().find((w) => w.id === id) || null;
 }
 
-export function saveWorkflow(name, nodes, edges) {
+export function saveWorkflow(name, nodes, edges, id) {
   const list = readAll();
   const now = new Date().toISOString();
-  const existing = list.find((w) => w.name === name);
+  const resolvedId = id || 'wf-' + Date.now();
+  const existingById = list.find((w) => w.id === resolvedId);
+  const existingByName = !id ? list.find((w) => w.name === name) : null;
+  const existing = existingById || existingByName;
   if (existing) {
+    existing.id = resolvedId;
+    existing.name = name;
     existing.nodes = nodes;
     existing.edges = edges;
     existing.updatedAt = now;
     writeAll(list);
     return existing.id;
   }
-  const id = 'wf-' + Date.now();
-  list.push({ id, name, nodes, edges, createdAt: now, updatedAt: now });
+  list.push({ id: resolvedId, name, nodes, edges, createdAt: now, updatedAt: now });
   writeAll(list);
-  return id;
+  return resolvedId;
 }
 
 export function deleteWorkflow(id) {
@@ -51,5 +55,5 @@ export function exportWorkflow(name, nodes, edges) {
 
 export function importWorkflow(json) {
   const data = JSON.parse(json);
-  return saveWorkflow(data.name || 'imported', data.nodes || [], data.edges || []);
+  return saveWorkflow(data.name || data.id || 'imported', data.nodes || [], data.edges || [], data.id || undefined);
 }

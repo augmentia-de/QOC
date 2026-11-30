@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QocApi } from '../services/qocApi.ts';
 
+interface WorkflowItem {
+  id: string;
+  name: string;
+}
+
 export default function Workflows() {
-  const [workflows, setWorkflows] = useState<string[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
   const [runTarget, setRunTarget] = useState<string | null>(null);
@@ -15,7 +20,16 @@ export default function Workflows() {
     setLoading(true);
     try {
       const res = await QocApi.workflows.list();
-      setWorkflows(Array.isArray(res.workflows) ? res.workflows : []);
+      const ids: string[] = Array.isArray(res.workflows) ? res.workflows : [];
+      const items = await Promise.all(ids.map(async (id) => {
+        try {
+          const def = await QocApi.workflows.get(id);
+          return { id, name: def?.name || id };
+        } catch {
+          return { id, name: id };
+        }
+      }));
+      setWorkflows(items);
     } catch (e) {
       console.error(e);
     } finally {
@@ -38,7 +52,8 @@ export default function Workflows() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm(`Workflow "${id}" wirklich löschen?`)) return;
+    const name = workflows.find((w) => w.id === id)?.name || id;
+    if (!window.confirm(`Workflow "${name}" wirklich löschen?`)) return;
     try {
       await QocApi.workflows.delete(id);
       load();
@@ -90,12 +105,12 @@ export default function Workflows() {
         <p style={{ color: '#999' }}>Keine Workflows vorhanden.</p>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
-          {workflows.map((id) => (
-            <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
-              <Link to={`/workflows/${id}`} style={{ fontFamily: 'monospace', color: '#5bc0de', textDecoration: 'none' }}>{id}</Link>
+          {workflows.map((wf) => (
+            <div key={wf.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
+              <Link to={`/workflows/${wf.id}`} title={wf.id} style={{ color: '#5bc0de', textDecoration: 'none' }}>{wf.name}</Link>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => openRun(id)} style={{ padding: '4px 10px', background: '#d9534f', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Run</button>
-                <button onClick={() => handleDelete(id)} style={{ padding: '4px 10px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Löschen</button>
+                <button onClick={() => openRun(wf.id)} style={{ padding: '4px 10px', background: '#d9534f', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Run</button>
+                <button onClick={() => handleDelete(wf.id)} style={{ padding: '4px 10px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Löschen</button>
               </div>
             </div>
           ))}
@@ -106,7 +121,7 @@ export default function Workflows() {
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 520, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>Run workflow – {runTarget}</h3>
+              <h3 style={{ margin: 0 }}>Run workflow – {workflows.find((w) => w.id === runTarget)?.name || runTarget}</h3>
               <button onClick={closeRun} disabled={runBusy} style={{ background: 'none', border: 'none', color: '#999', cursor: runBusy ? 'not-allowed' : 'pointer', fontSize: 16 }}>x</button>
             </div>
             <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>Provide the initial data for this run. Prefilled with an example; use JSON when a structure is defined.</p>

@@ -234,7 +234,7 @@ export default function EditorPage() {
   const [showInputOverlay, setShowInputOverlay] = useState(false);
   const [selectedInputs, setSelectedInputs] = useState(new Set());
   const [showListOverlay, setShowListOverlay] = useState(false);
-  const [remoteWorkflows, setRemoteWorkflows] = useState([]);
+  const [remoteWorkflows, setRemoteWorkflows] = useState<{ id: string; name: string }[]>([]);
   const [history, setHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 const [openContributors, setOpenContributors] = useState(() => {
@@ -248,7 +248,9 @@ const [openContributors, setOpenContributors] = useState(() => {
   const [confirmState, setConfirmState] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [runInput, setRunInput] = useState('Hello');
   const workflowName = useWorkflowStore((s) => s.workflowName);
+  const workflowId = useWorkflowStore((s) => s.workflowId);
   const setWorkflowName = useWorkflowStore((s) => s.setWorkflowName);
+  const setWorkflowId = useWorkflowStore((s) => s.setWorkflowId);
   const [agents, setAgents] = useState([]);
   const [agentRef, setAgentRef] = useState('');
   const [agentEditMode, setAgentEditMode] = useState(false);
@@ -379,6 +381,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         setNodes(loadedNodes);
         setEdges(loadedEdges);
         setWorkflowName(wf.name || routeId);
+        setWorkflowId(wf.id || routeId);
         pushHistory(loadedNodes, loadedEdges);
       } catch { /* keep */ }
     })();
@@ -390,7 +393,16 @@ const [openContributors, setOpenContributors] = useState(() => {
       try {
         const { Api } = await import('./services/api.ts');
         const res = await Api.workflows.list();
-        setRemoteWorkflows(res.workflows || []);
+        const ids: string[] = res.workflows || [];
+        const items = await Promise.all(ids.map(async (id) => {
+          try {
+            const def = await Api.workflows.get(id);
+            return { id, name: def?.name || id };
+          } catch {
+            return { id, name: id };
+          }
+        }));
+        setRemoteWorkflows(items);
       } catch {
         setRemoteWorkflows([]);
       }
@@ -771,28 +783,34 @@ const [openContributors, setOpenContributors] = useState(() => {
     setNodes([start, end]);
     setEdges([edge]);
     setWorkflowName('untitled');
+    setWorkflowId('untitled');
     pushHistory([start, end], [edge]);
   }, [setNodes, setEdges, setWorkflowName, pushHistory]);
 
   const handleSave = async () => {
     const name = workflowName.trim() || 'untitled';
+    const id = (workflowId || name).trim() || name;
     try {
       const { Api } = await import('./services/api.ts');
-      await Api.workflows.save(name, { id: name, name, version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null });
+      await Api.workflows.save(id, { id, name, version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null });
+      setWorkflowId(id);
       showToast('Gespeichert');
     } catch {
-      saveWorkflow(name, nodes, edges);
+      saveWorkflow(name, nodes, edges, id);
+      setWorkflowId(id);
       showToast('Speichern fehlgeschlagen – lokal gespeichert');
     }
   };
 
   const handleSaveToFile = async () => {
     const name = workflowName.trim() || 'untitled';
-    const def = { id: name, name, version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null };
+    const id = (workflowId || name).trim() || name;
+    const def = { id, name, version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null };
     try {
       const { Api } = await import('./services/api.ts');
-      await Api.workflows.save(name, def);
-      showToast('Gespeichert in data/workflows/' + name + '.json');
+      await Api.workflows.save(id, def);
+      setWorkflowId(id);
+      showToast('Gespeichert in data/workflows/' + id + '.json');
       return;
     } catch {
       // Fallback: Download
@@ -821,6 +839,7 @@ const [openContributors, setOpenContributors] = useState(() => {
           setNodes(wf.nodes || []);
           setEdges((wf.edges || []).map((e) => ({ ...e, type: e.type || 'labeled' })));
           setWorkflowName(wf.name || '');
+          setWorkflowId(wf.id || id);
         }
         setShowListOverlay(false);
       } catch (e) {
@@ -838,6 +857,7 @@ const [openContributors, setOpenContributors] = useState(() => {
       setNodes(wf.nodes || []);
       setEdges((wf.edges || []).map((e) => ({ ...e, type: e.type || 'labeled' })));
       setWorkflowName(wf.name || id);
+      setWorkflowId(wf.id || id);
       setShowListOverlay(false);
       return;
     } catch { /* fallback */ }
@@ -855,14 +875,14 @@ const [openContributors, setOpenContributors] = useState(() => {
         const { Api } = await import('./services/api.ts');
         await Api.workflows.delete(id);
       } catch { deleteWorkflow(id); }
-      setRemoteWorkflows((prev) => prev.filter((x) => x !== id));
+      setRemoteWorkflows((prev) => prev.filter((x) => x.id !== id));
       setShowListOverlay(false);
       setConfirmState(null);
     });
   };
 
   const handleValidate = async () => {
-    const def = { id: workflowName.trim() || 'untitled', name: workflowName.trim() || 'untitled', nodes, edges };
+    const def = { id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', nodes, edges };
     try {
       const { QocApi } = await import('./services/qocApi.ts');
       const res = await QocApi.workflows.validate(def);
@@ -891,7 +911,7 @@ const [openContributors, setOpenContributors] = useState(() => {
     const hasStart = nodes.some((n) => n.type === 'start');
     if (!hasStart) errors.push('Missing start node');
     if (errors.length) { showToast('Cannot run:\n' + errors.join('\n')); return; }
-    const def = { id: workflowName.trim() || 'untitled', name: workflowName.trim() || 'untitled', nodes, edges };
+    const def = { id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', nodes, edges };
     try {
       const { QocApi } = await import('./services/qocApi.ts');
       const res = await QocApi.workflows.run(def, runInput);
@@ -1282,7 +1302,7 @@ const [openContributors, setOpenContributors] = useState(() => {
                 <h3 style={{ margin: 0 }}>Workflow (JSON)</h3>
                 <button onClick={() => setShowJsonOverlay(false)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>x</button>
               </div>
-              <textarea readOnly value={JSON.stringify({ id: workflowName.trim() || 'untitled', name: workflowName.trim() || 'untitled', version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null }, null, 2)} style={{ width: '100%', height: '60vh', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'none' }} />
+              <textarea readOnly value={JSON.stringify({ id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null }, null, 2)} style={{ width: '100%', height: '60vh', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'none' }} />
             </div>
           </div>
         )}
@@ -1358,9 +1378,12 @@ if (patch.permissionPreset !== undefined) setAgentPermissionPreset(patch.permiss
             <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 400, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
               <h3 style={{ margin: '0 0 8px' }}>Workflows</h3>
               {listWorkflows().length === 0 && remoteWorkflows.length === 0 && <p style={{ color: '#999' }}>No saved workflows.</p>}
-              {[...new Set([...listWorkflows().map((w) => w.id), ...remoteWorkflows])].map((id) => (
+              {[...new Map<string, string>([
+                ...remoteWorkflows.map((w): [string, string] => [w.id, w.name]),
+                ...listWorkflows().map((w): [string, string] => [w.id, w.name || w.id]),
+              ]).entries()].map(([id, name]) => (
                 <div key={id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 6, border: '1px solid #555', borderRadius: 4, marginBottom: 6 }}>
-                  <span>{id}</span>
+                  <span title={id}>{name}</span>
                   <div>
                     <button onClick={() => handleLoad(id)} style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, marginRight: 4, fontSize: 11 }}>Load</button>
                     <button onClick={() => handleDelete(id)} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>Delete</button>
@@ -1378,6 +1401,7 @@ if (patch.permissionPreset !== undefined) setAgentPermissionPreset(patch.permiss
                   ]);
                   setEdges([{ id: 'e-start-end', source: 'start-1', target: 'end-1', type: 'labeled' }]);
                   setWorkflowName('');
+                  setWorkflowId('');
                   pushHistory(
                     [
                       { id: 'start-1', type: 'start', position: { x: 50, y: 100 }, data: { title: 'Start' } },
