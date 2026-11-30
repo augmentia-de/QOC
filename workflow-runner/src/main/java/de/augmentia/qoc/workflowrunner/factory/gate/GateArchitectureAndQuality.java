@@ -3,6 +3,7 @@ package de.augmentia.qoc.workflowrunner.factory.gate;
 import de.augmentia.qoc.workflowrunner.model.ErrorCode;
 import de.augmentia.qoc.workflowrunner.model.GlobalStatus;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector;
 import de.augmentia.qoc.workflowrunner.runner.NodeResult;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowContext;
 
@@ -28,12 +29,25 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
             // ArchUnit command.
             String archunitCommand = GateOptions.string(opts, "archunit_command", "archunitCommand");
             if (archunitCommand.isBlank() && GateOptions.boolValue(opts, "run_archunit", false)) {
-                archunitCommand = "mvn -q test -Dtest=ArchitectureTest";
+                de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                        de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                                de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+                String profileCmd = policy.technology().commands().archunit();
+                if (!profileCmd.isBlank()) {
+                    archunitCommand = profileCmd;
+                } else {
+                    BuildToolDetector.Result build = BuildToolDetector.detect(workspace);
+                    String mvn = build.wrapper() ? "./mvnw" : "mvn";
+                    archunitCommand = mvn + " -q test -Dtest=ArchitectureTest";
+                }
             }
+            // Apply module_path.
+            Path archWorkspace = GateCommandResolver.resolveWorkspace(workspace, opts);
             metrics.put("archunit_command", archunitCommand);
+
             boolean archunitFailed = false;
             if (!archunitCommand.isBlank()) {
-                ProcessRunner.Result r = ProcessRunner.run(workspace, archunitCommand, GateOptions.intValue(opts, "archunit_timeout_seconds", 600));
+                ProcessRunner.Result r = ProcessRunner.run(archWorkspace, archunitCommand, GateOptions.intValue(opts, "archunit_timeout_seconds", 600));
                 metrics.put("archunit_exit_code", r.exitCode());
                 metrics.put("archunit_duration_ms", r.durationMs());
                 metrics.put("archunit_output_tail", GateOptions.tail(r.output(), 2000));

@@ -30,21 +30,21 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
             }
             String command = GateOptions.string(opts, "command", "build_command", "buildCommand");
             if (command.isBlank()) {
+                // Resolve via GateCommandResolver (profile → detection, wrapper-aware).
                 de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
                         de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
                                 de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
-                String profileCmd = policy.technology().commands().test();
-                if (!profileCmd.isBlank()) {
-                    command = profileCmd;
-                } else {
-                    de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.Result build =
-                            de.augmentia.qoc.workflowrunner.factory.buildtool.BuildToolDetector.detect(workspace);
-                    command = switch (build.kind()) {
-                        case MAVEN  -> "mvn test";
-                        case GRADLE -> build.wrapper() ? "./gradlew test" : "gradle test";
-                        case UNKNOWN -> "";
-                    };
+                Path resolvedWorkspace = GateCommandResolver.resolveWorkspace(workspace, opts);
+                GateCommandResolver.Result resolved = GateCommandResolver.resolve(opts, resolvedWorkspace, policy.technology());
+                if (!resolved.found()) {
+                    diagnostics.add("no build file detected and no command configured");
+                    return GateSupport.fail(node, ctx, gate, "FAIL_COMPILE", "compile", diagnostics, metrics,
+                            ErrorCode.ERR_COMPILE_API, GlobalStatus.RETRYABLE_FAILURE);
                 }
+                command = resolved.command();
+                workspace = resolvedWorkspace;
+                metrics.put("command_source", resolved.source());
+                metrics.put("test_level", resolved.testLevel().name());
             }
             metrics.put("command", command);
             metrics.put("timeout_seconds", timeout);
