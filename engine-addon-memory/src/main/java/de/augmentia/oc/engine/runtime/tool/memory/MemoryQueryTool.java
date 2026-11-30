@@ -51,8 +51,22 @@ public final class MemoryQueryTool {
                     String relation = JsonArgs.string(value, "relation");
                     String text = JsonArgs.string(value, "text");
                     int limit = JsonArgs.intOr(value, "limit", 20);
-                    MemoryQuery q = new MemoryQuery(entity, relation, null, text, limit);
-                    List<de.augmentia.oc.engine.core.model.Fact> facts = store.query(q);
+                    List<de.augmentia.oc.engine.core.model.Fact> facts;
+                    if (text != null && !text.isBlank()) {
+                        // Semantic retrieval (BM25 + graph) when text is provided.
+                        facts = de.augmentia.oc.engine.runtime.memory.RetrievalService.retrieve(store, text, limit);
+                        // Apply exact filters on top.
+                        if (entity != null && !entity.isBlank()) {
+                            facts = facts.stream().filter(f -> f.entity().equalsIgnoreCase(entity)).collect(java.util.stream.Collectors.toList());
+                        }
+                        if (relation != null && !relation.isBlank()) {
+                            facts = facts.stream().filter(f -> f.relation().equalsIgnoreCase(relation)).collect(java.util.stream.Collectors.toList());
+                        }
+                        if (facts.size() > limit) facts = facts.subList(0, limit);
+                    } else {
+                        MemoryQuery q = new MemoryQuery(entity, relation, null, text, limit);
+                        facts = store.query(q);
+                    }
                     StringBuilder sb = new StringBuilder();
                     sb.append("Found ").append(facts.size()).append(" facts:\n");
                     for (de.augmentia.oc.engine.core.model.Fact f : facts) {

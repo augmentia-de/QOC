@@ -28,6 +28,7 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
 
     protected final DataSource dataSource;
     protected final SqlDialect dialect;
+    private final java.util.concurrent.atomic.AtomicLong versionCounter = new java.util.concurrent.atomic.AtomicLong(0);
 
     protected AbstractJdbcMemoryStore(DataSource dataSource, SqlDialect dialect) {
         if (dataSource == null) throw new IllegalArgumentException("dataSource must not be null");
@@ -40,6 +41,19 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
     public void upsert(Fact fact) {
         if (fact == null) throw new IllegalArgumentException("fact must not be null");
         dialect.transaction(dataSource, connection -> {
+            // Retire-on-conflict: retire existing facts with same (entity, relation) but different value.
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "update memory_fact set valid_to = ? where lower(entity) = lower(?) and lower(relation) = lower(?) " +
+                            "and fact_id <> ? and (value_json is null or value_json <> ?)")) {
+                setInstant(ps, 1, Instant.now());
+                ps.setString(2, fact.entity());
+                ps.setString(3, fact.relation());
+                ps.setString(4, fact.factId());
+                ps.setString(5, toJson(fact.value()));
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot retire conflicting facts", e);
+            }
             try (PreparedStatement ps = connection.prepareStatement(
                     "insert into memory_fact (fact_id, entity, relation, value_json, event_time, valid_from, valid_to, provenance_json, confidence, tier) " +
                             "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
@@ -63,6 +77,7 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
             }
             return null;
         });
+        versionCounter.incrementAndGet();
     }
 
     @Override
@@ -78,6 +93,12 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
             }
             return null;
         });
+        versionCounter.incrementAndGet();
+    }
+
+    @Override
+    public long version() {
+        return versionCounter.get();
     }
 
     @Override

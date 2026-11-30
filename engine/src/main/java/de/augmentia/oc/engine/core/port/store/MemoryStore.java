@@ -19,6 +19,9 @@ public interface MemoryStore {
 
     void retire(String factId, String reason, String supersededBy);
 
+    /** Monotonically increasing version; bumps on every upsert/retire. Used for cache invalidation. */
+    long version();
+
     List<Fact> query(MemoryQuery query);
 
     Optional<Fact> asOf(String entity, String relation, Instant instant);

@@ -14,6 +14,7 @@ public class NoOpMemoryStore implements MemoryStore {
     private NoOpMemoryStore() {}
     @Override public void upsert(Fact fact) {}
     @Override public void retire(String factId, String reason, String supersededBy) {}
+    @Override public long version() { return 0L; }
     @Override public List<Fact> query(MemoryQuery query) { return List.of(); }
     @Override public java.util.Optional<Fact> asOf(String entity, String relation, Instant instant) { return java.util.Optional.empty(); }
     @Override public MemoryDiff diff(Instant since) { return new MemoryDiff(since, List.of(), List.of(), List.of()); }

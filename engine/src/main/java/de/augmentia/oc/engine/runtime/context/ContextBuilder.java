@@ -130,6 +130,19 @@ public final class ContextBuilder {
     private final List<Rule> defaultPermissions;
     private volatile de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel;
     private volatile de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore;
+    // Memory injection configuration (defaults = efficient relevant mode).
+    private volatile String memoryInjectionMode = "relevant";
+    private volatile int memoryInjectTopK = 5;
+    private volatile int memoryInjectTokenBudget = 400;
+    private volatile boolean memoryCacheEnabled = true;
+    // Per-turn cache: key -> memory block string. Bounded LRU.
+    private final java.util.Map<String, String> memoryBlockCache =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, String>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, String> eldest) {
+                    return size() > 256;
+                }
+            });
 
     public ContextBuilder(Conversation conversation, SkillCatalog skills) {
         this(conversation, skills, InstructionLoader.none(), Option.none(), SkillFilterOptions.defaults());
@@ -173,27 +186,80 @@ public final class ContextBuilder {
     /** Optional MemoryStore for semantic long-term memory (fail-open). */
     public void setMemoryStore(de.augmentia.oc.engine.core.port.store.MemoryStore ms) {
         this.memoryStore = ms;
+        this.memoryBlockCache.clear();
     }
 
     public de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore() {
         return memoryStore;
     }
 
-    /** Build a memory block for the given query text. Returns empty string if disabled. */
-    public String memoryBlock(String query) {
+    /** Configure memory injection mode: none / relevant / recent. */
+    public void setMemoryInjectionMode(String mode) {
+        this.memoryInjectionMode = (mode == null || mode.isBlank()) ? "relevant" : mode.trim().toLowerCase();
+        this.memoryBlockCache.clear();
+    }
+
+    public String memoryInjectionMode() { return memoryInjectionMode; }
+
+    public void setMemoryInjectTopK(int k) { this.memoryInjectTopK = Math.max(1, k); }
+    public int memoryInjectTopK() { return memoryInjectTopK; }
+
+    public void setMemoryInjectTokenBudget(int budget) { this.memoryInjectTokenBudget = Math.max(0, budget); }
+    public int memoryInjectTokenBudget() { return memoryInjectTokenBudget; }
+
+    public void setMemoryCacheEnabled(boolean enabled) { this.memoryCacheEnabled = enabled; if (!enabled) memoryBlockCache.clear(); }
+    public boolean memoryCacheEnabled() { return memoryCacheEnabled; }
+
+    /** Build a memory block. queryText drives relevance in 'relevant' mode. */
+    public String memoryBlock(String queryText) {
+        return memoryBlock(queryText, memoryInjectionMode, memoryInjectTopK, memoryInjectTokenBudget);
+    }
+
+    /** Build a memory block with explicit parameters. */
+    public String memoryBlock(String queryText, String mode, int topK, int tokenBudget) {
         if (memoryStore == null) return "";
+        String m = (mode == null || mode.isBlank()) ? "relevant" : mode.trim().toLowerCase();
+        if ("none".equals(m)) return "";
+        long storeVersion = memoryStore.version();
+        String cacheKey = null;
+        if (memoryCacheEnabled) {
+            cacheKey = (queryText == null ? "" : queryText) + "|" + m + "|" + topK + "|" + tokenBudget + "|" + storeVersion;
+            String cached = memoryBlockCache.get(cacheKey);
+            if (cached != null) return cached;
+        }
+        String result = buildMemoryBlock(queryText, m, topK, tokenBudget);
+        if (memoryCacheEnabled && cacheKey != null) {
+            memoryBlockCache.put(cacheKey, result);
+        }
+        return result;
+    }
+
+    private String buildMemoryBlock(String queryText, String mode, int topK, int tokenBudget) {
         try {
-            de.augmentia.oc.engine.core.model.MemoryQuery mq =
-                    new de.augmentia.oc.engine.core.model.MemoryQuery(null, null, null, query, 10);
-            java.util.List<de.augmentia.oc.engine.core.model.Fact> facts = memoryStore.query(mq);
-            if (facts.isEmpty()) return "";
+            java.util.List<de.augmentia.oc.engine.core.model.Fact> facts;
+            if ("recent".equals(mode)) {
+                facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(null, null, null, null, topK));
+            } else {
+                // relevant
+                if (queryText == null || queryText.isBlank()) {
+                    facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(null, null, null, null, topK));
+                } else {
+                    facts = de.augmentia.oc.engine.runtime.memory.RetrievalService.retrieve(memoryStore, queryText, topK);
+                }
+            }
+            if (facts == null || facts.isEmpty()) return "";
             StringBuilder sb = new StringBuilder();
             sb.append("## Semantic Memory\n");
+            int usedTokens = 0;
             for (de.augmentia.oc.engine.core.model.Fact f : facts) {
-                sb.append("- ").append(f.entity()).append(" / ").append(f.relation())
-                        .append(" = ").append(f.value()).append("\n");
+                String line = "- " + f.entity() + " / " + f.relation() + " = " + f.value() + "\n";
+                int lineTokens = Math.max(1, line.length() / 4);
+                if (tokenBudget > 0 && usedTokens + lineTokens > tokenBudget) break;
+                sb.append(line);
+                usedTokens += lineTokens;
             }
-            return sb.toString();
+            String out = sb.toString().trim();
+            return out.equals("## Semantic Memory") ? "" : out + "\n";
         } catch (RuntimeException e) {
             return "";
         }
@@ -323,10 +389,17 @@ public final class ContextBuilder {
             LOG.fine("skills attached: " + instruction.lines().count() + " instruction lines");
             system.add(instruction);
         }
-        // Optional memory block (fail-open).
-        if (memoryStore != null) {
-            String mb = memoryBlock(null);
-            if (!mb.isBlank()) system.add(mb);
+        // Optional memory block (fail-open). Only for agents allowed to use 'memory'.
+        if (memoryStore != null && !"none".equalsIgnoreCase(memoryInjectionMode)) {
+            boolean memoryAllowed = PermissionRules.evaluate(rules, "memory", "*") != Effect.DENY;
+            if (memoryAllowed) {
+                String qText = (query != null && query.isPresent()) ? query.orElse(null) : null;
+                String mb = memoryBlock(qText);
+                if (!mb.isBlank()) system.add(mb);
+                // Hint for agents allowed to use memory tools.
+                system.add("Memory: use memory_query before answering when facts may help; " +
+                        "use memory_write for durable facts (decisions, preferences, project knowledge).");
+            }
         }
         // Keep the compaction checkpoint at the end of the stable system
         // blocks instead of rewriting message index 0 on every compaction.

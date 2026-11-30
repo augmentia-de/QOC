@@ -15,10 +15,24 @@ import java.util.stream.Collectors;
 
 public class InMemoryMemoryStore implements MemoryStore {
     private final Map<String, Fact> facts = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong versionCounter = new java.util.concurrent.atomic.AtomicLong(0);
 
     @Override
     public void upsert(Fact fact) {
+        if (fact == null) throw new IllegalArgumentException("fact must not be null");
+        // Retire-on-conflict: retire existing facts with same (entity, relation) but different value.
+        for (Fact existing : new ArrayList<>(facts.values())) {
+            if (existing.entity().equalsIgnoreCase(fact.entity())
+                    && existing.relation().equalsIgnoreCase(fact.relation())
+                    && !existing.factId().equals(fact.factId())
+                    && !String.valueOf(existing.value()).equals(String.valueOf(fact.value()))) {
+                facts.put(existing.factId(), new Fact(existing.factId(), existing.entity(), existing.relation(),
+                        existing.value(), existing.eventTime(), existing.validFrom(), Instant.now(),
+                        existing.provenance(), existing.confidence(), existing.tier()));
+            }
+        }
         facts.put(fact.factId(), fact);
+        versionCounter.incrementAndGet();
     }
 
     @Override
@@ -27,7 +41,13 @@ public class InMemoryMemoryStore implements MemoryStore {
         if (f != null) {
             facts.put(factId, new Fact(f.factId(), f.entity(), f.relation(), f.value(),
                     f.eventTime(), f.validFrom(), Instant.now(), f.provenance(), f.confidence(), f.tier()));
+            versionCounter.incrementAndGet();
         }
+    }
+
+    @Override
+    public long version() {
+        return versionCounter.get();
     }
 
     @Override

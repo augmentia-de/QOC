@@ -442,6 +442,46 @@ public class Engine {
     boolean instructionsEnabled;
 
     @Inject
+    @ConfigProperty(name = "engine.instructions.load-global", defaultValue = "false")
+    boolean instructionsLoadGlobal;
+
+    @Inject
+    @ConfigProperty(name = "engine.instructions.load-ancestors", defaultValue = "true")
+    boolean instructionsLoadAncestors;
+
+    @Inject
+    @ConfigProperty(name = "engine.instructions.max-bytes", defaultValue = "32768")
+    int instructionsMaxBytes;
+
+    @Inject
+    @ConfigProperty(name = "engine.addon.skills.enabled", defaultValue = "false")
+    boolean skillsAddonEnabled;
+
+    @Inject
+    @ConfigProperty(name = "engine.skills.enabled", defaultValue = "false")
+    boolean skillsEnabledProperty;
+
+    @Inject
+    @ConfigProperty(name = "engine.skills.load-global", defaultValue = "false")
+    boolean skillsLoadGlobal;
+
+    @Inject
+    @ConfigProperty(name = "engine.skills.load-workspace", defaultValue = "true")
+    boolean skillsLoadWorkspace;
+
+    @Inject
+    @ConfigProperty(name = "engine.skills.load-qoc-config", defaultValue = "false")
+    boolean skillsLoadQocConfig;
+
+    @Inject
+    @ConfigProperty(name = "engine.skills.roots", defaultValue = "")
+    java.util.Optional<String> skillsRootsProperty;
+
+    @Inject
+    @ConfigProperty(name = "engine.qoc-config.dir", defaultValue = "")
+    java.util.Optional<String> qocConfigDirProperty;
+
+    @Inject
     WebApprovalSource approvalSource;
 
     @Inject
@@ -637,6 +677,18 @@ public String generateText(String prompt) {
 
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
+
+    @ConfigProperty(name = "engine.memory.injection-mode", defaultValue = "relevant")
+    String memoryInjectionMode;
+
+    @ConfigProperty(name = "engine.memory.inject-top-k", defaultValue = "5")
+    int memoryInjectTopK;
+
+    @ConfigProperty(name = "engine.memory.inject-token-budget", defaultValue = "400")
+    int memoryInjectTokenBudget;
+
+    @ConfigProperty(name = "engine.memory.cache", defaultValue = "true")
+    boolean memoryCacheEnabled;
 
     // Provenance (ext-02, optional)
     @ConfigProperty(name = "engine.provenance.enabled", defaultValue = "false")
@@ -954,14 +1006,24 @@ commandLoader = new CommandLoader(workspacePath,
                 permissionGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
         toolRuntimeRef.set(toolRuntime);
         instructionLoader = instructionsEnabled
-                ? new NioInstructionLoader(Path.of(System.getProperty("user.home", "."),
-                        ".config", "opencode"))
+                ? new NioInstructionLoader(
+                        Path.of(System.getProperty("user.home", "."),
+                                ".config", "opencode"),
+                        instructionsLoadGlobal,
+                        instructionsLoadAncestors,
+                        instructionsMaxBytes)
                 : InstructionLoader.none();
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
                 ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
+        if (contextBuilder != null) {
+            contextBuilder.setMemoryInjectionMode(memoryInjectionMode);
+            contextBuilder.setMemoryInjectTopK(memoryInjectTopK);
+            contextBuilder.setMemoryInjectTokenBudget(memoryInjectTokenBudget);
+            contextBuilder.setMemoryCacheEnabled(memoryCacheEnabled);
+        }
 
         // Create QocEngine (BaseEngine) for workflow delegation
         // Use Quarkus's stores for QocEngine (shared data)
@@ -2815,14 +2877,46 @@ commandLoader = new CommandLoader(workspacePath,
         agentCatalogue.reload();
         Path workspacePath = Path.of(config.workspace()).toAbsolutePath().normalize();
         List<Path> skillRoots = new ArrayList<>();
-        skillRoots.add(workspacePath.resolve("skill"));
-        skillRoots.add(workspacePath.resolve("skills"));
-        skillRoots.add(workspacePath.resolve(".opencode").resolve("skills"));
-        for (String configured : config.skillPaths()) {
-            Path path = Path.of(configured);
-            skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
+        if (skillsEnabledProperty && skillsLoadWorkspace) {
+            skillRoots.add(workspacePath.resolve("skill"));
+            skillRoots.add(workspacePath.resolve("skills"));
+            skillRoots.add(workspacePath.resolve(".opencode").resolve("skills"));
         }
-        SkillCatalog newSkillCatalog = config.skillsEnabled()
+        if (skillsEnabledProperty && skillsLoadGlobal) {
+            Path globalSkillRoot = Path.of(System.getProperty("user.home", "."),
+                    ".config", "opencode", "skills");
+            skillRoots.add(globalSkillRoot);
+        }
+        if (skillsEnabledProperty && skillsLoadQocConfig) {
+            String qocDir = qocConfigDirProperty.orElse("").trim();
+            if (qocDir.isBlank()) {
+                // Fallback: qoc-config next to the workspace.
+                Path candidate = workspacePath.resolveSibling("qoc-config");
+                if (java.nio.file.Files.isDirectory(candidate)) qocDir = candidate.toString();
+            }
+            if (!qocDir.isBlank()) {
+                Path root = Path.of(qocDir).toAbsolutePath().normalize();
+                skillRoots.add(root.resolve("skills"));
+                skillRoots.add(root.resolve(".opencode").resolve("skills"));
+            }
+        }
+        if (skillsEnabledProperty) {
+            for (String configured : config.skillPaths()) {
+                if (configured == null || configured.isBlank()) continue;
+                Path path = Path.of(configured.trim());
+                skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
+            }
+            String extra = skillsRootsProperty.orElse("").trim();
+            if (!extra.isBlank()) {
+                for (String r : extra.split(",")) {
+                    String t = r.trim();
+                    if (t.isBlank()) continue;
+                    Path path = Path.of(t);
+                    skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
+                }
+            }
+        }
+        SkillCatalog newSkillCatalog = skillsEnabledProperty
                 ? SkillCatalog.of(new SkillScanner(fileSystem).loadRoots(skillRoots, new SkillParser()),
                         config.skillAllow(), config.skillDeny(), config.skillMax())
                 : SkillCatalog.empty();
