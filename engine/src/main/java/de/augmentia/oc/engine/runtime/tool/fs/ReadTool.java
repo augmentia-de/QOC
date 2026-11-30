@@ -48,7 +48,7 @@ public final class ReadTool {
                 "path", Schema.str(),
                 "offset", Schema.opt(Schema.intg()),
                 "limit", Schema.opt(Schema.intg())));
-        return new ToolDefinition(new ToolName("read"), "Read a file or directory",
+        return new ToolDefinition(new ToolName("read"), "Read a file or directory (max 2000 lines, 50KB per read; use offset/limit for large files)",
                 input, Option.none(),
                 (value, context) -> {
                     if (permissionGate != null) {

@@ -18,8 +18,13 @@
 
 ## 2. Java / Maven / MCP Arbeitsregeln
 * **Build & Tests:** Jede Code-Änderung muss über Maven (`mvn test` bzw. `./mvnw test`) kompilierbar und grün sein.
+* **Java-Validierung:** Java für Anwendung, Artefakt und Publication-Validierung nutzen. Endgültige Beispiele und Leser-Kommandos müssen ohne Python laufen. Vor dem Erstellen neuer Validierungs-Helfer den vorhandenen Java-Verifier nutzen. Temporäre Entwicklungshelfer außerhalb der ausgelieferten Artefakte halten.
 * **MCP-Tool-Hygiene:** Jedes MCP-Tool benötigt präzise, unmissverständliche Beschreibungen (gemäß `VOICE.md`) und strikte Input-Validierung.
 * **Skills & Rollen nutzen:** Nutze die zentralen Rollen und Skills aus `/home/torsten/dev/my-projects/company/fleet/roles/` und `/home/torsten/dev/my-projects/company/skills/`.
+
+## 2a. Framework-Kanten (Code-Graph)
+* Ein Symbol mit `in_degree = 0` im Code-Graph ist **nicht** zwangsläufig unbenutzt. Framework-Entry-Points (Quarkus `@BuildStep`, Spring `@Bean`, CDI-Producer) haben keine eingehenden Call-Edges, werden aber vom Framework aufgerufen. Vor dem Löschen Framework-Konventionen prüfen.
+* Code-Graph-Ergebnisse vor Code-Änderungen per `read`/`grep` verifizieren (Edge-Provenance: EXTRACTED vs. INFERRED).
 
 ## 3. Pflicht-Abschluss (Loop schließen)
 Nach jedem abgeschlossenen Task in `qoc`:

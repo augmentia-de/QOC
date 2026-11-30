@@ -57,7 +57,7 @@ public final class ShellTool {
                 "timeout", Schema.opt(Schema.lng()),
                 "background", Schema.opt(Schema.bool()),
                 "pty", Schema.opt(Schema.bool())));
-        return new ToolDefinition(new ToolName("shell"), "Run a shell command",
+        return new ToolDefinition(new ToolName("shell"), "Run a shell command (timeout in ms, default 120000; background for long-running processes)",
                 input, Option.none(),
                 (value, context) -> execute(processes, location, root, effective, value, context,
                         permissionGate, registry), null);

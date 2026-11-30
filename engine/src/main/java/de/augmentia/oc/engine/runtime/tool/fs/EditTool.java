@@ -31,7 +31,7 @@ public final class EditTool {
     public static ToolDefinition definition(FileSystem fileSystem, FileAccess access, PermissionGate permissionGate) {
         if (fileSystem == null || access == null) throw new IllegalArgumentException("dependencies must not be null");
         Schema input = Schema.obj(Map.of("path", Schema.str(), "old", Schema.str(), "new", Schema.str()));
-        return new ToolDefinition(new ToolName("edit"), "Replace an exact text block",
+        return new ToolDefinition(new ToolName("edit"), "Replace an exact text block (old must match exactly once; include surrounding context to disambiguate)",
                 input, Option.none(),
                 (value, context) -> {
                     if (permissionGate != null) {

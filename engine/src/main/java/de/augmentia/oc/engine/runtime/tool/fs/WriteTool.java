@@ -32,7 +32,7 @@ public final class WriteTool {
     public static ToolDefinition definition(FileSystem fileSystem, FileAccess access, PermissionGate permissionGate) {
         if (fileSystem == null || access == null) throw new IllegalArgumentException("dependencies must not be null");
         Schema input = Schema.obj(Map.of("path", Schema.str(), "content", Schema.str()));
-        return new ToolDefinition(new ToolName("write"), "Write a file",
+        return new ToolDefinition(new ToolName("write"), "Write a file (creates or overwrites; path must be within workspace)",
                 input, Option.none(),
                 (value, context) -> {
                     if (permissionGate != null) {

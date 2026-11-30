@@ -37,17 +37,17 @@ class ToolDescriptionGoldenTest {
 
     @Test
     void readDescription() {
-        assertThat(ReadTool.definition(FS, ACCESS).description()).isEqualTo("Read a file or directory");
+        assertThat(ReadTool.definition(FS, ACCESS).description()).isEqualTo("Read a file or directory (max 2000 lines, 50KB per read; use offset/limit for large files)");
     }
 
     @Test
     void writeDescription() {
-        assertThat(WriteTool.definition(FS, ACCESS).description()).isEqualTo("Write a file");
+        assertThat(WriteTool.definition(FS, ACCESS).description()).isEqualTo("Write a file (creates or overwrites; path must be within workspace)");
     }
 
     @Test
     void editDescription() {
-        assertThat(EditTool.definition(FS, ACCESS).description()).isEqualTo("Replace an exact text block");
+        assertThat(EditTool.definition(FS, ACCESS).description()).isEqualTo("Replace an exact text block (old must match exactly once; include surrounding context to disambiguate)");
     }
 
     @Test
@@ -68,7 +68,7 @@ class ToolDescriptionGoldenTest {
     @Test
     void shellDescription() {
         assertThat(ShellTool.definition(new de.augmentia.oc.engine.testing.FakeProcess(), ROOT, null)
-                .description()).isEqualTo("Run a shell command");
+                .description()).isEqualTo("Run a shell command (timeout in ms, default 120000; background for long-running processes)");
     }
 
     @Test
