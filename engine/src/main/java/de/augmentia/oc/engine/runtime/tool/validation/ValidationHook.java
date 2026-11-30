@@ -42,7 +42,7 @@ public final class ValidationHook implements Hooks {
 
     @Override
     public ToolResult afterToolCall(ToolContext context, ToolResult result) {
-        if (context == null || result == null) return result;
+        if (result == null) return null;
         List<ToolContent> content = new ArrayList<>(result.content());
         List<String> findings = new ArrayList<>();
 
@@ -81,14 +81,16 @@ public final class ValidationHook implements Hooks {
             }
         }
 
-        if (!findings.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (String f : findings) {
-                sb.append(f).append("\n");
-            }
-            content.add(new ToolContent.TextItem(sb.toString().trim()));
-            LOG.fine("ValidationHook findings: " + findings);
+        if (findings.isEmpty()) {
+            return result;
         }
+
+        StringBuilder sb = new StringBuilder();
+        for (String f : findings) {
+            sb.append(f).append("\n");
+        }
+        content.add(new ToolContent.TextItem(sb.toString().trim()));
+        LOG.fine("ValidationHook findings: " + findings);
 
         return new ToolResult(result.output(), content, result.metadata());
     }
