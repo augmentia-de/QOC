@@ -191,6 +191,8 @@ public class WorkflowExecutor {
         ctx.setState("lastResult", context);
         if (runWorkspace != null) {
             ctx.setState("_toolSnapshot", engine.toolSnapshotForWorkspace(runWorkspace));
+            de.augmentia.oc.engine.runtime.context.ContextBuilder runCb = engine.contextBuilderForWorkspace(runWorkspace);
+            if (runCb != null) ctx.setState("_contextBuilder", runCb);
         }
 
         // Phase 0b: structured initial input + schema validation.

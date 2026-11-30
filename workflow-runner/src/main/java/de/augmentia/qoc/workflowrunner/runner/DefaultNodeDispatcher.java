@@ -1679,6 +1679,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             de.augmentia.oc.engine.runtime.skill.SkillSelection skillSel = (overrides != null) ? overrides.skillSelection() : null;
             de.augmentia.oc.engine.runtime.context.ContextBuilder cb = (overrides != null)
                     ? overrides.contextBuilder() : null;
+            if (cb == null) {
+                Object runCb = ctx.getState("_contextBuilder");
+                if (runCb instanceof de.augmentia.oc.engine.runtime.context.ContextBuilder rcb) cb = rcb;
+            }
             if (cb == null) cb = engine.contextBuilder();
             QocEngine.ExecutionOverrides ov = new QocEngine.ExecutionOverrides(
                     null, null, null, filtered, cb, skillSel,

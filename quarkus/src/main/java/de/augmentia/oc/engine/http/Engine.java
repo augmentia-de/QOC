@@ -1149,25 +1149,72 @@ commandLoader = new CommandLoader(workspacePath,
                         }),
                 buildExtensionPorts(),
                 null,
-                contextBuilder,
-                workspace -> {
-                    java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
-                    de.augmentia.oc.engine.adapter.fs.NioFileSystem nioFs = new de.augmentia.oc.engine.adapter.fs.NioFileSystem(ws);
-                    de.augmentia.oc.engine.adapter.fs.CachedFileSystem cachedFs = new de.augmentia.oc.engine.adapter.fs.CachedFileSystem(nioFs);
-                    de.augmentia.oc.engine.core.wiring.ToolDependencies deps = new de.augmentia.oc.engine.core.wiring.ToolDependencies(
-                            cachedFs, new de.augmentia.oc.engine.adapter.process.JdkProcessRunner(),
-                            new de.augmentia.oc.engine.adapter.net.JdkHttpTransport(), ws, sink -> {});
-                    de.augmentia.oc.engine.core.wiring.ToolContributorContext ctx = new de.augmentia.oc.engine.core.wiring.ToolContributorContext(
-                            storesField, deps, buildExtensionPorts(), ws,
-                            request -> {});
-                    de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry reg = new de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry();
-                    de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor core = new de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor();
-                    core.register(ctx, reg::register);
-                    java.util.List<de.augmentia.oc.engine.core.model.Rule> allowAll =
-                            java.util.List.of(new de.augmentia.oc.engine.core.model.Rule("*", "*",
-                                    de.augmentia.oc.engine.core.model.Effect.ALLOW));
-                    return reg.snapshot(allowAll);
-                });
+                contextBuilder);
+        qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
+            java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
+            de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
+                    new de.augmentia.oc.engine.adapter.fs.NioInstructionLoader(
+                            java.nio.file.Path.of(System.getProperty("user.home", "."),
+                                    ".config", "opencode"),
+                            Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_GLOBAL", "false")),
+                            Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_ANCESTORS", "true")),
+                            32768);
+            boolean skillsEnabled = Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_ENABLED", "false"));
+            de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =
+                    de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
+            if (skillsEnabled) {
+                java.util.List<java.nio.file.Path> skillRoots = new java.util.ArrayList<>();
+                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_WORKSPACE", "true"))) {
+                    skillRoots.add(ws.resolve("skill"));
+                    skillRoots.add(ws.resolve("skills"));
+                    skillRoots.add(ws.resolve(".opencode").resolve("skills"));
+                }
+                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_GLOBAL", "false"))) {
+                    skillRoots.add(java.nio.file.Path.of(System.getProperty("user.home", "."),
+                            ".config", "opencode", "skills"));
+                }
+                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_QOC_CONFIG", "false"))) {
+                    String qocDir = System.getProperty("ENGINE_QOC_CONFIG_DIR", "").trim();
+                    if (qocDir.isBlank()) {
+                        java.nio.file.Path candidate = ws.resolveSibling("qoc-config");
+                        if (java.nio.file.Files.isDirectory(candidate)) qocDir = candidate.toString();
+                    }
+                    if (!qocDir.isBlank()) {
+                        java.nio.file.Path root = java.nio.file.Path.of(qocDir).toAbsolutePath().normalize();
+                        skillRoots.add(root.resolve("skills"));
+                        skillRoots.add(root.resolve(".opencode").resolve("skills"));
+                    }
+                }
+                String extra = System.getProperty("ENGINE_SKILLS_ROOTS", "").trim();
+                if (!extra.isBlank()) {
+                    for (String r : extra.split(",")) {
+                        String t = r.trim();
+                        if (t.isBlank()) continue;
+                        java.nio.file.Path pth = java.nio.file.Path.of(t);
+                        skillRoots.add(pth.isAbsolute() ? pth : ws.resolve(pth));
+                    }
+                }
+                if (!skillRoots.isEmpty()) {
+                    try {
+                        skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.of(
+                                new de.augmentia.oc.engine.runtime.skill.SkillScanner(
+                                        new de.augmentia.oc.engine.adapter.fs.NioFileSystem(ws))
+                                        .loadRoots(skillRoots, new de.augmentia.oc.engine.runtime.skill.SkillParser()),
+                                java.util.List.of(), java.util.List.of(), 0);
+                    } catch (RuntimeException ignored) {
+                        skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
+                    }
+                }
+            }
+            de.augmentia.oc.engine.runtime.context.ContextBuilder cb = new de.augmentia.oc.engine.runtime.context.ContextBuilder(
+                    storesField.conversation(), skillCatalog, instructionLoader,
+                    de.augmentia.oc.engine.core.model.Option.none(),
+                    de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
+                    de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
+            cb.setDecisionModel(qocEngine.decisionModel());
+            if (qocEngine.memoryStore() != null) cb.setMemoryStore(qocEngine.memoryStore());
+            return cb;
+        });
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);
