@@ -180,7 +180,8 @@ public class WorkflowExecutor {
 
         String user = principal.id();
         java.nio.file.Path runWorkspace = resolveRunWorkspace(input, providedContext);
-        SessionId session = engine.createSession("workflow:" + workflowId, user, "workspace", null, runWorkspace);
+        // Title uses the workflow name (not the id) so chat/runs display a human-readable name.
+        SessionId session = engine.createSession(def.name(), user, "workspace", null, runWorkspace);
         String runId = session.value();
         JournalWorkflowEventSink sink = new JournalWorkflowEventSink(
                 engine.stores().journal(), session, runId, engine.clock(), ownerId);

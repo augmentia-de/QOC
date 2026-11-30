@@ -12,7 +12,7 @@ import { FileTreePanel } from './FileTreePanel'
 import { FileViewerPanel } from './FileViewerPanel'
 import { LlmTracePanel } from './LlmTracePanel'
 
-interface SessionInfo { id: string; title?: string; agent?: string; directory?: string }
+interface SessionInfo { id: string; title?: string; agent?: string; directory?: string; created?: string }
 interface ChatMessage { id: string; role: 'user' | 'assistant' | 'tool' | 'error'; text: string; time?: string }
 interface AgentOption { value: string; label: string; category?: string }
 interface TaskInfo { id: string; agent?: string; state?: string; text?: string; error?: string; childSession?: string; tokens?: number }
@@ -370,7 +370,11 @@ export default function ChatPage() {
       <header style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid #333', flexWrap: 'wrap' }}>
         <strong style={{ color: '#5bc0de' }}>Chat</strong>
         <select value={sessionId ?? ''} onChange={(e) => void switchSession(e.target.value)} style={selStyle}>
-          {sessions.map((s) => (<option key={s.id} value={s.id}>{(s.title || 'Session') + ' — ' + s.id.slice(0, 12)}</option>))}
+          {sessions.map((s) => {
+            const name = (s.title && s.title.trim()) ? s.title : (s.agent || 'Session');
+            const ts = s.created ? new Date(s.created).toLocaleString() : '';
+            return (<option key={s.id} value={s.id}>{name + (ts ? ' · ' + ts : '') + ' — ' + s.id.slice(0, 8)}</option>);
+          })}
         </select>
         <select value="" onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v === 'new') void newSession(); else if (v === 'delete') void deleteCurrentSession() }} style={selStyle}>
           <option value="" disabled>Session-Aktionen…</option>

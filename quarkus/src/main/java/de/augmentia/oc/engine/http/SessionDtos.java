@@ -17,7 +17,8 @@ final class SessionDtos {
     static SessionDto session(SessionInfo session) {
         return new SessionDto(session.id().value(), session.title(), session.agent().value(),
                 session.location().directory().toString(), session.cost().toString(),
-                session.tokens().total());
+                session.tokens().total(),
+                session.created() == null ? "" : session.created().toString());
     }
 
     static MessageDto message(de.augmentia.oc.engine.core.model.Message message) {
