@@ -335,6 +335,8 @@ public class SessionResource {
                         Response.status(409).entity(Map.of("message", "compaction already in progress")).build();
                 case de.augmentia.oc.engine.runtime.compaction.CompactionResult.NothingToDo ignored ->
                         Response.ok(Map.of("compacted", false, "reason", "nothing to compact")).build();
+                case de.augmentia.oc.engine.runtime.compaction.CompactionResult.Unchanged ignored ->
+                        Response.ok(Map.of("compacted", false, "reason", "empty summary, unchanged")).build();
                 case de.augmentia.oc.engine.runtime.compaction.CompactionResult.Failed failed ->
                         Response.status(422).entity(Map.of("_tag", "UnknownError",
                                 "message", failed.message())).build();

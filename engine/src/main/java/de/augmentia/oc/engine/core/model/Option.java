@@ -17,7 +17,7 @@ public sealed interface Option<T> {
     }
 
     static <T> Option<T> some(T value) {
-        return new Some<>(value);
+        return value == null ? new None<>() : new Some<>(value);
     }
 
     static <T> Option<T> none() {

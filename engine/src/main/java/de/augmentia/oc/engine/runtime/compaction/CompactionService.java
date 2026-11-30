@@ -177,6 +177,10 @@ public final class CompactionService {
                 }
                 if (!nudgeSummary.toString().isBlank()) summary = nudgeSummary.toString();
             }
+            // Empty summary => no usable compaction; leave view/epoch unchanged (Spring AI: unchanged()).
+            if (summary == null || summary.isBlank()) {
+                return new CompactionResult.Unchanged();
+            }
             advanceEpoch(session, throughSeq, summary);
             // Update the result's summary by re-wrapping
             result = new CompactionResult.Compacted(summary, compacted.epochStart());

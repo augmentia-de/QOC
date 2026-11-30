@@ -18,6 +18,9 @@ public sealed interface CompactionResult {
     /** There is not enough history to compact (all messages are kept). */
     record NothingToDo() implements CompactionResult {}
 
+    /** Compaction ran but produced no usable summary; view/epoch left unchanged. */
+    record Unchanged() implements CompactionResult {}
+
     record Failed(FailureKind kind, String message) implements CompactionResult {
         public Failed {
             if (message == null) message = "";

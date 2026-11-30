@@ -62,9 +62,10 @@ public final class CompactionWindow {
                 tokens += TokenEstimator.estimate(history.get(split));
             }
             int budget = Math.max(1, contextWindow - policy.reserveTokens());
-            while (split > 0 && tokens > budget) {
-                split--;
-                tokens += TokenEstimator.estimate(history.get(split));
+            int minSplit = Math.max(0, history.size() - Math.max(1, policy.keepMessages()));
+            while (split < minSplit && tokens > budget) {
+                tokens -= TokenEstimator.estimate(history.get(split));
+                split++;
             }
         }
 
