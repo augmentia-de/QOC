@@ -23,6 +23,7 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
         String gate = "gate_security_supply_chain";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
 
@@ -93,12 +94,14 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
                     cveFailed = true;
                 } else if (r.exitCode() == 127 || (r.output() != null && r.output().toLowerCase().contains("not found"))) {
                     diagnostics.add("dependency-check not installed; skipped");
+                    skipped.add("dependency_check");
                 } else if (r.exitCode() != 0) {
                     cveFailed = true;
                     diagnostics.add("critical vulnerability detected (dependency-check exit " + r.exitCode() + ")");
                 }
             } else {
                 diagnostics.add("dependency check skipped (no command configured)");
+                skipped.add("dependency_check");
             }
 
             // SAST (optional).
@@ -112,34 +115,43 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
                     cveFailed = true;
                 } else if (r.exitCode() == 127 || (r.output() != null && r.output().toLowerCase().contains("not found"))) {
                     diagnostics.add("semgrep not installed; skipped");
+                    skipped.add("sast");
                 } else if (r.exitCode() != 0) {
                     cveFailed = true;
                     diagnostics.add("sast findings detected (semgrep exit " + r.exitCode() + ")");
                 }
             } else {
                 diagnostics.add("sast check skipped (no command configured)");
+                skipped.add("sast");
             }
 
             metrics.put("allowed_licenses", allowedLicenses);
 
             if (secretDetected) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_SECRET_DETECTED", "secrets", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SECRET_DETECTED, "secrets", diagnostics, metrics,
                         ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.POLICY_REJECTED);
             }
             if (licenseFailed) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_LICENSE", "licenses", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_LICENSE, "licenses", diagnostics, metrics,
                         ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.POLICY_REJECTED);
             }
             if (cveFailed) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_CRITICAL_VULNERABILITY", "supply_chain", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_CRITICAL_VULNERABILITY, "supply_chain", diagnostics, metrics,
                         ErrorCode.ERR_CVE_CRITICAL, GlobalStatus.NON_RETRYABLE_FAILURE);
             }
 
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            metrics.put("skipped", skipped);
+            boolean failOnSkip = GateOptions.boolValue(opts, "fail_on_skip", false) || GateOptions.boolValue(opts, "failOnSkip", false);
+            if (failOnSkip && !skipped.isEmpty()) {
+                diagnostics.add("required check skipped: " + skipped);
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SKIPPED_REQUIRED_CHECK, "skipped",
+                        diagnostics, metrics, ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.RETRYABLE_FAILURE);
+            }
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_SECRET_DETECTED", "secrets", diagnostics, metrics,
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SECRET_DETECTED, "secrets", diagnostics, metrics,
                     ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.POLICY_REJECTED);
         }
     }

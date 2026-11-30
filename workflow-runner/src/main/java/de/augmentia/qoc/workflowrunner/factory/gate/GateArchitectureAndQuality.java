@@ -23,6 +23,7 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
         String gate = "gate_architecture_and_quality";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
 
@@ -57,6 +58,7 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
                 }
             } else {
                 diagnostics.add("archunit check skipped (no command configured)");
+                skipped.add("archunit");
             }
 
             // Clone detection.
@@ -125,19 +127,26 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
             }
 
             if (archunitFailed) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_ARCHUNIT", "archunit", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_ARCHUNIT, "archunit", diagnostics, metrics,
                         ErrorCode.ERR_ARCHUNIT_VIOLATION, GlobalStatus.RETRYABLE_FAILURE);
             }
             if (cloneOrSmellRegression) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_CLONE_OR_SMELL_REGRESSION", "quality", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_CLONE_OR_SMELL_REGRESSION, "quality", diagnostics, metrics,
                         ErrorCode.ERR_SMELL_OR_CLONE, GlobalStatus.RETRYABLE_FAILURE);
             }
 
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            metrics.put("skipped", skipped);
+            boolean failOnSkip = GateOptions.boolValue(opts, "fail_on_skip", false) || GateOptions.boolValue(opts, "failOnSkip", false);
+            if (failOnSkip && !skipped.isEmpty()) {
+                diagnostics.add("required check skipped: " + skipped);
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SKIPPED_REQUIRED_CHECK, "skipped",
+                        diagnostics, metrics, ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.RETRYABLE_FAILURE);
+            }
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_ARCHUNIT", "archunit", diagnostics, metrics,
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_ARCHUNIT, "archunit", diagnostics, metrics,
                     ErrorCode.ERR_ARCHUNIT_VIOLATION, GlobalStatus.RETRYABLE_FAILURE);
         }
     }

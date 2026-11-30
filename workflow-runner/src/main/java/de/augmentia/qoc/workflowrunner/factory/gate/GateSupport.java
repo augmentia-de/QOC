@@ -18,11 +18,11 @@ public final class GateSupport {
 
     private GateSupport() {}
 
-    public static Map<String, Object> structured(String gate, String status, String failedStage,
+    public static Map<String, Object> structured(String gate, GateStatus status, String failedStage,
                                                 List<String> diagnostics, Map<String, Object> metrics) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("gate", gate);
-        out.put("gate_status", status);
+        out.put("gate_status", status == null ? "" : status.wire());
         out.put("failed_stage", failedStage == null ? "" : failedStage);
         out.put("diagnostics", diagnostics == null ? List.of() : List.copyOf(diagnostics));
         if (metrics != null) {
@@ -42,13 +42,15 @@ public final class GateSupport {
     }
 
     public static NodeResult fail(WorkflowDefinition.Node node, WorkflowContext ctx, String gate,
-                                 String status, String failedStage, List<String> diagnostics,
+                                 GateStatus status, String failedStage, List<String> diagnostics,
                                  Map<String, Object> metrics, ErrorCode errorCode,
                                  GlobalStatus globalStatus) {
         Map<String, Object> structured = structured(gate, status, failedStage, diagnostics, metrics);
         ctx.setNodeOutput(node.id(), structured);
-        String text = gate + ": " + status + (failedStage == null || failedStage.isBlank() ? "" : " at " + failedStage);
-        String fingerprint = gate + ":" + status + ":" + (diagnostics == null ? 0 : diagnostics.hashCode());
+        String text = gate + ": " + (status == null ? "" : status.wire())
+                + (failedStage == null || failedStage.isBlank() ? "" : " at " + failedStage);
+        String fingerprint = gate + ":" + (status == null ? "" : status.wire())
+                + ":" + (diagnostics == null ? 0 : diagnostics.hashCode());
         return new NodeResult(text, structured, null, NodeResult.Status.FAILED,
                 null, null, de.augmentia.oc.engine.core.model.TokenCount.zero(),
                 globalStatus, errorCode, fingerprint);

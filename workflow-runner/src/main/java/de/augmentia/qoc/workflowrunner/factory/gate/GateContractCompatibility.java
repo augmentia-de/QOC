@@ -96,7 +96,7 @@ public final class GateContractCompatibility implements de.augmentia.qoc.workflo
             }
             metrics.put("roundtrip_files_checked", checked);
 
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
@@ -110,7 +110,7 @@ public final class GateContractCompatibility implements de.augmentia.qoc.workflo
 
     private static NodeResult fail(WorkflowDefinition.Node node, WorkflowContext ctx, String gate,
                                   List<String> diagnostics, Map<String, Object> metrics) {
-        return GateSupport.fail(node, ctx, gate, "FAIL_BREAKING_CONTRACT_CHANGE", "contract",
+        return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_BREAKING_CONTRACT_CHANGE, "contract",
                 diagnostics, metrics, ErrorCode.ERR_CONTRACT_BREAK, GlobalStatus.RETRYABLE_FAILURE);
     }
 }

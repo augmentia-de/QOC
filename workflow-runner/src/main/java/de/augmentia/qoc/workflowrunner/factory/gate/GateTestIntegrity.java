@@ -40,7 +40,7 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
             // Load baseline.
             if (baselineFile == null || !Files.isRegularFile(baselineFile)) {
                 metrics.put("baseline_path", String.valueOf(baselineFile));
-                return GateSupport.fail(node, ctx, gate, "FAIL_BASELINE_MISSING", "baseline",
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_BASELINE_MISSING, "baseline",
                         List.of("baseline file not found: " + baselineFile), metrics,
                         null, GlobalStatus.RETRYABLE_FAILURE);
             }
@@ -127,7 +127,7 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
             }
 
             if (rewardHacking) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_REWARD_HACKING_DETECTED", "test_integrity",
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_REWARD_HACKING_DETECTED, "test_integrity",
                         diagnostics, metrics, ErrorCode.ERR_REWARD_HACKING, GlobalStatus.NON_RETRYABLE_FAILURE);
             }
 
@@ -147,7 +147,7 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
                 metrics.put("coverage_delta", Math.round(delta * 10.0) / 10.0);
                 if (delta < minDelta) {
                     diagnostics.add("coverage drop: " + delta + "pp < " + minDelta + "pp");
-                    return GateSupport.fail(node, ctx, gate, "FAIL_COVERAGE_DROP", "coverage",
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COVERAGE_DROP, "coverage",
                             diagnostics, metrics, null, GlobalStatus.NON_RETRYABLE_FAILURE);
                 }
             } else if (baselineCoverage != null || currentCoverage != null) {
@@ -155,16 +155,16 @@ public final class GateTestIntegrity implements de.augmentia.qoc.workflowrunner.
             }
 
             metrics.put("allow_test_edits", allowTestEdits);
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_REWARD_HACKING_DETECTED", "test_integrity",
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_REWARD_HACKING_DETECTED, "test_integrity",
                     diagnostics, metrics, ErrorCode.ERR_REWARD_HACKING, GlobalStatus.NON_RETRYABLE_FAILURE);
         } catch (Exception e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_REWARD_HACKING_DETECTED", "test_integrity",
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_REWARD_HACKING_DETECTED, "test_integrity",
                     diagnostics, metrics, ErrorCode.ERR_REWARD_HACKING, GlobalStatus.NON_RETRYABLE_FAILURE);
         }
     }

@@ -38,7 +38,7 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
                 GateCommandResolver.Result resolved = GateCommandResolver.resolve(opts, resolvedWorkspace, policy.technology());
                 if (!resolved.found()) {
                     diagnostics.add("no build file detected and no command configured");
-                    return GateSupport.fail(node, ctx, gate, "FAIL_COMPILE", "compile", diagnostics, metrics,
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COMPILE, "compile", diagnostics, metrics,
                             ErrorCode.ERR_COMPILE_API, GlobalStatus.RETRYABLE_FAILURE);
                 }
                 command = resolved.command();
@@ -51,7 +51,7 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
 
             if (command.isBlank()) {
                 diagnostics.add("no build file detected and no command configured");
-                return GateSupport.fail(node, ctx, gate, "FAIL_COMPILE", "compile", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COMPILE, "compile", diagnostics, metrics,
                         ErrorCode.ERR_COMPILE_API, GlobalStatus.RETRYABLE_FAILURE);
             }
 
@@ -62,7 +62,7 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
 
             if (proc.timedOut()) {
                 diagnostics.add("build timed out after " + timeout + "s");
-                return GateSupport.fail(node, ctx, gate, "TIMEOUT", "timeout", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.TIMEOUT, "timeout", diagnostics, metrics,
                         null, GlobalStatus.TIMEOUT);
             }
 
@@ -95,22 +95,22 @@ public final class GateCompileAndUnit implements de.augmentia.qoc.workflowrunner
             }
 
             if (compileFailed && !unitFailed) {
-                return GateSupport.fail(node, ctx, gate, "FAIL_COMPILE", "compile", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COMPILE, "compile", diagnostics, metrics,
                         ErrorCode.ERR_COMPILE_API, GlobalStatus.RETRYABLE_FAILURE);
             }
             if (unitFailed) {
                 if (compilerDiagnostics.isEmpty()) {
                     for (String f : summary.failedTests()) diagnostics.add("failed test: " + f);
                 }
-                return GateSupport.fail(node, ctx, gate, "FAIL_UNIT_TEST", "unit", diagnostics, metrics,
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_UNIT_TEST, "unit", diagnostics, metrics,
                         ErrorCode.ERR_TEST_ASSERTION, GlobalStatus.RETRYABLE_FAILURE);
             }
 
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_COMPILE", "compile", diagnostics, metrics,
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_COMPILE, "compile", diagnostics, metrics,
                     ErrorCode.ERR_COMPILE_API, GlobalStatus.RETRYABLE_FAILURE);
         }
     }

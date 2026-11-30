@@ -22,6 +22,7 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
         String gate = "gate_persistence_and_integration";
         List<String> diagnostics = new ArrayList<>();
         Map<String, Object> metrics = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
             int maxQueries = GateOptions.intValue(opts, "max_queries_per_operation", 5);
@@ -50,7 +51,7 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
             }
             if (flywayCommand.isBlank() && flywayRequired && migrationExpected) {
                 diagnostics.add("persistence gate requires migration command but none configured");
-                return GateSupport.fail(node, ctx, gate, "FAIL_NO_MIGRATION_COMMAND", "schema_migration",
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_NO_MIGRATION_COMMAND, "schema_migration",
                         diagnostics, metrics, ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
             }
             metrics.put("flyway_command", flywayCommand);
@@ -61,11 +62,12 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
                 metrics.put("flyway_output_tail", GateOptions.tail(flyway.output(), 2000));
                 if (flyway.timedOut() || flyway.exitCode() != 0) {
                     diagnostics.add("flyway dry-run failed (exit " + flyway.exitCode() + ")");
-                    return GateSupport.fail(node, ctx, gate, "FAIL_SCHEMA_MIGRATION", "schema_migration",
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SCHEMA_MIGRATION, "schema_migration",
                             diagnostics, metrics, ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
                 }
             } else {
                 diagnostics.add("flyway dry-run skipped (no command configured)");
+                skipped.add("flyway");
             }
 
             // SQL query counter (from option or report file).
@@ -83,11 +85,12 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
                 metrics.put("max_queries_per_operation", counter.maxQueriesPerOperation());
                 if (!violations.isEmpty()) {
                     diagnostics.addAll(violations);
-                    return GateSupport.fail(node, ctx, gate, "FAIL_N_PLUS_ONE_THRESHOLD", "n_plus_one",
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_N_PLUS_ONE_THRESHOLD, "n_plus_one",
                             diagnostics, metrics, ErrorCode.ERR_N_PLUS_ONE_QUERY, GlobalStatus.RETRYABLE_FAILURE);
                 }
             } else {
                 diagnostics.add("sql query-count check skipped (no data)");
+                skipped.add("sql_query_count");
             }
 
             // Integration tests (optional).
@@ -101,18 +104,26 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
                 metrics.put("integration_output_tail", GateOptions.tail(integration.output(), 2000));
                 if (integration.timedOut() || integration.exitCode() != 0) {
                     diagnostics.add("integration tests failed (exit " + integration.exitCode() + ")");
-                    return GateSupport.fail(node, ctx, gate, "FAIL_INTEGRATION_TEST", "integration",
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_INTEGRATION_TEST, "integration",
                             diagnostics, metrics, ErrorCode.ERR_TEST_ASSERTION, GlobalStatus.RETRYABLE_FAILURE);
                 }
             } else {
                 diagnostics.add("integration test check skipped (no command configured)");
+                skipped.add("integration");
             }
 
-            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, "PASS", "", diagnostics, metrics));
+            metrics.put("skipped", skipped);
+            boolean failOnSkip = GateOptions.boolValue(opts, "fail_on_skip", false) || GateOptions.boolValue(opts, "failOnSkip", false);
+            if (failOnSkip && !skipped.isEmpty()) {
+                diagnostics.add("required check skipped: " + skipped);
+                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SKIPPED_REQUIRED_CHECK, "skipped",
+                        diagnostics, metrics, ErrorCode.ERR_POLICY_VIOLATION, GlobalStatus.RETRYABLE_FAILURE);
+            }
+            return GateSupport.pass(node, ctx, gate, GateSupport.structured(gate, GateStatus.PASS, "", diagnostics, metrics));
         } catch (RuntimeException e) {
             diagnostics.add("gate error: " + e.getMessage());
             metrics.put("error", e.getMessage());
-            return GateSupport.fail(node, ctx, gate, "FAIL_SCHEMA_MIGRATION", "schema_migration", diagnostics, metrics,
+            return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SCHEMA_MIGRATION, "schema_migration", diagnostics, metrics,
                     ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
         }
     }
