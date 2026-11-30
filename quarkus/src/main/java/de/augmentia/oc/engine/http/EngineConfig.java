@@ -296,7 +296,7 @@ public class EngineConfig {
             if (skillsObject.values().get("filter") instanceof JsonValue.Obj filter) {
                 boolean enabled = !Boolean.FALSE.equals(bool(filter, "enabled"));
                 String strategy = string(filter, "strategy", "bm25");
-                int topK = (int) Math.max(1, number(filter, "topK", 12));
+                int topK = (int) Math.max(1, number(filter, "topK", 3));
                 double minScore = decimal(filter, "minScore", 0.25);
                 int thresholdCount = (int) Math.max(0, number(filter, "thresholdCount", 20));
                 List<String> alwaysInclude = stringList(filter, "alwaysInclude");
@@ -542,7 +542,7 @@ public String workspace() { return workspace; }
         if (obj.values().get("filter") instanceof JsonValue.Obj filterObject) {
             boolean filterEnabled = !Boolean.FALSE.equals(bool(filterObject, "enabled"));
             String strategy = string(filterObject, "strategy", "bm25");
-            int topK = (int) Math.max(1, number(filterObject, "topK", 12));
+            int topK = (int) Math.max(1, number(filterObject, "topK", 3));
             double minScore = decimal(filterObject, "minScore", 0.25);
             int thresholdCount = (int) Math.max(0, number(filterObject, "thresholdCount", 20));
             List<String> alwaysInclude = patterns(filterObject, "alwaysInclude");

@@ -15,7 +15,7 @@ class SkillFilterOptionsTest {
 
         assertThat(options.enabled()).isTrue();
         assertThat(options.strategy()).isEqualTo("bm25");
-        assertThat(options.topK()).isEqualTo(12);
+        assertThat(options.topK()).isEqualTo(3);
         assertThat(options.minScore()).isEqualTo(0.25);
         assertThat(options.thresholdCount()).isEqualTo(20);
         assertThat(options.alwaysInclude()).isEmpty();

@@ -26,6 +26,7 @@ public record SkillFilterOptions(
     }
 
     public static SkillFilterOptions defaults() {
-        return new SkillFilterOptions(true, "bm25", 12, 0.25, 20, List.of());
+        // SkillsBench: bundles with <= 3 modules outperformed larger collections.
+        return new SkillFilterOptions(true, "bm25", 3, 0.25, 20, List.of());
     }
 }
