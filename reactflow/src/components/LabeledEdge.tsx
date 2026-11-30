@@ -20,7 +20,8 @@ function truncateJson(value, maxDepth = 2, maxLines = 5) {
   return lines.slice(0, maxLines).join('\n') + '\n…';
 }
 
-export function LabeledEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected = false, markerEnd }: any) {
+export function LabeledEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected = false, markerEnd, data, condition }: any) {
+  const edgeCondition = condition || data?.condition || '';
   const nodes = useNodes();
   const src = nodes.find((n) => n.id === source);
   const tgt = nodes.find((n) => n.id === target);
@@ -36,6 +37,32 @@ export function LabeledEdge({ id, source, target, sourceX, sourceY, targetX, tar
   return (
     <>
       <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} />
+      {edgeCondition && (
+        <EdgeLabelRenderer>
+          <div
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              fontSize: 9,
+              background: '#1e3a5f',
+              color: '#9ecbff',
+              border: '1px solid #3b82f6',
+              zIndex: 1000,
+              padding: '1px 4px',
+              borderRadius: 4,
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              maxWidth: 220,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              lineHeight: 1.2,
+            }}
+            title={edgeCondition}
+          >
+            {edgeCondition}
+          </div>
+        </EdgeLabelRenderer>
+      )}
       {selected && (
         <EdgeLabelRenderer>
           <div

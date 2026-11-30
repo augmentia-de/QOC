@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 
 export interface WfNode { id: string; type: string; position: { x: number; y: number }; data: Record<string, unknown>; }
-export interface WfEdge { id: string; source: string; target: string; type?: string; }
+export interface WfEdge { id: string; source: string; target: string; type?: string; condition?: string; data?: { condition?: string; [key: string]: unknown }; sourceHandle?: string; targetHandle?: string; }
 
 interface State {
   nodes: WfNode[];

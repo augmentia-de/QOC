@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { AgentConfigOverlay } from './components/AgentConfigOverlay.tsx';
 import { DecisionConfigOverlay, argsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
 import { NodeConfigPanel } from './components/NodeConfigPanel.tsx';
+import { DecisionBranchesEditor } from './components/DecisionBranchesEditor.tsx';
 import { useParams } from 'react-router-dom';
 import { useWorkflowStore } from './store/useWorkflowStore.ts';
 import {
@@ -226,6 +227,8 @@ export default function EditorPage() {
   const selectedId = useWorkflowStore((s) => s.selectedId);
   const selected = selectedId ? nodes.find((n) => n.id === selectedId) || null : null;
   const selectedNode = (selected as any);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const selectedEdge = selectedEdgeId ? edges.find((e: any) => e.id === selectedEdgeId) || null : null;
   const setNodes = useWorkflowStore((s) => s.setNodes);
   const setEdges = useWorkflowStore((s) => s.setEdges);
   const setSelected = (n: any) => useWorkflowStore.getState().setSelectedId(n ? n.id : null);
@@ -377,7 +380,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         const { Api } = await import('./services/api.ts');
         const wf = await Api.workflows.get(routeId);
         const loadedNodes = wf.nodes || [];
-        const loadedEdges = (wf.edges || []).map((e: any) => ({ ...e, type: e.type || 'labeled' }));
+        const loadedEdges = (wf.edges || []).map((e: any) => ({ ...e, type: e.type || 'labeled', data: { ...(e.data || {}), condition: e.condition || e.data?.condition || '' } }));
         setNodes(loadedNodes);
         setEdges(loadedEdges);
         setWorkflowName(wf.name || routeId);
@@ -447,14 +450,14 @@ const [openContributors, setOpenContributors] = useState(() => {
 
   const onConnect = useCallback(
     (params) => setEdges((eds) => {
-      const next = addEdge({ ...params, type: 'labeled' }, eds);
+      const next = addEdge({ ...params, type: 'labeled', data: { condition: '' } }, eds);
       pushHistory(nodes, next);
       return next;
     }),
     [setEdges, nodes]
   );
 
-  const onNodeClick = useCallback((event, node) => setSelected(node), []);
+  const onNodeClick = useCallback((event, node) => { setSelectedEdgeId(null); setSelected(node); }, []);
 
   const addNode = (type) => {
     const id = nextId(type);
@@ -837,7 +840,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         const wf = loadWorkflow(id);
         if (wf) {
           setNodes(wf.nodes || []);
-          setEdges((wf.edges || []).map((e) => ({ ...e, type: e.type || 'labeled' })));
+          setEdges((wf.edges || []).map((e: any) => ({ ...e, type: e.type || 'labeled', data: { ...(e.data || {}), condition: e.condition || e.data?.condition || '' } })));
           setWorkflowName(wf.name || '');
           setWorkflowId(wf.id || id);
         }
@@ -1055,6 +1058,11 @@ const [openContributors, setOpenContributors] = useState(() => {
             onNodesDelete={(deleted) => setNodes((nds) => nds.filter((n) => !deleted.some((d) => d.id === n.id)))}
             onEdgesDelete={(deleted) => setEdges((eds) => eds.filter((e) => !deleted.some((d) => d.id === e.id)))}
             onNodeClick={onNodeClick}
+            onSelectionChange={(sel) => {
+              const e = (sel?.edges && sel.edges.length > 0) ? sel.edges[0] : null;
+              setSelectedEdgeId(e ? e.id : null);
+              if (e) useWorkflowStore.getState().setSelectedId(null);
+            }}
             onNodeDragStop={(event, node, draggedNodes) => {
               const dragged = draggedNodes || [];
               const draggedIds = new Set(dragged.map((n) => n.id));
@@ -1070,6 +1078,24 @@ const [openContributors, setOpenContributors] = useState(() => {
             <Background variant={BackgroundVariant.Dots} gap={12} size={1} />
           </ReactFlow>
         </div>
+
+        {selectedEdge && !selectedNode && (
+          <div style={{ width: 240, padding: 8, background: '#1e1e1e', color: '#d4d4d4', overflow: 'auto', borderLeft: '1px solid #333', fontSize: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <strong style={{ color: '#5bc0de' }}>Edge</strong>
+              <button onClick={() => setSelectedEdgeId(null)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 14 }}>×</button>
+            </div>
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>{selectedEdge.source} → {selectedEdge.target}</div>
+            <label style={{ display: 'block', fontSize: 11, color: '#999', marginBottom: 2 }}>Condition</label>
+            <input
+              value={selectedEdge.condition || selectedEdge.data?.condition || ''}
+              onChange={(e) => setEdges((eds: any) => eds.map((ed: any) => ed.id === selectedEdge.id ? { ...ed, condition: e.target.value, data: { ...(ed.data || {}), condition: e.target.value } } : ed))}
+              placeholder='n_contracts.output.outcome == "CONTRACT_DEFINED"'
+              style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, padding: '4px 6px', fontSize: 11, fontFamily: 'monospace' }}
+            />
+            <p style={{ fontSize: 9, color: '#666', marginTop: 6 }}>Leer = unconditional (Fallback). Reihenfolge: unconditional Default zuerst, dann Conditionals.</p>
+          </div>
+        )}
 
         {selectedNode && (
           <div data-testid="property-panel" style={{ width: 240, padding: 8, background: '#1e1e1e', color: '#d4d4d4', overflow: 'auto', borderLeft: '1px solid #333', fontSize: 12 }}>
@@ -1218,9 +1244,14 @@ const [openContributors, setOpenContributors] = useState(() => {
               </div>
             )}
             {selectedNode.type === 'decision' && (
-              <label style={{ display: 'block', marginTop: 8 }}>Condition<br />
-                <input value={selectedNode.data?.condition || ''} onChange={(e) => updateSelected('condition', e.target.value)} style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555' }} />
-              </label>
+              <DecisionBranchesEditor
+                node={selectedNode}
+                onUpdate={(nodeId, patch) => {
+                  setNodes((prev) => prev.map((n) =>
+                    n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
+                  ))
+                }}
+              />
             )}
             {selectedNode.type === 'start' && (
               <label style={{ display: 'block', marginTop: 8 }}>Structure (JSON)<br />
