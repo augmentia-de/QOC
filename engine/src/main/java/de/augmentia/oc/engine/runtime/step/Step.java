@@ -73,6 +73,8 @@ public final class Step {
 
         Consumer<ModelEvent> sink = liveSink == null ? this.liveSink : liveSink;
         LOG.fine("step run start");
+        final boolean[] finishLogged = {false};
+        try {
         List<ModelEvent> events = provider.stream(prepared.toRequest(), sink, callIndex, summary).toList();
         LOG.fine("provider stream events=" + events.size());
 
@@ -91,8 +93,12 @@ public final class Step {
                 }
                 case ModelEvent.ProviderFailed failed -> {
                     if (ProviderClassifier.needsCompaction(failed.kind()) && overflow.consume()) {
+                        finishLogged[0] = true;
+                        LOG.fine("step run finish tools=0 (needs compaction)");
                         return new StepResult.NeedsCompaction();
                     }
+                    finishLogged[0] = true;
+                    LOG.fine("step run finish tools=0 (provider failed)");
                     return new StepResult.Failed(failed.kind(), failed.message());
                 }
                 default -> {
@@ -102,6 +108,8 @@ public final class Step {
         }
 
         if (finish == null) {
+            finishLogged[0] = true;
+            LOG.fine("step run finish tools=0 (no finish event)");
             return new StepResult.Failed(new FailureKind.InvalidOutput(
                     de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.INCOMPLETE_STREAM),
                     "stream ended without a finish event");
@@ -111,6 +119,8 @@ public final class Step {
         // It is not a final answer, even with a normal finish and even when
         // tools are enabled — the markup is not a structured tool call.
         if (toolCalls.isEmpty() && ToolCallLeak.contains(text(events))) {
+            finishLogged[0] = true;
+            LOG.fine("step run finish tools=0 (tool call leak)");
             return new StepResult.Failed(new FailureKind.InvalidOutput(
                     de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.TOOL_CALL_LEAK),
                     "provider returned tool-call markup as text");
@@ -126,6 +136,8 @@ public final class Step {
                         new ToolOutcome.Failed(new SessionError.ToolExecutionError(
                                 "tools_disabled", "Tools are disabled for this step"))));
             }
+            finishLogged[0] = true;
+            LOG.fine("step run finish tools=" + blocked.size() + " (tools disabled)");
             return new StepResult.Finished(finish, usage, events, blocked);
         }
 
@@ -184,10 +196,14 @@ public final class Step {
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                finishLogged[0] = true;
+                LOG.fine("step run finish tools=0 (interrupted)");
                 return new StepResult.Failed(new FailureKind.InvalidOutput(
                         de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.INCOMPLETE_STREAM),
                         "tool execution interrupted");
             } catch (de.augmentia.oc.engine.core.error.PausedException pe) {
+                finishLogged[0] = true;
+                LOG.fine("step run finish tools=0 (paused)");
                 return new StepResult.Paused(pe.approvalId(), pe.approvalUrl());
             }
         } else if (!toolCalls.isEmpty()) {
@@ -208,6 +224,8 @@ public final class Step {
                 } catch (de.augmentia.oc.engine.core.error.Aborted ab) {
                     throw ab;
                 } catch (de.augmentia.oc.engine.core.error.PausedException pe) {
+                    finishLogged[0] = true;
+                    LOG.fine("step run finish tools=0 (paused)");
                     return new StepResult.Paused(pe.approvalId(), pe.approvalUrl());
                 } catch (RuntimeException re) {
                     outcomes.set(i, new StepResult.ToolCallOutcome(
@@ -221,11 +239,19 @@ public final class Step {
         // Paused (async approval): stop the turn and surface the pending approval.
         for (StepResult.ToolCallOutcome outcome : outcomes) {
             if (outcome != null && outcome.outcome() instanceof ToolOutcome.Paused paused) {
+                finishLogged[0] = true;
+                LOG.fine("step run finish tools=" + outcomes.size() + " (paused)");
                 return new StepResult.Paused(paused.approvalId(), paused.approvalUrl());
             }
         }
+        finishLogged[0] = true;
         LOG.fine("step run finish tools=" + outcomes.size());
         return new StepResult.Finished(finish, usage, events, outcomes);
+    } finally {
+        if (!finishLogged[0]) {
+            LOG.fine("step run finish (exception/early exit)");
+        }
+    }
     }
 
     private static boolean toolsDisabled(Prepared prepared) {
