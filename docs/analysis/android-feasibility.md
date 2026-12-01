@@ -46,7 +46,55 @@
 
 ---
 
-## 3. Vier Szenarien
+## 3. Warum nicht einfach `android.app.Service`?
+
+`android.app.Service` ist ein **Android-Komponenten-Lifecycle**, keine Runtime. Er löst das
+„läuft im Hintergrund weiter"-Problem, aber **nicht** das „Quarkus/GraalVM läuft auf Android"-Problem.
+
+### Was ein Service leistet
+
+| Fähigkeit | Ja/Nein |
+|---|---|
+| Prozess am Leben halten (mit Foreground Service) | ✅ |
+| Arbeit vom UI-Thread entkoppeln | ✅ |
+| UI per `bindService` anbinden | ✅ |
+| Lokalen HTTP-Server hosten (Ktor/NanoHTTPD) | ✅ (wenn der Code Android-kompatibel ist) |
+| Benachrichtigungen / Foreground-Notification | ✅ |
+| WorkManager/JobScheduler-Integration | ✅ |
+
+### Was ein Service nicht leistet
+
+| Blocker | Warum ein Service nicht hilft |
+|---|---|
+| **Keine JVM** | Ein Service läuft in der App-Prozess-ART, nicht in einer JVM. Quarkus-JARs laufen dort nicht. |
+| **Kein glibc** | Android nutzt Bionic. Ein GraalVM-Native-Binary (glibc-ELF) ist kein Android-`.so` und nicht per `System.loadLibrary` ladbar. |
+| **Kein `exec`** | Ein Service darf keine beliebigen ELF-Binaries aus App-Daten starten (SELinux, W^X, Android 10+). |
+| **Keine Virtual Threads** | ART kennt `Thread.ofVirtual()` / `newVirtualThreadPerTaskExecutor()` nicht. |
+| **Kein `java.net.http`** | Die Java-11-HTTP-API fehlt in Android; Service ändert das nicht. |
+| **Kein volles `java.nio.file`** | `Path.of`/`Files.readString` fehlen; Service ändert das nicht. |
+| **Keine Shell/Git/Maven** | Ein Service hat keinen Zugriff auf `mvn`, `git`, Shell-Tools; Factory-Gates bleiben unmöglich. |
+| **Kein JDBC/Postgres/Flyway** | Ein Service bringt keine JDBC-Treiber/Flyway mit; Storage müsste Room/SQLite/Remote sein. |
+| **Scoped Storage** | Ein Service unterliegt denselben SAF-/Storage-Regeln. |
+| **Background-Limits** | Ab Android 8 werden Hintergrund-Services gekillt; Foreground Service + Notification ist Pflicht; ab Android 12 gelten Start-Restriktionen, ab Android 14 FGS-Typen/Permissions. |
+
+### Wo ein Service tatsächlich sinnvoll ist
+
+1. **Client-Szenario (A):** Ein Foreground Service hält die SSE-Verbindung und
+   Push-/HITL-Benachrichtigungen am Leben, während die UI im Hintergrund ist.
+2. **Embedded-Szenario (C):** Wenn die Engine auf Android portiert wurde (ART-kompatibel,
+   OkHttp statt `java.net.http`, FixedThreadPool statt Virtual Threads, Room statt JDBC),
+   ist ein **Foreground Service** der richtige Host für den lokalen HTTP-Server/die Engine.
+   Der Service ist dann die **Verpackung**, nicht die **Portierung**.
+
+### Fazit
+
+`android.app.Service` ist **notwendig, aber nicht hinreichend**. Er ist der richtige
+Lebenszyklus-Rahmen für eine lokal laufende Engine — die Engine selbst muss aber zuerst
+Android-kompatibel gemacht werden (Szenario C) oder auf einem Server bleiben (Szenario A/B).
+
+---
+
+## 4. Vier Szenarien
 
 ### Szenario A — Android-Client gegen QOC-Server (empfohlen)
 
@@ -135,7 +183,7 @@ proot-distro login ubuntu
 
 ---
 
-## 4. Technische Blocker-Matrix
+## 5. Technische Blocker-Matrix
 
 | Blocker | Szenario A | B | C | D |
 |---|---|---|---|---|
@@ -155,7 +203,7 @@ proot-distro login ubuntu
 
 ---
 
-## 5. Aufwands-/Risiko-Matrix
+## 6. Aufwands-/Risiko-Matrix
 
 | Szenario | Aufwand | Risiko | Funktionsumfang | Play Store | Empfehlung |
 |---|---|---|---|---|---|
@@ -166,7 +214,7 @@ proot-distro login ubuntu
 
 ---
 
-## 6. Empfehlung
+## 7. Empfehlung
 
 ### Primär: Szenario A (Android-Client) + B (PWA als Fallback)
 
@@ -191,7 +239,7 @@ proot-distro login ubuntu
 
 ---
 
-## 7. Was in QOC ergänzt werden müsste (für A/B)
+## 8. Was in QOC ergänzt werden müsste (für A/B)
 
 | # | Erweiterung | Nutzen | Aufwand |
 |---|---|---|---|
@@ -207,7 +255,7 @@ proot-distro login ubuntu
 
 ---
 
-## 8. Verdict
+## 9. Verdict
 
 | Frage | Antwort |
 |---|---|
