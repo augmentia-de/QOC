@@ -117,7 +117,7 @@ and the placeholder `base_prompt(tool_names)`
 order they act, where they live. `base_prompt` was a name without text – the
 core was not runnable with it.
 
-→ [`../session-engine/13-internal-engineering/prompts.md`](../session-engine/13-internal-engineering/prompts.md)
+→ [`../session-engine/13-internal-prompts.md`](../session-engine/13-internal-prompts.md)
 
 ### [ ] Tests
 
@@ -159,7 +159,7 @@ at the third – or, for data ownership and prompts, already at the first.
 | [`../betrieb/`](../betrieb/README.md) | What does the smallest runnable environment look like? | HTTP/SSE, 3 skills, credentials, 46 rules |
 | [`../persistence/02-data-ownership.md`](../persistence/02-data-ownership.md) | Who owns which table, and who may write it? | 12 tables, 10 rules |
 | [`../session-engine/12-execution-model.md`](../session-engine/12-execution-model.md) | How does an execution run, and where are its limits? | 8 invariants, shutdown, pinning |
-| [`../session-engine/13-internal-engineering/prompts.md`](../session-engine/13-internal-engineering/prompts.md) | Which prompts act when, in what order, with what text? | catalog, 13 rules, critical texts |
+| [`../session-engine/13-internal-prompts.md`](../session-engine/13-internal-prompts.md) | Which prompts act when, in what order, with what text? | catalog, 13 rules, critical texts |
 
 ## 5. What is deliberately not here
 

@@ -124,4 +124,4 @@ Layout:
 Now implement. Step 1: dynamic tool fetch + grouping in AgentConfigOverlay. Let me rewrite the overlay's tool section. This is a substantial UI change. Let me do it carefully.
 
 I'll replace the TOOL_OPTIONS checkbox grid with a dynamic two-pane. Let me rewrite AgentConfigOverlay.tsx.<|end|><|start|><|start|>assistant to=write<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="path">
-/home/torsten/dev/my-projects/2oc/qoc/docs/plans/tool-configuration.md
+/home/torsten/dev/my-projects/2oc/qoc/docs/plans/active/tool-configuration.md

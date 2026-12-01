@@ -11,14 +11,15 @@ This directory has been restructured. Entry points:
 
 | Directory | Content |
 |---|---|
-| `spec/` | Operative specification (OC-based) |
-| `history/` | Analysis of the OC reference |
+| `spec/` | Operative specification (source of truth) |
+| `history/` | Reference analysis of OpenCode (non-normative) |
+| `config/` | Configuration reference and templates |
 | `diagrams/` | Architecture diagrams |
 | `guides/` | How-tos |
 | `deployment/` | Deployment documentation |
-| `engineering/` | Design/test documents (core, storage, async, in-memory, test) |
-| `plans/` | Planning documents |
+| `engineering/` | Design and test documents |
+| `plans/` | Planning documents (`active/`, `done/`, `next/`, `tests/`) |
 | `issues/` | Findings |
-| `meta/` | Status, roadmap, index, README, review, changes |
+| `meta/` | Status, roadmap, index, history, review, open questions |
 | `templates/` | Templates |
 | `tools/` | Doc tooling |

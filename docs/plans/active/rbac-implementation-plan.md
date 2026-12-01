@@ -3,7 +3,7 @@
 > **Status:** Partially implemented (2026-11-22) — Steps 1, 2, 4, 5, 6, 7 done; Step 8 partial (ownerId only in WorkflowRunStarted); Steps 9–12 not done.
 
 > Location: `/home/torsten/.opencode/plan/rbac-implementation-plan.md`
-> Target location (code mode): `qoc/docs/plans/rbac-workflow-oidc-implementation.md`
+> Target location (code mode): `qoc/docs/plans/active/rbac-implementation-plan.md`
 > Reference: `qoc/docs/engineering/Workflow-OIDC.md`
 
 ## Planned Security Features

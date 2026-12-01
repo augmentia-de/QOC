@@ -101,12 +101,12 @@ The operative, language-neutral specification. Source of truth.
 
 | File | Content | Status |
 |---|---|---|
-| `plans/async-approval.md` | Async approvals (phases 1+2+3 implemented) | Partial |
-| `plans/e2e-security-test.md` | E2E security test plan | Working |
-| `plans/acp-adapter.md` | ACP adapter (Phase 2–5) | Partial |
-| `plans/tool-configuration.md` | Tool configuration, presets, permission JSON | Implemented |
-| `plans/saga-undo-tools.md` | Saga undo MVP M1–M4 (implemented) | Implemented |
-| `plans/saga-orchestration.md` | Complete saga M5–M10 (opt-in via `SagaPolicy`) | Plan |
+| `plans/active/async-approval.md` | Async approvals (phases 1+2+3 implemented) | Partial |
+| `plans/active/e2e-security-test.md` | E2E security test plan | Working |
+| `plans/active/acp-adapter.md` | ACP adapter (Phase 2–5) | Partial |
+| `plans/active/tool-configuration.md` | Tool configuration, presets, permission JSON | Implemented |
+| `plans/done/saga-undo-tools.md` | Saga undo MVP M1–M4 (implemented) | Implemented |
+| `plans/active/saga-orchestration.md` | Complete saga M5–M10 (opt-in via `SagaPolicy`) | Plan |
 | `issues/qoc-findings.md` | Current problems/findings | Working |
 
 ### 1.8 Engineering
@@ -198,7 +198,7 @@ The operative, language-neutral specification. Source of truth.
 | `guides/deployment-modes.md` | spec-only | Server/serverless modes (superseded by deployment-modes.md) |
 | `guides/Subagent-Delegation.md` | spec-only | Worker pool, routing (not implemented) |
 | `spec/qualitaet/` | partial | ArchUnit/JaCoCo gates |
-| `plans/async-approval.md` | partial | Async approvals (phases 1+2+3 implemented) |
+| `plans/active/async-approval.md` | partial | Async approvals (phases 1+2+3 implemented) |
 | `guides/a2a.md` | implemented | A2A client/server |
 | `engineering/optimization.md` | design draft | Prompt minimization (has corruption markers) |
 

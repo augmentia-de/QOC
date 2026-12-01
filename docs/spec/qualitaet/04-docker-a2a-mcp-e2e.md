@@ -21,7 +21,7 @@ And conversely, that Container A itself is reachable as an **A2A server**
 and as an **MCP server**. The three containers run isolated, without
 external LLMs (scripted provider), and exchange real JSON-RPC messages.
 
-**Out of scope:** OIDC (separate test plan `docs/plans/e2e-security-test.md`),
+**Out of scope:** OIDC (separate test plan `docs/plans/active/e2e-security-test.md`),
 performance/load, real LLM responses.
 
 ## 2. Container topology
@@ -295,7 +295,7 @@ SDK client, not through the LLM path.
   through the model loop. The model loop with real tool calls remains in the
   JVM tests (`A2AServerTest`).
 - No OIDC in this concept; OIDC runs as a separate profile with Keycloak
-  (`docs/plans/e2e-security-test.md` §4, §8).
+  (`docs/plans/active/e2e-security-test.md` §4, §8).
 - No performance test; timeouts are sanity checks, not benchmarks.
 - Container C can be either the QOC MCP server or a reference MCP server;
   the results are not 1:1 comparable.

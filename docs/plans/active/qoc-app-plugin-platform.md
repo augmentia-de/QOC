@@ -2,7 +2,7 @@
 
 **Status:** Entwurf (Plan-Phase)  
 **Datum:** 2026-12-01  
-**Bezug:** `docs/factory/factory-p7-guidance-and-validation.md` (P7), `docs/plans/ideen2.md`, `docs/plans/ideen-summary.md`
+**Bezug:** `docs/factory/factory-p7-guidance-and-validation.md` (P7), `docs/plans/active/ideen2.md`, `docs/plans/next/ideen-summary.md`
 
 ---
 
@@ -22,7 +22,7 @@ Iterativer Ideen-Loop: **Human → Researcher → Validator → Kritiker → Hum
 - Artefakte: `idea-state.md`, `round-NN.md`, `round-NN-research.md`, `round-NN-validation.md`, `round-NN-critique.md`, `idea-brief.md`, `kill-log.md`.
 - Human-Gate über HITL-Node; Anweisung wird als Datei (`human-gate.json`) übergeben, weil HITL keinen Freitext-Input annimmt.
 
-Siehe Abschnitt 8 (Workflow-Skelett) und `docs/plans/ideen2.md`.
+Siehe Abschnitt 8 (Workflow-Skelett) und `docs/plans/active/ideen2.md`.
 
 ---
 
@@ -336,4 +336,4 @@ Prompts (unter `qoc-config/prompts/idea/*.md` und als `systemPrompt` in Agent-JS
 
 ---
 
-*Quellen: `qoc/docs/plans/ideen2.md`, `docs/factory/factory-p7-guidance-and-validation.md`, `deploy/gcp-native-memory/*`, `start-host.sh`, `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `RootSpaFallbackResource.java`, `NodeRegistry.java`, `NodeDescriptor.java`.*
+*Quellen: `qoc/docs/plans/active/ideen2.md`, `docs/factory/factory-p7-guidance-and-validation.md`, `deploy/gcp-native-memory/*`, `start-host.sh`, `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `RootSpaFallbackResource.java`, `NodeRegistry.java`, `NodeDescriptor.java`.*

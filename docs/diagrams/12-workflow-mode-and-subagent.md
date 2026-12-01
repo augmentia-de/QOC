@@ -179,4 +179,4 @@ sequenceDiagram
 - `workflow-runner/.../runner/ContextAssembler` (target)
 - `engine/.../runtime/tool/subagent/SubagentTool.java`
 - `engine/.../runtime/tool/subagent/SubagentRunner.java`
-- `docs/plans/WorkflowMode-ContextAgent.md`
+- `docs/plans/done/WorkflowMode-ContextAgent.md`

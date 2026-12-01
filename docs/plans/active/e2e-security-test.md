@@ -78,4 +78,4 @@ Webhook guardrail, Egress protection, Session ownership and MCP OAuth.
 - Webhook disabled => no network calls
 - Egress violations fail-closed
 " path">
-/home/torsten/dev/my-projects/2oc/qoc/docs/plans/e2e-security-test.md
+/home/torsten/dev/my-projects/2oc/qoc/docs/plans/active/e2e-security-test.md

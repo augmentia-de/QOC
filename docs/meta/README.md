@@ -21,8 +21,8 @@
 | understand RBAC / OIDC | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
 | understand structured output | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) |
 | integrate MCP servers in the UI | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
-| understand the ACP adapter | [`plans/acp-adapter.md`](../plans/acp-adapter.md) |
-| see implementation plans | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) · [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) · [`plans/async-approval.md`](../plans/async-approval.md) |
+| understand the ACP adapter | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
+| see implementation plans | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) · [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) · [`plans/active/async-approval.md`](../plans/active/async-approval.md) |
 | optimize | [`engineering/optimization.md`](../engineering/optimization.md) |
 
 ## Two roles
@@ -59,7 +59,7 @@ QOC-specific implementation aids, but not normative spec:
 | Document | Content |
 |---|---|
 | [`langchain4j.md`](../guides/langchain4j.md) | LangChain4j integration in the Java engine |
-| [`OS-based-guides/security.md`](../guides/OS-based-guides/security.md) | Operation under a dedicated OS user, path permissions |
+| [`OS-based-guides/security.md`](../guides/security.md) | Operation under a dedicated OS user, path permissions |
 | [`LoadAgentConfig.md`](../guides/LoadAgentConfig.md) | Reloading agent configuration at runtime |
 | [`engineering/optimization.md`](../engineering/optimization.md) | Ideas and sketch catalog |
 

@@ -2,8 +2,8 @@
 
 **Status:** Implemented (2026-11-22) — All 8 phases (0-7) at least partially implemented. See node-data-contracts-progress.md for details. Remaining: test classes, UI Phase 5b (field selector), config flags.
 **Reference:** `docs/engineering/chats/Context_tools.txt` (LLM context, tool design, hybrid execution),
-`docs/plans/structured-output-schema-integration.md` (schema infrastructure),
-`docs/plans/WorkflowMode-ContextAgent.md` (ContextAssembler policies)
+`docs/plans/done/structured-output-schema-integration.md` (schema infrastructure),
+`docs/plans/done/WorkflowMode-ContextAgent.md` (ContextAssembler policies)
 
 **Core goal (user priority):** A clear, typed, minimal definition of the data passed from one node to the next — no implicit full dumps, but explicit contracts (which fields, which types, which scope).
 
@@ -126,7 +126,7 @@ Every node optionally declares an `outputContract` (JSON schema or record refere
 
 **Goal:** Agents/nodes that must return JSON use constrained decoding.
 
-**Reference:** `docs/plans/structured-output-schema-integration.md` (SS1–SS6)
+**Reference:** `docs/plans/done/structured-output-schema-integration.md` (SS1–SS6)
 
 **Additional points from the chat:**
 - Set `OpenAiChatModel.builder().strictJsonSchema(true)` + `RESPONSE_FORMAT_JSON_SCHEMA` capability.

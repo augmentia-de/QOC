@@ -3,7 +3,7 @@
 > **Status:** Implemented (backend) (2026-11-23)
 > **Date:** 2026-11-23  
 > **Projekt:** `qoc`  
-> **Bezug:** `docs/plans/parallel-tool-und-subagent-implementierung.md`,
+> **Bezug:** `docs/plans/active/parallel-tool-und-subagent-implementierung.md`,
 > `engine/.../runtime/tool/shell/ShellTool.java`,
 > `engine/.../runtime/tool/shell/ProcessTool.java`,
 > `engine/.../runtime/tool/subagent/BackgroundTasks.java`,

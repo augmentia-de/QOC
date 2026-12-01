@@ -269,7 +269,7 @@ today's baseline environment – but no takeover.
 ### L-6 · Commands
 
 **Today.** The prompt texts `CMD-INIT` and `CMD-REVIEW` stand in the catalog
-([`session-engine/13-internal-engineering/prompts.md`](../spec/session-engine/13-internal-engineering/prompts.md)),
+([`session-engine/13-internal-prompts.md`](../spec/session-engine/13-internal-prompts.md)),
 the mechanics are missing: invocation, arguments, subagent, visibility.
 
 **What you need to understand.** A command is **not** a new execution path.
@@ -325,7 +325,7 @@ everything else is a second attack surface.
 **If undecided.** Clients may replace macros locally; the engine knows no
 commands. That is cheaper, but makes every client different.
 
-**Evidence.** [`session-engine/13-internal-engineering/prompts.md`](../spec/session-engine/13-internal-engineering/prompts.md)
+**Evidence.** [`session-engine/13-internal-prompts.md`](../spec/session-engine/13-internal-prompts.md)
 §7, [`betrieb/01-http-streaming.md`](../spec/betrieb/01-http-streaming.md) §6
 (`session.command` is not in the base set), `PRM-C` in §4.
 
@@ -905,7 +905,7 @@ updated separately.
 | SEC-2 | RBAC with `ownerId`/`rolesAllowed`, `Principal.system()`, system-token and guards | 2026-11-12 | `ae21882f`, `8da6542f`, `67092f7f`, `3df4b815` |
 | SEC-3 | Local Keycloak for dev; Auth0 remains spec-only | 2026-11-19 | `cc173d51`, `deploy/keycloak`, `deploy/docker-oidc-native` |
 | MCP-1 | MCP server definitions are persisted in the DB (V12), with CRUD/reload API + UI | 2026-11-15 | `48081ea1`, `V12__mcp_server.sql`, `SqlMcpServerStore` |
-| ACP-1 | ACP adapter uses JSON-RPC over stdio; phases 2–5 implemented | 2026-11-15 | `fd533688`, `plans/acp-adapter.md` |
+| ACP-1 | ACP adapter uses JSON-RPC over stdio; phases 2–5 implemented | 2026-11-15 | `fd533688`, `plans/active/acp-adapter.md` |
 | TOOL-1 | Tool config = presets + concrete `tools`/`permissions` JSON; empty = none, `*` = all; `rolesAllowed` ≠ `permissions` | 2026-11-18/20 | `dd6488d7`, `f1996c4b`, `46f6ded0`, `agentPresets.ts` |
 | CTX-1 | Context agents run in the workflow session, compact after run; default task `start` | 2026-11-13/20 | `1084e1cf`, `ec7849bb`, `engine.context.default-task` |
 | DEP-1 | Native memory mode + ECS + docker-dev; workspace points at the `qoc` folder; sandbox disabled on hosts without user-ns | 2026-11-12/20 | `bd2abc2e`, `840a836e`, `46f6ded0`, `9b439cc5` |

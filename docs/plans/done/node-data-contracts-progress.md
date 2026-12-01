@@ -1,7 +1,7 @@
 # Progress: Node Data Contracts & Context Economy
 
 **Status:** 2026-11-22 — All 8 phases implemented. Remaining follow-ups: test classes (NodeDataContractTest done), config flags, UI polish.
-**Plan:** `docs/plans/node-data-contracts-and-context-economy.md`
+**Plan:** `docs/plans/done/node-data-contracts-and-context-economy.md`
 **Test spec:** Section 9 of the plan
 
 ---
@@ -104,7 +104,7 @@ Remaining follow-ups: Test classes (NodeDataContractTest, etc.) and full integra
 
 **Remaining follow-ups:** NodeDataContractTest (P0-1..P0-13), full integration (config flags instead of system properties, per-agent outputLimit).
 
-**Phase 3 (Strict Structured Outputs):** Detailed instructions in `docs/plans/strict-structured-outputs.md` (Status: Open). Three options analyzed: Option 1 (current implementation, non-strict + own validation), Option 2 with Path A (response_format) — not recommended, Path B (strict on ToolSpecification) — recommended but open (requires schema adjustments + real API testing).
+**Phase 3 (Strict Structured Outputs):** Detailed instructions in `docs/plans/done/strict-structured-outputs.md` (Status: Open). Three options analyzed: Option 1 (current implementation, non-strict + own validation), Option 2 with Path A (response_format) — not recommended, Path B (strict on ToolSpecification) — recommended but open (requires schema adjustments + real API testing).
 
 **UI (2026-11-16, fourth round):**
 - PropertyPanel now shows checkboxes per predecessor node (when `outputContract.properties` present) for top-level fields (`nodeId.field`).

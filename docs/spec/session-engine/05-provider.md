@@ -56,7 +56,7 @@ type Content =
   provider-/agent-specific basis block and the instruction block.
   An agent with its own system block **replaces** the basis block entirely.
   Precedence (Agent → Provider → Basis) and texts:
-  [`13-internal-engineering/prompts.md`](./13-internal-engineering/prompts.md) §3.1.
+  [`13-internal-prompts.md`](./13-internal-prompts.md) §3.1.
 * **P-03** The output budget is computed by the engine and passed through; the
   provider may not raise it on its own.
 

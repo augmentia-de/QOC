@@ -13,13 +13,13 @@
 | implement the Java engine | `ROADMAP.md` -> `spec/module-plan.md` -> `spec/java-packages.md` |
 | understand the session engine flow | `spec/session-engine/README.md` -> `spec/session-engine/04-algorithms.md` |
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |
-| understand or extend saga/undo | `plans/saga-undo-tools.md` -> `plans/saga-orchestration.md` |
+| understand or extend saga/undo | `plans/done/saga-undo-tools.md` -> `plans/active/saga-orchestration.md` |
 | understand or extend workflows | `engineering/Workflow.md` -> `workflow-runner/` |
 | understand RBAC / OIDC | `engineering/Workflow-OIDC.md` |
 | understand structured output | `engineering/Structured-Output.md` |
 | integrate MCP servers/tools in the UI | `engineering/MCP-UI-Integration.md` |
-| understand the ACP adapter | `plans/acp-adapter.md` |
-| configure tools and permissions | `plans/tool-configuration.md` -> `spec/permissions/` |
+| understand the ACP adapter | `plans/active/acp-adapter.md` |
+| configure tools and permissions | `plans/active/tool-configuration.md` -> `spec/permissions/` |
 | understand rights and policies | `spec/permissions/README.md` -> `spec/permissions/02-evaluation.md` |
 | integrate providers | `spec/provider/README.md` -> `spec/provider/02-event-stream.md` |
 | understand persistence | `spec/persistence/README.md` -> `spec/persistence/01-jdbc-flyway.md` |
@@ -114,7 +114,7 @@ Architecture and implementation notes for the workflow stack, security and stora
 - `engineering/Structured-Output.md` - JSON-schema output for agents/workflows
 - `engineering/MCP-UI-Integration.md` - MCP tools in the UI
 - `engineering/Task-Orchestration.md` - dependencies, tiered versions, SAGA
-- `engineering/SAGA.md` - task-level SAGA concept (tool-level MVP: `plans/saga-undo-tools.md`)
+- `engineering/SAGA.md` - task-level SAGA concept (tool-level MVP: `plans/done/saga-undo-tools.md`)
 - `engineering/InMemory.md` - in-memory runtime
 - `engineering/Native-Deployment.md` - native deployment
 - `engineering/Unified-Storage.md` - unified storage configuration
@@ -132,10 +132,10 @@ Architecture and implementation notes for the workflow stack, security and stora
 
 Time-limited implementation plans (not operative spec):
 
-- `plans/async-approval.md` - async approvals (phases 1+2+3 implemented)
-- `plans/saga-undo-tools.md` - saga undo MVP M1–M4 (implemented)
-- `plans/saga-orchestration.md` - complete saga M5–M10 (planned; opt-in via `SagaPolicy`)
-- `plans/e2e-security-test.md` - E2E security test plan
+- `plans/active/async-approval.md` - async approvals (phases 1+2+3 implemented)
+- `plans/done/saga-undo-tools.md` - saga undo MVP M1–M4 (implemented)
+- `plans/active/saga-orchestration.md` - complete saga M5–M10 (planned; opt-in via `SagaPolicy`)
+- `plans/active/e2e-security-test.md` - E2E security test plan
 
 ## Change logs
 

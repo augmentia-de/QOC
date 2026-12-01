@@ -57,7 +57,7 @@ The base environment needs **one** agent. It is not a catalog but a constant:
 | `id` | `build` | a stable name for client and session |
 | `mode` | `primary` | no selection by a subagent |
 | `steps` | absent (no step limit) | no fixed round budget; the turn policy still bounds tool calls, tokens and wall time |
-| `system` | empty | the base prompt applies (see [`13-internal-engineering/prompts.md`](../session-engine/13-internal-engineering/prompts.md)) |
+| `system` | empty | the base prompt applies (see [`13-internal-prompts.md`](../session-engine/13-internal-prompts.md)) |
 | `permissions` | `shell`, `write`, `edit` → `ask`, everything else `allow` | effect immediately visible, permissions answerable |
 | `hidden` | `false` | the client lists it |
 

@@ -201,7 +201,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
   `workflow-runner/.../runner/YamlToJsonSchema.java`,
   `quarkus/.../http/McpServerResource.java:292-300`
 - **Open:** strict mode (constrained decoding) is planned but not implemented
-  (`docs/plans/strict-structured-outputs.md`).
+  (`docs/plans/done/strict-structured-outputs.md`).
 
 ### E10 – Node contracts, context budget and context policies
 
@@ -252,7 +252,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
 - **Evidence:** `engine/.../runtime/resilience/*`,
   `engine/.../runtime/QocEngine.java:48-183,1204-1230`,
   `engine/.../core/eval/VerifyRule.java`,
-  `docs/plans/verify-on-stop-guards.md`
+  `docs/plans/active/verify-on-stop-guards.md`
 
 ### E14 – Tool result cache and idempotency
 
@@ -345,7 +345,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
 - **OC:** no Temporal integration.
 - **QOC:** documents and plans exist, no implementation in runtime code.
 - **Evidence:** `docs/engineering/ReactFlow-temporal.md`,
-  `docs/plans/Hybrid.md`
+  `docs/plans/done/Hybrid.md`
 
 ### E23 – Quarkus/JVM operations model
 

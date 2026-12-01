@@ -2,7 +2,7 @@
 
 Status: **Implemented** (2026-11-21)
 Related: `workflow-runner/.../runner/DefaultNodeDispatcher.java`, `workflow-runner/.../validation/GraphCompiler.java`,
-`workflow-runner/.../model/WorkflowDefinition.java`, `docs/plans/verify-on-stop-guards.md` (low_margin mechanism),
+`workflow-runner/.../model/WorkflowDefinition.java`, `docs/plans/active/verify-on-stop-guards.md` (low_margin mechanism),
 `docs/config/README.md` (TypeSafe Decision Model section)
 
 ## 1. Problem

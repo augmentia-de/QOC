@@ -9,27 +9,27 @@
 ## Detail-Spezifikationen
 
 Diese Übersicht wird ergänzt durch die prüfbare Spec-Reihe
-[`factory-spec/`](factory-spec/README.md):
+[`../factory-spec/`](../factory-spec/README.md):
 
 | Datei | Thema |
 |---|---|
-| [01](factory-spec/01-architecture.md) | QOC-Module, Schichten, Regeln |
-| [02](factory-spec/02-session-engine.md) | Sessions, Journal, Tools, Permissions |
-| [03](factory-spec/03-workflow-engine.md) | Graph-Modell, Executor, Recovery |
-| [04](factory-spec/04-factory-and-terms.md) | Einordnung, Namenssystem, Workflows |
-| [05](factory-spec/05-workflow-overview.md) | 31 Nodes, 54 Edges, 6 Phasen |
-| [06](factory-spec/06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails |
-| [07](factory-spec/07-handoff-formats.md) | Envelope + Handoff-Schemas |
-| [08](factory-spec/08-deterministic-nodes.md) | Node-Katalog mit I/O und Exit-Codes |
-| [09](factory-spec/09-error-handling.md) | Status, Fehlercodes, Budgets, Retries |
-| [10](factory-spec/10-quality-gates.md) | `factory-policy.yaml` + 6 Gates |
-| [11](factory-spec/11-archunit-rules.md) | 8 ArchUnit-Regeln |
-| [12](factory-spec/12-execution-flow.md) | 22 Schritte End-to-End |
-| [13](factory-spec/13-subworkflows.md) | `sub_test_authoring`, `sub_verification_cascade` |
-| [14](factory-spec/14-context-execution-policy.md) | ContextAssembler, ExecutionPolicy |
-| [15](factory-spec/15-configuration.md) | `qoc-config/` + Fallback-Kette |
-| [16](factory-spec/16-blocker-recovery.md) | Diagnose + Umsetzungsplan |
-| [17](factory-spec/17-test-infrastructure.md) | 7 Kern-Tests + 3 geplante |
+| [01](../factory-spec/01-architecture.md) | QOC-Module, Schichten, Regeln |
+| [02](../factory-spec/02-session-engine.md) | Sessions, Journal, Tools, Permissions |
+| [03](../factory-spec/03-workflow-engine.md) | Graph-Modell, Executor, Recovery |
+| [04](../factory-spec/04-factory-and-terms.md) | Einordnung, Namenssystem, Workflows |
+| [05](../factory-spec/05-workflow-overview.md) | 31 Nodes, 54 Edges, 6 Phasen |
+| [06](../factory-spec/06-agent-definitions.md) | Agent-JSON, Rollen, Tools, Guardrails |
+| [07](../factory-spec/07-handoff-formats.md) | Envelope + Handoff-Schemas |
+| [08](../factory-spec/08-deterministic-nodes.md) | Node-Katalog mit I/O und Exit-Codes |
+| [09](../factory-spec/09-error-handling.md) | Status, Fehlercodes, Budgets, Retries |
+| [10](../factory-spec/10-quality-gates.md) | `factory-policy.yaml` + 6 Gates |
+| [11](../factory-spec/11-archunit-rules.md) | 8 ArchUnit-Regeln |
+| [12](../factory-spec/12-execution-flow.md) | 22 Schritte End-to-End |
+| [13](../factory-spec/13-subworkflows.md) | `sub_test_authoring`, `sub_verification_cascade` |
+| [14](../factory-spec/14-context-execution-policy.md) | ContextAssembler, ExecutionPolicy |
+| [15](../factory-spec/15-configuration.md) | `qoc-config/` + Fallback-Kette |
+| [16](../factory-spec/16-blocker-recovery.md) | Diagnose + Umsetzungsplan |
+| [17](../factory-spec/17-test-infrastructure.md) | 7 Kern-Tests + 3 geplante |
 
 ---
 

@@ -42,7 +42,7 @@
 - `04-change-impact.md` (pitfalls, guardrails)
 - `flow-db-service/*` (real-code evidence when porting/debugging)
 - `spec/session-engine/08-porting.md` (TS mapping), `09-invariants-audit.md` (evidence)
-- `spec/session-engine/13-internal-engineering/prompts.md` (prompt composition)
+- `spec/session-engine/13-internal-prompts.md` (prompt composition)
 - `ANALYSIS-ARCHITECTURE-JAVA.md` (meta-analysis)
 
 **ARCHIVAL (deferred):** `engineering/prompts.md`, `prompts1.md`, `refactor.md`,
@@ -153,7 +153,7 @@ Admission, idempotency, delivery as transaction, modes, `session_inbox`.
 Commit: `feat(engine): M9 session and delivery`
 
 **M10** — Package: `runtime`. Spec: `session-engine/04-algorithms.md` (compaction);
-`13-internal-engineering/prompts.md` (CTX-SUMMARY). Exactly one compaction, epoch
+`13-internal-prompts.md` (CTX-SUMMARY). Exactly one compaction, epoch
 movement, raw events preserved (compaction as view).
 Commit: `feat(engine): M10 compaction`
 
@@ -173,7 +173,7 @@ Commit: `feat(engine): M12 execution, claim, resume`
 (Testcontainers). Commit: `feat(engine): M13 sql adapters (contract tests green on postgres)`
 
 **M14** — Package: `http`. Spec: `betrieb/01-http-streaming.md`, `02-skills.md`,
-`03-credentials.md`; `session-engine/13-internal-engineering/prompts.md`. HTTP/SSE
+`03-credentials.md`; `session-engine/13-internal-prompts.md`. HTTP/SSE
 contract (18 + command endpoint), wiring, provider adapter, live feed, agent
 catalogue (L-1), config (L-2).
 Commit: `feat(engine): M14 httpapi and wiring (end-to-end prompt)`
@@ -269,7 +269,7 @@ rules.
 | **M18** | S7/S8 | `runtime` (execution), `http` | Multi-agent workflow handoff | workflow runs plan → build → review | delivered |
 | **M19** | S8 | `cli` (new module) | Java CLI client (Picocli): health, session, run, chat (REPL), agent/model listing | `qoc run`/`qoc chat` work against a running engine | delivered (`cli`) |
 | **M20** | S8 | `cli` (TS/TUI) | TypeScript TUI client (analog OpenCode TUI) talking to the QOC REST/SSE API | TUI renders sessions, streaming output, approvals and questions | delivered (`tui`) |
-| **M21** | S4/S6/S8 | `runtime` (tool.undo, saga), `http` | Saga orchestration (see `plans/saga-orchestration.md`): scopes, durable compensation, recovery, backup/restore, REST/UI | Turn/node failure compensates in reverse; `off/manual/observe/best-effort/strict` modes; concurrent undo applies once | planned |
+| **M21** | S4/S6/S8 | `runtime` (tool.undo, saga), `http` | Saga orchestration (see `plans/active/saga-orchestration.md`): scopes, durable compensation, recovery, backup/restore, REST/UI | Turn/node failure compensates in reverse; `off/manual/observe/best-effort/strict` modes; concurrent undo applies once | planned |
 | **M22** | S7/S8 | `workflow-runner` (validation) | SDLC workflow graph: graph compiler checks / semantic review | SDLC graph validates with node contracts and semantic review | partial |
 | **M23** | S4/S7 | `runtime` (task/saga), `http` | Task-level SAGA + directory scoping | Durable task compensation and per-task writable directories | planned |
 | **M24** | S4/S6/S8 | `runtime`, `http`, `deploy` | Remote Shell / Lambda serverless / Auth0 / quality gates | Spec-only items implemented and gated | spec-only |
@@ -311,13 +311,13 @@ Implemented beyond the original M0–M20 scope:
 | **RBAC & security** | Core implemented: Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token, `ownerId`/`rolesAllowed`, guards, ownership tests; Auth0 mapping spec-only | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
 | **Structured output** | Implemented: Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) |
 | **MCP server persistence** | Implemented: V12 migration, `SqlMcpServerStore`, CRUD/reload API, UI page | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
-| **ACP adapter** | Phase 2–5 implemented: JSON-RPC over stdio; session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding | [`plans/acp-adapter.md`](../plans/acp-adapter.md) |
+| **ACP adapter** | Phase 2–5 implemented: JSON-RPC over stdio; session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
 | **Context agents** | Implemented: `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) | [`engineering/Workflow.md`](../engineering/Workflow.md) |
-| **Tool configuration** | Implemented: dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default | [`plans/tool-configuration.md`](../plans/tool-configuration.md) |
+| **Tool configuration** | Implemented: dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) |
 | **Deployment** | Implemented: GCP native memory, AWS ECS, docker-dev/docker-dev-native, Keycloak OIDC; sandbox fallback | [`deployment/README.md`](../deployment/README.md) |
 | **UI/mobile** | Implemented: chat workspace switcher, files/settings pages, i18n (DE/EN), mobile Send/Cancel fix | `reactflow/`, `quarkus/.../resources` |
-| **Saga / Undo MVP (M1–M4)** | Implemented: `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, Engine wiring, generated `undo_<tool>`, audit marker `{undoOf}`; reference pairs `write → delete` (creations only) and `git_worktree_create → git_worktree_remove`; tests green (1191 engine / 143 Quarkus) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) |
-| **Saga orchestration plan (M5–M10)** | Plan only: scope model, durable `CompensationRecord` state machine, CAS/lease, recovery, compaction-safe `SagaStore`, backup/restore, `SagaPolicy` (`off/manual/observe/best-effort/strict`), REST/UI | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) |
+| **Saga / Undo MVP (M1–M4)** | Implemented: `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, Engine wiring, generated `undo_<tool>`, audit marker `{undoOf}`; reference pairs `write → delete` (creations only) and `git_worktree_create → git_worktree_remove`; tests green (1191 engine / 143 Quarkus) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) |
+| **Saga orchestration plan (M5–M10)** | Plan only: scope model, durable `CompensationRecord` state machine, CAS/lease, recovery, compaction-safe `SagaStore`, backup/restore, `SagaPolicy` (`off/manual/observe/best-effort/strict`), REST/UI | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) |
 | **Permission action alignment** | `write`/`edit`/`patch`/`delete` use action `edit` per `spec/tools/02-filesystem.md`; `.env` edit protection now effective | `WriteTool`, `EditTool`, `PatchTool`, `DeleteTool` |
 | **Tool runtime completeness** | `ToolOutcome.Empty`/`InvalidArgument`/`Unavailable` pass through instead of being cast to `Ok` (previous `ClassCastException`) | `ToolRuntime.execute` |
 | **Skill tool visibility** | `skill`/`skill_list` use dedicated actions `skill_load`/`skill_list`; `ContextBuilder` filters by permission action, so skill allow/deny rules no longer hide the tools themselves | `SkillTool`, `ContextBuilder` |

@@ -75,7 +75,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
 
 ## 6. ACP adapter
 
-- `docs/plans/acp-adapter.md` (bidirectional JSON-RPC over stdio).
+- `docs/plans/active/acp-adapter.md` (bidirectional JSON-RPC over stdio).
 - `AcpConfig`, `AcpTransport`, `AcpServer`, `AcpSessionManager`, `AcpHandler`,
   `AcpStartup`: `session/new`, `prompt`, `cancel`, `load`, `list`, `delete`, `close`,
   `config`, `mode`, `auth` (Phase 2–5; Phase 6 tests outstanding).
@@ -130,7 +130,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
 ## 10. Known limitations / next
 
 - Complete saga (M5–M10): scope, durable compensation, recovery, backup/restore,
-  REST/UI — plan only (`plans/saga-orchestration.md`).
+  REST/UI — plan only (`plans/active/saga-orchestration.md`).
 - `write` overwrite, `edit`, `patch`, `delete` have no complete undo yet (backup/restore
   planned in M8).
 - SDLC workflow graph: Phase 1 (ConditionEvaluator) done; graph compiler checks and

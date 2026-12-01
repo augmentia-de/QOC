@@ -281,7 +281,7 @@ reactively and may trigger retries.
 
 **Implementation:**
 - Implement strict mode as opt-in flag (Path B from
-  `docs/plans/strict-structured-outputs.md`).
+  `docs/plans/done/strict-structured-outputs.md`).
 - `additionalProperties(false)`, all fields required, `.strict(true)` only for
   OpenAI/Azure.
 - Validation at startup: schema strict-compatible?

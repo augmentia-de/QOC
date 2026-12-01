@@ -1,14 +1,14 @@
 # Plan: Saga Orchestration (Complete Saga)
 
 **Status:** Draft (2026-11-22) — M5–M10 not implemented. Depends on saga-undo-tools (M1–M4, implemented). Requires SagaScope, durable compensation state, crash recovery.
-**Depends on:** [`saga-undo-tools.md`](saga-undo-tools.md) (M1–M4, implemented)  
+**Depends on:** [`../done/saga-undo-tools.md`](../done/saga-undo-tools.md) (M1–M4, implemented)  
 **Scope:** M5–M10 (automatic orchestration, durable compensation, coverage, API/UI)
 
 ---
 
 ## Kurzfassung (DE)
 
-The MVP (`saga-undo-tools.md`) delivers a **manual per-call undo**:
+The MVP (`../done/saga-undo-tools.md`) delivers a **manual per-call undo**:
 `write → undo_write → delete`, `git_worktree_create → undo_git_worktree_create → git_worktree_remove`.
 What is missing is the **Saga as a transaction**: a scope (Turn/Workflow-Node), automatic
 backward compensation on failure, a durable compensation state

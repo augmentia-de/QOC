@@ -98,5 +98,5 @@ betrieb        ← uses the engine and describes its external contracts
 | `session-engine/09-invariants-audit.md` | All 111 invariants checked against the reference code: 102 confirmed, 4 refined, 2 corrected, 2 notes, 1 convention |
 | `session-engine/11-java-portability.md` | Whether and how the spec is independently implementable in Java 21: 6 corrections, 5 domain gaps |
 | [`../STATUS.md`](../meta/STATUS.md) | implemented / partial / spec-only per area |
-| [`learnings.md`](./learnings.md) | Gemeinsame Learnings und Entscheidungen (D-01–D-14) |
+| [`learnings.md`](../history/learnings.md) | Gemeinsame Learnings und Entscheidungen (D-01–D-14) |
 | [`../tools/check-docs.mjs`](../tools/check-docs.mjs) | link, table, marker and index checks |

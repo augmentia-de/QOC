@@ -357,7 +357,7 @@ build_request(context, step) =
 
 > **The texts behind `base_prompt` and `summary_prompt`**
 > are given with identifier, order and wording in
-> [`13-internal-engineering/prompts.md`](./13-internal-engineering/prompts.md). That file also states
+> [`13-internal-prompts.md`](./13-internal-prompts.md). That file also states
 > that the step-limit prompt is inserted as an **assistant** message.
 
 ---

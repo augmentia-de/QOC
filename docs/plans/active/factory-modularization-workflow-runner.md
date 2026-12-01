@@ -2,7 +2,7 @@
 
 **Ziel:** workflow-runner zu einem reinen Workflow-Engine-Kern machen, der ohne Factory-Module lauffähig ist. Factory wird ein optionales Addon (wie engine-addon-*).
 
-**Bezug:** `docs/factory/factory-modularization.md`, `docs/plans/modularization-existing.md`, `docs/temp/addon-architecture-analysis.md`
+**Bezug:** `docs/factory/factory-modularization.md`, `docs/plans/done/modularization-existing.md`, `docs/temp/addon-architecture-analysis.md`
 
 ---
 

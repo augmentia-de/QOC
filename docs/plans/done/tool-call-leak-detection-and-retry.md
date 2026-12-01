@@ -2,7 +2,7 @@
 
 **Status:** Implemented — 2026-11-17
 **Reference:** `docs/spec/provider/03-classification.md`, `docs/spec/session-engine/`,
-`docs/plans/strict-structured-outputs.md`
+`docs/plans/done/strict-structured-outputs.md`
 **Trigger:** DB analysis of `session_message` since `2026-11-16 00:00 UTC`
 
 ---
@@ -195,4 +195,4 @@ input, string/JSON parameters.
 - **Non-goal:** Supporting arbitrary provider markup (e.g. Llama-specific
   forms) for salvage. Only the observed DSML and tool markers.
 - **Non-goal:** Strict Structured Outputs (Phase 3); see
-  `docs/plans/strict-structured-outputs.md`.
+  `docs/plans/done/strict-structured-outputs.md`.

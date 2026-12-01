@@ -13,12 +13,12 @@
 | RBAC & security | partial (core) | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
 | Structured output | implemented | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) |
 | MCP server persistence | implemented | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
-| ACP adapter | partial (Phase 2–5) | [`plans/acp-adapter.md`](../plans/acp-adapter.md) |
+| ACP adapter | partial (Phase 2–5) | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
 | Context agents | implemented | [`engineering/Workflow.md`](../engineering/Workflow.md) |
-| Tool configuration & presets | implemented | [`plans/tool-configuration.md`](../plans/tool-configuration.md) |
+| Tool configuration & presets | implemented | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) |
 | Agent-specific config (M15–M17) | implemented | tools/permissions/MCP/model/maxSteps, agent-scoped snapshots, `mcpServers` |
 | Multi-agent workflow handoff (M18) | implemented | [`engineering/Workflow.md`](../engineering/Workflow.md) (`workflow-runner`) |
-| Saga/undo MVP (M1–M4) | implemented | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) |
+| Saga/undo MVP (M1–M4) | implemented | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) |
 | GCP native memory / ECS / Keycloak | implemented | [`deployment/README.md`](../deployment/README.md) |
 
 ## Spec-only (not yet implemented)
@@ -35,17 +35,17 @@
 | Area | Document | Description |
 |---|---|---|
 | Quality | `spec/qualitaet/README.md` | Engine coverage 80.26% (2026-11-22); engine/quarkus ArchUnit green, including the dedicated `core.wiring` rule (A2); POM gate not enforced |
-| Async Approvals | `plans/async-approval.md` | Phases 1+2+3 implemented; suspend/resume live |
+| Async Approvals | `plans/active/async-approval.md` | Phases 1+2+3 implemented; suspend/resume live |
 | Webhook Guardrail | `guides/security.md` | Specification + service |
 | GCP Auth0 | `deployment/03-gcp-auth0.md` | Auth0 on GCP (partial) |
 | A2A Server | `guides/a2a.md` | Opt-in server |
-| Saga orchestration (M5–M10) | `plans/saga-orchestration.md` | MVP (manual per-call undo) implemented; complete saga (scope, durable compensation, recovery, backup/restore, REST/UI) planned |
+| Saga orchestration (M5–M10) | `plans/active/saga-orchestration.md` | MVP (manual per-call undo) implemented; complete saga (scope, durable compensation, recovery, backup/restore, REST/UI) planned |
 | SDLC workflow graph | `engineering/Workflow-SDLC.md` | Phase 1 (ConditionEvaluator) done; graph compiler checks / semantic review still partial |
 | Task-level SAGA | `engineering/SAGA.md` | Concept + storage requirements documented; `SagaStore`/durable task-level compensation not implemented (tool-level MVP exists) |
 | Directory scoping | `engineering/Directory-Scoping.md` | Plan only (per-task writable directories) |
 | Task orchestration | `engineering/Task-Orchestration.md` | Analysis/planning (dependencies, tiered versions, SAGA) |
 | RBAC/OIDC – Auth0 | `engineering/Workflow-OIDC.md` | Core RBAC/system-token/ownerId implemented; Auth0 mapping and full OIDC phases spec-only |
-| ACP adapter – tests | `plans/acp-adapter.md` | Phase 2–5 implemented; Phase 6 tests outstanding |
+| ACP adapter – tests | `plans/active/acp-adapter.md` | Phase 2–5 implemented; Phase 6 tests outstanding |
 
 ## Planned Milestones (M15+)
 

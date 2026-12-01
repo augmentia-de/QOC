@@ -41,7 +41,7 @@
 |---|---|---|---|
 | OC-plus overview | [`guides/enterprise.md`](../guides/enterprise.md) | `reference` | Extensions over OpenCode |
 | Enterprise readiness | [`guides/enterprise.md`](../guides/enterprise.md) | `working` | Four pillars + implementation plan |
-| Async approvals | [`plans/async-approval.md`](../plans/async-approval.md) | `partial` | Phases 1+2+3 implemented; suspend/resume + tool result cache live |
+| Async approvals | [`plans/active/async-approval.md`](../plans/active/async-approval.md) | `partial` | Phases 1+2+3 implemented; suspend/resume + tool result cache live |
 | Skills | [`guides/skill-loading.md`](../guides/skill-loading.md) | `implemented` | BM25, per-agent allow/deny/prompt |
 | A2A | [`guides/a2a.md`](../guides/a2a.md) | `implemented` | Client + opt-in Server |
 | Server/Serverless-Modi | [`guides/deployment-modes.md`](../guides/deployment-modes.md) | `spec-only` | Two modes + MCP tool (planned) |
@@ -54,16 +54,16 @@
 | RBAC & security | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) | `partial` | Principal propagation, HMAC tool tokens, `SecureRest`, A2A OIDC, system-token, `ownerId`/`rolesAllowed`, execution/session guards; local Keycloak. Auth0 mapping and full OIDC phases remain spec-only |
 | Structured output | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) | `implemented` | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit |
 | MCP server persistence | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) | `implemented` | V12 migration, `SqlMcpServerStore`, CRUD/reload API, UI page |
-| ACP adapter | [`plans/acp-adapter.md`](../plans/acp-adapter.md) | `partial` | Phase 2–5: JSON-RPC over stdio, session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding |
+| ACP adapter | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) | `partial` | Phase 2–5: JSON-RPC over stdio, session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding |
 | Context agents | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) |
-| Tool configuration | [`plans/tool-configuration.md`](../plans/tool-configuration.md) | `implemented` | Dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default |
+| Tool configuration | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) | `implemented` | Dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default |
 | Deployment – native memory | [`deployment/README.md`](../deployment/README.md) | `implemented` | `deploy/gcp-native-memory` (no DB), native memory runner, GCP/AWS ECS |
 | Deployment – Keycloak | [`deployment/README.md`](../deployment/README.md) | `implemented` | Local Keycloak (`deploy/keycloak`, `deploy/docker-oidc-native`); Auth0 remains spec-only (`deployment/03-gcp-auth0.md`) |
 | Resilience & retry | [`engineering/resilience.md`](../engineering/resilience.md) | `partial` | Error classification, retry policy, loop detector, webhook alerter, optional LLM triage; `SessionWake` is an intentional no-op |
 | In-memory runtime | [`engineering/InMemory.md`](../engineering/InMemory.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
 | Memory/storage analysis | [`guides/memory.md`](../guides/memory.md) | `reference` | Memory and DB/file storage during a task |
-| Saga / Undo (M1–M4) | [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
-| Saga orchestration (M5–M10) | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
+| Saga / Undo (M1–M4) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
+| Saga orchestration (M5–M10) | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
 
 ## Cross-cutting
 
@@ -394,7 +394,7 @@ spec naming one-to-one.**
 - Tool configuration: dynamic tool list, presets, permission-check endpoint,
   `rolesAllowed` vs `permissions`.
 - Saga/undo MVP: generated `undo_<tool>`, `write → delete` (creations only),
-  `git_worktree_create → git_worktree_remove`; complete saga plan in `plans/saga-orchestration.md`.
+  `git_worktree_create → git_worktree_remove`; complete saga plan in `plans/active/saga-orchestration.md`.
 
 **Spec/concept only (do not count as features):**
 
@@ -435,10 +435,10 @@ spec naming one-to-one.**
 | RBAC / OIDC | `./engineering/Workflow-OIDC.md` |
 | Structured output | `./engineering/Structured-Output.md` |
 | MCP UI integration | `./engineering/MCP-UI-Integration.md` |
-| ACP adapter | `./plans/acp-adapter.md` |
-| Tool configuration | `./plans/tool-configuration.md` |
-| Saga/undo MVP | `./plans/saga-undo-tools.md` |
-| Complete saga plan | `./plans/saga-orchestration.md` |
+| ACP adapter | `./plans/active/acp-adapter.md` |
+| Tool configuration | `./plans/active/tool-configuration.md` |
+| Saga/undo MVP | `./plans/done/saga-undo-tools.md` |
+| Complete saga plan | `./plans/active/saga-orchestration.md` |
 ---
 
 ## Consolidated: Plan Status Overview (former `docs/meta/STATUS.md`)
@@ -472,21 +472,21 @@ Generated: 2026-11-22
 
 | File | Status |
 |---|---|
-| `plans/acp-adapter.md` | Partial — Transport + session CRUD (~30%); missing event translator, permission/elicitation bridges, advanced features, tests |
-| `plans/async-approval.md` | Partial — Phase 1 (infra) done; Phase 2 (suspend/resume) partial; Phase 3 (granular) not started |
-| `plans/rbac-implementation-plan.md` | Partial — Steps 1-7 done; Step 8 partial (ownerId only in WorkflowRunStarted); Steps 9-12 not done |
-| `plans/subagent-crash-recovery.md` | Partial — Step 1 done; Step 2 (exact resume, durable invocation, turn checkpoint) open |
-| `plans/tool-configuration.md` | Partial — Core (dynamic fetch, two-pane, permission chips, rule editor, presets) done; virtualization, accessibility, tests open |
-| `plans/verify-on-stop-guards.md` | Partial — Data model, 1/3 loop points, prompt injection done; 2 loop points, exporter, paramPattern, tests open |
+| `plans/active/acp-adapter.md` | Partial — Transport + session CRUD (~30%); missing event translator, permission/elicitation bridges, advanced features, tests |
+| `plans/active/async-approval.md` | Partial — Phase 1 (infra) done; Phase 2 (suspend/resume) partial; Phase 3 (granular) not started |
+| `plans/active/rbac-implementation-plan.md` | Partial — Steps 1-7 done; Step 8 partial (ownerId only in WorkflowRunStarted); Steps 9-12 not done |
+| `plans/active/subagent-crash-recovery.md` | Partial — Step 1 done; Step 2 (exact resume, durable invocation, turn checkpoint) open |
+| `plans/active/tool-configuration.md` | Partial — Core (dynamic fetch, two-pane, permission chips, rule editor, presets) done; virtualization, accessibility, tests open |
+| `plans/active/verify-on-stop-guards.md` | Partial — Data model, 1/3 loop points, prompt injection done; 2 loop points, exporter, paramPattern, tests open |
 
 ## Not implemented / Draft / Concept / Backlog
 
 | File | Status |
 |---|---|
-| `plans/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
-| `plans/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
-| `plans/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
-| `plans/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
+| `plans/active/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
+| `plans/active/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
+| `plans/active/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
+| `plans/active/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
 | `plans/next/goal-driven-planning-comparison.md` | Concept — Compares goal-driven AI planning with deterministic workflow orchestration |
 | `plans/next/ideen-summary.md` | Concept/Reference — Summarizes ideas from runtime-plan-adaptation |
 | `plans/next/ideen.txt` | Ideas collection |
@@ -498,5 +498,5 @@ Generated: 2026-11-22
 
 | File | Reason |
 |---|---|
-| `plans/ext-04-decision-layer.md` | Excluded |
-| `plans/Learnings.md` | Excluded |
+| `plans/active/ext-04-decision-layer.md` | Excluded |
+| `plans/active/Learnings.md` | Excluded |

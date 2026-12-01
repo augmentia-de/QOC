@@ -1,7 +1,7 @@
 # Goal-Driven AI Planning + Deterministic Workflow Orchestration
 
 > **Status:** Concept/comparison (2026-11-22) — Not an implementation plan; compares goal-driven AI planning with deterministic workflow orchestration.
-> **Sources:** User idea (Goal-Driven AI Planning) + `docs/plans/runtime-plan-adaptation.md`.  
+> **Sources:** User idea (Goal-Driven AI Planning) + `docs/plans/next/runtime-plan-adaptation.md`.  
 > **Goal:** Merge both approaches and describe them as a unified roadmap.
 
 ---
@@ -102,7 +102,7 @@ Request: "Migrate customer data from legacy system X into CRM Y and validate the
 
 ## References
 
-- `docs/plans/runtime-plan-adaptation.md` (original concept)
+- `docs/plans/next/runtime-plan-adaptation.md` (original concept)
 - `docs/engineering/ReAct-Workflow.md`
 - `docs/engineering/resilience.md`
 - `docs/engineering/Task-Orchestration.md`

@@ -620,5 +620,5 @@ cd qoc/idea-loop-app
 ```
 
 The app bundle ships its own workflows, agents, prompts, policies, registries and UI
-under `config/` and `ui/`. See `docs/plans/qoc-app-plugin-platform.md` for the
+under `config/` and `ui/`. See `docs/plans/active/qoc-app-plugin-platform.md` for the
 full app/plugin platform design.

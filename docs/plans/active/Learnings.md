@@ -2,7 +2,7 @@
 
 **Status:** 22 November 2026  
 **Read:** `qoc/README.md`, `qoc/docs/meta/STATUS.md`  
-**Additionally consulted:** `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/history/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, ports and contracts in the engine code  
+**Additionally consulted:** `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/history/learnings.md`, `docs/plans/done/typesafe-decision-model-integration.md`, ports and contracts in the engine code  
 **Project basis:** `REPOS.md` with the analysis of the seven repositories  
 **Analysed projects:** git-ontology-agent, Flide, Omnigraph, kagent, SelfGraph, TrustGraph, OpenComputer
 
@@ -426,7 +426,7 @@ An extension is only "sensible" if it:
 
 ## 7. Sources and scope
 
-- **QOC:** `README.md`, `docs/meta/STATUS.md`, `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/history/learnings.md`, `docs/plans/typesafe-decision-model-integration.md`, `docs/plans/node-data-contracts-and-context-economy.md`, `docs/plans/rbac-implementation-plan.md` and the ports/contracts under `engine/src/main/java/de/augmentia/oc/engine/core/`.
+- **QOC:** `README.md`, `docs/meta/STATUS.md`, `docs/meta/ROADMAP.md`, `docs/meta/STATUS.md`, `docs/meta/FUTURE-WORK.md`, `docs/history/learnings.md`, `docs/plans/done/typesafe-decision-model-integration.md`, `docs/plans/done/node-data-contracts-and-context-economy.md`, `docs/plans/active/rbac-implementation-plan.md` and the ports/contracts under `engine/src/main/java/de/augmentia/oc/engine/core/`.
 - **Seven projects:** `REPOS.md` with detailed profiles, architecture, code orientation and maturity.
 - **GitHub metadata:** retrieved on 22.11.2026.
 - **Not part of this analysis:** concrete implementation, estimates in person-days, detailed cost models. Efforts are relative sizes (S/M/L), not commitments.
