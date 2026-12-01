@@ -24,10 +24,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
 QUARKUS_DIR="$REPO_ROOT/quarkus"
-LOG_FILE="${LOG_DIR:-../log}/qoc-host.log"
-PORT="${PORT:-8090}"
-DEBUG_PORT="${DEBUG_PORT:-5005}"
-DEBUG_ENABLED="${DEBUG_ENABLED:-false}"
 
 # Load .env
 if [ -f "$REPO_ROOT/deploy/.env" ]; then
@@ -44,6 +40,12 @@ if [ -n "${ENV_FILE:-}" ] && [ -f "$ENV_FILE" ]; then
     . "$ENV_FILE"
     set +a
 fi
+
+# Now resolve defaults that may have been overridden by the env files
+LOG_FILE="${LOG_DIR:-../log}/qoc-host.log"
+PORT="${PORT:-${QUARKUS_HTTP_PORT:-8090}}"
+DEBUG_PORT="${DEBUG_PORT:-5005}"
+DEBUG_ENABLED="${DEBUG_ENABLED:-false}"
 
 # Rewrite host.docker.internal -> localhost for host execution
 export ENGINE_DATASOURCE_URL="${ENGINE_DATASOURCE_URL//host.docker.internal/localhost}"
@@ -97,7 +99,7 @@ case "$ACTION" in
         fi
         echo "Installing engine + workflow-runner into local Maven repo..."
         cd "$REPO_ROOT"
-        mvn -q -pl engine,workflow-runner -am clean install -DskipTests -Djacoco.skip=true
+        mvn -q -pl quarkus -am clean install -DskipTests -Djacoco.skip=true
         echo "Starting Quarkus dev mode on port $PORT..."
         cd "$QUARKUS_DIR"
         # Remote debugging (JDWP): enabled via DEBUG_ENABLED=true or 'debug' action
