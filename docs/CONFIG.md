@@ -34,6 +34,7 @@ engine.model.id=${OPENAI_MODEL:gpt-4o-mini}      # Model ID
 # --- Model limits ---
 engine.model.context-limit=512000                # Context window (tokens)
 engine.model.output-limit=128000                 # Max output tokens
+engine.compaction.threshold=0.7                  # Proactive compaction at 70% (measured tokens; 0=off)
 
 # --- Workspace ---
 engine.workspace=${ENGINE_WORKSPACE:.}            # Base directory

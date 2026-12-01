@@ -641,6 +641,14 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.turn.max.wall-minutes", defaultValue = "30")
     long maxTurnWallMinutes;
 
+    /**
+     * Fraction of the model context window that triggers proactive compaction
+     * before the next LLM call (measured provider tokens, no estimation).
+     * {@code 0} disables proactive compaction; the reactive overflow path stays.
+     */
+    @ConfigProperty(name = "engine.compaction.threshold", defaultValue = "0.7")
+    double compactionThreshold;
+
     @ConfigProperty(name = "engine.memory.max-bytes", defaultValue = "314572800")
     long memoryMaxBytes;
 
@@ -1035,7 +1043,8 @@ commandLoader = new CommandLoader(workspacePath,
                         loopDetectionThreshold, triageEnabled, triageMaxAttempts,
                         webhookEnabled, webhookUrl, webhookFormat,
                         stepTimeoutSeconds, Math.max(1, maxTurnToolCalls), Math.max(0, maxTurnTokens),
-                        Math.max(1, maxTurnWallMinutes));
+                        Math.max(1, maxTurnWallMinutes),
+                        modelContextLimit, compactionThreshold);
         qocEngine = de.augmentia.oc.engine.runtime.QocEngine.create(
                 storesField, storageConfigField, clock, recoveryEnabled,
                 provider,

@@ -36,6 +36,11 @@ class QocEngineTest {
                 false, 1, false, "none", "generic", 1, 1, 0, 1);
     }
 
+    private static QocEngine.EngineConfig config(boolean preflight, int contextWindow, double threshold) {
+        return new QocEngine.EngineConfig(1, 1, 1, preflight, 1, 1, false, false, 1,
+                false, 1, false, "none", "generic", 1, 1, 0, 1, contextWindow, threshold);
+    }
+
     private static Stores stores(FixedClock clock) {
         return MemoryStores.create(new RuntimeState(), clock, null);
     }
@@ -78,6 +83,51 @@ class QocEngineTest {
         assertThat(defaults.webhookEnabled()).isFalse();
         assertThat(defaults.maxTurnToolCalls()).isEqualTo(50);
         assertThat(defaults.maxTurnWallMinutes()).isEqualTo(30);
+        assertThat(defaults.contextWindow()).isEqualTo(128_000);
+        assertThat(defaults.compactionThreshold()).isEqualTo(0.7);
+    }
+
+    @Test
+    void engineConfigNormalizesContextAndThreshold() {
+        QocEngine.EngineConfig zero = new QocEngine.EngineConfig(
+                1, 1, 1, false, 1, 1, false, false, 1, false, 1, false,
+                "none", "generic", 1, 1, 0, 1, 0, -1.0);
+        assertThat(zero.contextWindow()).isEqualTo(128_000);
+        assertThat(zero.compactionThreshold()).isEqualTo(0.0);
+
+        QocEngine.EngineConfig high = new QocEngine.EngineConfig(
+                1, 1, 1, false, 1, 1, false, false, 1, false, 1, false,
+                "none", "generic", 1, 1, 0, 1, 32_000, 1.5);
+        assertThat(high.contextWindow()).isEqualTo(32_000);
+        assertThat(high.compactionThreshold()).isEqualTo(1.0);
+    }
+
+    @Test
+    void engineConfigBackwardsCompatibleConstructorUsesDefaults() {
+        QocEngine.EngineConfig cfg = config(false);
+
+        assertThat(cfg.contextWindow()).isEqualTo(128_000);
+        assertThat(cfg.compactionThreshold()).isEqualTo(0.7);
+    }
+
+    @Test
+    void proactiveCompactionIsDrivenByMeasuredTokens() {
+        // 70% of a 1000-token window is 700; only strictly above triggers.
+        assertThat(QocEngine.proactiveCompactionDue(701, 0.7, 1000)).isTrue();
+        assertThat(QocEngine.proactiveCompactionDue(700, 0.7, 1000)).isFalse();
+        assertThat(QocEngine.proactiveCompactionDue(0, 0.7, 1000)).isFalse();
+        assertThat(QocEngine.proactiveCompactionDue(900, 0.0, 1000)).isFalse();
+        assertThat(QocEngine.proactiveCompactionDue(900, 0.7, 0)).isFalse();
+    }
+
+    @Test
+    void resolveModelInfoUsesConfiguredContextWindow() {
+        QocEngine engine = engine(config(false, 5_000, 0.7));
+        QocEngine.AgentConfig agent = new QocEngine.AgentConfig(
+                "a", "gpt-4o", 0.3, 1024, 1.0, null,
+                List.of(), List.of(), List.of(), List.of(), false, Option.none());
+
+        assertThat(engine.resolveModelInfo(agent).limits().context()).isEqualTo(5_000);
     }
 
     @Test

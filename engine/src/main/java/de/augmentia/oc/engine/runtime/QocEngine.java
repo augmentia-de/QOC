@@ -60,7 +60,11 @@ public static record EngineConfig(
         long stepTimeoutSeconds,
         int maxTurnToolCalls,
         long maxTurnTokens,
-        long maxTurnWallMinutes
+        long maxTurnWallMinutes,
+        /** Effective model context window in tokens (proactive compaction). */
+        int contextWindow,
+        /** Fraction of the context window that triggers proactive compaction (0 disables). */
+        double compactionThreshold
 ) {
     public EngineConfig {
         if (retryDelay1Seconds <= 0) retryDelay1Seconds = 10;
@@ -75,6 +79,26 @@ public static record EngineConfig(
         if (stepTimeoutSeconds <= 0) stepTimeoutSeconds = 30;
         if (maxTurnToolCalls <= 0) maxTurnToolCalls = 50;
         if (maxTurnWallMinutes <= 0) maxTurnWallMinutes = 30;
+        if (contextWindow <= 0) contextWindow = 128_000;
+        if (!Double.isFinite(compactionThreshold) || compactionThreshold < 0) compactionThreshold = 0.0;
+        if (compactionThreshold > 1.0) compactionThreshold = 1.0;
+    }
+
+    /** Backwards-compatible constructor: default context window and 70% threshold. */
+    public EngineConfig(long retryDelay1Seconds, long retryDelay2Seconds, int retryMaxAttempts,
+                        boolean preflightEnabled, long preflightTtlSeconds, long preflightTimeoutSeconds,
+                        boolean preflightDnsEnabled, boolean preflightHttpCheckEnabled,
+                        int loopDetectionThreshold, boolean triageEnabled, int triageMaxAttempts,
+                        boolean webhookEnabled, String webhookUrl, String webhookFormat,
+                        long stepTimeoutSeconds, int maxTurnToolCalls, long maxTurnTokens,
+                        long maxTurnWallMinutes) {
+        this(retryDelay1Seconds, retryDelay2Seconds, retryMaxAttempts,
+                preflightEnabled, preflightTtlSeconds, preflightTimeoutSeconds,
+                preflightDnsEnabled, preflightHttpCheckEnabled,
+                loopDetectionThreshold, triageEnabled, triageMaxAttempts,
+                webhookEnabled, webhookUrl, webhookFormat,
+                stepTimeoutSeconds, maxTurnToolCalls, maxTurnTokens, maxTurnWallMinutes,
+                128_000, 0.7);
     }
 
     public static EngineConfig defaults() {
@@ -84,7 +108,8 @@ public static record EngineConfig(
                 5,
                 false, 3,
                 false, "none", "generic",
-                30, 50, 0, 30
+                30, 50, 0, 30,
+                128_000, 0.7
         );
     }
 }
@@ -599,7 +624,7 @@ public static record EngineConfig(
                 de.augmentia.oc.engine.core.model.ModelId.create(),
                 de.augmentia.oc.engine.core.model.ProviderId.create(),
                 java.util.List.of(),
-                new de.augmentia.oc.engine.core.contract.provider.ModelInfo.ModelLimits(128000, 4096),
+                new de.augmentia.oc.engine.core.contract.provider.ModelInfo.ModelLimits(cfg2.contextWindow(), 4096),
                 new de.augmentia.oc.engine.core.contract.provider.ModelInfo.CostModel(
                         de.augmentia.oc.engine.core.model.Money.zero(),
                         de.augmentia.oc.engine.core.model.Money.zero(),
@@ -1214,6 +1239,9 @@ public static record EngineConfig(
             int totalToolCalls = 0;
             long totalInputTokens = 0;
 long totalOutputTokens = 0;
+            // Measured prompt size (provider-reported input tokens) of the previous
+            // call; drives proactive compaction before the next LLM call.
+            long lastMeasuredTokens = 0;
             boolean workflowDone = false;
             java.time.Instant turnStarted = clock.now();
             java.util.List<de.augmentia.oc.engine.core.contract.tool.ToolCall> recentToolCalls = new java.util.ArrayList<>();
@@ -1285,6 +1313,40 @@ long totalOutputTokens = 0;
                         leakRepairPending = false;
                     }
 
+                    // Proactive compaction: the provider-reported prompt size of the
+                    // previous call exceeded the configured fraction of the context
+                    // window. No token estimation — measured tokens only.
+                    int contextWindow = model.limits() == null ? 0 : model.limits().context();
+                    double compactionThreshold = engineConfig.compactionThreshold();
+                    if ((overrides == null || overrides.compactionEnabled())
+                            && compactionService != null
+                            && proactiveCompactionDue(lastMeasuredTokens, compactionThreshold, contextWindow)) {
+                        try {
+                            compactionService.compact(session,
+                                    de.augmentia.oc.engine.core.model.CompactionReason.OVERFLOW,
+                                    new de.augmentia.oc.engine.core.model.ModelRef(model.providerId(), model.id()),
+                                    contextWindow,
+                                    de.augmentia.oc.engine.core.model.Option.none(),
+                                    de.augmentia.oc.engine.core.model.Seq.of(stores.journal().lastSeq(session.value()).value()),
+                                    clock.now());
+                        } catch (RuntimeException e) {
+                            // Compaction failed — send the (possibly too large) context
+                            // anyway; the reactive overflow path can still recover.
+                        }
+                        prepared = selection != null
+                                ? activeContextBuilder.prepare(info, agent, model, runSnapshot,
+                                        de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
+                                        de.augmentia.oc.engine.core.model.Option.none(),
+                                        de.augmentia.oc.engine.core.model.Option.none(), selection,
+                                        overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey())
+                                : activeContextBuilder.prepare(info, agent, model, runSnapshot,
+                                        de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
+                                        de.augmentia.oc.engine.core.model.Option.none(),
+                                        de.augmentia.oc.engine.core.model.Option.none(), null,
+                                        overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                        lastMeasuredTokens = 0;
+                    }
+
                     de.augmentia.oc.engine.core.contract.tool.ToolContext toolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
@@ -1321,6 +1383,8 @@ long totalOutputTokens = 0;
                                     de.augmentia.oc.engine.core.model.Option.none(),
                                     de.augmentia.oc.engine.core.model.Option.none(), null,
                                     overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                    // Reactive compaction rebuilt the context; measure again next call.
+                    lastMeasuredTokens = 0;
                     de.augmentia.oc.engine.core.contract.tool.ToolContext toolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
@@ -1554,6 +1618,11 @@ long totalOutputTokens = 0;
                     totalToolCalls += finished.toolCalls().size();
                     totalInputTokens += finished.usage().input();
                     totalOutputTokens += finished.usage().output();
+                    // Provider-reported prompt size of this call; the next iteration
+                    // uses it to decide whether proactive compaction is due.
+                    lastMeasuredTokens = finished.usage().input() > 0
+                            ? finished.usage().input()
+                            : finished.usage().total();
                     if (workflowMode) {
                         // Workflow mode never runs TurnPolicy or a forced final LLM step.
                         stepNo++;
@@ -1769,7 +1838,7 @@ long totalOutputTokens = 0;
         de.augmentia.oc.engine.core.model.ModelId modelId = de.augmentia.oc.engine.core.model.ModelId.create();
         de.augmentia.oc.engine.core.contract.provider.ModelInfo.ModelLimits limits =
                 new de.augmentia.oc.engine.core.contract.provider.ModelInfo.ModelLimits(
-                        128000, config.maxTokens() > 0 ? config.maxTokens() : 4096);
+                        engineConfig.contextWindow(), config.maxTokens() > 0 ? config.maxTokens() : 4096);
         de.augmentia.oc.engine.core.contract.provider.ModelInfo.CostModel cost =
                 new de.augmentia.oc.engine.core.contract.provider.ModelInfo.CostModel(
                         de.augmentia.oc.engine.core.model.Money.zero(),
@@ -1865,6 +1934,12 @@ long totalOutputTokens = 0;
     public void setToolSnapshotFactory(
             java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> factory) {
         this.toolSnapshotFactory = factory;
+    }
+
+    /** Whether the measured prompt size warrants proactive compaction. */
+    static boolean proactiveCompactionDue(long measuredTokens, double threshold, int contextWindow) {
+        if (measuredTokens <= 0 || threshold <= 0 || contextWindow <= 0) return false;
+        return measuredTokens > (long) (threshold * contextWindow);
     }
 
     /** Maps a FailureKind to an ErrorClassifier.ErrorType (structural, no message matching). */
