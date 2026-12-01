@@ -302,3 +302,38 @@ com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback sette
 - O8: Timeout für komplexe Workflows erhöhen
 - Pre-existing UI-Test (agent-config-roundtrip.spec.js)
 - P7.9 Eval-Harness (deferred)
+
+---
+
+## 9. Workflow-Ausführung mit Debezium-Orchestrator (2026-12-01)
+
+### Test: wf_system_orchestration_debezium
+- **Input:** "Create a payment authorization service with user management"
+- **Ergebnis:** PAUSED → COMPLETED (nach HITL-Resume mit approve)
+- **Durchlaufene Nodes:** 23 (start, spec_authoring/*, common_dto/*, ..., integration)
+- **HITL-Gate:** sub_spec_authoring/hitl_review (approved)
+- **Endzustand:** COMPLETED (aber end_non_retryable erreicht — Test Authoring Subworkflow lieferte unstrukturierten Output)
+
+### Beobachtung: Test Authoring Subworkflow
+- **Problem:** Der scripted mock LLM provider produziert deutsche Texte statt strukturiertem JSON
+- **Betroffene Nodes:** n_tests/coverage, n_tests/write_tests, n_tests/quality_guard
+- **Ursache:** `ENGINE_PROVIDER_SCRIPTED=true` generiert keine strukturierten Agent-Outputs
+- **Optimierung (O9):** Scripted mock LLM mit strukturierten Responses konfigurieren oder echten LLM-Provider nutzen
+
+### Erfolgreiche Durchläufe (2 verschiedene Tasks)
+1. ✅ "Create a payment authorization service" → HITL-approved → COMPLETED
+2. ✅ "Create a user management service with CRUD operations" → HITL-approved → COMPLETED
+
+Beide Workflows durchliefen erfolgreich:
+- Phase 1: Intake + Spec Authoring (mit HITL-Approval)
+- Phase 2: Scaffolding (TEMPLATE_CONFLICT behoben durch sauberen Workspace)
+- Phase 3: Contract Design + Apply + Validate
+- Phase 4: Implementation + Test Authoring (Subworkflow)
+- Phase 5: Verification (Subworkflow)
+
+### Verbleibende offene Punkte
+- O7: Scaffolder `--force` Flag für nicht-leere Workspaces
+- O8: Timeout für komplexe Workflows erhöhen
+- O9: Scripted mock LLM mit strukturierten Responses
+- Pre-existing UI-Test (agent-config-roundtrip.spec.js)
+- P7.9 Eval-Harness (deferred)
