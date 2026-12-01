@@ -14,9 +14,9 @@
 | understand the session engine flow | `spec/session-engine/README.md` -> `spec/session-engine/04-algorithms.md` |
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |
 | understand or extend saga/undo | `plans/done/saga-undo-tools.md` -> `plans/active/saga-orchestration.md` |
-| understand or extend workflows | `engineering/Workflow.md` -> `workflow-runner/` |
+| understand or extend workflows | `engineering/workflow.md` -> `workflow-runner/` |
 | understand RBAC / OIDC | `engineering/Workflow-OIDC.md` |
-| understand structured output | `engineering/Structured-Output.md` |
+| understand structured output | `engineering/core.md` |
 | integrate MCP servers/tools in the UI | `engineering/MCP-UI-Integration.md` |
 | understand the ACP adapter | `plans/active/acp-adapter.md` |
 | configure tools and permissions | `plans/active/tool-configuration.md` -> `spec/permissions/` |
@@ -106,26 +106,26 @@ QOC-specific implementation guides; the operative spec remains under `spec/`:
 
 Architecture and implementation notes for the workflow stack, security and storage:
 
-- `engineering/Workflow.md` - workflow orchestration + ReactFlow integration
+- `engineering/workflow.md` - workflow orchestration + ReactFlow integration
 - `engineering/Workflow-OIDC.md` - RBAC, system user, OIDC
 - `engineering/Workflow-SDLC.md` - AI-SDLC workflow graph
-- `engineering/Workflow-Startup.md` - workflow stack startup guide
-- `engineering/Quarkus-Workflow.md` - Quarkus workflow integration
-- `engineering/Structured-Output.md` - JSON-schema output for agents/workflows
+- `engineering/workflow.md` - workflow stack startup guide
+- `engineering/workflow.md` - Quarkus workflow integration
+- `engineering/core.md` - JSON-schema output for agents/workflows
 - `engineering/MCP-UI-Integration.md` - MCP tools in the UI
-- `engineering/Task-Orchestration.md` - dependencies, tiered versions, SAGA
-- `engineering/SAGA.md` - task-level SAGA concept (tool-level MVP: `plans/done/saga-undo-tools.md`)
-- `engineering/InMemory.md` - in-memory runtime
-- `engineering/Native-Deployment.md` - native deployment
-- `engineering/Unified-Storage.md` - unified storage configuration
-- `engineering/Multi-Memory.md` - selectable storage backends
-- `engineering/Storage-alternative.md` - storage alternatives per port
-- `engineering/Two-Agent-Systems.md` - QOC agents vs workflow agents
-- `engineering/Directory-Scoping.md` - per-task writable directories
-- `engineering/Additional-Nodes.md` - dynamic node registration
-- `engineering/Async-use.md` - async agent calls and heartbeat
-- `engineering/ReAct-Workflow.md` / `engineering/ReAct-Implementation.md` - ReAct design
-- `engineering/ReactFlow-temporal.md` - ReactFlow + engine analysis
+- `engineering/orchestration.md` - dependencies, tiered versions, SAGA
+- `engineering/orchestration.md` - task-level SAGA concept (tool-level MVP: `plans/done/saga-undo-tools.md`)
+- `engineering/storage.md` - in-memory runtime
+- `deployment/README.md` - native deployment
+- `engineering/storage.md` - unified storage configuration
+- `engineering/storage.md` - selectable storage backends
+- `engineering/storage.md` - storage alternatives per port
+- `history/overview.md` - QOC agents vs workflow agents
+- `engineering/core.md` - per-task writable directories
+- `engineering/orchestration.md` - dynamic node registration
+- `engineering/resilience.md` - async agent calls and heartbeat
+- `engineering/react.md` / `engineering/react.md` - ReAct design
+- `engineering/workflow.md` - ReactFlow + engine analysis
 - `engineering/Test.md` - manual test plan
 
 ## Plans
@@ -166,5 +166,5 @@ implementation specification:
 - `history/04-change-impact.md`
 - `history/flow-db-service/README.md`
 - `guides/memory.md` - memory usage and DB/file storage during a task
-- `engineering/Unified-Storage.md` - unified storage configuration (engine.storage, MCP, Agents, RBAC)
+- `engineering/storage.md` - unified storage configuration (engine.storage, MCP, Agents, RBAC)
 - `review.md` - Code review 2026-11-09, addendum 2026-11-22, engine architecture review §7

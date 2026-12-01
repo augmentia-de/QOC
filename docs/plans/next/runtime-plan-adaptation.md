@@ -386,7 +386,7 @@ public final class RequirementChecker {
 3. **Repair mode (policy, deterministic from metadata):**
    - `PATCH_ONLY`: if no downstream node actually consumed the missing field (blast radius = {P}), filling in at P suffices. Downstream remains unchanged.
    - `REPLAY_FROM(origin)`: if downstream nodes consumed the field, all nodes in the blast radius (except P, whose output is patched) are invalidated and re-executed in topological order (`ReplayFrom` change). Origin = first downstream node that consumed the field.
-   - `COMPENSATE_AND_REPLAY`: if nodes in the blast radius have side effects and are not idempotent, their compensations are executed first (SAGA, `docs/engineering/SAGA.md`), then replay.
+   - `COMPENSATE_AND_REPLAY`: if nodes in the blast radius have side effects and are not idempotent, their compensations are executed first (SAGA, `docs/engineering/engineering/orchestration.md`), then replay.
    - `ESCALATE`: if compensation is not declared or budget is exhausted → HITL.
 
 **Determinism of repair:**
@@ -526,10 +526,10 @@ Integration: `WorkflowStepProviderImpl` catches node failures. If `ErrorClassifi
 
 ## 15. References
 
-- `docs/engineering/ReAct-Workflow.md` (static navigation, drawback "rigid")
+- `docs/engineering/engineering/react.md` (static navigation, drawback "rigid")
 - `docs/engineering/resilience.md` (phases 0-4, triage)
-- `docs/engineering/Task-Orchestration.md` (DAG, tiers)
-- `docs/engineering/SAGA.md` (compensations, journal)
+- `docs/engineering/engineering/orchestration.md` (DAG, tiers)
+- `docs/engineering/engineering/orchestration.md` (compensations, journal)
 - `docs/engineering/Workflow-SDLC.md` (orchestrator as WorkflowDefinition)
 - `engine/runtime/resilience/*` (ErrorClassifier, TriageService, RetryPolicy)
 - `workflow-runner/runner/WorkflowStepProviderImpl.java` (`nextNode` override, circuit breaker)

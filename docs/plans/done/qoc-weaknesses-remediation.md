@@ -136,7 +136,7 @@ UI/docs suggest workflow execution.
 - `workflow-runner/.../runner/SubWorkflowExpander.java`
 - `workflow-runner/.../runner/WorkflowExecutor.java`
 - `reactflow/src/nodeTypes.tsx`, `reactflow/src/EditorPage.tsx`
-- `docs/meta/STATUS.md`, `docs/engineering/Workflow.md`
+- `docs/meta/STATUS.md`, `docs/engineering/engineering/workflow.md`
 
 **Tests:**
 - Unit: missing child workflow yields deterministic error.
@@ -162,7 +162,7 @@ UI/docs suggest workflow execution.
 
 **Files:**
 - `workflow-runner/.../runner/DefaultNodeDispatcher.java`
-- `docs/meta/STATUS.md`, `docs/engineering/Workflow.md`, `reactflow/src/nodeTypes.tsx`
+- `docs/meta/STATUS.md`, `docs/engineering/engineering/workflow.md`, `reactflow/src/nodeTypes.tsx`
 
 **Acceptance:**
 - No wording "parallel execution" without implementation.

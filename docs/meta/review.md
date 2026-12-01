@@ -612,9 +612,9 @@ changed; it does **not** replace a fresh review of the original findings.
 
 | Change | Effect |
 |---|---|
-| **Workflow stack** | `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) and `reactflow` `/workflow/` UI (workflows, runs, agents, MCP servers, settings). `docs/engineering/Workflow.md`. |
+| **Workflow stack** | `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) and `reactflow` `/workflow/` UI (workflows, runs, agents, MCP servers, settings). `docs/engineering/engineering/workflow.md`. |
 | **RBAC & security** | Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token auth, `ownerId`/`rolesAllowed`, `ExecutionGuards`/`SessionAccessGuard`, ownership integration tests. `docs/engineering/Workflow-OIDC.md`. |
-| **Structured output** | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit. `docs/engineering/Structured-Output.md`. |
+| **Structured output** | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit. `docs/engineering/engineering/core.md`. |
 | **MCP server persistence** | V12 migration, `SqlMcpServerStore`, CRUD/reload API and UI page. `docs/engineering/MCP-UI-Integration.md`. |
 | **ACP adapter** | JSON-RPC over stdio; `AcpHandler`, `AcpSessionManager`, `AcpServer`, `AcpTransport`; session/new, prompt, cancel, load, list, delete, close, config, mode, auth. `docs/plans/active/acp-adapter.md`. |
 | **Tool configuration** | Dynamic tool list, presets (`readonly`, `retrieval`, `editor`, `full`, `context-agent`), permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default. `docs/plans/active/tool-configuration.md`. |
@@ -690,7 +690,7 @@ The engine test tree contains 188 Java files.
 | # | Finding | Evidence | Severity |
 |---|---|---|---|
 | **L1** | `core.wiring.ToolDependencies` imported `runtime.tool.registry.ToolRegistry` | Fixed 2026-11-22 by A1 (`ToolRegistrar`); formerly `core/wiring/ToolDependencies.java:6` | Closed |
-| **L2** | Task/subagent boundary is mixed | 6 classes in `runtime/tool/subagent`; used by `quarkus`, not by `workflow-runner`; `Layering.md` §7 targets `runtime/workflow` (wrong module model) | Medium |
+| **L2** | Task/subagent boundary is mixed | 6 classes in `runtime/tool/subagent`; used by `quarkus`, not by `workflow-runner`; `engineering/core.md` §7 targets `runtime/workflow` (wrong module model) | Medium |
 | **L3** | ArchUnit existed, but the `core.wiring` slice was not covered | Fixed 2026-11-22 by A2; formerly S0–S2 omitted `core.wiring` | Closed |
 | **L4** | `QocEngine` facade ergonomics | 1,579 lines, 29 `private final` fields, 23-param ctor, 4 `create` overloads, 43 public methods; `EngineConfig` 18 fields | Medium |
 | **L5** | Silent no-ops in minimal mode | `NoOp*` adapters return empty results | Medium |
@@ -789,10 +789,10 @@ first, then add the gate.
 | **A4** | Move the subagent quota into the engine | S–M | Removes policy from the outer skin | Replace `MAX_CONCURRENT_SUBAGENTS` + `Semaphore` in `quarkus.Engine` with a `runtime.task.TaskQuota` (configurable, default 4); `quarkus` passes the config. |
 | **A5** | Capability flags for minimal mode | S | Operator UX | Add `capabilities()`/`isSupported()` or throw explicit `Unsupported` instead of silent `NoOp*`. |
 | **A6** | Builder for `QocEngine`/`EngineConfig` | M | Ergonomics | Keep `create(...)` overloads as delegating factories; validate in one builder. |
-| **A7** | Document lock ordering | S | Deadlock prevention | Add a short section to `Core.md`/`InMemory.md`: session lock → claim lock → journal; never reverse. |
+| **A7** | Document lock ordering | S | Deadlock prevention | Add a short section to `engineering/core.md`/`engineering/storage.md`: session lock → claim lock → journal; never reverse. |
 | **A8** | `MetricsPort` | M | Embedded observability | Port + adapter for Micrometer/OTel; keep `AtomicLong` as the memory adapter. |
 | **A9** | `ContextBuilder` decomposition | — | **Withdrawn** | 299 lines / 6 fields; no action. |
-| **A10** | Correct `Layering.md` §7/§8 | S | Docs match code | State that the workflow layer is `workflow-runner`; `engine.runtime.workflow` is a bridge; task primitives stay in `engine.runtime.task`. |
+| **A10** | Correct `engineering/core.md` §7/§8 | S | Docs match code | State that the workflow layer is `workflow-runner`; `engine.runtime.workflow` is a bridge; task primitives stay in `engine.runtime.task`. |
 | **A11** | Split `quarkus.Engine` | L | The real God class | Separate HTTP resources, wiring, MCP/A2A/ACP, task endpoints; preserve behavior. This is the existing §3.1 work, not a new finding. |
 
 ### 7.7 Module boundary matrix (validated)

@@ -196,7 +196,7 @@ This is small, testable, uses existing child sessions and does not change the ba
 - `docs/plans/next/goal-driven-planning-comparison.md`
 - `docs/plans/next/ideen-summary.md`
 - `docs/plans/next/ideen.txt`
-- `docs/engineering/ReAct-Workflow.md`
+- `docs/engineering/engineering/react.md`
 - `docs/engineering/resilience.md`
-- `docs/engineering/Task-Orchestration.md`
-- `docs/engineering/SAGA.md`
+- `docs/engineering/engineering/orchestration.md`
+- `docs/engineering/engineering/orchestration.md`

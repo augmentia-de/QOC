@@ -3,8 +3,8 @@
 > **Status:** Implemented (2026-11-23) — see § 11  
 > **Date:** 2026-11-22, implementation 2026-11-23  
 > **Project:** `qoc`  
-> **References:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/Async-use.md`,
-> `docs/engineering/Task-Orchestration.md`, existing E2E plan
+> **References:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/engineering/resilience.md`,
+> `docs/engineering/engineering/orchestration.md`, existing E2E plan
 > `/home/torsten/.opencode/plan/e2e-subagent-parallel-tests.md`
 
 ---
@@ -240,7 +240,7 @@ These items are **not a prerequisite** for WP 1–4 but worthwhile:
 2. **Metrics/logging**
    - Number of parallel calls, wait time on the semaphore, queue length.
 3. **Documentation**
-   - Update `docs/engineering/Core.md` X-3 with the actual default and the
+   - Update `docs/engineering/engineering/core.md` X-3 with the actual default and the
      configuration path.
 
 ---
@@ -256,7 +256,7 @@ These items are **not a prerequisite** for WP 1–4 but worthwhile:
 | `engine/src/test/.../subagent/SubagentParallelTest.java` | keep default test, add parallel test |
 | `quarkus/src/test/.../EngineSubagentUsageTest.java` | new (token race) |
 | `docs/guides/Subagent-Delegation.md` | align §9/§11 with actual behaviour |
-| `docs/engineering/Async-use.md` | update known gaps / status |
+| `docs/engineering/engineering/resilience.md` | update known gaps / status |
 | `.ai/FACTS.md`, `.ai/ARCHITECTURE.md` | append chronologically after implementation |
 
 ---

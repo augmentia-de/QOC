@@ -2,7 +2,7 @@
 
 Date: 2026-11-12  
 Status: Implemented (2026-11-22) — context_agent_executor node, WorkflowDefinition.systemPrompt, WorkflowContext.initialPrompt, ExecutionOverrides.compactionEnabled, buildFullContext, GraphCompiler validation, reactflow UI, tests all implemented.
-Reference: `docs/engineering/ReAct-Workflow.md`, `docs/engineering/Additional-Nodes.md`
+Reference: `docs/engineering/engineering/react.md`, `docs/engineering/engineering/orchestration.md`
 
 ## 1. Goal and Scope
 

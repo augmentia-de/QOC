@@ -1,7 +1,7 @@
 # History – How QOC came to be
 
 > Consolidated evolution narrative. Sources: `changes-2026-11-05.md`,
-> `changes-2026-11-22.md`, `meta/Doc.md`, `meta/ROADMAP.md`,
+> `changes-2026-11-22.md`, `meta/INDEX.md`, `meta/ROADMAP.md`,
 > `meta/STATUS.md`, and the git log. Newest first.
 
 ## changes-2026-11-22.md
@@ -135,7 +135,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
   planned in M8).
 - SDLC workflow graph: Phase 1 (ConditionEvaluator) done; graph compiler checks and
   semantic review remain partial (`spec/agents/05-aisdlc-workflow.md`).
-- Task-level SAGA (`docs/engineering/SAGA.md`) remains a concept; the implemented saga
+- Task-level SAGA (`docs/engineering/engineering/orchestration.md`) remains a concept; the implemented saga
   MVP operates at the tool-call level.
 - Directory-Scoping, Task-Orchestration, Async-use, ReAct architecture docs are still
   plans/analyses.

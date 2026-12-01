@@ -62,6 +62,6 @@ Siehe `idea-loop-app/.env.example`. Wichtige Variablen:
 ## Mehr
 
 - Plan: `docs/plans/active/qoc-app-plugin-platform.md`
-- Ideen-Loop-Plan: `docs/plans/active/ideen2.md`, `docs/plans/next/ideen-summary.md`
+- Ideen-Loop-Plan: `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`
 EOF
 echo done

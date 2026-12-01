@@ -49,18 +49,18 @@
 | AWS Lambda Serverless | [`deployment/05-aws-lambda-serverless.md`](../deployment/05-aws-lambda-serverless.md) | `spec-only` | Lambda-specific (planned) |
 | Webhook Guardrail | [`guides/security.md`](../guides/security.md) | `partial` | Specification + service |
 | SDLC-Workflow-Graph | [`engineering/Workflow-SDLC.md`](../engineering/Workflow-SDLC.md) | `working` | Complete definition (Nodes/Edges/Agents); migration plan Phase 1 (ConditionEvaluator) done 2026-11-14 |
-| Workflow engine | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | `workflow-runner`: graph compiler, executor, stores (memory/SQLite/Postgres), sub-workflows, context agents, node contracts, structured output, `verifyOnStop`, workflow generator |
-| Workflow UI | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | ReactFlow editor under `/workflow/`: workflows, runs, agents, MCP servers, settings, i18n, mobile |
+| Workflow engine | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | `workflow-runner`: graph compiler, executor, stores (memory/SQLite/Postgres), sub-workflows, context agents, node contracts, structured output, `verifyOnStop`, workflow generator |
+| Workflow UI | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | ReactFlow editor under `/workflow/`: workflows, runs, agents, MCP servers, settings, i18n, mobile |
 | RBAC & security | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) | `partial` | Principal propagation, HMAC tool tokens, `SecureRest`, A2A OIDC, system-token, `ownerId`/`rolesAllowed`, execution/session guards; local Keycloak. Auth0 mapping and full OIDC phases remain spec-only |
-| Structured output | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) | `implemented` | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit |
+| Structured output | [`engineering/engineering/core.md`](../engineering/core.md) | `implemented` | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit |
 | MCP server persistence | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) | `implemented` | V12 migration, `SqlMcpServerStore`, CRUD/reload API, UI page |
 | ACP adapter | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) | `partial` | Phase 2–5: JSON-RPC over stdio, session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding |
-| Context agents | [`engineering/Workflow.md`](../engineering/Workflow.md) | `implemented` | `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) |
+| Context agents | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) |
 | Tool configuration | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) | `implemented` | Dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default |
 | Deployment – native memory | [`deployment/README.md`](../deployment/README.md) | `implemented` | `deploy/gcp-native-memory` (no DB), native memory runner, GCP/AWS ECS |
 | Deployment – Keycloak | [`deployment/README.md`](../deployment/README.md) | `implemented` | Local Keycloak (`deploy/keycloak`, `deploy/docker-oidc-native`); Auth0 remains spec-only (`deployment/03-gcp-auth0.md`) |
 | Resilience & retry | [`engineering/resilience.md`](../engineering/resilience.md) | `partial` | Error classification, retry policy, loop detector, webhook alerter, optional LLM triage; `SessionWake` is an intentional no-op |
-| In-memory runtime | [`engineering/InMemory.md`](../engineering/InMemory.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
+| In-memory runtime | [`engineering/engineering/storage.md`](../engineering/storage.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
 | Memory/storage analysis | [`guides/memory.md`](../guides/memory.md) | `reference` | Memory and DB/file storage during a task |
 | Saga / Undo (M1–M4) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
 | Saga orchestration (M5–M10) | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
@@ -74,7 +74,7 @@
 | [`spec/INVARIANTS.md`](../spec/INVARIANTS.md) | Register of invariant prefixes and sources |
 | [`open-questions.md`](./open-questions.md) | Decision register (mostly decided) |
 | [`ROADMAP.md`](./ROADMAP.md) | Implementation order M0–M14 |
-| [`FUTURE-WORK.md`](./FUTURE-WORK.md) | Planned and not-yet-implemented parts |
+| [`FUTURE-WORK.md`](./ROADMAP.md) | Planned and not-yet-implemented parts |
 | [`deployment/`](../deployment/README.md) | Deployment documentation (GCP, AWS, Docker) |
 
 ## Maintenance rule
@@ -408,7 +408,7 @@ spec naming one-to-one.**
 - **`workflow_run` table** deliberately does not exist.
 - **Complete saga orchestration (M5–M10)**: scope, durable compensation,
   recovery, backup/restore, REST/UI — plan only.
-- **Task-level SAGA** (`engineering/SAGA.md`) and **Directory-Scoping** are concepts/
+- **Task-level SAGA** (`engineering/engineering/orchestration.md`) and **Directory-Scoping** are concepts/
   plans.
 - **Auth0 mapping / full OIDC phase set**: core RBAC is implemented; Auth0 remains
   spec-only (`deployment/03-gcp-auth0.md`).
@@ -430,10 +430,10 @@ spec naming one-to-one.**
 | Workflow execution | `../workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowExecutor.java` |
 | DB migrations | `../engine/src/main/resources/db/migration/` |
 | Persistence spec | `./spec/persistence/` |
-| Workflow docs | `./engineering/Workflow.md` |
+| Workflow docs | `./engineering/engineering/workflow.md` |
 | Workflow SDLC | `./engineering/Workflow-SDLC.md` |
 | RBAC / OIDC | `./engineering/Workflow-OIDC.md` |
-| Structured output | `./engineering/Structured-Output.md` |
+| Structured output | `./engineering/engineering/core.md` |
 | MCP UI integration | `./engineering/MCP-UI-Integration.md` |
 | ACP adapter | `./plans/active/acp-adapter.md` |
 | Tool configuration | `./plans/active/tool-configuration.md` |
@@ -484,9 +484,9 @@ Generated: 2026-11-22
 | File | Status |
 |---|---|
 | `plans/active/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
-| `plans/active/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
+| `plans/next/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
 | `plans/active/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
-| `plans/active/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
+| `plans/next/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
 | `plans/next/goal-driven-planning-comparison.md` | Concept — Compares goal-driven AI planning with deterministic workflow orchestration |
 | `plans/next/ideen-summary.md` | Concept/Reference — Summarizes ideas from runtime-plan-adaptation |
 | `plans/next/ideen.txt` | Ideas collection |

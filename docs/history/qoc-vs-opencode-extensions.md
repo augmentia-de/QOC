@@ -194,7 +194,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
   `EngineResult.structured()`/`NodeResult.structured` and
   `StructuredOutputConverter.toMap(...)`. Schema converters for Java records, Java source,
   OpenAPI and YAML; endpoints `/api/schema/from-class`, `/from-openapi`, `/validate`.
-- **Evidence:** `docs/engineering/Structured-Output.md`,
+- **Evidence:** `docs/engineering/engineering/core.md`,
   `workflow-runner/.../runner/StructuredOutputConverter.java`,
   `workflow-runner/.../runner/JavaRecordToJsonSchema.java`,
   `workflow-runner/.../runner/OpenApiToJsonSchema.java`,
@@ -344,7 +344,7 @@ today **structural/expanding**, not parallel or nested workflow execution.
 - **V:** 2 / **T:** 1 / **Prio:** P2 / **Status:** concept
 - **OC:** no Temporal integration.
 - **QOC:** documents and plans exist, no implementation in runtime code.
-- **Evidence:** `docs/engineering/ReactFlow-temporal.md`,
+- **Evidence:** `docs/engineering/engineering/workflow.md`,
   `docs/plans/done/Hybrid.md`
 
 ### E23 – Quarkus/JVM operations model

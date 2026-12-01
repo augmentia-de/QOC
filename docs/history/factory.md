@@ -796,6 +796,6 @@ qoc-config/
 | `docs/temp/factory/inkrementelle_test_matrix_und_fixture_liste.md` | Test-Matrix |
 | `docs/temp/project-log/execution-log.md` | Ausführungs-Log |
 | `docs/engineering/Workflow-SDLC.md` | SDLC als Workflow-Graph |
-| `docs/engineering/Unified-Storage.md` | Speicher-Konfiguration |
-| `docs/engineering/Workflow.md` | Workflow-Engine-Doku |
+| `docs/engineering/engineering/storage.md` | Speicher-Konfiguration |
+| `docs/engineering/engineering/workflow.md` | Workflow-Engine-Doku |
 | `docs/config/README.md` | Beispiel-Konfigurationen |

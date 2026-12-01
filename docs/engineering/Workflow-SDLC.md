@@ -8,8 +8,8 @@
 > **Status:** 2026-11-14 (Design; Phase 1 of the migration plan implemented
 > — ConditionEvaluator; implementation pending)
 >
-> **References:** [`Workflow.md`](./Workflow.md),
-> [`ReactFlow-temporal.md`](./ReactFlow-temporal.md),
+> **References:** [`engineering/workflow.md`](./workflow.md),
+> [`engineering/workflow.md`](./workflow.md),
 > [`../spec/agents/05-aisdlc-workflow.md`](../spec/agents/05-aisdlc-workflow.md),
 > Source of the process: `sdlc/.agent/PHASES.md` (Steps 0s–9, Delta-Flow)
 
@@ -392,7 +392,7 @@ locally by `DefaultNodeDispatcher` (no MCP transport, deterministic):
 |---|---|
 | Operative spec | [`../spec/agents/05-aisdlc-workflow.md`](../spec/agents/05-aisdlc-workflow.md) |
 | Source process | `sdlc/.agent/PHASES.md`, `sdlc/.agent/workflows/`, `sdlc/.opencode/agents/aisdlc-orchestrator.md` |
-| Workflow-runner architecture | [`Workflow.md`](./Workflow.md) |
-| ReactFlow + Temporal | [`ReactFlow-temporal.md`](./ReactFlow-temporal.md) |
+| Workflow-runner architecture | [`engineering/workflow.md`](./workflow.md) |
+| ReactFlow + Temporal | [`engineering/workflow.md`](./workflow.md) |
 | Node semantics | `workflow-runner/runner/DefaultNodeDispatcher.java` |
 | Conditions | `workflow-runner/runner/ConditionEvaluator.java` |

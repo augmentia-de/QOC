@@ -17,9 +17,9 @@
 | understand the architecture | [`overview.md`](../history/overview.md) → [`diagrams/`](../diagrams/README.md) |
 | look up decisions | [`open-questions.md`](./open-questions.md) |
 | read the architecture/code review | [`review.md`](./review.md) (§7: engine architecture 2026-11-22) |
-| understand or extend workflows | [`engineering/Workflow.md`](../engineering/Workflow.md) → [`workflow-runner/`](../../workflow-runner) |
+| understand or extend workflows | [`engineering/workflow.md`](../engineering/workflow.md) → [`workflow-runner/`](../../workflow-runner) |
 | understand RBAC / OIDC | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
-| understand structured output | [`engineering/Structured-Output.md`](../engineering/Structured-Output.md) |
+| understand structured output | [`engineering/core.md`](../engineering/core.md) |
 | integrate MCP servers in the UI | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
 | understand the ACP adapter | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
 | see implementation plans | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) · [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) · [`plans/active/async-approval.md`](../plans/active/async-approval.md) |
@@ -59,7 +59,7 @@ QOC-specific implementation aids, but not normative spec:
 | Document | Content |
 |---|---|
 | [`langchain4j.md`](../guides/langchain4j.md) | LangChain4j integration in the Java engine |
-| [`OS-based-guides/security.md`](../guides/security.md) | Operation under a dedicated OS user, path permissions |
+| [`security.md`](../guides/security.md) | Operation under a dedicated OS user, path permissions |
 | [`LoadAgentConfig.md`](../guides/LoadAgentConfig.md) | Reloading agent configuration at runtime |
 | [`engineering/optimization.md`](../engineering/optimization.md) | Ideas and sketch catalog |
 

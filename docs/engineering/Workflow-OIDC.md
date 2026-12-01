@@ -1,7 +1,7 @@
 # Workflow-OIDC – RBAC, System User, and OIDC Integration for Workflows
 
 > Status: Plan (2026-11-12)
-> Supplements: `Workflow.md`, `06-security-hardening.md`, `guides/security.md`, `config/settings.md`
+> Supplements: `engineering/workflow.md`, `06-security-hardening.md`, `guides/security.md`, `config/settings.md`
 
 ## 1. Goal
 

@@ -172,7 +172,7 @@ question would only yield `yes`/`no` and could not represent a relation.
 
 **Open:**
 - **F9** – Bake-off E1/E2 (real backends + golden labels; not part of this work package).
-- **`Layering.md` (A10)** – not yet extended with the decision-layer packages (ArchUnit rule is present).
+- **`engineering/core.md` (A10)** – not yet extended with the decision-layer packages (ArchUnit rule is present).
 
 **Configuration (effective):**
 - `engine.decision.enabled`, `engine.decision.base-url`, `engine.decision.model`, `engine.decision.api-key`, `engine.decision.timeout-seconds`, `engine.decision.max-retries`, `engine.decision.prompt-relation.enabled`, `engine.decision.prompt-relation.threshold`.
@@ -261,7 +261,7 @@ question would only yield `yes`/`no` and could not represent a relation.
 
 ### F8 – ArchUnit/layering — **DONE**
 - `providerClientsAreLeafAdapters` in `ArchitectureTest`.
-- `Layering.md` (A10) remains as a documentation follow-up.
+- `engineering/core.md` (A10) remains as a documentation follow-up.
 
 ### F9 – bake-off E1/E2 — **OPEN (infrastructure)**
 - **What:** E1 (200–500 decisions, three backends, accuracy/p50/p95/throughput/cost) and E2 (100–200 multiple requests, false-STEER < 2 %).

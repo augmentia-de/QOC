@@ -1,7 +1,7 @@
 # Plan: Subagent crash — exact session resume
 
 **Status:** Step 1 implemented — 2026-11-19; Step 2 open
-**Reference:** `docs/history/learnings.md` (P0-02), `docs/engineering/Async-use.md` (§9),
+**Reference:** `docs/history/learnings.md` (P0-02), `docs/engineering/engineering/resilience.md` (§9),
 `docs/spec/session-engine/04-algorithms.md`, `docs/plans/done/qoc-weaknesses-remediation.md`
 **Trigger:** Workflow test with `subagent` tool call; after a process crash the
 child session was not resumed, instead the node was re-executed and a new child
