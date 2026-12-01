@@ -1,4 +1,4 @@
-# understand.md – LLM Call Flow & Tool Execution in QOC
+# history/understand.md – LLM Call Flow & Tool Execution in QOC
 
 > **Status:** Design note · 2026-10-30  
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)  

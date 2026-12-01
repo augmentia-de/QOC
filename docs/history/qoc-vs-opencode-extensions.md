@@ -381,15 +381,15 @@ QOC-specific added value:
 
 ---
 
-## 6. Corrections versus `Features.md`
+## 6. Corrections versus `meta/STATUS.md`
 
 | Location | Problem | Recommended correction |
 |---|---|---|
-| `Features.md` §2.4 "16 node types" | true for backend, but editor registers only 14 | "16 backend node types (14 in editor; `guard`/`inject` backend only)" |
-| `Features.md` §2.4 "exactly one `end`" | `GraphCompiler` requires at least one `end` | "at least one `end` node" |
-| `Features.md` §3 "Guardrails: declarative rules, CDI SPI" | only external webhook | "external webhook guardrail; no declarative rule engine" |
-| `Features.md` §4 "Owner/access guard" for runs | `/workflows/runs*` and `/resume` check no ownership | Add guard for runs or restrict wording |
-| `Features.md` §2.4 "subworkflow: expanded at start" | no nested execution | "expands the child graph, but does not execute it as a nested run" |
+| `meta/STATUS.md` §2.4 "16 node types" | true for backend, but editor registers only 14 | "16 backend node types (14 in editor; `guard`/`inject` backend only)" |
+| `meta/STATUS.md` §2.4 "exactly one `end`" | `GraphCompiler` requires at least one `end` | "at least one `end` node" |
+| `meta/STATUS.md` §3 "Guardrails: declarative rules, CDI SPI" | only external webhook | "external webhook guardrail; no declarative rule engine" |
+| `meta/STATUS.md` §4 "Owner/access guard" for runs | `/workflows/runs*` and `/resume` check no ownership | Add guard for runs or restrict wording |
+| `meta/STATUS.md` §2.4 "subworkflow: expanded at start" | no nested execution | "expands the child graph, but does not execute it as a nested run" |
 
 ---
 

@@ -8,8 +8,8 @@
 
 | I want to … | Start here |
 |---|---|
-| understand the architecture | `analysis/overview.md` -> `diagrams/` |
-| see the current feature inventory | `Features.md` |
+| understand the architecture | `history/overview.md` -> `diagrams/` |
+| see the current feature inventory | `meta/STATUS.md` |
 | implement the Java engine | `ROADMAP.md` -> `spec/module-plan.md` -> `spec/java-packages.md` |
 | understand the session engine flow | `spec/session-engine/README.md` -> `spec/session-engine/04-algorithms.md` |
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |
@@ -30,15 +30,15 @@
 | design subagent delegation and worker pools | `guides/Subagent-Delegation.md` |
 | check quality and tests | `spec/qualitaet/README.md` -> `spec/qualitaet/01-tests.md` |
 | review architecture and code | `review.md` (§7: engine architecture 2026-11-22) |
-| prioritize optimizations | `optimization.md` |
+| prioritize optimizations | `engineering/optimization.md` |
 | see open decisions | `open-questions.md` |
 | see documentation status | `STATUS.md` |
 | see planned / not-yet-implemented work | `FUTURE-WORK.md` |
 
 ## Top documents
 
-1. `enterprise.md` - Erweiterungen gegenueber OpenCode
-2. `enterprise.md` - Enterprise-Readiness (vier Saeulen)
+1. `guides/enterprise.md` - Erweiterungen gegenueber OpenCode
+2. `guides/enterprise.md` - Enterprise-Readiness (vier Saeulen)
 3. `README.md` - entry point and documentation roles
 4. `STATUS.md` - implemented / partial / spec-only
 5. `ROADMAP.md` - M0-M14 + M15+
@@ -49,10 +49,10 @@
 10. `spec/session-engine/README.md` - session engine
 11. `spec/tools/README.md` - tool families
 12. `open-questions.md` - decisions
-13. `optimization.md` - optimization catalog
-14. `optimization.md` - prompt minimization and context economy
-15. `security.md` - security model and OAuth target picture
-16. `cicd.md` - CI/CD-Pipeline
+13. `engineering/optimization.md` - optimization catalog
+14. `engineering/optimization.md` - prompt minimization and context economy
+15. `guides/security.md` - security model and OAuth target picture
+16. `deployment/cicd.md` - CI/CD-Pipeline
 
 ## Spec map
 
@@ -81,12 +81,12 @@
 QOC-specific implementation guides; the operative spec remains under `spec/`:
 
 - `guides/langchain4j.md` - LangChain4j integration and replacement potential
-- `analysis/learnings/deepseek-harness.md` - learnings from deepseek-harness for QOC
-- `guides/OS-based-security.md` - running under a dedicated OS user
+- `history/learnings/deepseek-harness.md` - learnings from deepseek-harness for QOC
+- `guides/OS-based-guides/security.md` - running under a dedicated OS user
 - `guides/LoadAgentConfig.md` - reloading agent configuration
 - `guides/a2a.md` - A2A client and server configuration
-- `skill-loading.md` - skill discovery, filtering and per-agent configuration
-- `optimization.md` - ideas and sketch catalog
+- `guides/skill-loading.md` - skill discovery, filtering and per-agent configuration
+- `engineering/optimization.md` - ideas and sketch catalog
 - `guides/deployment-modes.md` - Server/Serverless-Modi (planned, spec-only)
 - `guides/research-agent.md` - Research-Agent (async, parallel)
 
@@ -159,12 +159,12 @@ Time-limited implementation plans (not operative spec):
 These documents are analysis and reference material, not an operative
 implementation specification:
 
-- `analysis/overview.md`
-- `analysis/01-use-cases.md`
-- `analysis/02-data-flow.md`
-- `analysis/03-bounded-contexts.md`
-- `analysis/04-change-impact.md`
-- `analysis/flow-db-service/README.md`
-- `memory-use.md` - memory usage and DB/file storage during a task
+- `history/overview.md`
+- `history/01-use-cases.md`
+- `history/02-data-flow.md`
+- `history/03-bounded-contexts.md`
+- `history/04-change-impact.md`
+- `history/flow-db-service/README.md`
+- `guides/memory.md` - memory usage and DB/file storage during a task
 - `engineering/Unified-Storage.md` - unified storage configuration (engine.storage, MCP, Agents, RBAC)
 - `review.md` - Code review 2026-11-09, addendum 2026-11-22, engine architecture review §7

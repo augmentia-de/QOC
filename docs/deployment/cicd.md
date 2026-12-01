@@ -174,7 +174,7 @@ qoc/
 ├── start.sh                           # local dev start (present)
 ├── start-native.sh                    # local native start (present)
 └── docs/
-    └── cicd.md                        # this document
+    └── deployment/cicd.md                        # this document
 ```
 
 > The files marked "neu" are suggestions for the next expansion stage. The

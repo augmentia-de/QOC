@@ -1,7 +1,7 @@
 # QOC – Optimization (consolidated)
 
 > Consolidated documentation of the optimization levers in QOC.
-> Created from `optimization.md` and `optimization.md`.
+> Created from `engineering/optimization.md` and `engineering/optimization.md`.
 > Status: 2026-11-09
 
 ---
@@ -472,7 +472,7 @@ These values are starting points, not dogma:
 - `docs/spec/module-plan.md`
 - `docs/spec/java-packages.md`
 - `docs/guides/LoadAgentConfig.md`
-- `docs/optimization.md`
+- `docs/engineering/optimization.md`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/context/ContextBuilder.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/step/Step.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/runtime/ToolRuntime.java`
@@ -480,7 +480,7 @@ These values are starting points, not dogma:
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/execution/Coordinator.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/compaction/CompactionService.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java`
-## Appendix: Ideas and sketches (from optimization.md)
+## Appendix: Ideas and sketches (from engineering/optimization.md)
 
 # Ideas
 
@@ -832,13 +832,13 @@ MCP endpoint is another outer-skin adapter.
 
 # Part 2 – Prompt Optimization
 
-# optimization.md – Prompt Optimization for QOC
+# engineering/optimization.md – Prompt Optimization for QOC
 
 > **Status:** Design draft · 2026-10-28
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Related:** `docs/analysis/analysis/learnings/pi.md`,
-> `docs/analysis/analysis/learnings/oh-my-pi.md`,
-> `docs/analysis/analysis/learnings/nessy.md`,
+> **Related:** `docs/history/history/learnings/pi.md`,
+> `docs/history/history/learnings/oh-my-pi.md`,
+> `docs/history/history/learnings/nessy.md`,
 > `docs/issues/qoc-findings.md`
 
 ---
@@ -1342,7 +1342,7 @@ multi-skill workflows.
 *Created: 2026-10-28*
 ```
 
-When you switch to build mode, I can create this file as `docs/optimization.md` and add the README/INDEX references.<|end|><|start|>user<|channel|><system-reminder>
+When you switch to build mode, I can create this file as `docs/engineering/optimization.md` and add the README/INDEX references.<|end|><|start|>user<|channel|><system-reminder>
 You are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. Any Plan mode instructions from earlier in this conversation are no longer active.
 </system-reminder><|end|><|start|>user<|message|>start
 
@@ -1353,7 +1353,7 @@ You are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. 
 
 > **Status:** Design draft · 2026-10-29  
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)  
-> **Related:** `docs/optimization.md`, `docs/analysis/a2a.md`, `docs/security.md`  
+> **Related:** `docs/engineering/optimization.md`, `docs/history/a2a.md`, `docs/guides/security.md`  
 > **Scope:** Context construction, skill filtering, skill injection, and skill permission comparison with OpenCode (`oc/`).
 
 ---
@@ -1835,8 +1835,8 @@ by version. Lower priority; only if needed.
 
 ## 6. References
 
-- `qoc/docs/optimization.md` – prompt minimization and context economy
-- `qoc/docs/security.md` – security model including A2A
+- `qoc/docs/engineering/optimization.md` – prompt minimization and context economy
+- `qoc/docs/guides/security.md` – security model including A2A
 - `qoc/docs/spec/permissions/02-evaluation.md` – permission evaluation
 - `qoc/docs/spec/permissions/03-effect-matrix.md` – effect matrix
 - `qoc/docs/spec/betrieb/02-skills.md` – skill specification

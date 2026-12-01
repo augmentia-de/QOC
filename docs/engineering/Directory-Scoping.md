@@ -1,7 +1,7 @@
 # Per-Task Directory-Scoping (only certain directories writable)
 
 > Status: Plan (2026-11-14)
-> Reference: `Two-Agent-Systems.md`, `Workflow.md`, `CONFIG.md`
+> Reference: `Two-Agent-Systems.md`, `Workflow.md`, `config/README.md`
 
 ## 1. Goal
 

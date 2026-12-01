@@ -1,4 +1,4 @@
-# settings.md — Configuration hierarchy and modes
+# config/settings.md — Configuration hierarchy and modes
 
 ## 1. Overview
 

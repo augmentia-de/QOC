@@ -3,7 +3,7 @@
 Status: **Implemented** (2026-11-21)
 Related: `workflow-runner/.../runner/DefaultNodeDispatcher.java`, `workflow-runner/.../validation/GraphCompiler.java`,
 `workflow-runner/.../model/WorkflowDefinition.java`, `docs/plans/verify-on-stop-guards.md` (low_margin mechanism),
-`docs/CONFIG.md` (TypeSafe Decision Model section)
+`docs/config/README.md` (TypeSafe Decision Model section)
 
 ## 1. Problem
 
@@ -45,7 +45,7 @@ The engine (`engine.core`) remains untouched (pure-Java boundary, no use case).
 - API key via env `TYPESAFE_API_KEY` (fallback: Node config `apiKey`).
 - Model name defaults to `jev-latest` for dev only; production pins a version
   (e.g. `jev-1.13.0`) via Node config or env `TYPESAFE_MODEL_NAME`.
-  For local Ollama/tev1 use `TYPESAFE_MODEL_NAME=tev1:4b` (see `docs/CONFIG.md`).
+  For local Ollama/tev1 use `TYPESAFE_MODEL_NAME=tev1:4b` (see `docs/config/README.md`).
 - Protocol: `POST <baseUrl>/v1/systemone` (default `https://api.typesafe.ai`),
   header `Authorization: Bearer <apiKey>`, body `{model, state, questions}` →
   `{model, answers, usage}`. Matches 1:1 what LangChain4j's `TypeSafeMapper`
@@ -176,7 +176,7 @@ Features:
 ### Changed
 - `workflow-runner/.../validation/GraphCompiler.java` (VALID_NODE_TYPES)
 - `workflow-runner/.../runner/DefaultNodeDispatcher.java` (case "classify")
-- `docs/CONFIG.md` (TypeSafe Decision Model section)
+- `docs/config/README.md` (TypeSafe Decision Model section)
 
 ### Unchanged
 - `engine/` (pure-Java boundary)
@@ -189,7 +189,7 @@ Features:
    (model build + request build + response mapping) + unit tests with fake model. ✅
 2. **Day 1-2:** Dispatcher case `"classify"` + state/output mapping + margin logic. ✅
 3. **Day 2:** Fail-mode + template resolution + tests (GraphCompiler, Dispatcher). ✅
-4. **Day 2-3:** Docs (`docs/CONFIG.md`), env support, tests. ✅
+4. **Day 2-3:** Docs (`docs/config/README.md`), env support, tests. ✅
 5. **Day 3:** Manual end-to-end test against TypeSafe (with API key) + tuning. ✅ (local tev1 via Ollama)
 
 ## 8. Risks
@@ -290,7 +290,7 @@ Removed from: `GraphCompiler.VALID_NODE_TYPES`, `DefaultNodeDispatcher` (cases),
 
 - Env-based configuration: `TYPESAFE_BASE_URL`, `TYPESAFE_MODEL_NAME`,
   `TYPESAFE_API_KEY`, `TYPESAFE_MAX_RETRIES`, `TYPESAFE_TIMEOUT_SECONDS`
-  (see `docs/CONFIG.md`).
+  (see `docs/config/README.md`).
 - Local Ollama/tev1 support (`TYPESAFE_BASE_URL=http://127.0.0.1:11434`,
   `TYPESAFE_MODEL_NAME=tev1:4b`, `TYPESAFE_MAX_RETRIES=0`).
 - Retry-Policy: 4xx → no retry, 5xx/IO/Timeout → retry.

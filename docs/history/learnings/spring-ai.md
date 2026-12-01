@@ -239,5 +239,5 @@ Spring AI: Enforcer `bannedDependencies` (core darf kein Boot), alle Autoconfig-
 
 - Spring AI: `spring-ai` main, Commit 6788cbe, 2.812 Java-Dateien.
 - QOC: `qoc-parent` 1.0.0-SNAPSHOT, Java 21 / Quarkus 3.40, engine 454 Dateien.
-- Analyse-Dokument: `docs/analysis/learnings/spring-ai.md` (dieses Dokument).
-- Verwandte: `docs/plans/done/ext-03-semantic-memory.md`, `docs/analysis/learnings/*.md`.
+- Analyse-Dokument: `docs/history/learnings/spring-ai.md` (dieses Dokument).
+- Verwandte: `docs/plans/done/ext-03-semantic-memory.md`, `docs/history/learnings/*.md`.

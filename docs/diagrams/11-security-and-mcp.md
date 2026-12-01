@@ -87,6 +87,6 @@ flowchart TB
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/Engine.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/mcp/McpDiscoveryClient.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/mcp/McpOAuth.java`
-- `docs/guides/OS-based-security.md`
-- `docs/security.md`
-- `docs/security.md`
+- `docs/guides/OS-based-guides/security.md`
+- `docs/guides/security.md`
+- `docs/guides/security.md`

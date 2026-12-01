@@ -1,4 +1,4 @@
-# CONFIG.md – Example Configurations
+# config/README.md – Example Configurations
 
 > Copy-paste configuration profiles for QOC.
 > Basis: `quarkus/src/main/resources/application.properties` + environment variables.

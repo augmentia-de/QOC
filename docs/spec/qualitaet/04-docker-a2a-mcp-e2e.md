@@ -3,8 +3,8 @@
 > **Subject:** End-to-end test concept for the interoperability of QOC across two
 > protocols (A2A, MCP) in three containers with different agents.
 >
-> **Basis:** `docs/analysis/a2a.md` (Phase 1–3), `docs/spec/tools/04-mcp.md`,
-> `docs/spec/tools/09-mcp-server.md`, `docs/security.md` §4.8a, `deploy/Dockerfile`.
+> **Basis:** `docs/history/a2a.md` (Phase 1–3), `docs/spec/tools/04-mcp.md`,
+> `docs/spec/tools/09-mcp-server.md`, `docs/guides/security.md` §4.8a, `deploy/Dockerfile`.
 >
 > **Status:** 2026-10-28 · Spec document (no implementation).
 

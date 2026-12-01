@@ -29,7 +29,7 @@
 | [`09-invariants-audit.md`](./09-invariants-audit.md) | Audit report: all 111 invariants verified against the actual code |
 | [`11-java-portability.md`](./11-java-portability.md) | Feasibility: can the spec be implemented in Java 21 (standalone)? |
 | [`12-execution-model.md`](./12-execution-model.md) | Runtime: one execution per session, virtual threads, limits, shutdown |
-| [`13-internal-prompts.md`](./13-internal-prompts.md) | Prompts: catalog, composition order, rules, critical text |
+| [`13-internal-engineering/prompts.md`](./13-internal-engineering/prompts.md) | Prompts: catalog, composition order, rules, critical text |
 | [`Java-Impl.md`](./Java-Impl.md) | **Implementation template**: module structure, Java types, SQL, algorithms, tests, acceptance checklist |
 
 ## Notation

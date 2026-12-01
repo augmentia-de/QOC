@@ -5,8 +5,8 @@
 >
 > **Status:** 2026-10-28 · Implementation guide (QOC-specific)
 >
-> **See also:** [`docs/analysis/a2a.md`](../analysis/a2a.md) (analysis and
-> phases), [`docs/security.md`](../security.md) §4.8a (security model),
+> **See also:** [`docs/history/a2a.md`](../history/a2a.md) (analysis and
+> phases), [`docs/guides/security.md`](../guides/security.md) §4.8a (security model),
 > [`docs/spec/tools/04-mcp.md`](../spec/tools/04-mcp.md) (MCP, the
 > complementary protocol).
 

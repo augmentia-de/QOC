@@ -1,8 +1,8 @@
-# security.md – QOC Production Security
+# guides/security.md – QOC Production Security
 
 > **Status:** Specification · 2026-11-04
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Companion:** `docs/guides/OS-based-security.md`,
+> **Companion:** `docs/guides/OS-based-guides/security.md`,
 > `docs/spec/permissions/*`,
 > `docs/spec/betrieb/*`,
 > `docs/webhook.md` (merged into §4.9a)
@@ -229,7 +229,7 @@ When `security.mode = "oidc"`:
 
 #### 4.9a External webhook guardrails
 
-- **Service**: External provider `qoc/webhook-guardrail/` (Quarkus) implementing the contract in [`docs/security.md` (webhook section)](#49a-external-webhook-guardrails).
+- **Service**: External provider `qoc/webhook-guardrail/` (Quarkus) implementing the contract in [`docs/guides/security.md` (webhook section)](#49a-external-webhook-guardrails).
 - **Activation**: `disabled` / `enabled` / `shadow`. QOC works normally when disabled. A webhook is only active if `guardrails.webhook.enabled = true` and `url` is set.
 - **Events**: `tool.before`, `tool.after`, `permission.evaluate`.
 - **PII**: Optional PII detection/redaction handled by the webhook service (categories: `email`, `phone`, `credit_card`, `iban`, `national_id`, `address`, `name`, `secret`). Categories are fixed. QOC transports and receives redacted results.
@@ -1274,8 +1274,8 @@ A production deployment is acceptable when:
 > **Status:** Specification draft · 2026-10-26
 > **Scope:** Optional webhook-based guardrail service for QOC
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Related:** `docs/analysis/analysis/learnings/pi.md`,
-> `docs/analysis/analysis/learnings/nessy.md`,
+> **Related:** `docs/history/history/learnings/pi.md`,
+> `docs/history/history/learnings/nessy.md`,
 > `docs/issues/qoc-findings.md`
 
 ---

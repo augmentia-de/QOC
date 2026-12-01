@@ -42,10 +42,10 @@
 - `04-change-impact.md` (pitfalls, guardrails)
 - `flow-db-service/*` (real-code evidence when porting/debugging)
 - `spec/session-engine/08-porting.md` (TS mapping), `09-invariants-audit.md` (evidence)
-- `spec/session-engine/13-internal-prompts.md` (prompt composition)
+- `spec/session-engine/13-internal-engineering/prompts.md` (prompt composition)
 - `ANALYSIS-ARCHITECTURE-JAVA.md` (meta-analysis)
 
-**ARCHIVAL (deferred):** `prompts.md`, `prompts1.md`, `refactor.md`,
+**ARCHIVAL (deferred):** `engineering/prompts.md`, `prompts1.md`, `refactor.md`,
 `session-engine/10` (deleted), `11`/`12` (absorbed into Java-Impl).
 
 ## 1. Prerequisites (once)
@@ -153,7 +153,7 @@ Admission, idempotency, delivery as transaction, modes, `session_inbox`.
 Commit: `feat(engine): M9 session and delivery`
 
 **M10** — Package: `runtime`. Spec: `session-engine/04-algorithms.md` (compaction);
-`13-internal-prompts.md` (CTX-SUMMARY). Exactly one compaction, epoch
+`13-internal-engineering/prompts.md` (CTX-SUMMARY). Exactly one compaction, epoch
 movement, raw events preserved (compaction as view).
 Commit: `feat(engine): M10 compaction`
 
@@ -173,7 +173,7 @@ Commit: `feat(engine): M12 execution, claim, resume`
 (Testcontainers). Commit: `feat(engine): M13 sql adapters (contract tests green on postgres)`
 
 **M14** — Package: `http`. Spec: `betrieb/01-http-streaming.md`, `02-skills.md`,
-`03-credentials.md`; `session-engine/13-internal-prompts.md`. HTTP/SSE
+`03-credentials.md`; `session-engine/13-internal-engineering/prompts.md`. HTTP/SSE
 contract (18 + command endpoint), wiring, provider adapter, live feed, agent
 catalogue (L-1), config (L-2).
 Commit: `feat(engine): M14 httpapi and wiring (end-to-end prompt)`

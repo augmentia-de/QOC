@@ -11,10 +11,10 @@
 | If you want to … | Start here |
 |---|---|
 | get an overview | [`INDEX.md`](./INDEX.md) |
-| see the current feature inventory | [`Features.md`](../Features.md) |
+| see the current feature inventory | [`meta/STATUS.md`](../meta/STATUS.md) |
 | see the implementation status | [`STATUS.md`](./STATUS.md) |
 | implement | [`ROADMAP.md`](./ROADMAP.md) → [`spec/README.md`](../spec/README.md) |
-| understand the architecture | [`overview.md`](../analysis/overview.md) → [`diagrams/`](../diagrams/README.md) |
+| understand the architecture | [`overview.md`](../history/overview.md) → [`diagrams/`](../diagrams/README.md) |
 | look up decisions | [`open-questions.md`](./open-questions.md) |
 | read the architecture/code review | [`review.md`](./review.md) (§7: engine architecture 2026-11-22) |
 | understand or extend workflows | [`engineering/Workflow.md`](../engineering/Workflow.md) → [`workflow-runner/`](../../workflow-runner) |
@@ -23,7 +23,7 @@
 | integrate MCP servers in the UI | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
 | understand the ACP adapter | [`plans/acp-adapter.md`](../plans/acp-adapter.md) |
 | see implementation plans | [`plans/saga-orchestration.md`](../plans/saga-orchestration.md) · [`plans/saga-undo-tools.md`](../plans/saga-undo-tools.md) · [`plans/async-approval.md`](../plans/async-approval.md) |
-| optimize | [`optimization.md`](../optimization.md) |
+| optimize | [`engineering/optimization.md`](../engineering/optimization.md) |
 
 ## Two roles
 
@@ -46,8 +46,8 @@ Authoritative for the Java implementation:
 | [`spec/agents/`](../spec/agents/README.md) | Agent profiles, tool restrictions, MCP scoping |
 | [`ROADMAP.md`](./ROADMAP.md) | M0–M14 and the current hardening phase |
 | [`open-questions.md`](./open-questions.md) | Decision register |
-| [`optimization.md`](../optimization.md) | Optimization catalog (working state) |
-| [`optimization.md`](../optimization.md) | Prompt minimization and context economy |
+| [`engineering/optimization.md`](../engineering/optimization.md) | Optimization catalog (working state) |
+| [`engineering/optimization.md`](../engineering/optimization.md) | Prompt minimization and context economy |
 | [`STATUS.md`](./STATUS.md) | implemented / partial / spec-only |
 | [`spec/CONVENTIONS.md`](../spec/CONVENTIONS.md) | Writing and structure rules |
 | [`spec/INVARIANTS.md`](../spec/INVARIANTS.md) | Invariant register |
@@ -59,9 +59,9 @@ QOC-specific implementation aids, but not normative spec:
 | Document | Content |
 |---|---|
 | [`langchain4j.md`](../guides/langchain4j.md) | LangChain4j integration in the Java engine |
-| [`OS-based-security.md`](../guides/OS-based-security.md) | Operation under a dedicated OS user, path permissions |
+| [`OS-based-guides/security.md`](../guides/OS-based-guides/security.md) | Operation under a dedicated OS user, path permissions |
 | [`LoadAgentConfig.md`](../guides/LoadAgentConfig.md) | Reloading agent configuration at runtime |
-| [`optimization.md`](../optimization.md) | Ideas and sketch catalog |
+| [`engineering/optimization.md`](../engineering/optimization.md) | Ideas and sketch catalog |
 
 ### Reference and analysis material
 
@@ -70,16 +70,16 @@ implementation specification:
 
 | Document | Content |
 |---|---|
-| [`overview.md`](../analysis/overview.md) | Architecture and feature overview of OpenCode V2 |
-| [`01-use-cases.md`](../analysis/01-use-cases.md) | Use cases, business rules, requirements |
-| [`02-data-flow.md`](../analysis/02-data-flow.md) | Data flow, events, tables, lifecycles |
-| [`03-bounded-contexts.md`](../analysis/03-bounded-contexts.md) | Module boundaries, coupling, strangler plan |
-| [`04-change-impact.md`](../analysis/04-change-impact.md) | Hotspots, invariants, impact matrix |
-| [`flow-db-service/`](../analysis/flow-db-service/README.md) | Deep data flow of a prompt |
-| [`memory-use.md`](../memory-use.md) | Memory usage and DB/file storage during a task |
-| [`ANALYSIS-ARCHITECTURE-JAVA.md`](../analysis/ANALYSIS-ARCHITECTURE-JAVA.md) | meta-analysis of the Java architecture |
-| [`analysis/learnings/pi.md`](../analysis/learnings/pi.md) | Experiences from the pi coding agent |
-| [`analysis/learnings/oc-open.md`](../analysis/learnings/oc-open.md) | Learnings from OpenCode for QOC |
+| [`overview.md`](../history/overview.md) | Architecture and feature overview of OpenCode V2 |
+| [`01-use-cases.md`](../history/01-use-cases.md) | Use cases, business rules, requirements |
+| [`02-data-flow.md`](../history/02-data-flow.md) | Data flow, events, tables, lifecycles |
+| [`03-bounded-contexts.md`](../history/03-bounded-contexts.md) | Module boundaries, coupling, strangler plan |
+| [`04-change-impact.md`](../history/04-change-impact.md) | Hotspots, invariants, impact matrix |
+| [`flow-db-service/`](../history/flow-db-service/README.md) | Deep data flow of a prompt |
+| [`guides/memory.md`](../guides/memory.md) | Memory usage and DB/file storage during a task |
+| [`ANALYSIS-ARCHITECTURE-JAVA.md`](../history/ANALYSIS-ARCHITECTURE-JAVA.md) | meta-analysis of the Java architecture |
+| [`history/learnings/pi.md`](../history/learnings/pi.md) | Experiences from the pi coding agent |
+| [`history/learnings/oc-open.md`](../history/learnings/oc-open.md) | Learnings from OpenCode for QOC |
 
 ## Documentation tools
 

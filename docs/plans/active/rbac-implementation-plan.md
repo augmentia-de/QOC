@@ -86,7 +86,7 @@ code changes, tests, commit. Tests must be green before the commit.
 - **Step 9** `@RolesAllowed` annotations on `WorkflowResource` and `AgentStoreResource` endpoints — not present
 - **Step 10** System-token unit tests — not found
 - **Step 11** Ownership integration tests — not found
-- **Step 12** Documentation (`CONFIG.md` system-user keys) — not verified
+- **Step 12** Documentation (`config/README.md` system-user keys) — not verified
 
 ### Deviations
 - Agent `rolesAllowed` default is `List.of()` (nobody) instead of `List.of("*")` (all) as originally specified. Changed to least-privilege default: empty = nobody, `"*"` = all.
@@ -333,15 +333,15 @@ needed — `system` is recognized automatically. Documentation only.
 
 ### Step 12: Documentation
 
-**Goal:** Workflow-OIDC.md in the engineering folder (already created), update CONFIG.md.
+**Goal:** Workflow-OIDC.md in the engineering folder (already created), update config/README.md.
 
 **Files:**
-- `qoc/docs/CONFIG.md` (add system-user keys)
+- `qoc/docs/config/README.md` (add system-user keys)
 - `qoc/docs/engineering/Workflow-OIDC.md` (already created)
 
 **Tests:** none.
 
-**Commit:** `docs: add systemuser and RBAC config to CONFIG.md`
+**Commit:** `docs: add systemuser and RBAC config to config/README.md`
 
 ---
 

@@ -4,7 +4,7 @@
 > **Reference:** `/home/torsten/dev/my-projects/2oc/pi` (pi coding agent,
 > `packages/coding-agent`)
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus / LangChain4j)
-> **Reassessment:** compared with `docs/analysis/learnings.md` and the current
+> **Reassessment:** compared with `docs/history/learnings.md` and the current
 > QOC hook/guardrail state
 
 pi is a TypeScript coding agent (TUI + web UI) with a deliberately minimal core:
@@ -301,7 +301,7 @@ Branch summarization (`/tree` navigation):
 
 ### 2.6 Message queue (steer vs. follow-up)
 
-**pi reference:** `src/core/agent-session.ts`, `docs/settings.md`
+**pi reference:** `src/core/agent-session.ts`, `docs/config/settings.md`
 
 - While streaming, `prompt()` **requires** `streamingBehavior` (`steer` or
   `followUp`); otherwise it throws.
@@ -323,7 +323,7 @@ Branch summarization (`/tree` navigation):
 
 ### 2.7 Settings
 
-**pi reference:** `docs/settings.md`, `src/core/settings-manager.ts`
+**pi reference:** `docs/config/settings.md`, `src/core/settings-manager.ts`
 
 - Global `~/.pi/agent/settings.json`, project `.pi/settings.json`; project
   overrides global per key.
@@ -369,7 +369,7 @@ Add (client-side unless noted):
 ### 2.9 Image attachments
 
 **pi reference:** `src/utils/clipboard-image.ts`, `src/utils/image-convert.ts`,
-`src/utils/image-resize.ts`, `docs/settings.md` (`images.*`).
+`src/utils/image-resize.ts`, `docs/config/settings.md` (`images.*`).
 
 - Paste/drag → base64 `ImageContent { data, mimeType }`.
 - Auto-resize to max 2000×2000 by default; `blockImages` can disable images.

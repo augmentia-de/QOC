@@ -584,7 +584,7 @@ on audit persistence.
 
 ## 10. Reference
 
-- `docs/CONFIG.md` – example `.env`/property configurations per profile.
+- `docs/config/README.md` – example `.env`/property configurations per profile.
 - `docs/spec/` – operative specification.
 - `docs/factory/` – factory workflows, agents and prompts.
 - `deploy/docker-dev/` – JVM dev container.

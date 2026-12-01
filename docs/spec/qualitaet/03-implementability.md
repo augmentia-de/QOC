@@ -35,7 +35,7 @@ Legend: **✅** implementable · **◐** partial · **✗** missing
 | 3 | State machines | ✅ | `session-engine/03-states.md` | – |
 | 4 | Admission, delivery, revert | ✅ | `session-engine/04-algorithms.md` §A–E | – |
 | 5 | Step and tool loop | ✅ | `04-algorithms.md` §G–H | – |
-| 6 | Compaction | ✅ | `04-algorithms.md` §I, `13-internal-prompts.md` | – |
+| 6 | Compaction | ✅ | `04-algorithms.md` §I, `13-internal-engineering/prompts.md` | – |
 | 7 | Errors and resumption | ✅ | `session-engine/06-errors.md` | – |
 | 8 | Tool contract | ✅ | `tools/01-types.md`, `05-contract-invariants.md` | – |
 | 9 | File system, bash, MCP | ✅ | `tools/02`–`04` | – |
@@ -46,13 +46,13 @@ Legend: **✅** implementable · **◐** partial · **✗** missing
 | 14 | Modules and ports | ✅ | `module-plan.md` | – |
 | 15 | Java packages and ArchUnit | ✅ | `java-packages.md`, `qualitaet/02` | – |
 | 16 | Tests | ✅ | `qualitaet/01-tests.md` | – |
-| 17 | **Internal prompts** | ✅ | `session-engine/13-internal-prompts.md` | was **✗** until 2026-10-22 |
+| 17 | **Internal prompts** | ✅ | `session-engine/13-internal-engineering/prompts.md` | was **✗** until 2026-10-22 |
 | 18 | **Agent catalog** | ◐ | `01-types.md` §7 | origin, built-in set, default selection |
 | 19 | **Configuration schema** | ✗ | – | file format, fields, precedence |
 | 20 | **HTTP API** | ✅ | `betrieb/01-http-streaming.md` | – (base set; extensions open) |
 | 21 | **Skills** | ✅ | `betrieb/02-skills.md` | – (base set; URL catalog open) |
 | 22 | **Credentials and sign-in** | ✅ | `betrieb/03-credentials.md` | – (base set; encryption open) |
-| 23 | **Commands** | ◐ | `13-internal-prompts.md` (`CMD-*`) | execution, arguments, subagent binding |
+| 23 | **Commands** | ◐ | `13-internal-engineering/prompts.md` (`CMD-*`) | execution, arguments, subagent binding |
 | 24 | **Catalog update** | ◐ | `provider/04` §1 (`ModelInfo`) | source, format, timing |
 
 **20 of 24 building blocks are complete.** The remaining four concern the
@@ -181,7 +181,7 @@ Fixed are:
 ### L-6 · Commands ◐
 
 The prompt texts (`CMD-INIT`, `CMD-REVIEW`) now stand in the catalog
-(`13-internal-prompts.md`). Open is the mechanics: how a command is invoked,
+(`13-internal-engineering/prompts.md`). Open is the mechanics: how a command is invoked,
 how arguments are substituted, whether it may start a subagent, how its result
 becomes visible.
 
@@ -205,7 +205,7 @@ recourse to the reference code:
 | tools | `read`, `write`, `edit`, `glob`, `grep`, `shell`, `skill` | `tools/` |
 | rights | one fixed `Ruleset` in code | `permissions/` |
 | agents | exactly `build` as default | `betrieb/README.md` §3 |
-| prompts | catalog from resources | `13-internal-prompts.md` |
+| prompts | catalog from resources | `13-internal-engineering/prompts.md` |
 | skills | three from the project directory | `betrieb/02` §6 |
 | client | HTTP + SSE | `betrieb/01` |
 
@@ -217,7 +217,7 @@ New is that the shell now has a contract.
 
 | Step | Gap | Status |
 |---|---|---|
-| 1 | ~~Prompts~~ | **done** (`13-internal-prompts.md`) |
+| 1 | ~~Prompts~~ | **done** (`13-internal-engineering/prompts.md`) |
 | 2 | ~~HTTP API~~ (L-3) | **done** (`betrieb/01`) |
 | 3 | ~~Skills~~ (L-4) | **done** (`betrieb/02`) |
 | 4 | ~~Credentials~~ (L-5) | **done** (`betrieb/03`) |

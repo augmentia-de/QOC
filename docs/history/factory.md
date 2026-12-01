@@ -798,4 +798,4 @@ qoc-config/
 | `docs/engineering/Workflow-SDLC.md` | SDLC als Workflow-Graph |
 | `docs/engineering/Unified-Storage.md` | Speicher-Konfiguration |
 | `docs/engineering/Workflow.md` | Workflow-Engine-Doku |
-| `docs/CONFIG.md` | Beispiel-Konfigurationen |
+| `docs/config/README.md` | Beispiel-Konfigurationen |

@@ -527,7 +527,7 @@ Integration: `WorkflowStepProviderImpl` catches node failures. If `ErrorClassifi
 ## 15. References
 
 - `docs/engineering/ReAct-Workflow.md` (static navigation, drawback "rigid")
-- `docs/resilience.md` (phases 0-4, triage)
+- `docs/engineering/resilience.md` (phases 0-4, triage)
 - `docs/engineering/Task-Orchestration.md` (DAG, tiers)
 - `docs/engineering/SAGA.md` (compensations, journal)
 - `docs/engineering/Workflow-SDLC.md` (orchestrator as WorkflowDefinition)

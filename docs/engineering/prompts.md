@@ -5,7 +5,7 @@
 > developer-specific and more dynamic for different purposes.
 >
 > Detailed documentation: `promptlib.md` (root, checked against the code) and
-> `docs/spec/session-engine/13-internal-prompts.md`.
+> `docs/spec/session-engine/13-internal-engineering/prompts.md`.
 
 ---
 

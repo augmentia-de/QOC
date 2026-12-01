@@ -14,7 +14,7 @@
 > else (see §8).
 >
 > **Status:** 2026-10-22 · Repo state `dev` @ `3108505b2f`
-> **Basis:** [`spec/`](../spec/README.md), [`ANALYSIS-ARCHITECTURE-JAVA.md`](../analysis/ANALYSIS-ARCHITECTURE-JAVA.md)
+> **Basis:** [`spec/`](../spec/README.md), [`ANALYSIS-ARCHITECTURE-JAVA.md`](../history/ANALYSIS-ARCHITECTURE-JAVA.md)
 
 ## Contents
 
@@ -269,7 +269,7 @@ today's baseline environment – but no takeover.
 ### L-6 · Commands
 
 **Today.** The prompt texts `CMD-INIT` and `CMD-REVIEW` stand in the catalog
-([`session-engine/13-internal-prompts.md`](../spec/session-engine/13-internal-prompts.md)),
+([`session-engine/13-internal-engineering/prompts.md`](../spec/session-engine/13-internal-engineering/prompts.md)),
 the mechanics are missing: invocation, arguments, subagent, visibility.
 
 **What you need to understand.** A command is **not** a new execution path.
@@ -325,7 +325,7 @@ everything else is a second attack surface.
 **If undecided.** Clients may replace macros locally; the engine knows no
 commands. That is cheaper, but makes every client different.
 
-**Evidence.** [`session-engine/13-internal-prompts.md`](../spec/session-engine/13-internal-prompts.md)
+**Evidence.** [`session-engine/13-internal-engineering/prompts.md`](../spec/session-engine/13-internal-engineering/prompts.md)
 §7, [`betrieb/01-http-streaming.md`](../spec/betrieb/01-http-streaming.md) §6
 (`session.command` is not in the base set), `PRM-C` in §4.
 

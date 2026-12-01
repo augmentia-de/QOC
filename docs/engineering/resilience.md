@@ -1,4 +1,4 @@
-# resilience.md — Robust Agent Infrastructure for QOC
+# engineering/resilience.md — Robust Agent Infrastructure for QOC
 
 ## 1. Objective
 
@@ -191,4 +191,4 @@ After each phase:
 - Integration test: `qoc run --resilient "test prompt"` with simulated error
 - DB check: `idle_outcome` set, no empty sessions, no orphaned approvals
 `, "path">
-/home/torsten/dev/my-projects/2oc/qoc/docs/resilience.md
+/home/torsten/dev/my-projects/2oc/qoc/docs/engineering/resilience.md

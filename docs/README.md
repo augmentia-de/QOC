@@ -12,7 +12,7 @@ This directory has been restructured. Entry points:
 | Directory | Content |
 |---|---|
 | `spec/` | Operative specification (OC-based) |
-| `analysis/` | Analysis of the OC reference |
+| `history/` | Analysis of the OC reference |
 | `diagrams/` | Architecture diagrams |
 | `guides/` | How-tos |
 | `deployment/` | Deployment documentation |

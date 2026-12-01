@@ -138,7 +138,7 @@ If a DB transaction fails there, the error is swallowed completely. This is espe
 - **Dirty working tree:** 5 modified files (`Engine.java`, `HttpApi.java`, `ToolRuntime.java`, `TaskTool.java`, `index.html`) and 2 untracked registry files. The review therefore describes a moving target; line numbers may shift.
 - **Duplicated comment:** `Engine.java:2168-2170` contains the same sentence three times ("Generate title after the first successful prompt…").
 - **Misplaced Javadoc:** The Javadoc block before `purgeDecidedApprovals()` (`Engine.java:1081-1089`) describes `captureSnapshot`, not the purge method.
-- **Inconsistent retention defaults:** `engine.audit.retention-days` defaults to **2 days** (`application.properties:182`, `deploy/.env:104`), while `settings.md` cites **30 days** in the secure example. `SESSION_RETENTION_DAYS` is 7 (code) vs. 14 (`deploy/.env`).
+- **Inconsistent retention defaults:** `engine.audit.retention-days` defaults to **2 days** (`application.properties:182`, `deploy/.env:104`), while `config/settings.md` cites **30 days** in the secure example. `SESSION_RETENTION_DAYS` is 7 (code) vs. 14 (`deploy/.env`).
 - **`review.md` itself is untracked** — documentation change not yet committed.
 
 ---
@@ -186,7 +186,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 3. Make DNS and HTTP checks separately configurable (`engine.preflight.dns.enabled`, `engine.preflight.http-check.enabled`).
 4. Check whether workspace/database checks can also be cached (DB health is cheap, workspace writability too).
 5. Add metrics: `qoc_preflight_cache_hits_total`, `qoc_preflight_cache_misses_total`, `qoc_preflight_duration_seconds`.
-6. Add config docs in `docs/settings.md` and `deploy/.env.example`.
+6. Add config docs in `docs/config/settings.md` and `deploy/.env.example`.
 
 **Tests/acceptance:**
 - Test with fake `HttpClient`: first check calls DNS/HTTP, second check within the TTL does not; after TTL expiry again.
@@ -194,7 +194,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Test: HTTP 404/405 are treated as reachable (already implemented, regression guard).
 - Acceptance: `runPrompt` overhead on cache hit < 5 ms; no preflight warning in normal operation.
 
-**Affected files:** `engine/runtime/resilience/DefaultPreflightChecker.java`, `quarkus/.../http/Engine.java`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`, `docs/settings.md`.
+**Affected files:** `engine/runtime/resilience/DefaultPreflightChecker.java`, `quarkus/.../http/Engine.java`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`, `docs/config/settings.md`.
 
 **Effort:** 0.5–1 day · **Risk:** low
 
@@ -510,21 +510,21 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 
 #### H15 — Make documentation and operational values consistent
 
-**Goal:** `settings.md`, `application.properties` and `deploy/.env*` describe the same defaults.
+**Goal:** `config/settings.md`, `application.properties` and `deploy/.env*` describe the same defaults.
 
-**Findings:** Audit retention 2 days (code/`.env`) vs. 30 days (settings.md secure example); session retention 7 (code) vs. 14 (`deploy/.env`). Preflight/triage/webhook properties are not fully documented.
+**Findings:** Audit retention 2 days (code/`.env`) vs. 30 days (config/settings.md secure example); session retention 7 (code) vs. 14 (`deploy/.env`). Preflight/triage/webhook properties are not fully documented.
 
 **Implementation:**
-1. Set defaults centrally and keep them in sync across `settings.md`, `application.properties`, `deploy/.env.example`.
+1. Set defaults centrally and keep them in sync across `config/settings.md`, `application.properties`, `deploy/.env.example`.
 2. Document new properties from H2/H12 (`engine.preflight.*`, `engine.triage.*`, `engine.webhook.*`).
 3. Add a "Operational values" section with a table (property, default, dev/secure recommendation, effect).
 4. Document the retention interval and cleanup strategy (H1/H4).
 
 **Tests/acceptance:**
-- Doc review: every property used in `application.properties` has an entry in `settings.md`.
+- Doc review: every property used in `application.properties` has an entry in `config/settings.md`.
 - No contradictory defaults between code, `.env.example` and docs.
 
-**Affected files:** `docs/settings.md`, `docs/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
+**Affected files:** `docs/config/settings.md`, `docs/engineering/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
 
 **Effort:** 0.5 day · **Risk:** low
 
@@ -564,7 +564,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Two-user isolation test green (user B → 403/404, admin → access).
 - No `catch (ignored)` blocks in critical paths without justification.
 - `Engine.java` < 800 lines, `HttpApi.java` < 300 lines, `index.html` < 300 lines.
-- `docs/settings.md`, `application.properties` and `deploy/.env.example` are consistent.
+- `docs/config/settings.md`, `application.properties` and `deploy/.env.example` are consistent.
 
 ---
 

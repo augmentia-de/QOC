@@ -34,4 +34,4 @@ These documents reference them but do not duplicate them.
 
 ## Security
 
-See `06-security-hardening.md` and `docs/security.md`.
+See `06-security-hardening.md` and `docs/guides/security.md`.

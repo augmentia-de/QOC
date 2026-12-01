@@ -1,7 +1,7 @@
 # Analysis: Two different "agent" systems in QOC
 
 > Status: Analysis (2026-11-13)
-> Supplements: `Workflow.md`, `Workflow-OIDC.md`, `CONFIG.md`
+> Supplements: `Workflow.md`, `Workflow-OIDC.md`, `config/README.md`
 
 ## 1. Overview
 

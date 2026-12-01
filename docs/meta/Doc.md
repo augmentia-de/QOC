@@ -20,7 +20,7 @@ The operative, language-neutral specification. Source of truth.
 | `spec/java-packages.md` | Java packages, ArchUnit rules |
 | `spec/CONVENTIONS.md` | Writing rules for specs |
 | `spec/INVARIANTS.md` | Invariants register (I-*, P-*, W-*, etc.) |
-| `spec/learnings.md` | ⚠️ Misnamed – contains learnings, not backlog |
+| `history/learnings.md` | ⚠️ Misnamed – contains learnings, not backlog |
 | `spec/session-engine/` (14 files) | Session engine: types, events, states, algorithms, provider, errors, invariants |
 | `spec/tools/` (10 files) | Tool contract, filesystem, bash, MCP, subagent, remote shell (spec-only), MCP server |
 | `spec/permissions/` (6 files) | Permission types, evaluation, effect matrix, invariants, Java impl |
@@ -39,23 +39,23 @@ The operative, language-neutral specification. Source of truth.
 | `INDEX.md` | Role-based entry point, spec map, guides, deployment | Active |
 | `FUTURE-WORK.md` | Central overview of planned/unimplemented parts | New |
 | `README.md` | Documentation roles, entry point | Active |
-| `Features.md` | Compact feature inventory (engine + workflow runner) | Active |
+| `meta/STATUS.md` | Compact feature inventory (engine + workflow runner) | Active |
 | `review.md` | Code review 2026-11-09 + addendum 2026-11-22 + §7 engine architecture review | Active |
 | `open-questions.md` | Decision register (mostly decided) | Reference |
-| `optimization.md` | Optimization catalog | Working |
-| `resilience.md` | Robust agent infrastructure (retry, triage, escalation) | Working |
-| `CONFIG.md` | Copy-paste configuration profiles | Active |
-| `settings.md` | Configuration hierarchy and modes | Active |
-| `maintenance.md` | Database maintenance/cleanup | Active |
+| `engineering/optimization.md` | Optimization catalog | Working |
+| `engineering/resilience.md` | Robust agent infrastructure (retry, triage, escalation) | Working |
+| `config/README.md` | Copy-paste configuration profiles | Active |
+| `config/settings.md` | Configuration hierarchy and modes | Active |
+| `guides/maintenance.md` | Database maintenance/cleanup | Active |
 
 ### 1.3 Security & Deployment
 
 | File/Folder | Content | Status |
 |---|---|---|
-| `security.md` | Security model, OAuth target picture, Auth0 plan | Uncommitted, active |
-| `cicd.md` | CI/CD pipeline, operating modes, deployment strategy | Uncommitted, active |
-| `enterprise.md` | Enterprise readiness (4 pillars) | Working |
-| `enterprise.md` | Extensions vs. OpenCode | Reference |
+| `guides/security.md` | Security model, OAuth target picture, Auth0 plan | Uncommitted, active |
+| `deployment/cicd.md` | CI/CD pipeline, operating modes, deployment strategy | Uncommitted, active |
+| `guides/enterprise.md` | Enterprise readiness (4 pillars) | Working |
+| `guides/enterprise.md` | Extensions vs. OpenCode | Reference |
 | `deployment/` (8 files) | Local Docker, GCP native, GCP Auth0, AWS ECS, Lambda, security hardening, free tier | Active |
 
 ### 1.4 Guides
@@ -64,10 +64,10 @@ The operative, language-neutral specification. Source of truth.
 |---|---|---|
 | `guides/a2a.md` | A2A client/server configuration | Implemented |
 | `guides/deployment-modes.md` | Server/serverless/worker modes | Design document |
-| `optimization.md` | Ideas/sketch catalog | Working |
+| `engineering/optimization.md` | Ideas/sketch catalog | Working |
 | `guides/langchain4j.md` | LangChain4j integration guide | Implemented |
 | `guides/LoadAgentConfig.md` | Agent config reload | Implemented |
-| `guides/OS-based-security.md` | OS-user-based security | Implemented |
+| `guides/OS-based-guides/security.md` | OS-user-based security | Implemented |
 | `guides/deployment-modes.md` | Server/serverless modes (spec-only, superseded) | Spec-only |
 | `guides/Subagent-Delegation.md` | Worker pool, routing, cloud topologies | Design (not implemented) |
 | `guides/a2a.md` | A2A client/server | Implemented |
@@ -76,19 +76,19 @@ The operative, language-neutral specification. Source of truth.
 
 | File/Folder | Content | Status |
 |---|---|---|
-| `analysis/overview.md` | System overview | Reference |
-| `analysis/01-use-cases.md` | Use cases, Gherkin, acceptance tests | Reference |
-| `analysis/02-data-flow.md` | Data flow, events, tables | Reference |
-| `analysis/03-bounded-contexts.md` | Module boundaries, coupling | Reference |
-| `analysis/04-change-impact.md` | Pitfalls, guardrails | Reference |
-| `analysis/ANALYSIS-ARCHITECTURE-JAVA.md` | Meta-analysis Java architecture | Reference |
-| `analysis/a2a.md` | A2A integration analysis | Reference |
-| `analysis/flow-db-service/` (7 files) | Deep analysis DB service flow | Reference |
-| `analysis/learnings.md` | Shared learnings (D-01–D-14) | Working |
-| `analysis/analysis/learnings/nessy.md` | Learnings from Nessy | Working |
-| `analysis/analysis/learnings/oc-open.md` | Learnings from OpenCode | Working |
-| `analysis/analysis/learnings/oh-my-pi.md` | Learnings from oh-my-pi | Working |
-| `analysis/analysis/learnings/pi.md` | Learnings from pi coding agent | Working |
+| `history/overview.md` | System overview | Reference |
+| `history/01-use-cases.md` | Use cases, Gherkin, acceptance tests | Reference |
+| `history/02-data-flow.md` | Data flow, events, tables | Reference |
+| `history/03-bounded-contexts.md` | Module boundaries, coupling | Reference |
+| `history/04-change-impact.md` | Pitfalls, guardrails | Reference |
+| `history/ANALYSIS-ARCHITECTURE-JAVA.md` | Meta-analysis Java architecture | Reference |
+| `history/a2a.md` | A2A integration analysis | Reference |
+| `history/flow-db-service/` (7 files) | Deep analysis DB service flow | Reference |
+| `history/learnings.md` | Shared learnings (D-01–D-14) | Working |
+| `history/history/learnings/nessy.md` | Learnings from Nessy | Working |
+| `history/history/learnings/oc-open.md` | Learnings from OpenCode | Working |
+| `history/history/learnings/oh-my-pi.md` | Learnings from oh-my-pi | Working |
+| `history/history/learnings/pi.md` | Learnings from pi coding agent | Working |
 
 ### 1.6 Diagrams
 
@@ -140,15 +140,15 @@ The operative, language-neutral specification. Source of truth.
 
 | File | Content | Status |
 |---|---|---|
-| `enterprise.md` | Extensions vs. OpenCode | Reference |
-| `enterprise.md` | Enterprise readiness (4 pillars) | Working |
-| `skill-loading.md` | Skill discovery, filtering, per-agent config | Implemented |
-| `skill-loading.md` | Skill discovery and filtering | Implemented |
-| `optimization.md` | Prompt minimization, context economy | Design draft |
-| `understand.md` | LLM call flow & tool execution | Design note |
-| `analysis/learnings/deepseek-harness.md` | Learnings from deepseek-harness | Working |
+| `guides/enterprise.md` | Extensions vs. OpenCode | Reference |
+| `guides/enterprise.md` | Enterprise readiness (4 pillars) | Working |
+| `guides/skill-loading.md` | Skill discovery, filtering, per-agent config | Implemented |
+| `guides/skill-loading.md` | Skill discovery and filtering | Implemented |
+| `engineering/optimization.md` | Prompt minimization, context economy | Design draft |
+| `history/understand.md` | LLM call flow & tool execution | Design note |
+| `history/learnings/deepseek-harness.md` | Learnings from deepseek-harness | Working |
 | `guides/langchain4j.md` | LangChain4j usage/replacement potential | Working |
-| `skill-loading.md` | Skill loading | Implemented |
+| `guides/skill-loading.md` | Skill loading | Implemented |
 
 ---
 
@@ -168,23 +168,23 @@ The operative, language-neutral specification. Source of truth.
 - **Recommendation:** Merge into `guides/deployment-modes.md` (single file; remove server-serverless-modes.md or attach as appendix).
 
 ### R3: Learnings (5 files) — ✅ DONE
-- `docs/analysis/learnings.md` (main file + index)
-- `docs/analysis/learnings/` (nessy.md, oc-open.md, oh-my-pi.md, pi.md, deepseek-harness.md)
-- **Action:** 5 learnings files moved to `analysis/learnings/`, index added to `learnings.md`.
+- `docs/history/learnings.md` (main file + index)
+- `docs/history/learnings/` (nessy.md, oc-open.md, oh-my-pi.md, pi.md, deepseek-harness.md)
+- **Action:** 5 learnings files moved to `history/learnings/`, index added to `learnings.md`.
 
 ### R4: Extensions (2 files) — ✅ DONE
-- `docs/enterprise.md` (extended with OC-plus content)
+- `docs/guides/enterprise.md` (extended with OC-plus content)
 - `docs/OC-plus.md` deleted, references updated.
 
 ### R5: Ideas/sketches (2 files) — ✅ DONE
-- `docs/optimization.md` (extended with ideas from ideas.md)
+- `docs/engineering/optimization.md` (extended with ideas from ideas.md)
 - `docs/guides/ideas.md` deleted, references updated.
 
 ### R6: Spec-implementation-backlog (misnamed) — ✅ DONE
-- `docs/spec/implementation-backlog.md` renamed to `docs/spec/learnings.md`.
+- `docs/spec/implementation-backlog.md` renamed to `docs/history/learnings.md`.
 
 ### R7: refactor-v2.md (archival) — ✅ DONE
-- `docs/analysis/refactor/` deleted (empty), references removed.
+- `docs/history/refactor/` deleted (empty), references removed.
 
 ---
 
@@ -200,7 +200,7 @@ The operative, language-neutral specification. Source of truth.
 | `spec/qualitaet/` | partial | ArchUnit/JaCoCo gates |
 | `plans/async-approval.md` | partial | Async approvals (phases 1+2+3 implemented) |
 | `guides/a2a.md` | implemented | A2A client/server |
-| `optimization.md` | design draft | Prompt minimization (has corruption markers) |
+| `engineering/optimization.md` | design draft | Prompt minimization (has corruption markers) |
 
 ---
 
@@ -214,19 +214,19 @@ The operative, language-neutral specification. Source of truth.
 2. **`guides/deployment-modes.md`** → Integrate into `guides/deployment-modes.md`
    - server-serverless-modes.md is marked as superseded.
 
-3. **`optimization.md`** → Integrate into `optimization.md`
+3. **`engineering/optimization.md`** → Integrate into `engineering/optimization.md`
    - Ideas and optimizations in one file.
 
-4. **`spec/learnings.md`** → Rename to `learnings.md` or move to `analysis/`
+4. **`history/learnings.md`** → Rename to `learnings.md` or move to `history/`
    - Misnamed; contains learnings.
 
 ### Medium term (moderate effort)
 
-5. **Consolidate learnings:** `analysis/learnings/nessy.md`, `analysis/learnings/oc-open.md`, `analysis/learnings/oh-my-pi.md`, `analysis/learnings/pi.md`, `analysis/learnings/deepseek-harness.md` → `analysis/learnings/` folder or integrate into `analysis/learnings.md`.
+5. **Consolidate learnings:** `history/learnings/nessy.md`, `history/learnings/oc-open.md`, `history/learnings/oh-my-pi.md`, `history/learnings/pi.md`, `history/learnings/deepseek-harness.md` → `history/learnings/` folder or integrate into `history/learnings.md`.
 
-6. **`enterprise.md` + `enterprise.md`** → Merge or attach `enterprise.md` as an appendix in `enterprise.md`.
+6. **`guides/enterprise.md` + `guides/enterprise.md`** → Merge or attach `guides/enterprise.md` as an appendix in `guides/enterprise.md`.
 
-7. **Fix `optimization.md`** (remove corruption markers `|`).
+7. **Fix `engineering/optimization.md`** (remove corruption markers `|`).
 
 ### Do not consolidate (original spec)
 
@@ -236,7 +236,7 @@ The entire `spec/` structure remains unchanged. It is the operative specificatio
 
 ### Do not touch (reference/archive)
 
-- `analysis/` (reference material, deliberately separate)
+- `history/` (reference material, deliberately separate)
 - `diagrams/` (architecture diagrams)
 - `plans/` (time-limited implementation plans)
 - `issues/` (working issue register)

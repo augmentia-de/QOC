@@ -431,7 +431,7 @@ that, QOC contains a range of extensions that go beyond OpenCode.
 - **Webhook guardrail:** optional external policy service (PII, security,
   logging) as CDI SPI.
 - **Audit logging** for permission, tool, and guardrail decisions.
-- **OS-based security guide** (`docs/guides/OS-based-security.md`).
+- **OS-based security guide** (`docs/guides/OS-based-guides/security.md`).
 
 ## 3. A2A (Agent-to-Agent) – Client and Server
 

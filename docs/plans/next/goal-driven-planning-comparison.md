@@ -104,6 +104,6 @@ Request: "Migrate customer data from legacy system X into CRM Y and validate the
 
 - `docs/plans/runtime-plan-adaptation.md` (original concept)
 - `docs/engineering/ReAct-Workflow.md`
-- `docs/resilience.md`
+- `docs/engineering/resilience.md`
 - `docs/engineering/Task-Orchestration.md`
 - `docs/engineering/SAGA.md`

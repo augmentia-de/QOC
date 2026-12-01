@@ -12,7 +12,7 @@
 >
 > **References:** [`spec/qualitaet/01-tests.md`](../spec/qualitaet/01-tests.md)
 > (automated test types), [`Core.md`](./Core.md),
-> [`Async-use.md`](./Async-use.md), [`security.md`](../security.md).
+> [`Async-use.md`](./Async-use.md), [`guides/security.md`](../guides/security.md).
 
 ## 1. Scope
 
@@ -749,11 +749,11 @@ A run counts as passed when:
 | Async/heartbeat | [`Async-use.md`](./Async-use.md) |
 | Storage | [`Storage-alternative.md`](./Storage-alternative.md) |
 | In-memory runtime | [`InMemory.md`](./InMemory.md) |
-| Security | [`security.md`](../security.md) |
+| Security | [`guides/security.md`](../guides/security.md) |
 | Subagents | [`guides/Subagent-Delegation.md`](../guides/Subagent-Delegation.md) |
 | A2A | [`guides/a2a.md`](../guides/a2a.md) |
 | Agent registry | [`guides/Agent-Registry.md`](../guides/Agent-Registry.md) |
-| Skills | [`skill-loading.md`](../skill-loading.md) |
+| Skills | [`guides/skill-loading.md`](../guides/skill-loading.md) |
 | Operation/HTTP/SSE | [`spec/betrieb/01-http-streaming.md`](../spec/betrieb/01-http-streaming.md) |
 
 ---

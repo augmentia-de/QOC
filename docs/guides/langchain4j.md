@@ -121,8 +121,8 @@ engine: ToolResult              ──►  LC: ToolExecutionResultMessage (id, t
 | Bounding / truncation | `tools/02-filesystem.md`, `tool-output` | `ToolOutput.truncate` with `outputPath`. LC has no bounding. |
 | Snapshot freeze | `tools/01-types.md` | Registry snapshot frozen per step. LC has no tool snapshot. |
 | Chat memory | `session-engine/02-events.md` | Durable event log is the truth. LC `ChatMemory` would be a second, non-durable truth. |
-| Prompt composition | `session-engine/13-internal-prompts.md` | System part, message, tool description, structure hint with precedence. LC has `SystemMessage`/`UserMessage` but no composition rules. |
-| Provider templates (dropped, PRM-A) | `session-engine/13-internal-prompts.md` | Only `SYS-BASE` + `agent.system`. |
+| Prompt composition | `session-engine/13-internal-engineering/prompts.md` | System part, message, tool description, structure hint with precedence. LC has `SystemMessage`/`UserMessage` but no composition rules. |
+| Provider templates (dropped, PRM-A) | `session-engine/13-internal-engineering/prompts.md` | Only `SYS-BASE` + `agent.system`. |
 
 ### 5. What LangChain4j is used for (in `quarkus`)
 

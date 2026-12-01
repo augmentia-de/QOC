@@ -2,7 +2,7 @@
 
 > **Status:** implemented (Docker), partial (GCP/AWS)
 > **Source:** `deploy/README.md`, `deploy/docker-secure-shell/README.md`,
-> `docs/security.md`
+> `docs/guides/security.md`
 
 ## Variants
 

@@ -4,8 +4,8 @@
 > semantics, performance, product maturity) in prioritized order.
 >
 > **References:**
-> - `qoc/docs/QOC-vs-OpenCode-Extensions.md`
-> - `qoc/docs/Features.md`
+> - `qoc/docs/history/qoc-vs-opencode-extensions.md`
+> - `qoc/docs/meta/STATUS.md`
 > - Code under `qoc/engine/`, `qoc/workflow-runner/`, `qoc/quarkus/`, `qoc/reactflow/`
 >
 > **Status:** Implemented (2026-11-22) — P0 (P0-1..P0-4) and P1 (P1-1..P1-10) fully implemented. P2 items (P2-1 runtime adaptation spec-only, P2-2 Temporal out of scope, P2-3 MCP OAuth stubs, P2-4 A2A hardening, P2-5 Agent Store cleanup) are explicitly deferred/out of scope.
@@ -136,7 +136,7 @@ UI/docs suggest workflow execution.
 - `workflow-runner/.../runner/SubWorkflowExpander.java`
 - `workflow-runner/.../runner/WorkflowExecutor.java`
 - `reactflow/src/nodeTypes.tsx`, `reactflow/src/EditorPage.tsx`
-- `docs/Features.md`, `docs/engineering/Workflow.md`
+- `docs/meta/STATUS.md`, `docs/engineering/Workflow.md`
 
 **Tests:**
 - Unit: missing child workflow yields deterministic error.
@@ -162,7 +162,7 @@ UI/docs suggest workflow execution.
 
 **Files:**
 - `workflow-runner/.../runner/DefaultNodeDispatcher.java`
-- `docs/Features.md`, `docs/engineering/Workflow.md`, `reactflow/src/nodeTypes.tsx`
+- `docs/meta/STATUS.md`, `docs/engineering/Workflow.md`, `reactflow/src/nodeTypes.tsx`
 
 **Acceptance:**
 - No wording "parallel execution" without implementation.
@@ -236,7 +236,7 @@ Fork/Join are not structurally checked.
 
 **Files:**
 - `workflow-runner/.../validation/GraphCompiler.java`
-- `docs/Features.md`
+- `docs/meta/STATUS.md`
 - `reactflow/src` (validation feedback)
 
 **Tests:**
@@ -263,7 +263,7 @@ OAuth endpoints are stubs.
 
 **Files:**
 - `quarkus/.../http/McpServerResource.java`
-- `docs/guides/*`, `docs/security.md`
+- `docs/guides/*`, `docs/guides/security.md`
 
 **Tests:**
 - Contract tests for `initialize`, `tools/list`, `tools/call`.
@@ -290,7 +290,7 @@ reactively and may trigger retries.
 **Files:**
 - `engine/.../core/json/Schema.java`
 - `quarkus/.../http/LangChain4jProviderAdapter.java`
-- `docs/CONFIG.md`
+- `docs/config/README.md`
 
 **Tests:**
 - Unit: strict schema transformation.
@@ -303,7 +303,7 @@ reactively and may trigger retries.
 
 ### P1-6: Extend or Honestly Limit Guardrails
 
-**Problem:** `Features.md`/marketing speaks of declarative rules/CDI SPI,
+**Problem:** `meta/STATUS.md`/marketing speaks of declarative rules/CDI SPI,
 code only has external webhook.
 
 **Implementation:**
@@ -318,7 +318,7 @@ code only has external webhook.
 - `quarkus/.../guardrail/GuardrailHooks.java`
 - `quarkus/.../guardrail/GuardrailRegistry.java`
 - `quarkus/.../guardrail/WebhookClient.java`
-- `docs/security.md`
+- `docs/guides/security.md`
 
 **Tests:**
 - Unit: block/rewrite/redact/ask.
@@ -392,7 +392,7 @@ are hard to observe.
 **Files:**
 - `engine/.../runtime/resilience/*`
 - `quarkus/.../http/*`
-- `docs/optimization.md`, `docs/observability` (if present)
+- `docs/engineering/optimization.md`, `docs/observability` (if present)
 
 **Tests:**
 - Unit: metric increment.
@@ -539,4 +539,4 @@ A weakness is considered fixed when:
 - no overstated claims remain,
 - `mvn test` is green for affected modules,
 - and the change can be marked as done in
-  `qoc/docs/QOC-vs-OpenCode-Extensions.md`.
+  `qoc/docs/history/qoc-vs-opencode-extensions.md`.
