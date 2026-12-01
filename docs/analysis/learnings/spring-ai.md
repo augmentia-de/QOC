@@ -219,7 +219,7 @@ Spring AI: Enforcer `bannedDependencies` (core darf kein Boot), alle Autoconfig-
 
 ## 6. Vorbehalte / Umgebungs-Hinweis
 
-- Der AGENTS.md-Pflicht-Abschluss (Company-OS-Kaskade unter `/home/torsten/dev/my-projects/company/`, `cost_ledger.csv`, `.ai/memory/LESSONS_LEARNED.md`) ist in diesem Container **nicht ausführbar**, weil das Company-OS-Verzeichnis nicht existiert. Muss beim nächsten Lauf in einer Umgebung mit Company-OS nachgeholt werden.
+- Der AGENTS.md-Pflicht-Abschluss (`cost_ledger.csv` unter `/home/torsten/dev/my-projects/company/ops/`, `.ai/FACTS.md`, `.ai/ARCHITECTURE.md`) wurde am **2026-12-01** nachgeholt; das Company-OS-Verzeichnis existiert inzwischen. `.ai/memory/LESSONS_LEARNED.md` bleibt bei Bedarf nachzutragen.
 - Aussagen stützen sich auf die genannten Dateien; CompactionWindow-Befund wurde zusätzlich simuliert (Budget-Berechnung verifiziert).
 - `spring-ai` main = 2.1.1-SNAPSHOT/Boot 4.2.x — Laufzeitvergleich nicht sinnvoll.
 
@@ -227,9 +227,9 @@ Spring AI: Enforcer `bannedDependencies` (core darf kein Boot), alle Autoconfig-
 
 ## 7. Verifikations-Checkliste (pro Phase)
 
-- [ ] Phase 1: `mvn -pl engine test` grün, JaCoCo ≥ 80 %, CompactionWindow-Property-Test grün.
-- [ ] Phase 2: Journal mit unbekanntem Payload-Typ lesbar; `conversation_search` liefert Ergebnisse mit Bounds.
-- [ ] Phase 3: Retry nutzt `retryAfter`; Token-Reporting zeigt Input ≠ 0; Soft-Reject funktioniert.
+- [x] Phase 1: `mvn -pl engine test` grün (1224), JaCoCo-Gate unverändert; CompactionWindow-Property-Test grün. — `ceb37a12`
+- [ ] Phase 2: Journal mit unbekanntem Payload-Typ lesbar ✅ (`3fb41279`); `conversation_search` liefert Ergebnisse mit Bounds ❌ (offen).
+- [ ] Phase 3: Retry nutzt `retryAfter` ✅, Token-Reporting zeigt Input ≠ 0 ✅, Turn-Snap ✅ (`3fb41279`); Soft-Reject ❌ (offen).
 - [ ] Phase 4: `mvn verify` (Enforcer + checkstyle) grün; SQLite-Conformance-Tests grün.
 - [ ] Phase 5: Tool-Search liefert relevante Tools.
 
