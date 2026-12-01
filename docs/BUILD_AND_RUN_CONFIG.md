@@ -244,6 +244,10 @@ binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 | `engine.recovery.enabled` | `ENGINE_RECOVERY_ENABLED` | `true` | Crash recovery |
 | `engine.workflow.storage` | `ENGINE_WORKFLOW_STORAGE` | `auto` | Workflow/agent store kind |
 | `engine.factory.data-dir` | `ENGINE_FACTORY_DATA_DIR` | `./qoc-config` | Single external root: agents, workflows, registries, policies, schemas, guardrails, permissions, templates |
+| `engine.data-dir` | `ENGINE_DATA_DIR` | `./qoc-config` | Writable data root for independent apps (workflow/agent stores, journal); falls back to `engine.factory.data-dir` |
+| `engine.workflow.storage-dir` | `ENGINE_WORKFLOW_STORAGE_DIR` | `./qoc-config` | Override for the workflow/agent file store directory (separate from read-only config) |
+| `engine.agent.storage-dir` | `ENGINE_AGENT_STORAGE_DIR` | `./qoc-config` | Override for the agent file store directory |
+| `engine.ui.dir` | `ENGINE_UI_DIR` | empty | External UI directory served under `/app/` (SPA fallback); empty = bundled UI only |
 | `engine.llm-log.enabled` | `ENGINE_LLM_LOG_ENABLED` | `true` | Write LLM request/response traces |
 | `engine.llm-log.path` | `ENGINE_LLM_LOG_PATH` | `${LOG_DIR:-./log}/llm.log` | Trace file |
 
@@ -287,6 +291,53 @@ Important details:
 ENGINE_STORAGE=memory ENGINE_RECOVERY_ENABLED=false \
 ENGINE_WORKFLOW_STORAGE=file ENGINE_FACTORY_DATA_DIR=./qoc-config
 ```
+
+### 6.3 App roots (independent apps on a native build)
+
+For an independent application that ships its own workflows, agents, prompts,
+policies, registries and UI on top of a native QOC binary, four roots must be
+kept **separate**:
+
+| Root | Env | Read/Write | Contents |
+|---|---|---|---|
+| Config | `ENGINE_FACTORY_DATA_DIR` / `ENGINE_CONFIG_DIR` | read-only | `workflows/`, `agents/`, `prompts/`, `policies/`, `registries/`, `schemas/`, `skills/` |
+| Data | `ENGINE_DATA_DIR` (or `ENGINE_WORKFLOW_STORAGE_DIR` / `ENGINE_AGENT_STORAGE_DIR`) | read-write | workflow/agent stores, version snapshots, journal (when `file`/`sqlite`) |
+| Workspace | `ENGINE_WORKSPACE` | read-write | project files, `ideas/`, `AGENTS.md`, project-level skills |
+| UI | `ENGINE_UI_DIR` | read-only | `index.html`, `assets/`, `nodes/` (UI plugins) |
+
+**Why separate?** Today `WorkflowStore` and `AgentStore` write into
+`engine.factory.data-dir`. A read-only mounted app bundle would break on
+import/store-write. The new `engine.data-dir` (and the per-store overrides)
+decouple writable state from read-only config.
+
+**Recommended layout:**
+
+```
+APP_DIR/
+├── app.yaml
+├── config/          # read-only bundle
+├── data/            # writable (mounted volume)
+├── workspace/       # writable (mounted volume)
+└── ui/              # read-only bundle
+```
+
+```bash
+ENGINE_APP_DIR=$APP_DIR
+ENGINE_CONFIG_DIR=$APP_DIR/config
+ENGINE_DATA_DIR=$APP_DIR/data
+ENGINE_WORKSPACE=$APP_DIR/workspace
+ENGINE_UI_DIR=$APP_DIR/ui
+ENGINE_FACTORY_DATA_DIR=$APP_DIR/config
+ENGINE_QOC_CONFIG_DIR=$APP_DIR/config
+```
+
+**UI serving:** when `ENGINE_UI_DIR` points at a directory containing
+`index.html`, QOC serves it under `/app/...` with SPA fallback. When unset,
+only the bundled QOC UI is available.
+
+**Node descriptors:** registered node types (including app-contributed ones)
+are exposed via `GET /api/node-types` with `inputSchema`, `outputSchema` and
+`ui.fields`, so an app UI can render configuration forms generically.
 
 ### 6.3 Addon and tool gates
 
@@ -551,3 +602,23 @@ Useful endpoints:
 | `POST /api/session` | Create a session |
 | `POST /api/session/{id}/prompt` | Run a prompt |
 | `GET /api/event?session=…&live=true` | SSE event stream |
+
+### 8.6 Idea-Loop app bundle (external UI + config, memory storage)
+
+```bash
+cd qoc
+ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
+# UI: http://localhost:8080/app/   (Idea-Loop)
+#     http://localhost:8080/       (QOC)
+```
+
+Or with the app's own launcher:
+
+```bash
+cd qoc/idea-loop-app
+./run.sh up
+```
+
+The app bundle ships its own workflows, agents, prompts, policies, registries and UI
+under `config/` and `ui/`. See `docs/plans/qoc-app-plugin-platform.md` for the
+full app/plugin platform design.
