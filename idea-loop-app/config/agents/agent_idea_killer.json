@@ -1,0 +1,58 @@
+{
+  "id": "agent_idea_killer",
+  "name": "Idea Killer",
+  "version": "1.0.0",
+  "category": "idea",
+  "model": "",
+  "temperature": 0.3,
+  "maxTokens": 8000,
+  "topP": 1.0,
+  "maxTurns": 20,
+  "maxCost": 2.0,
+  "mode": "all",
+  "active": true,
+  "requiresHITL": false,
+  "rolesAllowed": [
+    "*"
+  ],
+  "tools": [
+    "read",
+    "glob",
+    "write"
+  ],
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "ALLOW"
+    }
+  ],
+  "guardrailsInput": [],
+  "guardrailsOutput": [],
+  "hooks": [],
+  "skills": [],
+  "jsonOutput": true,
+  "responseSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "outcome",
+      "reason",
+      "summary"
+    ],
+    "properties": {
+      "outcome": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      }
+    }
+  },
+  "ownerId": "factory",
+  "dataPolicyRules": "",
+  "systemPrompt": "Du bist der Killer. Lies alle round-*.md und idea-state.md. Schreibe einen Kill-Log-Eintrag (kill-log.md): Grund, ungelöste Risiken, Learnings, Stop-Signale. Setze in idea-state.md Status auf KILLED. Gib JSON: {outcome, reason, summary}."
+}

@@ -1,0 +1,235 @@
+{
+  "id": "wf_idea_loop",
+  "name": "Idea Loop (Research · Validate · Critique · Human Gate)",
+  "version": "1.0.0",
+  "status": "draft",
+  "ownerId": "factory",
+  "systemPrompt": "Idea discovery loop. No implementation, only markdown artifacts.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "idea_slug",
+      "workspace_path"
+    ],
+    "properties": {
+      "idea_slug": {
+        "type": "string"
+      },
+      "idea_title": {
+        "type": "string"
+      },
+      "workspace_path": {
+        "type": "string"
+      },
+      "max_rounds": {
+        "type": "integer",
+        "default": 30
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "data": {
+        "title": "Start"
+      }
+    },
+    {
+      "id": "human_gate",
+      "type": "hitl",
+      "data": {
+        "title": "Human Gate — Idea Round",
+        "assignee": "human",
+        "maxIterations": 30
+      }
+    },
+    {
+      "id": "human_gate_reader",
+      "type": "node_human_gate_reader",
+      "data": {
+        "title": "Read Human Decision",
+        "args": {
+          "file": "human-gate.json",
+          "maxRounds": 30
+        }
+      }
+    },
+    {
+      "id": "decision_action",
+      "type": "decision",
+      "data": {
+        "title": "Human Action",
+        "branches": [
+          {
+            "branchId": "next",
+            "condition": "human_gate_reader.output.action == 'NEXT'",
+            "target": "researcher"
+          },
+          {
+            "branchId": "approve",
+            "condition": "human_gate_reader.output.action == 'APPROVE'",
+            "target": "finalizer"
+          },
+          {
+            "branchId": "stop",
+            "condition": "human_gate_reader.output.action == 'STOP'",
+            "target": "killer"
+          }
+        ],
+        "defaultTarget": "researcher"
+      }
+    },
+    {
+      "id": "researcher",
+      "type": "agent",
+      "data": {
+        "title": "Researcher",
+        "agentRef": "agent_idea_researcher",
+        "contextRefs": [
+          "human_gate_reader",
+          "state_updater"
+        ]
+      }
+    },
+    {
+      "id": "validator",
+      "type": "agent",
+      "data": {
+        "title": "Validator",
+        "agentRef": "agent_idea_validator",
+        "contextRefs": [
+          "human_gate_reader",
+          "state_updater",
+          "researcher"
+        ]
+      }
+    },
+    {
+      "id": "critic",
+      "type": "agent",
+      "data": {
+        "title": "Critic",
+        "agentRef": "agent_idea_critic",
+        "contextRefs": [
+          "human_gate_reader",
+          "state_updater",
+          "researcher",
+          "validator"
+        ]
+      }
+    },
+    {
+      "id": "state_updater",
+      "type": "agent",
+      "data": {
+        "title": "State Updater",
+        "agentRef": "agent_idea_state_updater",
+        "contextRefs": [
+          "human_gate_reader",
+          "researcher",
+          "validator",
+          "critic"
+        ]
+      }
+    },
+    {
+      "id": "finalizer",
+      "type": "agent",
+      "data": {
+        "title": "Finalize Idea Brief",
+        "agentRef": "agent_idea_finalizer",
+        "contextRefs": [
+          "human_gate_reader",
+          "state_updater",
+          "researcher",
+          "validator",
+          "critic"
+        ]
+      }
+    },
+    {
+      "id": "killer",
+      "type": "agent",
+      "data": {
+        "title": "Write Kill Log",
+        "agentRef": "agent_idea_killer",
+        "contextRefs": [
+          "human_gate_reader",
+          "state_updater",
+          "researcher",
+          "validator",
+          "critic"
+        ]
+      }
+    },
+    {
+      "id": "end_approved",
+      "type": "end",
+      "data": {
+        "title": "Approved"
+      }
+    },
+    {
+      "id": "end_stopped",
+      "type": "end",
+      "data": {
+        "title": "Stopped"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "start",
+      "target": "human_gate"
+    },
+    {
+      "source": "human_gate",
+      "target": "human_gate_reader"
+    },
+    {
+      "source": "human_gate_reader",
+      "target": "decision_action"
+    },
+    {
+      "source": "decision_action",
+      "target": "researcher",
+      "condition": "human_gate_reader.output.action == 'NEXT'"
+    },
+    {
+      "source": "decision_action",
+      "target": "finalizer",
+      "condition": "human_gate_reader.output.action == 'APPROVE'"
+    },
+    {
+      "source": "decision_action",
+      "target": "killer",
+      "condition": "human_gate_reader.output.action == 'STOP'"
+    },
+    {
+      "source": "researcher",
+      "target": "validator"
+    },
+    {
+      "source": "validator",
+      "target": "critic"
+    },
+    {
+      "source": "critic",
+      "target": "state_updater"
+    },
+    {
+      "source": "state_updater",
+      "target": "human_gate"
+    },
+    {
+      "source": "finalizer",
+      "target": "end_approved"
+    },
+    {
+      "source": "killer",
+      "target": "end_stopped"
+    }
+  ],
+  "agents": []
+}

@@ -18,7 +18,8 @@ public final class UtilsNodeContributor implements NodeContributor {
     public Set<String> contributedNodeIds() {
         return Set.of("node_json_validator", "node_http_request", "node_email_sender",
                 "node_file_reader", "node_file_writer", "node_database_query",
-                "node_scheduled_trigger");
+                "node_scheduled_trigger", "node_file_json", "node_human_gate_reader",
+                "node_json_extract");
     }
 
     @Override
@@ -31,5 +32,8 @@ public final class UtilsNodeContributor implements NodeContributor {
         d.registerHandler("node_file_writer", new FileWriterNode()::handle);
         d.registerHandler("node_database_query", new DatabaseQueryNode()::handle);
         d.registerHandler("node_scheduled_trigger", new ScheduledTriggerNode()::handle);
+        d.registerHandler("node_file_json", new FileJsonNode()::handle);
+        d.registerHandler("node_human_gate_reader", new HumanGateReaderNode()::handle);
+        d.registerHandler("node_json_extract", new JsonExtractNode()::handle);
     }
 }

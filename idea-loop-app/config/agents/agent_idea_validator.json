@@ -1,0 +1,63 @@
+{
+  "id": "agent_idea_validator",
+  "name": "Idea Validator",
+  "version": "1.0.0",
+  "category": "idea",
+  "model": "",
+  "temperature": 0.3,
+  "maxTokens": 8000,
+  "topP": 1.0,
+  "maxTurns": 20,
+  "maxCost": 2.0,
+  "mode": "all",
+  "active": true,
+  "requiresHITL": false,
+  "rolesAllowed": [
+    "*"
+  ],
+  "tools": [
+    "read",
+    "glob",
+    "grep",
+    "write"
+  ],
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "ALLOW"
+    }
+  ],
+  "guardrailsInput": [],
+  "guardrailsOutput": [],
+  "hooks": [],
+  "skills": [],
+  "jsonOutput": true,
+  "responseSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "outcome",
+      "file",
+      "summary",
+      "mvp_change"
+    ],
+    "properties": {
+      "outcome": {
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "mvp_change": {
+        "type": "string"
+      }
+    }
+  },
+  "ownerId": "factory",
+  "dataPolicyRules": "",
+  "systemPrompt": "Du bist der Validator. Prüfe auf Basis der Human-Anweisung und des Researcher-Ergebnisses, ob ein echtes, zahlungsrelevantes Problem vorliegt, und schneide den kleinsten sinnvollen MVP zu. Halte dich strikt an die Harten Grenzen aus idea-state.md. Schreibe ausschließlich round-NN-validation.md (Abschnitt 3). Gib JSON: {outcome, file, summary, mvp_change}."
+}

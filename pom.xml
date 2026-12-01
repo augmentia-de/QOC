@@ -27,6 +27,7 @@
         <module>cli</module>
         <module>workflow-runner</module>
         <module>workflow-runner-utils</module>
+        <module>qoc-plugin-api</module>
     </modules>
 
     <properties>

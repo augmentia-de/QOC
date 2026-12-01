@@ -37,6 +37,14 @@ if [ -f "$REPO_ROOT/deploy/.env" ]; then
     set +a
 fi
 
+# Optional: load an additional env file (e.g. an app bundle's .env)
+if [ -n "${ENV_FILE:-}" ] && [ -f "$ENV_FILE" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$ENV_FILE"
+    set +a
+fi
+
 # Rewrite host.docker.internal -> localhost for host execution
 export ENGINE_DATASOURCE_URL="${ENGINE_DATASOURCE_URL//host.docker.internal/localhost}"
 export QUARKUS_DATASOURCE_JDBC_URL="${QUARKUS_DATASOURCE_JDBC_URL//host.docker.internal/localhost}"

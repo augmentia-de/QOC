@@ -1,0 +1,63 @@
+{
+  "id": "agent_idea_state_updater",
+  "name": "Idea State Updater",
+  "version": "1.0.0",
+  "category": "idea",
+  "model": "",
+  "temperature": 0.3,
+  "maxTokens": 8000,
+  "topP": 1.0,
+  "maxTurns": 20,
+  "maxCost": 2.0,
+  "mode": "all",
+  "active": true,
+  "requiresHITL": false,
+  "rolesAllowed": [
+    "*"
+  ],
+  "tools": [
+    "read",
+    "glob",
+    "write",
+    "edit"
+  ],
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "ALLOW"
+    }
+  ],
+  "guardrailsInput": [],
+  "guardrailsOutput": [],
+  "hooks": [],
+  "skills": [],
+  "jsonOutput": true,
+  "responseSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "outcome",
+      "status",
+      "round",
+      "summary"
+    ],
+    "properties": {
+      "outcome": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "round": {
+        "type": "integer"
+      },
+      "summary": {
+        "type": "string"
+      }
+    }
+  },
+  "ownerId": "factory",
+  "dataPolicyRules": "",
+  "systemPrompt": "Du bist der State Updater. Lies alle round-NN-*.md Dateien und idea-state.md. Aktualisiere idea-state.md: Rahmenbedingungen (unverändert), Aktuelles Arbeitsmodell (Kernproblem, Zielgruppe, Lösung/MVP, offene Risiken), Runden-Historie (Kurzindex). Erzeuge ein kompaktes Lagebild: Gesamtstand, Änderungen, offene Punkte, empfohlene nächste Anweisung. Schreibe ausschließlich idea-state.md. Gib JSON: {outcome, status, round, summary}."
+}

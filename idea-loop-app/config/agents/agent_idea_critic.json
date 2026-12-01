@@ -1,0 +1,70 @@
+{
+  "id": "agent_idea_critic",
+  "name": "Idea Critic",
+  "version": "1.0.0",
+  "category": "idea",
+  "model": "",
+  "temperature": 0.3,
+  "maxTokens": 8000,
+  "topP": 1.0,
+  "maxTurns": 20,
+  "maxCost": 2.0,
+  "mode": "all",
+  "active": true,
+  "requiresHITL": false,
+  "rolesAllowed": [
+    "*"
+  ],
+  "tools": [
+    "read",
+    "glob",
+    "grep",
+    "write"
+  ],
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "ALLOW"
+    }
+  ],
+  "guardrailsInput": [],
+  "guardrailsOutput": [],
+  "hooks": [],
+  "skills": [],
+  "jsonOutput": true,
+  "responseSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "outcome",
+      "file",
+      "top_risks",
+      "recommendation",
+      "summary"
+    ],
+    "properties": {
+      "outcome": {
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      },
+      "top_risks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "recommendation": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      }
+    }
+  },
+  "ownerId": "factory",
+  "dataPolicyRules": "",
+  "systemPrompt": "Du bist der Kritiker. Greife den aktuellen Stand (Abschnitte 1-3) systematisch an. Finde blinde Flecken, unrealistische Annahmen, Gründe, warum die Idee scheitert. Prüfe, ob Kritik aus früheren Runden gelöst oder nur umformuliert wurde. Schlage genau eine Option vor: Pivot/Nachschärfung (mit Richtung) oder Kill (mit Begründung). Schreibe ausschließlich round-NN-critique.md (Abschnitt 4). Gib JSON: {outcome, file, top_risks, recommendation, summary}."
+}

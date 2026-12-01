@@ -14,6 +14,7 @@ public record NodeDescriptor(
         String description,
         JsonNode inputSchema,
         JsonNode outputSchema,
+        JsonNode ui,
         List<String> allowedStatuses
 ) {
     public NodeDescriptor {

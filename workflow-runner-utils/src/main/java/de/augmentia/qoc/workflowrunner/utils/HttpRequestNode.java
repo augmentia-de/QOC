@@ -63,6 +63,18 @@ public final class HttpRequestNode implements NodeHandler {
             structured.put("outcome", response.statusCode() < 400 ? "SUCCESS" : "HTTP_ERROR");
             structured.put("http_status", response.statusCode());
             structured.put("response_body", response.body());
+            // Best-effort JSON parse so downstream conditions/templates can read fields.
+            try {
+                Object parsed = new com.fasterxml.jackson.databind.ObjectMapper().readValue(response.body(), Object.class);
+                structured.put("response_json", parsed);
+                if (parsed instanceof Map<?, ?> m) {
+                    for (Map.Entry<?, ?> e : m.entrySet()) {
+                        if (e.getKey() != null) structured.put("response_" + e.getKey(), e.getValue());
+                    }
+                }
+            } catch (Exception ignored) {
+                structured.put("response_json", null);
+            }
             structured.put("retries_used", retries);
         } catch (Exception e) {
             structured.put("status", "ERROR");

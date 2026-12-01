@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Idea Loop — QOC App</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>Idea Loop</h1>
+      <div class="row">
+        <label>User: <input id="user" value="dev" /></label>
+        <button id="reload">Aktualisieren</button>
+        <button id="newIdea">Neue Idee</button>
+      </div>
+      <div id="ws" class="muted"></div>
+    </header>
+    <main>
+      <aside id="runs"></aside>
+      <section id="detail"></section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

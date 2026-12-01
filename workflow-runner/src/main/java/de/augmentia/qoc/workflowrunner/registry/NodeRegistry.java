@@ -50,6 +50,7 @@ public final class NodeRegistry {
                         text(n, "description"),
                         n.get("inputSchema"),
                         n.get("outputSchema"),
+                        n.get("ui"),
                         readStringList(n.get("allowedStatuses"))
                 );
                 reg.byId.put(id, desc);
@@ -82,7 +83,7 @@ public final class NodeRegistry {
     public void registerDynamic(String id, String type, String displayName, String description) {
         if (id == null || id.isBlank()) return;
         if (byId.containsKey(id)) return; // already registered
-        NodeDescriptor desc = new NodeDescriptor(id, type, displayName, description, null, null, List.of());
+        NodeDescriptor desc = new NodeDescriptor(id, type, displayName, description, null, null, null, List.of());
         byId.put(id, desc);
     }
 

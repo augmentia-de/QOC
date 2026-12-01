@@ -31,16 +31,19 @@ public class WorkflowBeans {
     @ApplicationScoped
     public WorkflowDefinitionStore workflowStore(
             @ConfigProperty(name = "engine.workflow.storage", defaultValue = "auto") String storageKind,
-            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String dir,
+            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String factoryDataDir,
+            @ConfigProperty(name = "engine.data-dir", defaultValue = "") String dataDir,
+            @ConfigProperty(name = "engine.workflow.storage-dir", defaultValue = "") String workflowStorageDir,
             @ConfigProperty(name = "engine.storage", defaultValue = "postgres") String engineStorage,
             @ConfigProperty(name = "engine.db.kind", defaultValue = "postgresql") String databaseKind) {
         String resolvedKind = WorkflowStoreFactory.resolve(storageKind, engineStorage, databaseKind);
         DataSource resolved = ("sqlite".equals(resolvedKind) || "postgres".equals(resolvedKind))
                 ? (dataSource.isResolvable() ? dataSource.get() : null)
                 : null;
+        String dir = resolveStorageDir(workflowStorageDir, dataDir, factoryDataDir);
         WorkflowDefinitionStore store = WorkflowStoreFactory.create(
                 resolvedKind, engineStorage, databaseKind, dir, resolved);
-        LOG.infof("Workflow specification storage: %s", store.getClass().getSimpleName());
+        LOG.infof("Workflow specification storage: %s (dir=%s)", store.getClass().getSimpleName(), dir);
         return store;
     }
 
@@ -48,13 +51,16 @@ public class WorkflowBeans {
     @ApplicationScoped
     public AgentStorePort agentStore(
             @ConfigProperty(name = "engine.workflow.storage", defaultValue = "auto") String storageKind,
-            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String dir,
+            @ConfigProperty(name = "engine.factory.data-dir", defaultValue = "./qoc-config") String factoryDataDir,
+            @ConfigProperty(name = "engine.data-dir", defaultValue = "") String dataDir,
+            @ConfigProperty(name = "engine.agent.storage-dir", defaultValue = "") String agentStorageDir,
             @ConfigProperty(name = "engine.storage", defaultValue = "postgres") String engineStorage,
             @ConfigProperty(name = "engine.db.kind", defaultValue = "postgresql") String databaseKind) {
         String resolvedKind = AgentStoreFactory.resolve(storageKind, engineStorage, databaseKind);
         DataSource resolved = ("sqlite".equals(resolvedKind) || "postgres".equals(resolvedKind))
                 ? (dataSource.isResolvable() ? dataSource.get() : null)
                 : null;
+        String dir = resolveStorageDir(agentStorageDir, dataDir, factoryDataDir);
         AgentStorePort store = AgentStoreFactory.create(
                 resolvedKind, engineStorage, databaseKind, dir, resolved);
         if (store.get("build") == null) {
@@ -67,7 +73,13 @@ public class WorkflowBeans {
                     "all", empty, 10, 1.0, false, java.util.List.of(), "");
             store.save("build", a);
         }
-        LOG.infof("Agent store (%s): %s", store.getClass().getSimpleName(), store.list().size());
+        LOG.infof("Agent store (%s): %s (dir=%s)", store.getClass().getSimpleName(), store.list().size(), dir);
         return store;
+    }
+
+    private static String resolveStorageDir(String specific, String dataDir, String factoryDataDir) {
+        if (specific != null && !specific.isBlank()) return specific.trim();
+        if (dataDir != null && !dataDir.isBlank()) return dataDir.trim();
+        return (factoryDataDir == null || factoryDataDir.isBlank()) ? "./qoc-config" : factoryDataDir.trim();
     }
 }

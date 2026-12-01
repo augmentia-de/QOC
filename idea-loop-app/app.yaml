@@ -1,0 +1,22 @@
+apiVersion: qoc.app/v1
+id: idea-loop
+version: 1.0.0
+name: Idea Loop
+description: Iterative Ideenentwicklung (Human -> Researcher -> Validator -> Critic) mit Markdown/Mermaid-Artefakten.
+engine: ">=1.0.0 <2.0.0"
+pluginApi: "qoc.plugin/v1"
+
+paths:
+  config: config
+  data: data
+  workspace: workspace
+  ui: ui
+
+plugins: []
+
+limits:
+  maxRounds: 30
+  nodeMaxRepetitions: 60
+  maxSteps: 1000
+
+skills: []

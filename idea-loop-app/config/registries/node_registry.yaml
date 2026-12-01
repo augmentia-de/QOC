@@ -1,0 +1,269 @@
+# Node Registry — Java Software Factory (QOC)
+# Canonical node IDs with alias resolution.
+
+nodes:
+  # --- Intake, Kontext & Analyse ---
+  - id: node_policy_intake_validator
+    type: deterministic
+    displayName: Policy Intake Validator
+    description: Syntaktische und richtlinienbasierte Prüfung eingehender Aufträge.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE, POLICY_REJECTED, AWAITING_INPUT]
+  - id: node_spec_completeness_and_slicer
+    type: deterministic
+    displayName: Spec Completeness & Slicer
+    description: Prüft Vollständigkeit der Service-Spezifikation und zerlegt sie in Inkremente.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE, AWAITING_INPUT]
+  - id: node_shared_asset_discovery
+    type: deterministic
+    displayName: Shared Asset Discovery
+    description: Ermittelt Konzern-DTOs, Security-Starter, Event-Schemas und Maven/Gradle-Dependencies.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE]
+  - id: node_project_context_writer
+    type: deterministic
+    displayName: Project Context Writer (AGENTS.md)
+    description: Generiert AGENTS.md aus Spec und Job-Descriptor (Managed-Block, spec_hash).
+    allowedStatuses: [WRITTEN, INVALID]
+  - id: node_lst_and_dependency_analyzer
+    type: deterministic
+    displayName: LST & Dependency Analyzer
+    description: Aufbau des Lossless Semantic Trees und Impact-Analyse.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE]
+  - id: node_test_integrity_snapshot
+    type: deterministic
+    displayName: Test Integrity Snapshot
+    description: Manipulationssichere Baseline aller Tests vor dem ersten Eingriff.
+    allowedStatuses: [SUCCESS]
+
+  # --- Transformation & Scaffolding ---
+  - id: node_openrewrite_executor
+    type: deterministic
+    displayName: OpenRewrite Executor
+    description: Deterministische Massen- und Standard-Transformationen auf AST/LST-Ebene.
+    allowedStatuses: [SUCCESS_WITH_CHANGES, SUCCESS_NO_CHANGES, RETRYABLE_FAILURE]
+  - id: node_deterministic_scaffolder
+    type: deterministic
+    displayName: Deterministic Scaffolder
+    description: Erzeugt standardisierte Projekt-/Modul-/Verzeichnisstrukturen.
+    allowedStatuses: [SUCCESS_WITH_CHANGES, RETRYABLE_FAILURE]
+  - id: node_patch_applier
+    type: deterministic
+    displayName: Patch Applier
+    description: Kontrollierte Anwendung und syntaktische Vorprüfung von Code-Diffs.
+    allowedStatuses: [SUCCESS_WITH_CHANGES, POLICY_REJECTED, RETRYABLE_FAILURE]
+
+  # --- Verifikations- & Quality-Gate-Nodes (6-Stufen-Kaskade) ---
+  - id: node_gate_test_integrity
+    type: deterministic
+    displayName: Gate 1 - Test Integrity
+    description: Verhindert Test-Manipulation (Reward Hacking) und Coverage-Einbruch.
+    allowedStatuses: [SUCCESS, NON_RETRYABLE_FAILURE, RETRYABLE_FAILURE]
+  - id: node_gate_compile_and_unit
+    type: deterministic
+    displayName: Gate 2 - Compile & Unit
+    description: Kompilierbarkeit und isolierte Unit-/Slice-Tests.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, TIMEOUT]
+  - id: node_gate_persistence_and_integration
+    type: deterministic
+    displayName: Gate 3 - Persistence & Integration
+    description: DB-Migrationen, Transaktionsgrenzen, N+1-Erkennung.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, AWAITING_APPROVAL]
+  - id: node_gate_contract_compatibility
+    type: deterministic
+    displayName: Gate 4 - Contract Compatibility
+    description: Breaking-Change-Detection an REST/gRPC/Event/Serialisierungs-Schnittstellen.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_gate_architecture_and_quality
+    type: deterministic
+    displayName: Gate 5 - Architecture & Quality
+    description: ArchUnit, Clone-Detection, Smell-Delta.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_gate_security_supply_chain
+    type: deterministic
+    displayName: Gate 6 - Security & Supply Chain
+    description: SAST, SCA/CVE, Secrets, Lizenzen.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, POLICY_REJECTED]
+
+  # --- Recovery ---
+  - id: node_recovery_applier
+    type: deterministic
+    displayName: Recovery Applier
+    description: Wendet einen Recovery-Plan auf den Workflow-State an (Re-Scope, Counter).
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+
+  # --- Governance, Freigabe & Delivery ---
+  - id: node_gate_triage
+    type: deterministic
+    displayName: Gate Failure Triage
+    description: Klassifiziert Gate-Fehler (CODE_DEFECT, GATE_CONFIG, ENVIRONMENT, FLAKY, POLICY).
+    allowedStatuses: [CODE_DEFECT, GATE_CONFIG, ENVIRONMENT, FLAKY, POLICY]
+  - id: node_policy_risk_classifier
+    type: deterministic
+    displayName: Policy Risk Classifier
+    description: Deterministische Risikobewertung und Reviewer-Zuweisung.
+    allowedStatuses: [SUCCESS]
+  - id: node_audit_logger_and_pr_creator
+    type: deterministic
+    displayName: Audit Logger & PR Creator
+    description: Revisionssichere Protokollierung und PR-Erstellung.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_telemetry_collector
+    type: deterministic
+    displayName: Telemetry Collector
+    description: Erfassung technischer und betriebswirtschaftlicher Kennzahlen.
+    allowedStatuses: [SUCCESS]
+
+
+  # --- Contract Validation & Increment Dispatch ---
+  - id: node_contract_validator
+    type: deterministic
+    displayName: Contract Validator
+    description: Deterministische Syntax- und Kompilier-Prüfung von OpenAPI/Avro/SQL-Verträgen.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, NON_RETRYABLE_FAILURE]
+  - id: node_increment_dispatcher
+    type: deterministic
+    displayName: Increment Dispatcher
+    description: Deterministische Auswahl des nächsten PLANNED-Inkrements basierend auf depends_on.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+
+
+  # --- General-Purpose Utility Nodes (workflow-runner-utils) ---
+  - id: node_json_validator
+    type: deterministic
+    displayName: JSON Validator
+    description: Validates JSON against a JSON Schema
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_http_request
+    type: deterministic
+    displayName: HTTP Request
+    description: HTTP GET/POST/PUT/DELETE with retry and timeout
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, TIMEOUT]
+  - id: node_email_sender
+    type: deterministic
+    displayName: Email Sender
+    description: SMTP email sending with templates
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_file_reader
+    type: deterministic
+    displayName: File Reader
+    description: Read file contents (local or cloud)
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_file_writer
+    type: deterministic
+    displayName: File Writer
+    description: Write file contents (local or cloud)
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_database_query
+    type: deterministic
+    displayName: Database Query
+    description: Execute SQL queries (SELECT/INSERT/UPDATE)
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+  - id: node_scheduled_trigger
+    type: deterministic
+    displayName: Scheduled Trigger
+    description: Time-based trigger for starting workflows (cron, interval, delay, one-time)
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE, AWAITING_INPUT]
+
+  # --- App/Plugin extension nodes (P0) ---
+  - id: node_file_json
+    type: deterministic
+    displayName: File JSON Reader
+    description: Reads a JSON file from the workspace and exposes its parsed content as node output.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+    inputSchema:
+      type: object
+      properties:
+        path: { type: string }
+        file: { type: string }
+        encoding: { type: string, default: "UTF-8" }
+    outputSchema:
+      type: object
+      properties:
+        status: { type: string }
+        content: { type: object }
+    ui:
+      icon: file
+      ports: { in: true, out: true, error: true }
+      fields:
+        - { name: path, label: Path, type: text, placeholder: "human-gate.json" }
+        - { name: encoding, label: Encoding, type: text, placeholder: "UTF-8" }
+
+  - id: node_json_extract
+    type: deterministic
+    displayName: JSON Extractor
+    description: Extracts a dotted JSON path from a file or inline data into the node output and optionally into workflow state.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+    inputSchema:
+      type: object
+      properties:
+        file: { type: string }
+        data: { type: string }
+        jsonPath: { type: string }
+        outputKey: { type: string, default: "value" }
+        stateKey: { type: string }
+    outputSchema:
+      type: object
+      properties:
+        status: { type: string }
+        value: { }
+    ui:
+      icon: extract
+      ports: { in: true, out: true, error: true }
+      fields:
+        - { name: file, label: File, type: text }
+        - { name: data, label: Data (JSON), type: textarea }
+        - { name: jsonPath, label: JSON Path, type: text, placeholder: "action" }
+        - { name: outputKey, label: Output Key, type: text, default: "value" }
+        - { name: stateKey, label: State Key, type: text }
+
+  - id: node_human_gate_reader
+    type: deterministic
+    displayName: Human Gate Reader
+    description: Reads human-gate.json, validates the action (NEXT/APPROVE/STOP), enforces maxRounds, materialises round-NN.md and exposes action/round/instruction as output and state.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+    inputSchema:
+      type: object
+      properties:
+        file: { type: string, default: "human-gate.json" }
+        maxRounds: { type: integer, minimum: 1, default: 30 }
+    outputSchema:
+      type: object
+      properties:
+        status: { type: string }
+        action: { type: string, enum: [NEXT, APPROVE, STOP] }
+        round: { type: integer }
+        instruction: { type: string }
+        round_file: { type: string }
+    ui:
+      icon: gate
+      ports: { in: true, out: true, error: true }
+      fields:
+        - { name: file, label: File, type: text, default: "human-gate.json" }
+        - { name: maxRounds, label: Max Rounds, type: number, min: 1, default: 30 }
+
+aliases:
+  # Kurznamen (ohne Prefix) auf kanonische IDs
+  policy_intake_validator: node_policy_intake_validator
+  spec_completeness_and_slicer: node_spec_completeness_and_slicer
+  shared_asset_discovery: node_shared_asset_discovery
+  project_context_writer: node_project_context_writer
+  lst_and_dependency_analyzer: node_lst_and_dependency_analyzer
+  test_integrity_snapshot: node_test_integrity_snapshot
+  openrewrite_executor: node_openrewrite_executor
+  contract_validator: node_contract_validator
+  increment_dispatcher: node_increment_dispatcher
+  deterministic_scaffolder: node_deterministic_scaffolder
+  patch_applier: node_patch_applier
+  gate_test_integrity: node_gate_test_integrity
+  gate_compile_and_unit: node_gate_compile_and_unit
+  gate_persistence_and_integration: node_gate_persistence_and_integration
+  gate_contract_compatibility: node_gate_contract_compatibility
+  gate_architecture_and_quality: node_gate_architecture_and_quality
+  gate_security_supply_chain: node_gate_security_supply_chain
+  policy_risk_classifier: node_policy_risk_classifier
+  audit_logger_and_pr_creator: node_audit_logger_and_pr_creator
+  telemetry_collector: node_telemetry_collector
+  recovery_applier: node_recovery_applier
+gate_triage: node_gate_triage
+file_json: node_file_json
+json_extract: node_json_extract
+human_gate_reader: node_human_gate_reader
