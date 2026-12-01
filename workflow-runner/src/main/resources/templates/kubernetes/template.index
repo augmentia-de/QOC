@@ -1,0 +1,3 @@
+deployment.yaml.tmpl
+service.yaml.tmpl
+hpa.yaml.tmpl
