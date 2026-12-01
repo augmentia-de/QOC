@@ -323,13 +323,15 @@ public class WorkflowResource {
     @POST
     @Path("/workflows/runs/{runId}/resume")
     @Consumes(MediaType.WILDCARD)
-    public Response resumeRun(@PathParam("runId") String runId) {
+    public Response resumeRun(@PathParam("runId") String runId, Map<String, Object> request) {
         if (accessGuard != null) {
             Response denied = accessGuard.requireAccess(runId);
             if (denied != null) return denied;
         }
         try {
-            WorkflowExecution execution = executor().resume(runId);
+            String decision = request == null ? null : (String) request.get("decision");
+            String feedback = request == null ? null : (String) request.get("feedback");
+            WorkflowExecution execution = executor().resume(runId, decision, feedback);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
             body.put("valid", true);

@@ -522,18 +522,104 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        // HITL pause (SDW-08): suspend the run pending human approval.
-        // The approval id is derived from the run/session and node so replay
-        // and resume converge on the same decision record. It must not depend
-        // on object identity, which is not stable across JVM restarts.
+        // HITL (SDW-08): suspend the run pending human approval, or resume
+        // with a stored decision (approve / rework / rejected).
         String runKey = (cacheKey == null || cacheKey.isBlank()) ? "" : cacheKey;
         String approvalId = "hitl:" + (ctx.getCurrentNodeId() == null ? node.id() : ctx.getCurrentNodeId())
                 + ":" + runKey;
-        Map<String, Object> state = Map.of(
-                "approval", "pending",
-                "node", node.id(),
-                "title", node.data() != null && node.data().title() != null
-                        ? node.data().title() : node.id());
+
+        // Check if a decision was stored (resume path).
+        Object decisionObj = ctx.getState("hitl_decision");
+        String decision = decisionObj == null ? "" : String.valueOf(decisionObj).trim().toLowerCase();
+        Object feedbackObj = ctx.getState("hitl_feedback");
+        String feedback = feedbackObj == null ? "" : String.valueOf(feedbackObj).trim();
+
+        if ("approve".equals(decision) || "approved".equals(decision)) {
+            // Approved: continue to next node.
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("approval", "approved");
+            state.put("node", node.id());
+            state.put("hitl_decision", "approved");
+            state.put("hitl_feedback", feedback);
+            ctx.setNodeOutput(node.id(), state);
+            return new NodeResult("approved", state);
+        }
+
+        if ("rework".equals(decision)) {
+            // Rework: jump back to rework target (stored in node data or state).
+            String reworkTarget = "";
+            if (node.data() != null) {
+                // Check node data for reworkTarget
+                Object rt = null;
+                try { rt = node.data().getClass().getMethod("reworkTarget").invoke(node.data()); } catch (Exception ignored) {}
+                if (rt != null) reworkTarget = String.valueOf(rt);
+            }
+            if (reworkTarget.isBlank()) reworkTarget = String.valueOf(ctx.getState("rework_target") == null ? "" : ctx.getState("rework_target"));
+            // Track iteration count.
+            int reworkCount = 0;
+            Object rc = ctx.getState("rework_count");
+            if (rc instanceof Number n) reworkCount = n.intValue();
+            reworkCount++;
+            ctx.setState("rework_count", reworkCount);
+            // Check max reworks.
+            int maxReworks = 3;
+            Object mr = node.data() != null ? null : null;
+            if (node.data() != null) {
+                try {
+                    Object mv = node.data().getClass().getMethod("maxIterations").invoke(node.data());
+                    if (mv instanceof Number n) maxReworks = n.intValue();
+                } catch (Exception ignored) {}
+            }
+            if (reworkCount > maxReworks) {
+                // Force approve if too many reworks.
+                Map<String, Object> state = new LinkedHashMap<>();
+                state.put("approval", "approved");
+                state.put("node", node.id());
+                state.put("hitl_decision", "approved");
+                state.put("hitl_feedback", "Max reworks (" + maxReworks + ") exceeded, forced approve");
+                state.put("rework_count", reworkCount);
+                ctx.setNodeOutput(node.id(), state);
+                return new NodeResult("approved", state);
+            }
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("approval", "rework");
+            state.put("node", node.id());
+            state.put("hitl_decision", "rework");
+            state.put("hitl_feedback", feedback);
+            state.put("rework_target", reworkTarget);
+            state.put("rework_count", reworkCount);
+            ctx.setNodeOutput(node.id(), state);
+            // Signal rework by setting status in context for edge condition evaluation.
+            ctx.setState("status", "rework");
+            return new NodeResult("rework", state);
+        }
+
+        if ("rejected".equals(decision)) {
+            // Rejected: end the run, trigger spec rework.
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("approval", "rejected");
+            state.put("node", node.id());
+            state.put("hitl_decision", "rejected");
+            state.put("hitl_feedback", feedback);
+            state.put("spec_rework_required", true);
+            state.put("rejection_feedback", feedback);
+            ctx.setNodeOutput(node.id(), state);
+            ctx.setState("status", "rejected");
+            ctx.setState("spec_rework_required", true);
+            ctx.setState("rejection_feedback", feedback);
+            return new NodeResult("rejected", state, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE,
+                    null, "HITL_REJECTED");
+        }
+
+        // No decision stored: pause for human approval.
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("approval", "pending");
+        state.put("node", node.id());
+        state.put("title", node.data() != null && node.data().title() != null
+                ? node.data().title() : node.id());
         ctx.setNodeOutput(node.id(), state);
         return NodeResult.paused(approvalId, state);
     }

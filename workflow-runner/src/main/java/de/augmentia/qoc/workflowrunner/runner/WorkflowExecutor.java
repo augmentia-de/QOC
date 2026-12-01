@@ -223,6 +223,15 @@ public class WorkflowExecutor {
      * Resumes an unfinished run from the last durable node completion.
      */
     public WorkflowExecution resume(String runId) {
+        return resume(runId, null, null);
+    }
+
+    /**
+     * Resumes an unfinished run with an optional HITL decision.
+     * @param hitlDecision "approve", "rework", or "rejected" (null = auto-resume)
+     * @param hitlFeedback Human feedback text for rework/rejected
+     */
+    public WorkflowExecution resume(String runId, String hitlDecision, String hitlFeedback) {
         SessionId session;
         try {
             session = SessionId.parse(runId);
@@ -248,6 +257,13 @@ public class WorkflowExecutor {
         WorkflowContext ctx = new WorkflowContext();
         ctx.restore(snapshot.nodeOutputs(), snapshot.workflowState(), snapshot.currentNodeId(),
                 snapshot.input());
+        // Store HITL decision in context for the HITL node to read.
+        if (hitlDecision != null && !hitlDecision.isBlank()) {
+            ctx.setState("hitl_decision", hitlDecision);
+            if (hitlFeedback != null) {
+                ctx.setState("hitl_feedback", hitlFeedback);
+            }
+        }
 
         // A crashed process leaves a claim behind. It is released here because
         // the journal proved that no coordinator is active for this session.
