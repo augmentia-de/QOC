@@ -37,8 +37,17 @@ public final class ScheduledTriggerNode implements NodeHandler {
         // Mutable schedule variables (defaults from opts)
         String cron = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "cron", "schedule"), "");
         String at = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "at", "datetime", "trigger_at"), "");
-        int intervalSeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "interval_seconds", "interval"), "0"));
-        int delaySeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), "0"));
+        int intervalSeconds = Math.max(0, Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "interval_seconds", "interval"), "0")));
+        int delaySeconds = Math.max(0, Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), "0")));
+        // timezone (optional; defaults to system default)
+        String tzOpt = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "timezone", "tz", "zone"), "");
+        ZoneId zone;
+        try {
+            zone = tzOpt.isBlank() ? ZoneId.systemDefault() : ZoneId.of(tzOpt);
+        } catch (Exception e) {
+            zone = ZoneId.systemDefault();
+            structured.put("timezone_error", e.getMessage());
+        }
         boolean recurring = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "recurring"), "false"));
 
         // Support input as text or file path
@@ -83,17 +92,30 @@ public final class ScheduledTriggerNode implements NodeHandler {
         delaySeconds = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "delay_seconds", "delay"), String.valueOf(delaySeconds)));
         recurring = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "recurring"), String.valueOf(recurring)));
 
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
+        ZonedDateTime now = ZonedDateTime.now(zone);
         structured.put("current_time", now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
-        structured.put("timezone", ZoneId.systemDefault().getId());
+        structured.put("timezone", zone.getId());
 
         boolean triggered = false;
         String triggerReason = "";
 
         if (!at.isBlank()) {
             // One-time trigger at specific datetime
-            ZonedDateTime triggerTime = ZonedDateTime.parse(at);
-            if (now.isAfter(triggerTime) || now.isEqual(triggerTime)) {
+            ZonedDateTime triggerTime;
+            try {
+                triggerTime = ZonedDateTime.parse(at);
+            } catch (Exception e) {
+                try {
+                    triggerTime = LocalDateTime.parse(at).atZone(zone);
+                } catch (Exception e2) {
+                    structured.put("at_error", e2.getMessage());
+                    triggerTime = null;
+                }
+            }
+            if (triggerTime == null) {
+                triggered = false;
+                triggerReason = "Invalid 'at' datetime: " + at;
+            } else if (now.isAfter(triggerTime) || now.isEqual(triggerTime)) {
                 triggered = true;
                 triggerReason = "Scheduled time reached: " + at;
             } else {
@@ -150,9 +172,14 @@ public final class ScheduledTriggerNode implements NodeHandler {
         } else if (!cron.isBlank()) {
             // Simple cron-like: check if current time matches
             // Format: "minute hour day-of-month month day-of-week"
-            // Simplified: check minute and hour
-            triggered = matchesCron(cron, now);
-            triggerReason = triggered ? "Cron schedule matched" : "Cron schedule not matched";
+            try {
+                triggered = matchesCron(cron, now);
+                triggerReason = triggered ? "Cron schedule matched" : "Cron schedule not matched";
+            } catch (Exception e) {
+                triggered = false;
+                triggerReason = "Invalid cron expression: " + e.getMessage();
+                structured.put("cron_error", e.getMessage());
+            }
         } else {
             // No schedule specified — trigger immediately
             triggered = true;

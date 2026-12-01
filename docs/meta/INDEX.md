@@ -15,6 +15,7 @@
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |
 | understand or extend saga/undo | `plans/done/saga-undo-tools.md` -> `plans/active/saga-orchestration.md` |
 | understand or extend workflows | `engineering/workflow.md` -> `workflow-runner/` |
+| schedule a workflow (cron/interval) | `guides/scheduled-trigger.md` |
 | understand RBAC / OIDC | `engineering/Workflow-OIDC.md` |
 | understand structured output | `engineering/core.md` |
 | integrate MCP servers/tools in the UI | `engineering/MCP-UI-Integration.md` |
