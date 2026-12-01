@@ -1,18 +1,18 @@
-# Prompt: Erstellung einer Service-Spezifikation (Factory-Format)
+# Prompt: Create a Service Specification (Factory Format)
 
-Verwende diesen Prompt, um eine neue Service-Spezifikation im Format der Java Enterprise Software Factory zu erstellen. Das Ergebnis wird als `docs/specs/<service-name>.md` im Workspace abgelegt und vom `agent_contract_designer` sowie `node_spec_completeness_and_slicer` konsumiert.
+Use this prompt to create a new service specification in the Java Enterprise Software Factory format. The result is stored as `docs/specs/<service-name>.md` in the workspace and consumed by `agent_contract_designer` and `node_spec_completeness_and_slicer`.
 
 ---
 
 ## Prompt
 
 ```
-Du bist ein Enterprise-Architekt. Erstelle eine vollständige Service-Spezifikation
-für einen neuen Greenfield-Service im Format der Java Software Factory.
+You are an enterprise architect. Create a complete service specification
+for a new greenfield service in the Java Software Factory format.
 
-## Ausgabeformat (Markdown)
+## Output format (Markdown)
 
-Die Spezifikation MUSS folgende Struktur haben:
+The specification MUST have the following structure:
 
 # Service Specification — <Service Name>
 
@@ -28,77 +28,77 @@ Die Spezifikation MUSS folgende Struktur haben:
 ---
 
 ## 1. Purpose
-2-4 Sätze: Was macht der Service, was ist er System of Record für, was speichert er NICHT.
+2-4 sentences: What the service does, what it is the system of record for, what it does NOT store.
 
 ## 2. Scope
 ### In scope
-- Aufzählung der Kernoperationen (Use Cases UC-01..UC-n).
+- List of core operations (Use Cases UC-01..UC-n).
 ### Out of scope
-- Was explizit nicht enthalten ist.
+- What is explicitly not included.
 
 ## 3. Domain Model
-- Entitäten, Value Objects, State Machines (mit Zustandsübergängen).
-- Invarianten und Validierungsregeln.
+- Entities, Value Objects, State Machines (with state transitions).
+- Invariants and validation rules.
 
 ## 4. API (REST)
-- Endpunkte: Methode, Pfad, Request/Response-Schema, Status-Codes.
-- Idempotenz-Strategie (Header, Scope, Retention).
-- Fehlermodell (RFC 7807 ProblemDetail, ErrorCode-Enum).
+- Endpoints: method, path, request/response schema, status codes.
+- Idempotency strategy (header, scope, retention).
+- Error model (RFC 7807 ProblemDetail, ErrorCode enum).
 
 ## 5. Events (Kafka/Avro)
-- Event-Namen, Felder (eventId UUID, occurredAt ISO-8601, aggregateId, schemaVersion).
-- Backward-Compatibility-Anforderung (BACKWARD_TRANSITIVE).
+- Event names, fields (eventId UUID, occurredAt ISO-8601, aggregateId, schemaVersion).
+- Backward-compatibility requirement (BACKWARD_TRANSITIVE).
 
 ## 6. Persistence
-- Tabellen, Spalten, PKs, Indizes, Constraints.
-- Flyway-Migrationsskript-Referenz (V1, V2, ...).
-- Transactional Outbox (falls async Events).
+- Tables, columns, PKs, indexes, constraints.
+- Flyway migration script reference (V1, V2, ...).
+- Transactional Outbox (if async events).
 
 ## 7. Non-Functional Requirements
-- Performance (z. B. max Queries pro REST-Call).
-- Security (Auth, Autorisierung, PII).
-- Observability (Metriken, Tracing, Logging).
+- Performance (e.g., max queries per REST call).
+- Security (Auth, authorization, PII).
+- Observability (metrics, tracing, logging).
 
 ## 8. Acceptance Criteria
-- UC-01..UC-n mit Given/When/Then.
+- UC-01..UC-n with Given/When/Then.
 
 ---
 
-## Regeln für die Generierung
+## Rules for generation
 
-1. **Konkrete Endpunkte**: Verwende `/api/v1/...` Pfade, nicht Platzhalter.
-2. **Konkrete Tabellen**: Nenne Tabellennamen, Spalten, Typen.
-3. **State Machine**: Definiere Zustände und Übergänge explizit (z. B. AUTHORIZED → CAPTURED | VOIDED).
-4. **Idempotenz**: Definiere Header, Scope (z. B. per-merchant) und Retention.
-5. **Outbox**: Falls Kafka-Events, Outbox-Tabelle in V1-Migration.
-6. **Keine Implementierungsdetails**: Kein Java-Code, keine Klassen, keine Methoden.
-7. **Use Case IDs**: UC-01, UC-02, ... für Traceability.
-8. **Inkrement-Plan**: Am Ende eine Tabelle mit Inkrementen (INC-01..), Abhängigkeiten (depends_on), Layer-Focus.
+1. **Concrete endpoints**: Use `/api/v1/...` paths, not placeholders.
+2. **Concrete tables**: Name table names, columns, types.
+3. **State machine**: Define states and transitions explicitly (e.g., AUTHORIZED → CAPTURED | VOIDED).
+4. **Idempotency**: Define header, scope (e.g., per-merchant), and retention.
+5. **Outbox**: If Kafka events, Outbox table in V1 migration.
+6. **No implementation details**: No Java code, no classes, no methods.
+7. **Use Case IDs**: UC-01, UC-02, ... for traceability.
+8. **Increment plan**: At the end, a table with increments (INC-01..), dependencies (depends_on), layer focus.
 
-## Beispiel-Referenz
+## Example reference
 
-Orientiere dich an der bestehenden Spezifikation:
+Orient yourself on the existing specification:
 `docs/specs/payment-authorization-service.md`
 
-## Ausgabe
+## Output
 
-Schreibe die vollständige Spezifikation als Markdown-Datei nach:
+Write the complete specification as a Markdown file to:
 `docs/specs/<service-name-kebab-case>.md`
 
-Nutze die oben definierte Struktur. Fülle alle Abschnitte mit konkreten,
-maschinenlesbaren Werten (keine Platzhalter wie "TODO" oder "...").
+Use the structure defined above. Fill all sections with concrete,
+machine-readable values (no placeholders like "TODO" or "...").
 ```
 
 ---
 
-## Verwendung
+## Usage
 
-1. Kopiere den Prompt oben.
-2. Ersetze `<Service Name>`, `<Team>`, etc. durch die gewünschten Werte.
-3. Sende den Prompt an ein LLM (z. B. `deepseek-v4.1-flash`).
-4. Speichere die Ausgabe als `docs/specs/<service-name>.md` im Workspace.
-5. Führe `wf_greenfield_01_intake` mit dem Service-Spec-Ref aus, um den Workflow zu starten.
+1. Copy the prompt above.
+2. Replace `<Service Name>`, `<Team>`, etc. with the desired values.
+3. Send the prompt to an LLM (e.g., `deepseek-v4.1-flash`).
+4. Save the output as `docs/specs/<service-name>.md` in the workspace.
+5. Run `wf_greenfield_01_intake` with the service spec ref to start the workflow.
 
-## Referenz-Spec
+## Reference Spec
 
-Die bestehende Spezifikation `docs/specs/payment-authorization-service.md` dient als Vorlage und Referenz für Format und Detailtiefe.
+The existing specification `docs/specs/payment-authorization-service.md` serves as a template and reference for format and depth of detail.

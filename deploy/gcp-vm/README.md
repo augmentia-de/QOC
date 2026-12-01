@@ -1,45 +1,44 @@
 # GCP VM Deployment
 
-Dieser Ordner bündelt die Konfiguration und Runbooks für den Betrieb von QOC
-auf einer GCP-VM (native Binary, systemd, nginx, Auth0/OIDC).
+This folder bundles the configuration and runbooks for operating QOC on a
+GCP VM (native binary, systemd, nginx, Auth0/OIDC).
 
-## Dateien
+## Files
 
-| Datei | Zweck |
+| File | Purpose |
 |---|---|
-| `vm.md` | Vollständiges VM-Runbook (Build, systemd, nginx, Verifikation, Rollback) |
-| `gcp-auth0.sh` | Richtet Auth0/OIDC-Werte ein, schreibt `/etc/qoc/env` und `/etc/qoc/ui-config.js`, ruft `gcp-ssl.sh` auf |
-| `gcp-auth0.env.example` | Vorlage für `gcp-auth0.env` (gitignored) |
-| `gcp-ssl.sh` | DNS-/TLS-/nginx-Setup (Certbot, Reverse Proxy, Basic/OIDC-Modus) |
-| `nginx.conf` | Beispiel für einen nginx-Reverse-Proxy mit `X-QOC-User` |
-| `qoc-native.service` | systemd-Unit für die native Binary |
-| `qoc.service` | systemd-Unit für das JVM-Fat-Jar (Legacy) |
-| `qoc-prepare.sh` | Legt Daten-/Workspace-Verzeichnisse an und setzt Ownership |
-| `gcp-sandbox-setup.sh` | Einmaliges Setup der Shell-Sandbox (bubblewrap) auf der VM |
+| `vm.md` | Complete VM runbook (build, systemd, nginx, verification, rollback) |
+| `gcp-auth0.sh` | Sets up Auth0/OIDC values, writes `/etc/qoc/env` and `/etc/qoc/ui-config.js`, calls `gcp-ssl.sh` |
+| `gcp-auth0.env.example` | Template for `gcp-auth0.env` (gitignored) |
+| `gcp-ssl.sh` | DNS/TLS/nginx setup (Certbot, reverse proxy, Basic/OIDC mode) |
+| `nginx.conf` | Example nginx reverse proxy with `X-QOC-User` |
+| `qoc-native.service` | systemd unit for the native binary |
+| `qoc.service` | systemd unit for the JVM fat-jar (legacy) |
+| `qoc-prepare.sh` | Creates data/workspace directories and sets ownership |
+| `gcp-sandbox-setup.sh` | One-time shell sandbox setup (bubblewrap) on the VM |
 
-## Reihenfolge
+## Order
 
 ```bash
 cd qoc
 
-# 1. Auth0-Konfiguration vorbereiten
+# 1. Prepare Auth0 configuration
 cp deploy/gcp-vm/gcp-auth0.env.example deploy/gcp-vm/gcp-auth0.env
-# Werte in deploy/gcp-vm/gcp-auth0.env anpassen
+# Adjust values in deploy/gcp-vm/gcp-auth0.env
 
 set -a; . deploy/gcp-vm/gcp-auth0.env; set +a
 ./deploy/gcp-vm/gcp-auth0.sh check
 ./deploy/gcp-vm/gcp-auth0.sh apply
 ```
 
-Das vollständige Vorgehen inklusive Binary-Build, systemd-Installation,
-Verifikation und Rollback steht in `vm.md`.
+The complete procedure including binary build, systemd installation,
+verification, and rollback is in `vm.md`.
 
-## Hinweise
+## Notes
 
-- `deploy/gcp-vm/gcp-auth0.env` und `deploy/gcp-vm/gcp-ssl.sh` sind
-  gitignored (lokale Zugangsdaten bzw. umgebungsspezifisches TLS-Setup).
-- `vm.md` ist als Runbook versioniert; lokale Anpassungen sollten klar
-  markiert werden.
-- Die Skripte verwenden `SCRIPT_DIR`, können also aus diesem Ordner heraus
-  aufgerufen werden.
-- Allgemeine Docker-/Image-Builds liegen weiterhin direkt unter `deploy/`.
+- `deploy/gcp-vm/gcp-auth0.env` and `deploy/gcp-vm/gcp-ssl.sh` are
+  gitignored (local credentials or environment-specific TLS setup).
+- `vm.md` is versioned as a runbook; local adjustments should be clearly
+  marked.
+- The scripts use `SCRIPT_DIR`, so they can be called from this folder.
+- General Docker/image builds remain directly under `deploy/`.

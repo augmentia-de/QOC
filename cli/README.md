@@ -9,7 +9,7 @@ cd qoc
 mvn -pl cli -am package -DskipTests
 ```
 
-Erzeugt `cli/target/qoc-cli-1.0.0-SNAPSHOT.jar` (shaded, ~3.7 MB) mit Main-Class `de.augmentia.qoc.cli.QocCli`.
+Produces `cli/target/qoc-cli-1.0.0-SNAPSHOT.jar` (shaded, ~3.7 MB) with Main-Class `de.augmentia.qoc.cli.QocCli`.
 
 ## Start
 
@@ -17,20 +17,20 @@ Erzeugt `cli/target/qoc-cli-1.0.0-SNAPSHOT.jar` (shaded, ~3.7 MB) mit Main-Class
 java -jar cli/target/qoc-cli-1.0.0-SNAPSHOT.jar --help
 ```
 
-## Globale Optionen
+## Global Options
 
-Die Optionen gehören zum jeweiligen Subcommand (nicht zum Root):
+Options belong to the respective subcommand (not the root):
 
 ```bash
 java -jar qoc-cli-1.0.0-SNAPSHOT.jar health -u http://localhost:8081
 ```
 
-| Option | Env | Beschreibung |
+| Option | Env | Description |
 |---|---|---|
-| `-u, --url` | `QOC_URL` | QOC-Server-Base-URL (Default: `http://localhost:8080`) |
-| `-t, --token` | `QOC_TOKEN` | Bearer-Token für OIDC-Modus |
+| `-u, --url` | `QOC_URL` | QOC server base URL (default: `http://localhost:8080`) |
+| `-t, --token` | `QOC_TOKEN` | Bearer token for OIDC mode |
 
-## Befehle
+## Commands
 
 ### health
 
@@ -38,7 +38,7 @@ java -jar qoc-cli-1.0.0-SNAPSHOT.jar health -u http://localhost:8081
 qoc health -u http://localhost:8081
 ```
 
-Prüft `GET /api/health`.
+Checks `GET /api/health`.
 
 ### session
 
@@ -49,15 +49,15 @@ qoc session show <id> -u http://localhost:8081
 qoc session delete <id> -u http://localhost:8081
 ```
 
-Session-ID wird bei `create` in `~/.qoc/session` gespeichert und von `run`/`chat` wiederverwendet.
+Session ID is stored at `~/.qoc/session` on `create` and reused by `run`/`chat`.
 
 ### run
 
 ```bash
-qoc run -u http://localhost:8081 -a build "Erkläre kurz, was QOC ist."
+qoc run -u http://localhost:8081 -a build "Briefly explain what QOC is."
 ```
 
-Einmaliger Prompt; Ausgabe auf stdout, Metadaten auf stderr.
+Single prompt; output to stdout, metadata to stderr.
 
 ### chat
 
@@ -65,7 +65,7 @@ Einmaliger Prompt; Ausgabe auf stdout, Metadaten auf stderr.
 qoc chat -u http://localhost:8081 -a build
 ```
 
-Interaktive REPL (JLine). Eingabe leer oder `exit`/`quit` beendet.
+Interactive REPL (JLine). Empty input or `exit`/`quit` ends the session.
 
 ### agent
 
@@ -79,16 +79,16 @@ qoc agent list -u http://localhost:8081
 qoc model list -u http://localhost:8081
 ```
 
-Gibt das rohe JSON der `/api/model`-Antwort aus.
+Prints the raw JSON of the `/api/model` response.
 
-## Hinweise
+## Notes
 
-- Der CLI-Default-Port ist `8080`; Deployments laufen typischerweise auf `8070`/`8071`/`8081`. Bitte `-u` setzen.
-- `run` und `chat` streamen Live-Events über `GET /api/event` (SSE): Text-Deltas werden sofort ausgegeben, Tool-/Subagent-Events auf stderr.
-- Es gibt keine Tests im Modul `cli` (Stand 2026-11-09).
-- TLS/Custom-CA und Retry-Logik sind nicht implementiert.
+- The CLI default port is `8080`; deployments typically run on `8070`/`8071`/`8081`. Set `-u` accordingly.
+- `run` and `chat` stream live events via `GET /api/event` (SSE): text deltas are printed immediately, tool/subagent events go to stderr.
+- There are no tests in the `cli` module (as of 2026-11-09).
+- TLS/custom CA and retry logic are not implemented.
 
-## Verwandtes
+## Related
 
-- `deploy/README.md` – Deployment-Varianten und Ports
-- `docs/settings.md` – Konfiguration des Servers
+- `deploy/README.md` – deployment variants and ports
+- `docs/settings.md` – server configuration

@@ -3,6 +3,7 @@
 > Source: `spring-ai` (main, 2.1.1-SNAPSHOT, Commit 6788cbe, 2.812 Java-Dateien) vs. QOC (`qoc-parent` 1.0.0-SNAPSHOT, Java 21 / Quarkus 3.40, engine 454 Dateien).
 > Method: gezieltes Lesen von Session-/Compaction-API, Tool-Calling, Advisors, Decision-Layer, Build/Enforcer, Design-Docs (Spring AI) — und dagegen `engine.core`/`runtime`/`adapter`, Specs, ArchUnit, POMs, Migrationen (QOC). Nichts portiert, nichts geändert.
 > Status: 2026-11-30 · Analysis + verifizierte Befunde + Implementierungsplan.
+> Umsetzungsstand: 2026-12-01 · Phase 1 ✅, Phase 2–3 teilweise, Phase 4–5 offen (siehe §5.0).
 
 ---
 
@@ -154,6 +155,20 @@ Spring AI: Enforcer `bannedDependencies` (core darf kein Boot), alle Autoconfig-
 ---
 
 ## 5. Umsetzungsplan (priorisiert)
+
+### 5.0 Umsetzungsstand (2026-12-01)
+
+| Phase | Status | Commits | Umgesetzt | Offen |
+|---|---|---|---|---|
+| 1 — Bugs | ✅ komplett | `ceb37a12` | 1.1 CompactionWindow-Loop, 1.2 leere Summary ⇒ `Unchanged`, 1.3 `Option.some(null)` → `None`, 1.4 `pinned` als reserviert dokumentiert | 1.4 nur dokumentiert (Entfernen berührt 39 Caller) |
+| 2 — Fatalität & Recall | 🟡 teilweise | `3fb41279` | 2.1 `AbstractJdbcJournal.query` überspringt undekodierbare Events (Warnung statt `StoreFailure`) | 2.2 `EventQuery` + `conversation_search`-Tool |
+| 3 — Ausführung & Token | 🟡 teilweise | `3fb41279` | 3.1 Retry über `FailureKind` + `retryAfter`, 3.2 Input-/Output-Tokens getrennt, 3.6 Turn-Snap im HTTP-Lesepfad | 3.3 Per-Tool-Limit/Soft-Reject, 3.4 Batch-Pause all-or-nothing, 3.5 Input-Guardrail |
+| 4 — Hygiene | ❌ offen | — | — | 4.1–4.5 |
+| 5 — Optional | ❌ offen | — | — | 5.1–5.3 |
+
+- Test-Gate nach Phase 1 und nach dem Phase-2/3-Teil: `mvn -pl engine test` **1224 Tests grün** (9 skipped), 0 Failures.
+- `Option.some(null)` liefert jetzt `None`; `CompactionResult` hat die neue Variante `Unchanged`, im HTTP-`SessionResource`-Switch abgebildet (`compacted=false, reason="empty summary, unchanged"`).
+- `EngineResult.completed(...)` meldet jetzt echte `inputTokens` getrennt von `outputTokens` (vorher `input=total, output=0`).
 
 ### Phase 1 — Bugs (sofort, 1–2 Tage)
 

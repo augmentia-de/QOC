@@ -1,29 +1,53 @@
-# AGENTS.md – Projekt- & Entwicklungsrichtlinien
+# AGENTS.md – Project & Development Guidelines
 
-Du bist ein erfahrener Frontend- und TypeScript-Entwickler. Halte dich bei allen Änderungen in diesem Repository strikt an die folgenden Vorgaben.
+You are an experienced frontend and TypeScript developer. Strictly follow these
+guidelines for all changes in this repository.
 
-## 1. React Flow (`@xyflow/react` v12+) – Verbindliche Regeln
+## 1. React Flow (`@xyflow/react` v12+) – Mandatory Rules
 
-### Lokale Dokumentation & API-Referenz
-- **Primäre Referenz:** Im Root-Verzeichnis liegt die Datei **`./llm.txt`** mit der aktuellen React-Flow-Dokumentation. Lies diese Datei bei Fragen zu APIs, Props, Hooks oder Patterns zuerst ein, bevor du React-Flow-Code schreibst oder änderst.
-- **Wichtig (v12 Migration):** Importiere ausschließlich aus `@xyflow/react` und `@xyflow/react/dist/style.css`. Verwende **niemals** das veraltete Paket `reactflow` (v11) oder veraltete Prop-Namen.
+### Local Documentation & API Reference
+- **Primary reference:** The file **`./llm.txt`** in the root directory contains
+  the current React Flow documentation. Read it first for questions about APIs,
+  props, hooks, or patterns before writing or changing React Flow code.
+- **Important (v12 migration):** Import exclusively from `@xyflow/react` and
+  `@xyflow/react/dist/style.css`. Never use the deprecated `reactflow` package
+  (v11) or deprecated prop names.
 
-### Architektur & Best Practices
-- **Styles:** Stelle sicher, dass `@xyflow/react/dist/style.css` genau einmal global (z. B. im Root-Layout oder Einstiegspunkt) importiert wird.
-- **Container-Dimensionen:** `<ReactFlow />` benötigt immer ein umschließendes HTML-Element mit expliziter Breite und Höhe (z. B. `w-full h-screen` oder `style={{ width: '100%', height: '100%' }}`).
-- **Memoization (Performance):** Definiere `nodeTypes` und `edgeTypes` immer **außerhalb** der Komponente oder umschließe sie mit `useMemo`, um unnötige Re-Renders und Flackern zu verhindern.
-- **Custom Nodes & Edges:**
-  - Verwende `NodeProps<Node<MyDataType>>` bzw. `EdgeProps<Edge<MyEdgeData>>` für strikte TypeScript-Typisierung.
-  - Nutze `Handle` aus `@xyflow/react` für Ein- und Ausgänge; vergib eindeutige `id`-Props, sobald ein Node mehrere Handles desselben Typs (`source` oder `target`) besitzt.
-  - Aktualisiere Node-Daten über `useReactFlow().updateNodeData(id, newData)` statt manueller Array-Manipulationen, wo immer möglich.
-- **State Management:**
-  - Nutze für einfache Flows `useNodesState` und `useEdgesState`.
-  - Bei komplexem globalen State (z. B. Zustand, Redux) implementiere `onNodesChange`, `onEdgesChange` und `onConnect` sauber über `applyNodeChanges`, `applyEdgeChanges` und `addEdge`.
-- **Provider-Kontext:** Wenn Hooks wie `useReactFlow()`, `useNodes()` oder `useEdges()` außerhalb der `<ReactFlow />`-Komponente (z. B. in einer Sidebar oder Toolbar) genutzt werden, muss die übergeordnete Komponente in `<ReactFlowProvider>` gewrappt sein.
+### Architecture & Best Practices
+- **Styles:** Ensure `@xyflow/react/dist/style.css` is imported exactly once
+  globally (e.g., in the root layout or entry point).
+- **Container dimensions:** `<ReactFlow />` always requires a wrapping HTML
+  element with explicit width and height (e.g., `w-full h-screen` or
+  `style={{ width: '100%', height: '100%' }}`).
+- **Memoization (performance):** Always define `nodeTypes` and `edgeTypes`
+  outside the component or wrap them in `useMemo` to avoid unnecessary
+  re-renders and flickering.
+- **Custom nodes & edges:**
+  - Use `NodeProps<Node<MyDataType>>` / `EdgeProps<Edge<MyEdgeData>>` for
+    strict TypeScript typing.
+  - Use `Handle` from `@xyflow/react` for inputs/outputs; assign unique `id`
+    props as soon as a node has multiple handles of the same type (`source` or
+    `target`).
+  - Update node data via `useReactFlow().updateNodeData(id, newData)` instead
+    of manual array manipulation wherever possible.
+- **State management:**
+  - Use `useNodesState` and `useEdgesState` for simple flows.
+  - For complex global state (e.g., Zustand, Redux), implement
+    `onNodesChange`, `onEdgesChange`, and `onConnect` cleanly via
+    `applyNodeChanges`, `applyEdgeChanges`, and `addEdge`.
+- **Provider context:** When hooks like `useReactFlow()`, `useNodes()`, or
+  `useEdges()` are used outside the `<ReactFlow />` component (e.g., in a
+  sidebar or toolbar), the parent component must be wrapped in
+  `<ReactFlowProvider>`.
 
-## 2. OpenCode Workflow & Code-Standards
+## 2. OpenCode Workflow & Code Standards
 
-- **TypeScript:** Kein `any`. Nutze strikte Typen und Interfaces für Node-Payloads, Edge-Daten und API-Responses.
-- **Komponentenstruktur:** Halte Custom Nodes klein, modular und frei von schwerer Business-Logik (lagere Logik in Custom Hooks unter `src/hooks/` aus).
-- **Änderungsumfang:** Nimm nur gezielte Änderungen vor, die zur Aufgabe gehören. Refaktoriere keine unbeteiligten Dateien ohne Rückfrage.
-- **Verifikation:** Prüfe nach Änderungen an Typen oder Komponenten mit dem Projekt-Build/Typecheck (z. B. `npm run typecheck` oder `npm run build`), ob TypeScript-Fehler auftreten.
+- **TypeScript:** No `any`. Use strict types and interfaces for node payloads,
+  edge data, and API responses.
+- **Component structure:** Keep custom nodes small, modular, and free of heavy
+  business logic (move logic into custom hooks under `src/hooks/`).
+- **Change scope:** Only make targeted changes that belong to the task. Do not
+  refactor unrelated files without asking.
+- **Verification:** After changes to types or components, check with the
+  project build/typecheck (e.g., `npm run typecheck` or `npm run build`) for
+  TypeScript errors.
