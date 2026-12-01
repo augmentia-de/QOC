@@ -26,6 +26,7 @@ public final class GateSecuritySupplyChain implements de.augmentia.qoc.workflowr
         List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
+            workspace = GateCommandResolver.resolveWorkspace(workspace, opts);
 
             // Secret scan.
             List<String> scanRoots = GateOptions.stringList(opts, "secret_scan_paths", "secretScanPaths");

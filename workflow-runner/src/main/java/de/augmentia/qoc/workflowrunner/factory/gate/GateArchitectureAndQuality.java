@@ -26,6 +26,7 @@ public final class GateArchitectureAndQuality implements de.augmentia.qoc.workfl
         List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
+            workspace = GateCommandResolver.resolveWorkspace(workspace, opts);
 
             // ArchUnit command.
             String archunitCommand = GateOptions.string(opts, "archunit_command", "archunitCommand");

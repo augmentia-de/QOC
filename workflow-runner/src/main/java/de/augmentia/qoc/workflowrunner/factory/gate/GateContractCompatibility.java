@@ -24,6 +24,7 @@ public final class GateContractCompatibility implements de.augmentia.qoc.workflo
         Map<String, Object> metrics = new LinkedHashMap<>();
         try {
             Path workspace = GateOptions.workspace(opts);
+            workspace = GateCommandResolver.resolveWorkspace(workspace, opts);
 
             // OpenAPI diff.
             String openapiCommand = GateOptions.string(opts, "openapi_diff_command", "openapiDiffCommand");

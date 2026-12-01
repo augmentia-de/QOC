@@ -25,6 +25,7 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
         List<String> skipped = new ArrayList<>();
         try {
             Path workspace = GateOptions.workspace(opts);
+            workspace = GateCommandResolver.resolveWorkspace(workspace, opts);
             int maxQueries = GateOptions.intValue(opts, "max_queries_per_operation", 5);
             if (GateOptions.string(opts, "max_queries_per_operation", "maxQueriesPerOperation").isBlank()) {
                 maxQueries = GateOptions.intValue(opts, "max_queries_per_slice_operation", 5);
@@ -95,6 +96,16 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
 
             // Integration tests (optional).
             String integrationCommand = GateOptions.string(opts, "integration_test_command", "integrationTestCommand");
+            if (integrationCommand.isBlank()) {
+                // Resolve via GateCommandResolver (profile → detection, wrapper-aware).
+                de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy intPolicy =
+                        de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                                de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+                GateCommandResolver.Result resolved = GateCommandResolver.resolve(opts, workspace, intPolicy.technology());
+                if (resolved.found() && !resolved.command().isBlank()) {
+                    integrationCommand = resolved.command();
+                }
+            }
             metrics.put("integration_command", integrationCommand);
             if (!integrationCommand.isBlank()) {
                 ProcessRunner.Result integration = ProcessRunner.run(workspace, integrationCommand,
