@@ -1,0 +1,17 @@
+package {{basePackage}}.cdc;
+
+import org.eclipse.microprofile.reactive.messaging.Incoming;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.util.logging.Logger;
+
+@ApplicationScoped
+public class CdcEventConsumer {
+
+    private static final Logger LOG = Logger.getLogger(CdcEventConsumer.class.getName());
+
+    @Incoming("{{serviceName}}-cdc")
+    public void consume(String event) {
+        LOG.info("CDC event received: " + event);
+        // Process CDC event here
+    }
+}

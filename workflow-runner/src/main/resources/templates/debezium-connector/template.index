@@ -1,0 +1,4 @@
+application.properties.tmpl
+connector.json.tmpl
+docker-compose.yml.tmpl
+src/main/java/{{basePackagePath}}/cdc/CdcEventConsumer.java.tmpl

@@ -1,0 +1,6 @@
+# Debezium CDC Configuration
+mp.messaging.incoming.{{serviceName}}-cdc.connector=smallrye-kafka
+mp.messaging.incoming.{{serviceName}}-cdc.topic={{serviceName}}.public.{{serviceName}}
+mp.messaging.incoming.{{serviceName}}-cdc.bootstrap.servers=localhost:20002
+mp.messaging.incoming.{{serviceName}}-cdc.group.id={{serviceName}}-cdc-group
+mp.messaging.incoming.{{serviceName}}-cdc.auto.offset.reset=earliest
