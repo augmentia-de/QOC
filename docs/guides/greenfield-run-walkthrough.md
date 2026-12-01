@@ -1,0 +1,298 @@
+# Greenfield-Workflow — Textlicher Ablauf (verständlich für jeden ITler)
+
+**Workflow-ID:** `wf_greenfield`  
+**Datei:** `qoc-config/workflows/wf_greenfield.json`  
+**Zweck:** Aus einer Service-Spezifikation einen vollständigen, getesteten, reviewten und dokumentierten Java/Quarkus-Service erzeugen — von der leeren Codebasis bis zum fertigen Pull Request.
+
+Dieses Dokument beschreibt den kompletten Ablauf in Worten, ohne dass der Leser den JSON-Graphen oder die Engine-Internals kennen muss.
+
+---
+
+## 0. Was ist ein „Greenfield"-Lauf?
+
+Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `docs/spec.md`) und endet mit einem **fertigen Service**: Code, Tests, Contracts, Dokumentation, Audit-Trail und optional einem Pull Request. Der Lauf ist deterministisch (feste Schritte, Gates, Regeln) und wird nur an wenigen Stellen von einem Menschen freigegeben (HITL).
+
+**Eingabe:** Pfad zur Spezifikation + Job-Descriptor.  
+**Ausgabe:** Arbeitsverzeichnis mit implementiertem Service, Tests, Contracts, AGENTS.md, PR-Dokumentation, Audit-Log, Telemetrie.  
+**Endzustände:** `SUCCESS_WITH_CHANGES`, `POLICY_REJECTED`, `AWAITING_INPUT`, `NON_RETRYABLE_FAILURE`.
+
+---
+
+## 1. Phase 1 — Intake und Spezifikationsprüfung
+
+### Schritt 1.1: Policy Intake (`n_intake`)
+**Was passiert:** Die eingehende Anfrage (Spezifikation + Job-Descriptor) wird syntaktisch und richtlinienbasiert geprüft. Ist die Anfrage zulässig? Fehlen Pflichtfelder?
+
+**Ergebnis:**
+- `VALID` → weiter zu Schritt 1.2
+- `REJECTED_POLICY` → **Abbruch** (Ende: `POLICY_REJECTED`). Die Anfrage verstößt gegen Policies.
+- `MISSING_INPUT` → **Abbruch** (Ende: `AWAITING_INPUT`). Eingabe unvollständig; Human muss nachliefern.
+
+### Schritt 1.2: Spec Completeness & Slicer (`n_slicer`)
+**Was passiert:** Die Spezifikation wird auf Vollständigkeit geprüft und in implementierbare Inkremente (Slices) zerlegt. Jedes Inkrement ist ein kleiner, unabhängiger Schritt (z. B. ein Endpoint, ein Event, eine Tabelle).
+
+**Ergebnis:**
+- `SPEC_COMPLETE` → weiter zu Phase 2
+- `SPEC_INCOMPLETE` → **Abbruch** (Ende: `AWAITING_INPUT`). Die Spec ist zu unvollständig; Human muss nachliefern.
+
+---
+
+## 2. Phase 2 — Projekt-Kontext und Infrastruktur
+
+### Schritt 2.1: Project Context Writer (`n_agents_md`)
+**Was passiert:** Aus der Spezifikation und dem Job-Descriptor wird eine `AGENTS.md`-Datei generiert. Diese Datei enthält projekt-spezifische Regeln, die allen nachfolgenden Agenten als Kontext dienen (z. B. Paketstruktur, Namenskonventionen, Architekturhinweise).
+
+**Artefakt:** `AGENTS.md` (neu oder aktualisiert).
+
+### Schritt 2.2: Shared Asset Discovery (`n_assets`)
+**Was passiert:** Das System sucht nach wiederverwendbaren Konzern-Assets: DTOs, Security-Starter, Event-Schemas, Maven/Gradle-Dependencies. Ziel: keine Duplikate, sondern Wiederverwendung bestehender Bausteine.
+
+**Ergebnis:** `ANALYZED` → weiter.
+
+### Schritt 2.3: Deterministic Scaffolder (`n_scaffold`)
+**Was passiert:** Die Standard-Projektstruktur wird erzeugt: Verzeichnisse, POM, Basis-Klassen, Konfigurationsdateien. Alles, was deterministisch (ohne LLM) erzeugt werden kann.
+
+**Ergebnis:** `SCAFFOLDED` → weiter.
+
+### Schritt 2.4: OpenRewrite Standard Recipes (`n_rewrite`)
+**Was passiert:** Deterministische Massentransformationen auf AST/LST-Ebene (z. B. Import-Bereinigung, Formatierung, Standard-Annotationen).
+
+**Ergebnis:** `APPLIED_WITH_CHANGES` oder `NO_CHANGES_NEEDED` → weiter.
+
+### Schritt 2.5: Test Integrity Snapshot (`n_snapshot`)
+**Was passiert:** Eine manipulationssichere Baseline aller Tests wird erstellt. Diese Baseline dient später als Referenz, um Reward-Hacking (Test-Manipulation) zu erkennen.
+
+**Ergebnis:** `SNAPSHOT_CREATED` → weiter zu Phase 3.
+
+---
+
+## 3. Phase 3 — Contract-Design (agentisch)
+
+### Schritt 3.1: Contract Designer (`n_contracts`)
+**Was passiert:** Ein Agent (LLM) entwirft die Schnittstellen-Verträge: REST-Endpoints, Events, Datenbank-Tabellen, Serialisierungsformate. Er analysiert Spec, Assets und Intake-Ergebnis und produziert einen Contract-Bundle.
+
+**Ergebnis:** `CONTRACT_DEFINED` (mit Risk-Tier) oder `HIGH_RISK_CHANGE`.
+
+### Schritt 3.2: Contract Risk Decision (`decision_contract_risk`)
+**Was passiert:** Basierend auf dem Risk-Tier des Contracts wird entschieden:
+
+- **Niedriges/Mittleres Risiko** (`CONTRACT_DEFINED` && `risk_tier != HIGH_RISK`) → Contracts werden automatisch angewendet (Schritt 3.3).
+- **Hohes Risiko** (`HIGH_RISK_CHANGE` oder `risk_tier == HIGH_RISK`) → **HITL-Gate** (Schritt 3.4): ein Mensch muss die Contract-Änderung freigeben.
+
+### Schritt 3.3: Apply Contract Artifacts (`n_apply_contracts`)
+**Was passiert:** Die Contract-Artefakte (OpenAPI-Specs, Avro-Schemas, SQL-DDL) werden in den Workspace geschrieben.
+
+**Ergebnis:**
+- `PATCH_APPLIED` → weiter (Context Writer → Contract Validator)
+- `PATCH_REJECTED` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 3.4: Context Writer (`n_context_writer`)
+**Was passiert:** Der Kontext (Spec, Contracts, Assets) wird als Patch in den Workspace geschrieben — typischerweise die AGENTS.md und zugehörige Kontextdateien.
+
+**Ergebnis:** `PATCH_APPLIED` → weiter.
+
+### Schritt 3.5: Contract Validator (`n_contract_validate`)
+**Was passiert:** Die Contracts werden syntaktisch und semantisch geprüft (OpenAPI/Avro/SQL Dry-Run). Breaking Changes werden erkannt.
+
+**Ergebnis:**
+- `VALID` → weiter zu Phase 4 (Increment Dispatcher)
+- `INVALID` mit `contract_retries < 2` → zurück zu Schritt 3.1 (Contract Designer) mit Feedback
+- `INVALID` mit `contract_retries >= 2` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 3.6: HITL — High-Risk Contract Approval (`n_hitl_contracts`) [nur bei High Risk]
+**Was passiert:** Ein Mensch prüft die High-Risk-Contract-Änderung.
+
+**Ergebnis:**
+- `APPROVED` → weiter zu Schritt 3.3 (Apply Contract Artifacts)
+- `REJECTED` → **Abbruch** (Ende: `POLICY_REJECTED`)
+
+---
+
+## 4. Phase 4 — Inkrementeller Build-Loop
+
+### Schritt 4.1: Increment Dispatcher (`n_increment_dispatcher`)
+**Was passiert:** Basierend auf den Abhängigkeiten (`depends_on`) der Inkremente wird das nächste zu implementierende Inkrement ausgewählt. Jedes Inkrement ist ein kleiner, abgeschlossener Schritt.
+
+**Ergebnis:**
+- `DISPATCHED` → weiter (ein Inkrement wurde ausgewählt)
+- `ALL_COMPLETED` → alle Inkremente fertig → weiter zu Phase 5 (Verification)
+
+### Schritt 4.2: Domain Builder (`n_build_loop`)
+**Was passiert:** Ein Agent (LLM) implementiert das ausgewählte Inkrement: Java-Code, Tests, Konfiguration. Er arbeitet im Workspace und nutzt die vorhandenen Contracts, Assets und die AGENTS.md als Kontext.
+
+**Ergebnis:**
+- `PATCH_READY` → Code wurde erzeugt → weiter (Patch Applier)
+- `BLOCKED` → Blocker erkannt → weiter (Blocker Handler)
+
+### Schritt 4.3: Blocker Handler (`n_blocker_handler`) [nur bei BLOCKED]
+**Was passiert:** Ein Agent analysiert den Blocker und entscheidet:
+
+- `RESCOPED` → Scope wurde reduziert → zurück zum Increment Dispatcher (nächstes Inkrement)
+- `REPAIR` → Reparatur versucht → zurück zum Build-Loop
+- `NEEDS_HUMAN` → HITL-Eskalation (Schritt 4.8)
+- `UNRECOVERABLE` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 4.4: Patch Applier (`n_apply_code`)
+**Was passiert:** Der erzeugte Code-Patch wird in den Workspace geschrieben und syntaktisch vorgeprüft.
+
+**Ergebnis:**
+- `PATCH_APPLIED` → weiter (Tests)
+- `PATCH_CONFLICT` → zurück zum Blocker Handler
+- (kein Status / Default) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 4.5: Test Authoring (`n_tests`) [Subworkflow]
+**Was passiert:** Der Subworkflow `sub_test_authoring` erstellt und charakterisiert Tests:
+1. Coverage-Baseline erfassen
+2. Tests generieren (Unit/Integration)
+3. Compile-Check
+4. Quality-Guard (keine disabled Tests, keine gelöschten Tests)
+
+**Ergebnis:**
+- `FAIL` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+- Erfolg → weiter (Fast Probe)
+
+### Schritt 4.6: Increment Fast Probe (`n_fast_probe`)
+**Was passiert:** Ein schneller Compile- und Unit-Test-Durchlauf für das gerade implementierte Inkrement. Schnelles Feedback, bevor die volle Verification-Kaskade läuft.
+
+**Ergebnis:**
+- `!= PASS` → zurück zum Build-Loop (Inkrement fehlgeschlagen, erneut versuchen)
+- `PASS` && nicht alle Inkremente fertig → zurück zum Increment Dispatcher (nächstes Inkrement)
+- `PASS` && alle Inkremente fertig → weiter zu Phase 5 (Verification Cascade)
+
+---
+
+## 5. Phase 5 — Verification Cascade (6-Stufen-Gate)
+
+### Schritt 5.1: Verification Cascade (`n_verify`) [Subworkflow]
+**Was passiert:** Der Subworkflow `sub_verification_cascade` führt die 6-Stufen-Gate-Kaskade aus:
+
+| Stufe | Gate | Prüft |
+|---|---|---|
+| 1 | Test Integrity | Keine Test-Manipulation, keine Coverage-Einbrüche |
+| 2 | Compile & Unit | Kompilierbarkeit, Unit-/Slice-Tests |
+| 3 | Persistence & Integration | DB-Migrationen, Transaktionen, N+1-Erkennung |
+| 4 | Contract Compatibility | Breaking-Change-Detection an REST/gRPC/Event-Schnittstellen |
+| 5 | Architecture & Quality | ArchUnit, Clone-Detection, Smell-Delta |
+| 6 | Security & Supply Chain | SAST, CVE, Secrets, Lizenzen |
+
+**Ergebnis:** `gate_status` = `PASS`, `FAIL_RECOVERABLE` oder `FAIL_HARD`, plus `failed_stage`, `budget_ok`, `fingerprint_count`, `ping_pong`.
+
+### Schritt 5.2: Verification Result Decision (`decision_verification`)
+**Was passiert:** Basierend auf dem `gate_status` wird entschieden:
+
+- **PASS** → weiter (Risk Classifier)
+- **FAIL_RECOVERABLE** mit recoverable Stage (TEST_SMELL oder COVERAGE) + Budget OK + keine Ping-Pong → zurück zu Test Authoring
+- **FAIL_RECOVERABLE** mit anderer Stage + Budget OK + keine Ping-Pong → zurück zum Build-Loop
+- **FAIL_RECOVERABLE** mit Budget-Exhaustion oder Ping-Pong → weiter (Escalation Decision)
+- **FAIL_HARD** (oder kein Match) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 5.3: Escalation Decision (`decision_escalation`) [nur bei Erschöpfung]
+**Was passiert:**
+
+- Budget OK && `fingerprint_count < 2` → zurück zum Build-Loop (Modell-Upgrade versucht)
+- Budget erschöpft && `fingerprint_count >= 2` → HITL-Eskalation (Schritt 5.4)
+- (Default) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
+
+### Schritt 5.4: HITL — Escalation Rescue (`n_hitl_escalation`) [nur bei Erschöpfung]
+**Was passiert:** Ein Mensch prüft die Eskalation.
+
+**Ergebnis:**
+- `APPROVED` → zurück zum Build-Loop
+- `REJECTED` → **Abbruch** (Ende: `POLICY_REJECTED`)
+
+---
+
+## 6. Phase 6 — Risk Classification und Freigabe
+
+### Schritt 6.1: Risk Classifier (`n_risk`)
+**Was passiert:** Der Policy Risk Classifier bewertet das Gesamtrisiko der Änderung (Code, Contracts, Security) und weist Reviewer zu.
+
+**Ergebnis:**
+- `CLASSIFIED` && `!hitl_required` → weiter (PR Documenter)
+- `CLASSIFIED` && `hitl_required` → HITL-Gate (Schritt 6.2)
+
+### Schritt 6.2: HITL — Final PR Approval (`n_hitl_pr`) [nur bei hitl_required]
+**Was passiert:** Ein Mensch gibt den Pull Request frei.
+
+**Ergebnis:**
+- `APPROVED` → weiter (PR Documenter)
+- `REJECTED` → **Abbruch** (Ende: `POLICY_REJECTED`)
+
+### Schritt 6.3: PR Documenter (`n_pr_doc`)
+**Was passiert:** Ein Agent erstellt die PR-Dokumentation: Beschreibung, Änderungsübersicht, Testergebnisse, Risiko-Hinweise.
+
+**Ergebnis:** `PR_DOC_READY` → weiter.
+
+### Schritt 6.4: Audit + PR Creator (`n_audit`)
+**Was passiert:** Revisionssichere Protokollierung aller Schritte und Erstellung des Pull Requests (mit Audit-Trail).
+
+**Ergebnis:** (kein Condition) → weiter.
+
+### Schritt 6.5: Telemetry Collector (`n_telemetry`)
+**Was passiert:** Erfassung technischer und betriebswirtschaftlicher Kennzahlen (Dauer, Kosten, Token-Verbrauch, Anzahl Retries, Gate-Ergebnisse).
+
+**Ergebnis:** (kein Condition) → **Erfolg** (Ende: `SUCCESS_WITH_CHANGES`).
+
+---
+
+## 7. Endzustände
+
+| Endzustand | Bedeutung | Wann erreicht |
+|---|---|---|
+| `SUCCESS_WITH_CHANGES` | Service vollständig implementiert, getestet, verifiziert, dokumentiert, PR erstellt | Alle Phasen erfolgreich durchlaufen |
+| `POLICY_REJECTED` | Policy-Verstoß oder Human hat abgelehnt | Intake-Rejection, HITL-Rejection, Escalation-Rejection |
+| `AWAITING_INPUT` | Eingabe unvollständig | Intake oder Slicer erkennt fehlende Spec |
+| `NON_RETRYABLE_FAILURE` | Nicht behebbarer Fehler | Patch-Rejection, Contract-Validation-Exhaustion, Test-Failure, Hard-Fail, Unrecoverable Blocker |
+
+---
+
+## 8. Artefakte (was der Lauf erzeugt)
+
+| Artefakt | Phase | Beschreibung |
+|---|---|---|
+| `AGENTS.md` | 2.1 | Projekt-spezifische Agenten-Regeln und Kontext |
+| Projektstruktur + POM | 2.3 | Deterministisch erzeugte Verzeichnisse und Build-Dateien |
+| Contract-Bundle (OpenAPI, Avro, SQL) | 3.3 | Schnittstellen-Verträge |
+| Implementierter Code + Tests | 4.2–4.5 | Java/Quarkus-Code mit Unit-/Integration-Tests |
+| Test-Integrity-Snapshot | 2.5 | Baseline für Reward-Hacking-Erkennung |
+| Verification-Report | 5.1 | Ergebnisse aller 6 Gates |
+| Risk-Classification | 6.1 | Risiko-Bewertung + Reviewer-Zuweisung |
+| PR-Dokumentation | 6.3 | Beschreibung, Änderungsübersicht, Testergebnisse |
+| Audit-Log | 6.4 | Revisionssichere Protokollierung aller Schritte |
+| Telemetrie | 6.5 | Dauer, Kosten, Token, Retries, Gate-Ergebnisse |
+
+---
+
+## 9. HITL-Gates im Überblick
+
+| Gate | Node | Wann | Entscheidung |
+|---|---|---|---|
+| Contract Approval | `n_hitl_contracts` | High-Risk-Contract-Änderung | APPROVED → Apply / REJECTED → POLICY_REJECTED |
+| Final PR Approval | `n_hitl_pr` | Risk-Classifier setzt `hitl_required` | APPROVED → PR Doc / REJECTED → POLICY_REJECTED |
+| Escalation Rescue | `n_hitl_escalation` | Budget-Exhaustion oder Ping-Pong | APPROVED → Build-Loop / REJECTED → POLICY_REJECTED |
+
+---
+
+## 10. Recovery-Mechanismen
+
+| Mechanismus | Wo | Was |
+|---|---|---|
+| Blocker Handler | Phase 4.3 | Analysiert Blocker, entscheidet RESCOPED/REPAIR/NEEDS_HUMAN/UNRECOVERABLE |
+| Contract Retry | Phase 3.5 | Bei INVALID: zurück zum Contract Designer (max. 2 Retries) |
+| Verification Retry | Phase 5.2 | Bei FAIL_RECOVERABLE: zurück zu Tests oder Build-Loop |
+| Escalation | Phase 5.3/5.4 | Bei Erschöpfung: HITL oder Abbruch |
+| Test Integrity Snapshot | Phase 2.5 | Baseline für Reward-Hacking-Erkennung |
+
+---
+
+## 11. Was der Lauf NICHT tut (Bekannte Lücken)
+
+- **Kein Rollback/Undo** bei fehlgeschlagenem Patch (Workspace bleibt in undefiniertem Zustand).
+- **Kein automatisches Retry** für Agent-Nodes (`n_contracts`, `n_build_loop`, `n_pr_doc`) — Run bricht ab.
+- **Telemetrie/Audit sind terminal** — ein Fehler dort verliert den erfolgreichen Build.
+- **Keine semantische Validierung** der Agent-Outputs (fehlende Felder werden nicht erkannt).
+- **Technologie-Neutralität** ist deklarativ (ein hardcodiertes `qoc-java`-Profil).
+
+---
+
+*Quellen: `qoc-config/workflows/wf_greenfield.json`, `sub_test_authoring.json`, `sub_verification_cascade.json`, `sub_blocker_and_error_recovery.json`, `qoc/docs/analysis/factory-workflow-assessment.md`*
