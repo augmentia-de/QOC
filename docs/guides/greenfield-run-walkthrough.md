@@ -77,7 +77,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 **Was passiert:** Basierend auf dem Risk-Tier des Contracts wird entschieden:
 
 - **Niedriges/Mittleres Risiko** (`CONTRACT_DEFINED` && `risk_tier != HIGH_RISK`) → Contracts werden automatisch angewendet (Schritt 3.3).
-- **Hohes Risiko** (`HIGH_RISK_CHANGE` oder `risk_tier == HIGH_RISK`) → **HITL-Gate** (Schritt 3.4): ein Mensch muss die Contract-Änderung freigeben.
+- **Hohes Risiko** (`HIGH_RISK_CHANGE` oder `risk_tier == HIGH_RISK`) → **HITL-Gate** (Schritt 3.6): ein Mensch muss die Contract-Änderung freigeben. Strukturierte Eingabe (Begründung/Entscheidung) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
 
 ### Schritt 3.3: Apply Contract Artifacts (`n_apply_contracts`)
 **Was passiert:** Die Contract-Artefakte (OpenAPI-Specs, Avro-Schemas, SQL-DDL) werden in den Workspace geschrieben.
@@ -100,7 +100,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - `INVALID` mit `contract_retries >= 2` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 3.6: HITL — High-Risk Contract Approval (`n_hitl_contracts`) [nur bei High Risk]
-**Was passiert:** Ein Mensch prüft die High-Risk-Contract-Änderung.
+**Was passiert:** Ein Mensch prüft die High-Risk-Contract-Änderung. Die Entscheidung (APPROVE/REJECT) plus Begründung wird strukturiert über `human-gate.json` transportiert und vom Nachfolger `node_human_gate_reader` validiert (analog Idea-Loop, siehe Abschnitt 9.1).
 
 **Ergebnis:**
 - `APPROVED` → weiter zu Schritt 3.3 (Apply Contract Artifacts)
@@ -194,7 +194,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - (Default) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 5.4: HITL — Escalation Rescue (`n_hitl_escalation`) [nur bei Erschöpfung]
-**Was passiert:** Ein Mensch prüft die Eskalation.
+**Was passiert:** Ein Mensch prüft die Eskalation (Budget erschöpft oder Ping-Pong). Strukturierte Eingabe (APPROVE/REJECT + Reparatur-Hinweis) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
 
 **Ergebnis:**
 - `APPROVED` → zurück zum Build-Loop
@@ -212,7 +212,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - `CLASSIFIED` && `hitl_required` → HITL-Gate (Schritt 6.2)
 
 ### Schritt 6.2: HITL — Final PR Approval (`n_hitl_pr`) [nur bei hitl_required]
-**Was passiert:** Ein Mensch gibt den Pull Request frei.
+**Was passiert:** Ein Mensch gibt den Pull Request frei. Strukturierte Eingabe (APPROVE/REJECT + Reviewer-Kommentar) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
 
 **Ergebnis:**
 - `APPROVED` → weiter (PR Documenter)
@@ -272,7 +272,7 @@ Freitext-Eingabe annimmt (Resume setzt am Nachfolger fort), wird die Eingabe
 
 1. **HITL-Node pausiert** den Run (UI übernimmt).
 2. **Spezielle UI** (oder ein Agent) schreibt eine Gate-Datei, z. B.
-   `hitl-gate.json`:
+   `human-gate.json`:
    ```json
    { "action": "APPROVE", "round": 1, "instruction": "Freigabe der Contract-Änderung", "notes": "" }
    ```
@@ -307,13 +307,13 @@ Nachfolger `node_human_gate_reader` erweitert:
 
 ```
 n_hitl_contracts (hitl, pausiert)
-  → human_gate_reader (node_human_gate_reader, liest hitl-gate.json)
+  → human_gate_reader (node_human_gate_reader, liest human-gate.json)
   → decision_contracts (decision: APPROVE/REJECT)
       → n_apply_contracts   (APPROVE)
       → end_policy_rejected (REJECT)
 ```
 
-Die spezielle UI (oder ein Agent) schreibt vor Resume `hitl-gate.json` mit
+Die spezielle UI (oder ein Agent) schreibt vor Resume `human-gate.json` mit
 `{action, round, instruction, notes}`. Der Reader validiert, materialisiert
 `round-NN.md` (Abschnitt 1) und setzt State. Decision-Nodes routen basierend
 auf `human_gate_reader.output.action`.
