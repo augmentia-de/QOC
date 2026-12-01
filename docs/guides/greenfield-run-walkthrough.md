@@ -263,13 +263,63 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 
 ---
 
-## 9. HITL-Gates im Überblick
+## 9. HITL-Gates (mit strukturierter Eingabe)
 
-| Gate | Node | Wann | Entscheidung |
-|---|---|---|---|
-| Contract Approval | `n_hitl_contracts` | High-Risk-Contract-Änderung | APPROVED → Apply / REJECTED → POLICY_REJECTED |
-| Final PR Approval | `n_hitl_pr` | Risk-Classifier setzt `hitl_required` | APPROVED → PR Doc / REJECTED → POLICY_REJECTED |
-| Escalation Rescue | `n_hitl_escalation` | Budget-Exhaustion oder Ping-Pong | APPROVED → Build-Loop / REJECTED → POLICY_REJECTED |
+Die drei Human-Gates im Greenfield-Lauf können — analog zum Idea-Loop-App-Pattern —
+**strukturierte Eingaben** entgegennehmen. Da der `hitl`-Node selbst keine
+Freitext-Eingabe annimmt (Resume setzt am Nachfolger fort), wird die Eingabe
+über eine Datei in den Run-Workspace transportiert:
+
+1. **HITL-Node pausiert** den Run (UI übernimmt).
+2. **Spezielle UI** (oder ein Agent) schreibt eine Gate-Datei, z. B.
+   `hitl-gate.json`:
+   ```json
+   { "action": "APPROVE", "round": 1, "instruction": "Freigabe der Contract-Änderung", "notes": "" }
+   ```
+3. **Resume** → Nachfolger `node_human_gate_reader` (P0.4) liest/validiert die Datei,
+   materialisiert `round-NN.md` (Abschnitt 1) und setzt State (`human_action`,
+   `human_round`, `human_instruction`).
+4. **Decision-Node** routet basierend auf `human_gate_reader.output.action`.
+
+### Gate-Übersicht
+
+| Gate | Node | Wann | Eingabe | Entscheidung |
+|---|---|---|---|---|
+| Contract Approval | `n_hitl_contracts` | High-Risk-Contract-Änderung | `action: APPROVE/REJECT` + Begründung | APPROVED → Apply / REJECTED → POLICY_REJECTED |
+| Final PR Approval | `n_hitl_pr` | Risk-Classifier setzt `hitl_required` | `action: APPROVE/REJECT` + Reviewer-Kommentar | APPROVED → PR Doc / REJECTED → POLICY_REJECTED |
+| Escalation Rescue | `n_hitl_escalation` | Budget-Exhaustion oder Ping-Pong | `action: APPROVE/REJECT` + Reparatur-Hinweis | APPROVED → Build-Loop / REJECTED → POLICY_REJECTED |
+
+### Verfügbare Infrastruktur (P0)
+
+- `node_human_gate_reader` — deterministischer Reader (validiert Action, erzwingt maxRounds, materialisiert Round-File, setzt State).
+- `node_file_json` — liest JSON-Datei und exponiert Felder als Node-Output (für Conditions/Templates).
+- `node_json_extract` — extrahiert einen (dotted) JSON-Pfad in Output/State.
+- `HttpRequestNode` — parst Response als `response_json` (für Sidecar-Gates).
+
+**Vorteil:** Die Human-Gates sind jetzt nicht nur Pause-Punkte, sondern können
+**strukturierte Entscheidungen mit Begründung** transportieren — analog zum
+Idea-Loop-App-Pattern (`idea-loop-app/ui/app.js` + `human-gate.json`).
+
+### 9.1 HITL mit strukturierter Eingabe (analog Idea-Loop)
+
+Um ein Factory-Gate input-fähig zu machen, wird der HITL-Node um einen
+Nachfolger `node_human_gate_reader` erweitert:
+
+```
+n_hitl_contracts (hitl, pausiert)
+  → human_gate_reader (node_human_gate_reader, liest hitl-gate.json)
+  → decision_contracts (decision: APPROVE/REJECT)
+      → n_apply_contracts   (APPROVE)
+      → end_policy_rejected (REJECT)
+```
+
+Die spezielle UI (oder ein Agent) schreibt vor Resume `hitl-gate.json` mit
+`{action, round, instruction, notes}`. Der Reader validiert, materialisiert
+`round-NN.md` (Abschnitt 1) und setzt State. Decision-Nodes routen basierend
+auf `human_gate_reader.output.action`.
+
+**Hinweis:** Dieses Pattern ist in `wf_idea_loop.json` bereits umgesetzt und
+dient als Vorlage für die Factory-Gates.
 
 ---
 
@@ -285,13 +335,14 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 
 ---
 
-## 11. Was der Lauf NICHT tut (Bekannte Lücken)
+## 11. Was der Lauf (noch) NICHT tut (Bekannte Lücken)
 
 - **Kein Rollback/Undo** bei fehlgeschlagenem Patch (Workspace bleibt in undefiniertem Zustand).
 - **Kein automatisches Retry** für Agent-Nodes (`n_contracts`, `n_build_loop`, `n_pr_doc`) — Run bricht ab.
 - **Telemetrie/Audit sind terminal** — ein Fehler dort verliert den erfolgreichen Build.
-- **Keine semantische Validierung** der Agent-Outputs (fehlende Felder werden nicht erkannt).
+- **Keine semantische Validierung** der Agent-Outputs (fehlende Felder werden nicht erkannt; jetzt teilweise möglich via `node_json_validator` / `node_json_extract`).
 - **Technologie-Neutralität** ist deklarativ (ein hardcodiertes `qoc-java`-Profil).
+- **HITL-with-Input** ist jetzt über `node_human_gate_reader` + `human-gate.json` verfügbar (analog Idea-Loop), aber die Factory-Gates nutzen es noch nicht (aktuell Pause + Resume ohne Eingabe). Migration der 3 Gates ist P1.
 
 ---
 
