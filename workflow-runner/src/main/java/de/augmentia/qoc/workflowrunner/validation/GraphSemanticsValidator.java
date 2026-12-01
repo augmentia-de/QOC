@@ -143,6 +143,49 @@ public final class GraphSemanticsValidator {
             }
         }
 
+        // L4/L6 (Feld-Existenz): Check that fields referenced in decision branch
+        // conditions and edge conditions exist in the upstream node's output.
+        // Since outputSchema is rarely populated, this is a WARN-level check.
+        for (WorkflowDefinition.Node n : nodes.values()) {
+            if (!"decision".equals(n.type())) continue;
+            // Check if upstream node has an outputSchema
+            List<WorkflowDefinition.Edge> incoming = edges.stream()
+                    .filter(e -> e.target().equals(n.id())).toList();
+            for (WorkflowDefinition.Edge in : incoming) {
+                WorkflowDefinition.Node src = nodes.get(in.source());
+                if (src == null || src.data() == null) continue;
+                Map<String, Object> schema = src.data().responseSchema();
+                if (schema == null || schema.isEmpty()) {
+                    // No outputSchema declared → warn that field existence cannot be verified
+                    for (WorkflowDefinition.Branch b : n.data().branches()) {
+                        if (b.condition() == null || b.condition().isBlank()) continue;
+                        String cond = b.condition().trim();
+                        String field = cond.split("[^a-zA-Z0-9_]")[0];
+                        if (!field.isEmpty() && !field.matches("true|false|null|\\d+")) {
+                            findings.add("WARN: Decision '" + n.id() + "' references field '" + field
+                                    + "' but upstream node '" + src.id() + "' has no outputSchema declared");
+                        }
+                    }
+                } else {
+                    // outputSchema declared → strict check: field must exist in schema
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> props = (Map<String, Object>) schema.getOrDefault("properties", Map.of());
+                    for (WorkflowDefinition.Branch b : n.data().branches()) {
+                        if (b.condition() == null || b.condition().isBlank()) continue;
+                        String cond = b.condition().trim();
+                        String field = cond.split("[^a-zA-Z0-9_]")[0];
+                        if (!field.isEmpty() && !field.matches("true|false|null|\\d+")) {
+                            if (!props.containsKey(field)) {
+                                findings.add("Decision '" + n.id() + "' references field '" + field
+                                        + "' which is not declared in upstream node '" + src.id()
+                                        + "' outputSchema");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         return findings;
     }
 }

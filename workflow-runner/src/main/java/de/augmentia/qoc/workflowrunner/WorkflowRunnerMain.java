@@ -17,6 +17,7 @@ import de.augmentia.qoc.workflowrunner.store.CheckpointStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.WorkflowStore;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
+import de.augmentia.qoc.workflowrunner.validation.GraphSemanticsValidator;
 import de.augmentia.qoc.workflowrunner.generate.GenerateConfig;
 import de.augmentia.qoc.workflowrunner.generate.WorkflowGenerator;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
@@ -160,7 +161,18 @@ public final class WorkflowRunnerMain {
             String body = readBody(ex);
             WorkflowDefinition def = MAPPER.readValue(body, WorkflowDefinition.class);
             var result = GraphCompiler.validate(def);
-            sendJson(ex, 200, Map.of("valid", result.valid(), "errors", result.errors(), "summary", result.summary()));
+            java.util.List<String> sem = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+            java.util.List<String> semErrors = new java.util.ArrayList<>();
+            java.util.List<String> semWarnings = new java.util.ArrayList<>();
+            for (String s : sem) {
+                if (s.startsWith("WARN:")) semWarnings.add(s.substring(5).trim());
+                else semErrors.add(s);
+            }
+            boolean valid = result.valid() && semErrors.isEmpty();
+            java.util.List<String> allErrors = new java.util.ArrayList<>(result.errors());
+            allErrors.addAll(semErrors);
+            sendJson(ex, 200, Map.of("valid", valid, "errors", allErrors, "warnings", semWarnings,
+                    "summary", valid ? def.name() + " (" + def.nodes().size() + " nodes, semantics ok)" : ""));
         });
 
         // Versions
@@ -176,8 +188,15 @@ public final class WorkflowRunnerMain {
             String input = (String) req.getOrDefault("input", "");
 
             var validation = GraphCompiler.validate(def);
-            if (!validation.valid()) {
-                sendJson(ex, 400, Map.of("valid", false, "errors", validation.errors()));
+            java.util.List<String> semRun = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+            java.util.List<String> semRunErrors = new java.util.ArrayList<>();
+            for (String s : semRun) {
+                if (!s.startsWith("WARN:")) semRunErrors.add(s);
+            }
+            if (!validation.valid() || !semRunErrors.isEmpty()) {
+                java.util.List<String> allRunErrors = new java.util.ArrayList<>(validation.errors());
+                allRunErrors.addAll(semRunErrors);
+                sendJson(ex, 400, Map.of("valid", false, "errors", allRunErrors));
                 return;
             }
 

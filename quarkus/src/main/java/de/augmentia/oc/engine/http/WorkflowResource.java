@@ -9,6 +9,7 @@ import de.augmentia.qoc.workflowrunner.runner.WorkflowRunJournal;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunSnapshot;
 import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
+import de.augmentia.qoc.workflowrunner.validation.GraphSemanticsValidator;
 
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -145,7 +146,30 @@ public class WorkflowResource {
     @Path("/workflows/validate")
     public Response validate(WorkflowDefinition def) {
         var result = GraphCompiler.validate(def, knownAgentIds());
-        return Response.ok(Map.of("valid", result.valid(), "errors", result.errors(), "summary", result.summary() == null ? "" : result.summary())).build();
+        // P7.4: Include semantic findings (reachability, dead ends, decision branches, etc.)
+        java.util.List<String> semanticFindings = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+        java.util.List<String> semanticErrors = new java.util.ArrayList<>();
+        java.util.List<String> semanticWarnings = new java.util.ArrayList<>();
+        for (String f : semanticFindings) {
+            if (f.startsWith("WARN:")) {
+                semanticWarnings.add(f.substring(5).trim());
+            } else {
+                semanticErrors.add(f);
+            }
+        }
+        // Merge semantic errors into the overall validity
+        boolean valid = result.valid() && semanticErrors.isEmpty();
+        java.util.List<String> allErrors = new java.util.ArrayList<>(result.errors());
+        allErrors.addAll(semanticErrors);
+        String summary = valid
+                ? def.name() + " (" + def.nodes().size() + " nodes, semantics ok)"
+                : null;
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("valid", valid);
+        body.put("errors", allErrors);
+        body.put("warnings", semanticWarnings);
+        body.put("summary", summary == null ? "" : summary);
+        return Response.ok(body).build();
     }
 
     @POST
