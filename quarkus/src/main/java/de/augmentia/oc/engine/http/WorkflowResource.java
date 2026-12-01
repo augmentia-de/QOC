@@ -107,6 +107,37 @@ public class WorkflowResource {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("valid", false, "errors", templateCheck.errors())).build();
         }
+        // Agent-Store Synchronisation (P0): pruefe ob alle agentRefs im Agent-Store
+        // existieren. Fehlende Agents werden aus der inline agents[]-Liste
+        // auto-registriert; nicht aufloesbare Refs erzeugen eine Warnung.
+        if (def != null && def.nodes() != null && agentStore != null) {
+            java.util.Set<String> knownAgentIds = new java.util.HashSet<>();
+            for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent a : def.agents()) {
+                knownAgentIds.add(a.id());
+            }
+            for (String aid : agentStore.list()) knownAgentIds.add(aid);
+            java.util.List<String> missingRefs = new java.util.ArrayList<>();
+            for (WorkflowDefinition.Node n : def.nodes()) {
+                if (n.data() != null && n.data().agentRef() != null && !n.data().agentRef().isBlank()) {
+                    String ref = n.data().agentRef();
+                    if (!knownAgentIds.contains(ref)) {
+                        // Auto-register from inline agents if available
+                        de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent inline =
+                                def.agents().stream().filter(a -> a.id().equals(ref)).findFirst().orElse(null);
+                        if (inline != null) {
+                            agentStore.save(ref, inline);
+                            knownAgentIds.add(ref);
+                        } else {
+                            missingRefs.add(ref);
+                        }
+                    }
+                }
+            }
+            if (!missingRefs.isEmpty()) {
+                java.util.logging.Logger.getLogger("WorkflowResource").warning("Workflow references unknown agents: " + missingRefs);
+            }
+        }
+
         // Stamp ownerId on save if not set.
         if (def != null && (def.ownerId() == null || def.ownerId().isBlank())) {
             String user = accessGuard == null ? null : accessGuard.currentUser();
