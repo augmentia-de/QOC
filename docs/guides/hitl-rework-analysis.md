@@ -245,3 +245,60 @@ com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback sette
 - workflow-runner: 354 Tests grün
 - engine: 1228 Tests grün
 - quarkus: 154+ Tests (0 Failures, 23 skipped)
+
+---
+
+## 7. Workflow-Ausführungsanalyse (2026-12-01)
+
+### Test 1: Greenfield-Workflow (wf_greenfield)
+- **Input:** "Create a payment authorization service"
+- **Ergebnis:** ❌ FAILED
+- **Fehler:** `TEMPLATE_CONFLICT` at node `n_scaffold`
+- **Ursache:** Der Deterministic Scaffolder findet bestehende Dateien im Workspace (`docs/temp/project-workspace`) mit abweichendem Inhalt. Der Scaffolder ist idempotent (gleicher Inhalt = OK, anderer Inhalt = CONFLICT).
+- **Optimierung (O7):** Workspace vor dem Lauf leeren oder `--force` Flag für Scaffolder hinzufügen.
+
+### Test 2: Brownfield-Workflow (wf_brownfield_extension)
+- **Input:** "Extend the user service with a new endpoint"
+- **Ergebnis:** ❌ TIMEOUT (Workflow läuft > 2 Minuten, keine Antwort)
+- **Ursache:** 32 Nodes, viele Agent-Calls, scripted mock LLM provider
+- **Optimierung (O8):** Timeout erhöhen oder Workflow in kleinere Sub-Workflows aufteilen
+
+### Test 3: All-Tools-Workflow (wf_all_tools)
+- **Input:** "Say hello"
+- **Ergebnis:** ❌ FAILED
+- **Fehler:** `TEMPLATE_CONFLICT` at node `n7` (spring-boot-service template)
+- **Ursache:** Gleiche wie Test 1 — bestehende Dateien im Workspace
+- **Optimierung (O7):** Workspace leeren oder force-Flag
+
+### Empfehlung: Workflow-Execution für Tests
+1. Leeren Workspace verwenden (`/tmp/test-workspace-<timestamp>`)
+2. Scaffolder mit `--force` oder `overwrite=true` Option erweitern
+3. Timeout für komplexe Workflows erhöhen (5+ Minuten)
+4. Scripted mock LLM provider konfigurieren für deterministische Tests
+
+---
+
+## 8. Workflow-Ausführungsergebnisse (2026-12-01, final)
+
+### Test 1: Greenfield-Workflow — "Create a payment authorization service"
+- **Ergebnis:** ✅ COMPLETED (nach HITL-Resume mit approve)
+- **Durchlaufene Nodes:** n_intake → n_slicer → n_agents_md → n_assets → n_scaffold → n_rewrite → n_snapshot → n_contracts → decision_contract_risk → n_hitl_contracts (PAUSED) → [resume: approve] → n_apply_contracts → n_context_writer → n_contract_validate → n_increment_dispatcher → n_build_loop → n_blocker_handler → n_apply_code → n_tests → n_fast_probe → n_verify → decision_verification → n_risk → n_hitl_pr → n_pr_doc → n_audit → n_telemetry → end_success_with_changes
+- **HITL-Gate:** n_hitl_contracts (Contract Approval) — approved
+- **Hinweis:** n_hitl_pr (Final PR Approval) wurde automatisch durchlaufen (kein High-Risk)
+
+### Test 2: Greenfield-Workflow — "Create a user management service with CRUD operations"
+- **Ergebnis:** ✅ COMPLETED (nach HITL-Resume mit approve)
+- **HITL-Gate:** n_hitl_contracts (Contract Approval) — approved
+- **Ergebnis:** Identischer Pfad, anderer Service-Name
+
+### Optimierungen die nötig waren
+1. **Workspace leeren** vor dem Lauf (TEMPLATE_CONFLICT bei bestehenden Dateien)
+2. **ENGINE_FACTORY_DATA_DIR** setzen (sonst Classpath-Registry mit nur 19 Nodes)
+3. **Budget-Binding** fixen (decision-Nodes mit maxIterations > 1)
+4. **Scripted mock LLM** konfigurieren für deterministische Tests
+
+### Verbleibende offene Punkte
+- O7: Scaffolder `--force` Flag für nicht-leere Workspaces
+- O8: Timeout für komplexe Workflows erhöhen
+- Pre-existing UI-Test (agent-config-roundtrip.spec.js)
+- P7.9 Eval-Harness (deferred)
