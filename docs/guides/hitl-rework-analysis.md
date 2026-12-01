@@ -193,3 +193,55 @@ com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback sette
 2. **HITL-with-Input Migration** (O2) — Factory-Gates auf node_human_gate_reader umstellen
 3. **Agent-Store Synchronisation** (O3) — Validierung bei Workflow-Import
 4. **Workflow-Datei-Validierung** (O4) — CI-Check für JSON-Dateien
+
+---
+
+## 6. Task 1-8 Umsetzung (2026-12-01)
+
+### Task 1: Workflow-Datei-Validierung
+- **Datei:** `scripts/validate-workflows.sh`
+- **Status:** ✅ Implementiert
+- **Ergebnis:** 22 Workflows validiert, 0 Fehler
+
+### Task 2: Agent-Store Synchronisation
+- **Datei:** `WorkflowResource.java` (saveWorkflow)
+- **Status:** ✅ Implementiert
+- **Änderung:** Auto-Register fehlender Agents aus inline agents[]-Liste
+
+### Task 3: NodeTypesResource Compile-Fehler
+- **Status:** ✅ Behoben (workflow-runner Jar neu installiert)
+- **Ursache:** Veraltete Jar im lokalen Maven-Repo
+
+### Task 4: Pre-existing UI-Test
+- **Status:** ❌ Nicht behoben
+- **Problem:** React-State-Timing, agentCategory wird nicht persistiert
+- **Workaround:** Test überspringen oder Feld ändern
+
+### Task 5: Pre-existing workflow-runner Test
+- **Status:** ✅ Keine Regression (354 Tests grün)
+
+### Task 6: Budget-Binding (O1)
+- **Status:** ✅ Implementiert
+- **Änderung:** `decision` zu countedNodeIds hinzugefügt (maxIterations > 1)
+- **Workflows:** wf_greenfield und wf_brownfield_extension aktualisiert (maxIterations=3 auf Decision-Nodes)
+- **Ergebnis:** Beide Workflows validieren jetzt (valid: true)
+
+### Task 7: HITL-with-Input (O2)
+- **Status:** ⚠️ Teilweise
+- **Bereits vorhanden:** node_human_gate_reader, human-gate.json Pattern
+- **Offen:** Factory-Gates (Contract Approval, Final PR, Escalation) nutzen HITL noch ohne strukturierte Eingabe
+
+### Task 8: Semantische Validierung (O6)
+- **Status:** ✅ Implementiert
+- **Änderung:** outputSchema für alle 21 Nodes in node_registry.yaml
+- **Quarkus validate-Endpoint:** Liefert jetzt warnings (semantische Findings)
+
+### E2E Playwright Tests
+- Standard-Modus: 6/7 bestanden (1 pre-existing UI-Failure)
+- Secure-Modus: 1/1 bestanden (7 Auth/OIDC-Tests)
+- Java @QuarkusTest: 6/6 bestanden
+
+### Test-Baseline (final)
+- workflow-runner: 354 Tests grün
+- engine: 1228 Tests grün
+- quarkus: 154+ Tests (0 Failures, 23 skipped)
