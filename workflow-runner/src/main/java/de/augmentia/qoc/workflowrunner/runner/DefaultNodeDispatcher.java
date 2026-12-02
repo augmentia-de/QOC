@@ -189,6 +189,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         handlers.put(type, handler);
     }
 
+    @Override
+    public java.util.Set<String> registeredNodeTypes() {
+        return java.util.Set.copyOf(handlers.keySet());
+    }
+
     /**
      * Registers a contributor explicitly, in addition to the ones discovered
      * through {@link ServiceLoader}. Used by hosts and tests; a failing

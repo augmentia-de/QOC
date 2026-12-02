@@ -26,7 +26,8 @@ public final class FactoryIntakeContributor implements NodeContributor {
         return Set.of(
                 "policy_intake_validator", "node_policy_intake_validator",
                 "spec_completeness_and_slicer", "node_spec_completeness_and_slicer",
-                "shared_asset_discovery", "node_shared_asset_discovery"
+                "shared_asset_discovery", "node_shared_asset_discovery",
+                "lst_and_dependency_analyzer", "node_lst_and_dependency_analyzer"
         );
     }
 
@@ -41,5 +42,7 @@ public final class FactoryIntakeContributor implements NodeContributor {
         d.registerHandler("node_spec_completeness_and_slicer", new SpecCompletenessAndSlicerNode()::handle);
         d.registerHandler("shared_asset_discovery", d::handleSharedAssetDiscovery);
         d.registerHandler("node_shared_asset_discovery", d::handleSharedAssetDiscovery);
+        d.registerHandler("lst_and_dependency_analyzer", new LstAndDependencyAnalyzerNode()::handle);
+        d.registerHandler("node_lst_and_dependency_analyzer", new LstAndDependencyAnalyzerNode()::handle);
     }
 }

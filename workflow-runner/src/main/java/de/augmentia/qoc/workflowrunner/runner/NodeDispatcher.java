@@ -2,6 +2,8 @@ package de.augmentia.qoc.workflowrunner.runner;
 
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 
+import java.util.Set;
+
 /**
  * Dispatches a workflow node to its execution logic.
  * Used as the subagentTool handler in QocEngine's workflow mode.
@@ -28,5 +30,14 @@ public interface NodeDispatcher {
     default void registerHandler(String type, NodeHandler handler) {
         throw new UnsupportedOperationException(
                 "This NodeDispatcher does not support node handler registration");
+    }
+
+    /**
+     * The node types currently backed by a handler. Lightweight dispatchers
+     * may report an empty set; the production dispatcher exposes its registry
+     * for coverage checks and diagnostics.
+     */
+    default Set<String> registeredNodeTypes() {
+        return Set.of();
     }
 }
