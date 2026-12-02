@@ -22,11 +22,23 @@ public final class FileWriterNode implements NodeHandler {
         String content = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "content", "data"), input);
         String encoding = NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "encoding"), "UTF-8");
         boolean append = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "append"), "false"));
+        boolean returnContent = Boolean.parseBoolean(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts,
+                "return_content", "returnContent"), "false"));
 
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
-            Path filePath = Path.of(path);
-            Files.createDirectories(filePath.getParent());
+            if (path == null || path.isBlank()) {
+                throw new IllegalArgumentException("path is required");
+            }
+            // Relative paths belong to the run workspace, not to the process
+            // working directory of the host.
+            Path workspace = NodeDispatchHelper.workspace(opts);
+            Path candidate = Path.of(path);
+            Path filePath = (candidate.isAbsolute() ? candidate : workspace.resolve(candidate)).normalize();
+            if (!filePath.startsWith(workspace)) {
+                throw new IllegalArgumentException("path escapes workspace: " + path);
+            }
+            if (filePath.getParent() != null) Files.createDirectories(filePath.getParent());
             if (append) {
                 Files.writeString(filePath, content, java.nio.charset.Charset.forName(encoding), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } else {
@@ -36,6 +48,7 @@ public final class FileWriterNode implements NodeHandler {
             structured.put("outcome", "SUCCESS");
             structured.put("path", path);
             structured.put("bytes_written", content.length());
+            if (returnContent) structured.put("content", content);
         } catch (Exception e) {
             structured.put("status", "ERROR");
             structured.put("outcome", "ERROR");

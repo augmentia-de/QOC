@@ -71,6 +71,20 @@ class ConditionEvaluatorContextTest {
     }
 
     @Test
+    void compoundNodeFieldConditionRoutesIncompleteSpecBack() {
+        WorkflowContext ctx = new WorkflowContext();
+        ctx.setNodeOutput("interviewer", Map.of("outcome", "SPEC_INCOMPLETE"));
+        ctx.setNodeOutput("completeness_check", Map.of("outcome", "SPEC_COMPLETE"));
+
+        assertFalse(ConditionEvaluator.matches(
+                "interviewer.output.outcome == 'SPEC_COMPLETE' && completeness_check.output.outcome == 'SPEC_COMPLETE'",
+                ctx));
+        assertTrue(ConditionEvaluator.matches(
+                "interviewer.output.outcome == 'SPEC_INCOMPLETE' || completeness_check.output.outcome == 'SPEC_INCOMPLETE'",
+                ctx));
+    }
+
+    @Test
     void lastStatusConditionStillWorks() {
         assertTrue(ConditionEvaluator.matches("status == 'SUCCESS'", context()));
         assertTrue(ConditionEvaluator.matches("lastStatus == 'SUCCESS'", context()));

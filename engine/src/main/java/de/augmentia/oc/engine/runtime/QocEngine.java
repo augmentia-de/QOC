@@ -1205,7 +1205,12 @@ public static record EngineConfig(
                             : new de.augmentia.oc.engine.runtime.context.AgentProfile(
                                     agentId,
                                     Option.some(buildSystemPromptWithVerify(resolved)),
-                                    10, resolved.permissions() == null ? java.util.List.of() : resolved.permissions(), false, null,
+                                    // Factory agents need room to inspect the
+                                    // task, write code/tests and run Maven. The
+                                    // former fixed limit of 10 steps was consumed
+                                    // by reconnaissance alone; 40 still hit the
+                                    // interactive soft boundary on larger specs.
+                                    200, resolved.permissions() == null ? java.util.List.of() : resolved.permissions(), false, null,
                                     resolved.verifyOnStop() == null ? java.util.List.of() : resolved.verifyOnStop());
 
             de.augmentia.oc.engine.core.contract.provider.ModelInfo model =
@@ -1278,6 +1283,9 @@ long totalOutputTokens = 0;
                     };
 
             while (maxSteps <= 0 || stepNo <= maxSteps) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new de.augmentia.oc.engine.core.error.Aborted("interrupted");
+                }
                 // Interactive soft boundary: report progress and ask whether to
                 // keep going before running further steps.
                 if (interactiveTurn && softStepLimit > 0 && stepNo > softStepLimit && !continueApproved) {
@@ -1809,6 +1817,11 @@ long totalOutputTokens = 0;
             return de.augmentia.oc.engine.core.model.EngineResult.completed(
                     "Session " + session.value() + " — LLM response: " + answer,
                     "COMPLETED", totalInputTokens, totalOutputTokens, structured);
+        } catch (de.augmentia.oc.engine.core.error.Aborted e) {
+            // Deliberate stop: no model-facing failure and no retry.
+            stores.claims().release(session);
+            return de.augmentia.oc.engine.core.model.EngineResult.failed(
+                    "Session " + session.value() + " — aborted: " + e.getMessage(), false);
         } catch (RuntimeException e) {
             try {
                 stores.journal().append(new de.augmentia.oc.engine.core.model.EventDraft(
@@ -1833,6 +1846,18 @@ long totalOutputTokens = 0;
 
     private de.augmentia.oc.engine.core.contract.provider.ModelInfo buildModelInfo(AgentConfig config) {
         if (config == null || config.model() == null || config.model().isBlank()) {
+            // The agent inherits the global model, but its own output budget
+            // must still apply. Otherwise every factory agent was silently
+            // capped at the global default (4096), regardless of its
+            // maxTokens setting, and long test/code generations were cut off.
+            if (config != null && config.maxTokens() > 0 && modelInfo != null) {
+                return new de.augmentia.oc.engine.core.contract.provider.ModelInfo(
+                        modelInfo.id(), modelInfo.providerId(), modelInfo.variants(),
+                        new de.augmentia.oc.engine.core.contract.provider.ModelInfo.ModelLimits(
+                                modelInfo.limits().context(), config.maxTokens()),
+                        modelInfo.cost(), modelInfo.capabilities(),
+                        modelInfo.compaction(), modelInfo.transport());
+            }
             return modelInfo;
         }
         de.augmentia.oc.engine.core.model.ModelId modelId = de.augmentia.oc.engine.core.model.ModelId.create();

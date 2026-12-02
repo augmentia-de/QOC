@@ -1,5 +1,6 @@
 package de.augmentia.qoc.workflowrunner.validation;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
 import org.junit.jupiter.api.Test;
@@ -33,13 +34,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *   <li>no non-{@code end} node may be a dead end;</li>
  *   <li>a {@code decision} branch must have a matching outgoing edge, otherwise
  *       the branch is dead and routing silently falls through;</li>
- *   <li>when no edge condition matches, routing falls back to the <em>first</em>
- *       outgoing edge, so an unconditional default must not be preceded by a
- *       conditional edge;</li>
+ *   <li>when no edge condition matches, routing prefers the first
+ *       unconditional default edge, then the first outgoing edge;</li>
  *   <li>multiple unconditional outgoing edges are ambiguous;</li>
  *   <li>a {@code loop} node needs {@code maxIterations} and a {@code start} plus
  *       an {@code out}/blank edge;</li>
- *   <li>{@code agentRef} and {@code workflowRef} must resolve.</li>
+ *   <li>{@code agentRef} and {@code workflowRef} must resolve;</li>
+ *   <li>every node carries editor position metadata and every edge carries a
+ *       non-blank, unique id so the React Flow editor can render it.</li>
  * </ul>
  *
  * <p>Self-routing nodes ({@code loop}) are exempt from the fallback checks
@@ -96,7 +98,9 @@ class AllWorkflowsStructuralValidationTest {
         for (Path f : files) {
             WorkflowDefinition def;
             try {
-                def = WorkflowJson.read(Files.readString(f));
+                String json = Files.readString(f);
+                def = WorkflowJson.read(json);
+                checkEditorMetadata(f.getFileName().toString(), json, violations);
             } catch (RuntimeException ex) {
                 Throwable cause = ex;
                 StringBuilder chain = new StringBuilder();
@@ -129,6 +133,49 @@ class AllWorkflowsStructuralValidationTest {
 
         assertTrue(violations.isEmpty(),
                 "Workflow structural violations:\n  - " + String.join("\n  - ", violations));
+    }
+
+    /**
+     * Checks the metadata React Flow needs before the model defaults can hide
+     * it. {@link WorkflowDefinition.Node} replaces a missing position with
+     * {@code (0,0)} and {@link WorkflowDefinition.Edge} replaces a missing id
+     * with {@code ""}, so those gaps must be detected on the raw JSON.
+     */
+    private void checkEditorMetadata(String file, String json, List<String> violations) {
+        JsonNode root;
+        try {
+            root = WorkflowJson.mapper().readTree(json);
+        } catch (Exception ex) {
+            violations.add(file + ": cannot parse editor metadata: " + ex.getMessage());
+            return;
+        }
+        String prefix = file + ": ";
+        JsonNode nodes = root.path("nodes");
+        if (nodes.isArray()) {
+            for (JsonNode node : nodes) {
+                String id = node.path("id").asText("");
+                JsonNode position = node.path("position");
+                if (!position.isObject()
+                        || !position.path("x").isNumber()
+                        || !position.path("y").isNumber()) {
+                    violations.add(prefix + "node '" + id + "' has no numeric position");
+                }
+            }
+        }
+        Set<String> edgeIds = new HashSet<>();
+        JsonNode edges = root.path("edges");
+        if (edges.isArray()) {
+            for (JsonNode edge : edges) {
+                String id = edge.path("id").asText("").trim();
+                String source = edge.path("source").asText("");
+                String target = edge.path("target").asText("");
+                if (id.isEmpty()) {
+                    violations.add(prefix + "edge '" + source + "' -> '" + target + "' has no id");
+                } else if (!edgeIds.add(id)) {
+                    violations.add(prefix + "duplicate edge id '" + id + "'");
+                }
+            }
+        }
     }
 
     private void check(String file, WorkflowDefinition def,
@@ -230,10 +277,6 @@ class AllWorkflowsStructuralValidationTest {
                 if (uncond.size() > 1) {
                     violations.add(prefix + "node '" + src + "' (" + type + ") has " + uncond.size()
                             + " unconditional outgoing edges (ambiguous routing)");
-                }
-                if (!es.get(0).condition().isBlank() && !uncond.isEmpty()) {
-                    violations.add(prefix + "node '" + src + "' (" + type + ") first edge is conditional but a later "
-                            + "unconditional default exists (fallback routes to the first edge)");
                 }
             }
         }

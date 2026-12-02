@@ -67,6 +67,31 @@ class GraphCompilerTest {
     }
 
     @Test
+    void edgeIdsMustBePresentAndUnique() {
+        WorkflowDefinition def = new WorkflowDefinition(
+                "wf", "W", "1.0.0", "draft",
+                List.of(
+                        new WorkflowDefinition.Node("start", "start",
+                                new WorkflowDefinition.Point(0, 0), agentData("")),
+                        new WorkflowDefinition.Node("end", "end",
+                                new WorkflowDefinition.Point(20, 0), agentData(""))
+                ),
+                List.of(
+                        new WorkflowDefinition.Edge("e1", "start", "end", "default", ""),
+                        new WorkflowDefinition.Edge("e1", "start", "end", "default", ""),
+                        new WorkflowDefinition.Edge("", "start", "end", "default", "")
+                ),
+                List.of(),
+                "",
+                "");
+
+        GraphCompiler.ValidationResult result = GraphCompiler.validate(def);
+        assertFalse(result.valid());
+        assertTrue(result.errors().stream().anyMatch(e -> e.contains("Duplicate edge ID: e1")));
+        assertTrue(result.errors().stream().anyMatch(e -> e.contains("Edge ID is required")));
+    }
+
+    @Test
     void contextAgentExecutorWithUnknownRefIsInvalid() {
         WorkflowDefinition def = new WorkflowDefinition(
                 "wf", "W", "1.0.0", "draft",

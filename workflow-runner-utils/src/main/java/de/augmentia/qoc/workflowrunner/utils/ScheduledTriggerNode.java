@@ -28,6 +28,22 @@ import java.util.*;
  */
 public final class ScheduledTriggerNode implements NodeHandler {
 
+    /** Injection seam so tests do not have to sleep in real time. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
+
+    private final Sleeper sleeper;
+
+    public ScheduledTriggerNode() {
+        this(Thread::sleep);
+    }
+
+    ScheduledTriggerNode(Sleeper sleeper) {
+        this.sleeper = Objects.requireNonNull(sleeper, "sleeper");
+    }
+
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
@@ -125,35 +141,35 @@ public final class ScheduledTriggerNode implements NodeHandler {
                 triggerReason = "Waiting until " + at;
             }
         } else if (delaySeconds > 0) {
-            // Simple delay
-            long lastTrigger = 0;
-            Object lastTriggerObj = ctx.getState("scheduled_trigger_last");
-            if (lastTriggerObj instanceof Number n) lastTrigger = n.longValue();
-            if (lastTrigger == 0) {
-                ctx.setState("scheduled_trigger_last", now.toEpochSecond());
-                long waitUntil = now.toEpochSecond() + delaySeconds;
-                ctx.setState("scheduled_trigger_until", waitUntil);
-                structured.put("wait_seconds", delaySeconds);
-                triggerReason = "Delaying " + delaySeconds + " seconds";
+            // A delay is meant to keep this node (and therefore the workflow)
+            // on the current step until the time has actually elapsed. The
+            // previous state-machine version returned WAITING immediately, but
+            // WorkflowStepProviderImpl treats a COMPLETED node as success and
+            // advances to the next edge, so the configured delay was skipped.
+            long until = now.toEpochSecond() + delaySeconds;
+            Object untilObj = ctx.getState("scheduled_trigger_until");
+            if (untilObj instanceof Number n && n.longValue() > now.toEpochSecond()) {
+                // Re-entry (resume/retry): only wait the remaining time.
+                until = n.longValue();
+            }
+            ctx.setState("scheduled_trigger_until", until);
+
+            long waitSeconds = Math.max(0, until - now.toEpochSecond());
+            if (waitSeconds > 0) {
+                structured.put("wait_seconds", waitSeconds);
+                sleepSeconds(waitSeconds);
+                now = ZonedDateTime.now(zone);
+                structured.put("current_time", now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+                structured.put("waited_seconds", waitSeconds);
+            }
+            triggered = true;
+            triggerReason = "Delay completed after " + delaySeconds + " seconds";
+
+            if (recurring) {
+                ctx.setState("scheduled_trigger_until", now.toEpochSecond() + delaySeconds);
             } else {
-                long until = 0;
-                Object untilObj = ctx.getState("scheduled_trigger_until");
-                if (untilObj instanceof Number n) until = n.longValue();
-                if (now.toEpochSecond() >= until) {
-                    triggered = true;
-                    triggerReason = "Delay completed";
-                    if (!recurring) {
-                        ctx.setState("scheduled_trigger_last", 0L);
-                        ctx.setState("scheduled_trigger_until", 0L);
-                    } else {
-                        long nextUntil = now.toEpochSecond() + delaySeconds;
-                        ctx.setState("scheduled_trigger_until", nextUntil);
-                    }
-                } else {
-                    long waitSeconds = until - now.toEpochSecond();
-                    structured.put("wait_seconds", waitSeconds);
-                    triggerReason = "Waiting " + waitSeconds + " more seconds";
-                }
+                ctx.setState("scheduled_trigger_last", 0L);
+                ctx.setState("scheduled_trigger_until", 0L);
             }
         } else if (intervalSeconds > 0) {
             // Recurring interval
@@ -201,6 +217,16 @@ public final class ScheduledTriggerNode implements NodeHandler {
         GlobalStatus gs = triggered ? GlobalStatus.SUCCESS : GlobalStatus.AWAITING_INPUT;
         return new NodeResult(String.valueOf(structured.get("outcome")), structured, null,
                 NodeResult.Status.COMPLETED, null, null, TokenCount.zero(), gs, null, "");
+    }
+
+    private void sleepSeconds(long seconds) {
+        if (seconds <= 0) return;
+        try {
+            sleeper.sleep(seconds * 1000L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for scheduled trigger", e);
+        }
     }
 
     /**

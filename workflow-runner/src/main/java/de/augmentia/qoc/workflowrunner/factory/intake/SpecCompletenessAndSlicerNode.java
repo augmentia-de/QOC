@@ -39,7 +39,12 @@ public final class SpecCompletenessAndSlicerNode implements NodeHandler {
                     parsed = wrap;
                 } else if (ii != null) parsed = NodeDispatchHelper.tryParseJson(String.valueOf(ii));
             }
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m
+                    ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+            // Orchestrator/tool overrides (service_name, base_package,
+            // workspace_path, ...) have the highest priority and must be
+            // visible to the deterministic slicer.
+            inputData.putAll(opts);
             SpecCompletenessAndSlicer.Result result = new SpecCompletenessAndSlicer().slice(inputData);
 
             structured.put("outcome", result.outcome());

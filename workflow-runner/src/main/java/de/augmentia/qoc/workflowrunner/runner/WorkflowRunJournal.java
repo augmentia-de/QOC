@@ -53,6 +53,7 @@ public final class WorkflowRunJournal {
         if (history.isEmpty()) return Optional.empty();
 
         String runId = null;
+        String parentRunId = "";
         String workflowId = null;
         String workflowName = null;
         String definitionVersion = "";
@@ -61,6 +62,7 @@ public final class WorkflowRunJournal {
         String status = null;
         String currentNodeId = null;
         String activeNodeId = null;
+        String pausedNodeId = null;
         String error = "";
         int resumeCount = 0;
         Instant startedAt = null;
@@ -69,6 +71,7 @@ public final class WorkflowRunJournal {
         Map<String, Object> nodeOutputs = new LinkedHashMap<>();
         Map<String, String> nodeSessions = new LinkedHashMap<>();
         Map<String, Object> workflowState = new LinkedHashMap<>();
+        boolean terminated = false;
 
         for (StoredEvent event : history) {
             if (event.time() != null) {
@@ -77,6 +80,7 @@ public final class WorkflowRunJournal {
             }
             if (event.payload() instanceof SessionEvent.WorkflowRunStarted started) {
                 runId = started.runId();
+                parentRunId = started.parentRunId() == null ? "" : started.parentRunId();
                 workflowId = started.workflowId();
                 if (started.workflowName() != null && !started.workflowName().isBlank()) {
                     workflowName = started.workflowName();
@@ -89,32 +93,61 @@ public final class WorkflowRunJournal {
             } else if (event.payload() instanceof SessionEvent.WorkflowNodeStarted nodeStarted) {
                 activeNodeId = nodeStarted.nodeId();
             } else if (event.payload() instanceof SessionEvent.WorkflowNodeCompleted completed) {
-                completedNodes.add(completed.nodeId());
                 Object output = completed.output() != null ? completed.output() : completed.outputText();
                 nodeOutputs.put(completed.nodeId(), WorkflowValues.canonical(output));
                 if (completed.childSessionId() != null && !completed.childSessionId().isBlank()) {
                     nodeSessions.put(completed.nodeId(), completed.childSessionId());
                 }
-                workflowState.put("lastResult", completed.outputText());
+                if ("PAUSED".equalsIgnoreCase(completed.status())) {
+                    // A HITL pause is not a completed graph step. Keep the
+                    // previous node as the resume anchor so getNextNodeId()
+                    // selects the HITL node again and its decision is applied.
+                    pausedNodeId = completed.nodeId();
+                } else {
+                    pausedNodeId = null;
+                    completedNodes.add(completed.nodeId());
+                    workflowState.put("lastResult", completed.outputText());
+                    currentNodeId = completed.nodeId();
+                }
                 if (completed.stateDelta() != null) {
                     for (Map.Entry<String, Object> entry : completed.stateDelta().entrySet()) {
                         workflowState.put(entry.getKey(), WorkflowValues.canonical(entry.getValue()));
                     }
                 }
-                currentNodeId = completed.nodeId();
                 activeNodeId = null;
             } else if (event.payload() instanceof SessionEvent.WorkflowNodeFailed failed) {
                 activeNodeId = failed.nodeId();
                 error = failureText(failed.error());
             } else if (event.payload() instanceof SessionEvent.WorkflowRunResumed) {
                 resumeCount++;
+                // The run is executing again. If the process dies before the
+                // next terminal/pause event, recovery sees RUNNING and can
+                // resume it; a HITL pause writes PAUSED again below.
+                if (!terminated) status = "RUNNING";
+                // The run is no longer parked at the HITL node. If the
+                // resumed dispatch pauses again, the next PAUSED completion
+                // sets the field again.
+                pausedNodeId = null;
                 error = "";
             } else if (event.payload() instanceof SessionEvent.WorkflowRunFinished finished) {
-                status = finished.status();
-                if ("COMPLETED".equalsIgnoreCase(status)) error = "";
+                // A user termination is terminal and must not be overwritten by
+                // a late COMPLETED/FAILED write from the workflow thread.
+                if ("TERMINATED".equalsIgnoreCase(finished.status())) {
+                    status = "TERMINATED";
+                    terminated = true;
+                } else if (!terminated) {
+                    status = finished.status();
+                    if ("COMPLETED".equalsIgnoreCase(status)) error = "";
+                }
+                if (!"PAUSED".equalsIgnoreCase(status)) {
+                    pausedNodeId = null;
+                }
             } else if (event.payload() instanceof SessionEvent.WorkflowRunFailed failed) {
-                status = "FAILED";
-                error = failureText(failed.error());
+                if (!terminated) {
+                    status = "FAILED";
+                    pausedNodeId = null;
+                    error = failureText(failed.error());
+                }
             }
         }
 
@@ -126,11 +159,12 @@ public final class WorkflowRunJournal {
         if (status == null) status = "RUNNING";
         boolean active = engine.isActive(session);
         boolean resumable = !active && !"COMPLETED".equalsIgnoreCase(status)
-                && !"CANCELLED".equalsIgnoreCase(status);
+                && !"CANCELLED".equalsIgnoreCase(status)
+                && !"TERMINATED".equalsIgnoreCase(status);
 
         return Optional.of(new WorkflowRunSnapshot(
-                runId, session.value(), workflowId, workflowName, definitionVersion, contentHash, input,
-                status, currentNodeId, activeNodeId,
+                runId, session.value(), parentRunId, workflowId, workflowName, definitionVersion, contentHash, input,
+                status, currentNodeId, activeNodeId, pausedNodeId,
                 Collections.unmodifiableMap(new LinkedHashMap<>(nodeOutputs)),
                 Collections.unmodifiableMap(new LinkedHashMap<>(nodeSessions)),
                 Collections.unmodifiableMap(new LinkedHashMap<>(workflowState)),

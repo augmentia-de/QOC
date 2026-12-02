@@ -32,7 +32,17 @@ public final class NodeDispatchHelper {
             }
         }
         if (node != null && node.data() != null && node.data().args() != null) {
-            options.putAll(node.data().args());
+            // Node args are configuration; runtime placeholders such as
+            // ${interviewer.output.filename} must be resolved before a
+            // deterministic handler turns them into file paths or content.
+            Object resolved = TemplateResolver.resolveDeep(node.data().args(), ctx);
+            if (resolved instanceof Map<?, ?> map) {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (entry.getKey() != null) {
+                        options.put(String.valueOf(entry.getKey()), entry.getValue());
+                    }
+                }
+            }
         }
         return options;
     }
@@ -46,11 +56,13 @@ public final class NodeDispatchHelper {
     }
 
     public static Path workspace(Map<String, Object> options) {
-        String value = str(optAny(options, "workspace_path", "workspacePath", "workspace"), "");
+        String value = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions
+                .workspaceString(options, "workspace_path", "workspacePath", "workspace");
         if (value.isBlank()) value = System.getProperty("engine.workspace", "").trim();
         if (value.isBlank()) value = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
         if (value.isBlank()) value = "./workspace";
-        return Path.of(value).toAbsolutePath().normalize();
+        return de.augmentia.qoc.workflowrunner.factory.gate.GateOptions
+                .resolveAgainstWorkspaceRoot(Path.of(value));
     }
 
     public static String str(Object value, String defaultValue) {

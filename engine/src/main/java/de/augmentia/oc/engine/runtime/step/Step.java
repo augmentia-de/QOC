@@ -70,6 +70,9 @@ public final class Step {
         if (prepared == null || context == null) {
             throw new IllegalArgumentException("prepared and context must not be null");
         }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new de.augmentia.oc.engine.core.error.Aborted("step interrupted");
+        }
 
         Consumer<ModelEvent> sink = liveSink == null ? this.liveSink : liveSink;
         LOG.fine("step run start");
@@ -77,6 +80,12 @@ public final class Step {
         try {
         List<ModelEvent> events = provider.stream(prepared.toRequest(), sink, callIndex, summary).toList();
         LOG.fine("provider stream events=" + events.size());
+        // A provider that catches InterruptedException and emits ProviderFailed
+        // would otherwise be retried. The restored interrupt flag is the
+        // fast-path abort signal.
+        if (Thread.currentThread().isInterrupted()) {
+            throw new de.augmentia.oc.engine.core.error.Aborted("step interrupted");
+        }
 
         // Collect tool calls in stream order; publish non-tool events live.
         List<ModelEvent.ToolCallRequested> toolCalls = new ArrayList<>();
@@ -116,14 +125,27 @@ public final class Step {
         }
 
         // Some providers leak native tool-call markup into the text channel.
-        // It is not a final answer, even with a normal finish and even when
-        // tools are enabled — the markup is not a structured tool call.
+        // Recover well-formed DeepSeek DSML calls and execute them through the
+        // normal tool runtime (permission gate, validation). Only when nothing
+        // can be recovered is this a failed step.
         if (toolCalls.isEmpty() && ToolCallLeak.contains(text(events))) {
-            finishLogged[0] = true;
-            LOG.fine("step run finish tools=0 (tool call leak)");
-            return new StepResult.Failed(new FailureKind.InvalidOutput(
-                    de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.TOOL_CALL_LEAK),
-                    "provider returned tool-call markup as text");
+            List<de.augmentia.oc.engine.core.eval.ToolCallLeakParser.SalvagedCall> salvaged =
+                    de.augmentia.oc.engine.core.eval.ToolCallLeakParser.parse(text(events));
+            if (!salvaged.isEmpty()) {
+                LOG.fine("recovered " + salvaged.size() + " tool call(s) from leaked markup");
+                for (de.augmentia.oc.engine.core.eval.ToolCallLeakParser.SalvagedCall call : salvaged) {
+                    toolCalls.add(new ModelEvent.ToolCallRequested(
+                            de.augmentia.oc.engine.core.model.CallId.create(),
+                            de.augmentia.oc.engine.core.model.ToolName.of(call.name()),
+                            call.input()));
+                }
+            } else {
+                finishLogged[0] = true;
+                LOG.fine("step run finish tools=0 (tool call leak, unrecoverable)");
+                return new StepResult.Failed(new FailureKind.InvalidOutput(
+                        de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.TOOL_CALL_LEAK),
+                        "provider returned tool-call markup as text");
+            }
         }
 
         // Tool locking is an engine invariant, not only a provider hint. Never

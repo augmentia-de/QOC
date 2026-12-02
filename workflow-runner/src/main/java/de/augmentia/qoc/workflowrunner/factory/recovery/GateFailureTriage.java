@@ -36,7 +36,8 @@ public final class GateFailureTriage implements de.augmentia.qoc.workflowrunner.
         String gateStatus = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.string(opts, "gate_status", "gateStatus", "status");
         String failedStage = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.string(opts, "failed_stage", "failedStage");
         String command = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.string(opts, "command", "build_command", "buildCommand");
-        String workspace = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.string(opts, "workspace", "workspace_path", "workspacePath");
+        String workspace = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions
+                .workspaceString(opts, "workspace", "workspace_path", "workspacePath");
         Object diagObj = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.opt(opts, "diagnostics");
         List<String> diagnostics = new ArrayList<>();
         if (diagObj instanceof List<?> l) {

@@ -32,7 +32,7 @@ public final class WorkflowDefaults {
         if (id.equals(definition.id())) return definition;
         return new WorkflowDefinition(id, definition.name(), definition.version(), definition.status(),
                 definition.nodes(), definition.edges(), definition.agents(), definition.ownerId(),
-                definition.systemPrompt());
+                definition.systemPrompt(), definition.inputSchema());
     }
 
     private static String idFor(String name) {

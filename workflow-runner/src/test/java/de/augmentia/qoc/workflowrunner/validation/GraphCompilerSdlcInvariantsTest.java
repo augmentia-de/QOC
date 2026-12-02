@@ -226,6 +226,33 @@ class GraphCompilerSdlcInvariantsTest {
     }
 
     @Test
+    void executionValidationAcceptsRuntimeBoundedCycle() {
+        // The UI/runtime path uses validateForExecution: the step provider's
+        // circuit breaker bounds the repeat, so no explicit budget anchor is
+        // required for a runnable draft.
+        WorkflowDefinition def = new WorkflowDefinition(
+                "wf", "SDLC", "1.0.0", "draft",
+                List.of(
+                        node("start", "start"),
+                        agent("a", "a1"),
+                        agent("b", "a1"),
+                        node("end", "end")),
+                List.of(
+                        edge("e1", "start", "a"),
+                        edge("e2", "a", "b"),
+                        edge("r1", "b", "a"),
+                        edge("e3", "b", "end")),
+                List.of(agentDef("a1")),
+                "", "");
+
+        GraphCompiler.ValidationResult strict = GraphCompiler.validate(def);
+        assertFalse(strict.valid(), "authoring validation must keep the explicit budget invariant");
+
+        GraphCompiler.ValidationResult runtime = GraphCompiler.validateForExecution(def, java.util.Set.of());
+        assertTrue(runtime.valid(), () -> String.join("; ", runtime.errors()));
+    }
+
+    @Test
     void revisitEdgeIntoCountedGateIsValid() {
         // A revisit edge into a counted gate (maxIterations > 1) is a legal,
         // budget-anchored cycle (SDW-03). TopologicalSort would reject any

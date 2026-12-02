@@ -57,7 +57,8 @@ public final class DocsLookupNode implements NodeHandler {
         Map<String, Object> opts = NodeDispatchHelper.mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
 
-        String projectDir = GateOptionsStr(opts, "project_dir", "projectDir", "workspace");
+        String projectDir = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions
+                .workspaceString(opts, "project_dir", "projectDir", "workspace");
         String query = GateOptionsStr(opts, "query", "q");
         String ecosystem = GateOptionsStr(opts, "ecosystem", "eco");
 

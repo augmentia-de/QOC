@@ -83,7 +83,10 @@ public final class GraphSemanticsValidator {
             }
         }
 
-        // L4: fallback hazard — conditional first edge before an unconditional default.
+        // L4: ambiguous fallback — more than one unconditional outgoing edge.
+        // The step provider explicitly prefers the first unconditional edge as
+        // the default when no condition matches, so a conditional edge before
+        // that default is legal and not a hazard.
         for (Map.Entry<String, List<WorkflowDefinition.Edge>> oe : out.entrySet()) {
             String src = oe.getKey();
             List<WorkflowDefinition.Edge> es = oe.getValue();
@@ -95,10 +98,6 @@ public final class GraphSemanticsValidator {
                 if (uncond.size() > 1) {
                     findings.add("Node '" + src + "' has " + uncond.size()
                             + " unconditional outgoing edges (ambiguous routing)");
-                }
-                if (!es.get(0).condition().isBlank() && !uncond.isEmpty()) {
-                    findings.add("Node '" + src + "' first edge is conditional but a later unconditional "
-                            + "default exists (fallback routes to the first edge)");
                 }
             }
         }

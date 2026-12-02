@@ -185,6 +185,23 @@ public class WorkflowContext {
         return count;
     }
 
+    /**
+     * Rolls back the execution counter for a node that paused instead of
+     * completing. A HITL pause is not a completed visit: the node is
+     * dispatched again after the human decision. Counting both the pause and
+     * the resumed dispatch would halve the effective circuit-breaker budget.
+     */
+    public void rollbackNodeExecution(String nodeId) {
+        if (nodeId == null || nodeId.isBlank() || "DONE".equalsIgnoreCase(nodeId)) return;
+        int count = nodeExecutionCounts.getOrDefault(nodeId, 0);
+        if (count <= 1) {
+            nodeExecutionCounts.remove(nodeId);
+        } else {
+            nodeExecutionCounts.put(nodeId, count - 1);
+        }
+        workflowState.put("_nodeExecutionCounts", WorkflowValues.canonical(new HashMap<>(nodeExecutionCounts)));
+    }
+
     public int getNodeExecutionCount(String nodeId) {
         return nodeId == null ? 0 : nodeExecutionCounts.getOrDefault(nodeId, 0);
     }

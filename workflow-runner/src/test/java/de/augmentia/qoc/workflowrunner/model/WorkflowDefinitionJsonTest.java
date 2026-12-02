@@ -1,6 +1,7 @@
 package de.augmentia.qoc.workflowrunner.model;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -67,6 +68,35 @@ class WorkflowDefinitionJsonTest {
         WorkflowDefinition def = new WorkflowDefinition(
                 "wf4", "W", "1.0.0", "draft", List.of(), List.of(), List.of(), "u");
         assertEquals("", def.systemPrompt());
+    }
+
+    @Test
+    void workflowJsonReadFillsMissingAndDuplicateEdgeIds() {
+        String json = """
+                {
+                  "id": "wf-editor",
+                  "name": "Editor",
+                  "version": "1.0.0",
+                  "status": "draft",
+                  "nodes": [
+                    {"id": "start", "type": "start", "data": {}},
+                    {"id": "end", "type": "end", "data": {}}
+                  ],
+                  "edges": [
+                    {"source": "start", "target": "end"},
+                    {"id": "dup", "source": "start", "target": "end"},
+                    {"id": "dup", "source": "start", "target": "end"},
+                    {"id": "  e1  ", "source": "start", "target": "end"}
+                  ],
+                  "agents": [],
+                  "ownerId": "u1"
+                }
+                """;
+        WorkflowDefinition def = WorkflowJson.read(json);
+        assertEquals("e-start-end-1", def.edges().get(0).id());
+        assertEquals("dup", def.edges().get(1).id());
+        assertEquals("dup-2", def.edges().get(2).id());
+        assertEquals("e1", def.edges().get(3).id());
     }
 
     /** Serialisierung schreibt systemPrompt mit (Roundtrip). */

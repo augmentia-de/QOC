@@ -54,6 +54,31 @@ class TemplateResolverTest {
     }
 
     @Test
+    void resolvesInlinedSubworkflowNodeIdsWithSlashes() {
+        WorkflowContext ctx = new WorkflowContext();
+        ctx.setNodeOutput("sub_spec_authoring/start", Map.of("text", "hello"));
+        assertEquals("hello", TemplateResolver.resolve("${sub_spec_authoring/start.output.text}", ctx));
+        assertEquals("hello", TemplateResolver.resolveToObject("${sub_spec_authoring/start.output.text}", ctx));
+    }
+
+    @Test
+    void resolveDeepPreservesTypesAndNestedMaps() {
+        WorkflowContext ctx = context();
+        Map<String, Object> value = Map.of(
+                "path", "docs/${node_1.output.name}.md",
+                "count", "${node_1.output.price}",
+                "nested", Map.of("name", "${node_1.output.name}"),
+                "list", java.util.List.of("${node_1.output.classification}", "literal"));
+        Object resolved = TemplateResolver.resolveDeep(value, ctx);
+        assertTrue(resolved instanceof Map<?, ?>);
+        Map<?, ?> map = (Map<?, ?>) resolved;
+        assertEquals("docs/Bob.md", map.get("path"));
+        assertEquals(4711L, map.get("count"));
+        assertEquals("Bob", ((Map<?, ?>) map.get("nested")).get("name"));
+        assertEquals(java.util.List.of("VIP_ORDER", "literal"), map.get("list"));
+    }
+
+    @Test
     void resolvesNodeOutputAndField() {
         WorkflowContext ctx = context();
         // Whole-output rendering depends on Map iteration order, so check content

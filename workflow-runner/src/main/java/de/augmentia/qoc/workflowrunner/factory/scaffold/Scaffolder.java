@@ -75,8 +75,15 @@ public final class Scaffolder {
                            String basePackage, Map<String, ?> bomVersions, Path templateRoot) {
         if (workspace == null) return conflict(templateId, "workspace_path is required");
         Path root = workspace.toAbsolutePath().normalize();
-        if (!Files.isDirectory(root)) {
+        if (Files.exists(root) && !Files.isDirectory(root)) {
             return conflict(templateId, "workspace_path is not a directory: " + root);
+        }
+        if (!Files.isDirectory(root)) {
+            try {
+                Files.createDirectories(root);
+            } catch (IOException e) {
+                return conflict(templateId, "cannot create workspace directory: " + root + ": " + e.getMessage());
+            }
         }
         if (templateId == null || templateId.isBlank()) {
             return conflict(templateId, "template_id is required");
@@ -189,6 +196,8 @@ public final class Scaffolder {
         vars.put("quarkusVersion", "3.40.1");
         vars.put("archunit_version", "1.3.0");
         vars.put("archunitVersion", "1.3.0");
+        vars.put("spring_boot_version", "3.3.5");
+        vars.put("springBootVersion", "3.3.5");
         if (bomVersions != null) {
             for (Map.Entry<String, ?> entry : bomVersions.entrySet()) {
                 if (entry.getKey() == null || entry.getValue() == null) continue;
@@ -202,6 +211,9 @@ public final class Scaffolder {
                 String camel = toCamelCase(snake);
                 vars.put(snake, value);
                 vars.put(camel, value);
+                // Template authors use the `_version` suffix (spring_boot_version),
+                // while the BOM key is the bare artifact family (spring-boot).
+                vars.put(snake + "_version", value);
             }
         }
         return vars;

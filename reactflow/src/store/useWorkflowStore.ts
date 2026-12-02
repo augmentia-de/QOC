@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
+import { normalizeEdgeIds } from './edgeIds';
 
 export interface WfNode { id: string; type: string; position: { x: number; y: number }; data: Record<string, unknown>; }
 export interface WfEdge { id: string; source: string; target: string; type?: string; condition?: string; data?: { condition?: string; [key: string]: unknown }; sourceHandle?: string; targetHandle?: string; }
@@ -31,7 +32,10 @@ export const useWorkflowStore = create<State>()(devtools(persist((set, get) => (
   workflowName: '',
   workflowId: '',
   setNodes: (v) => set((s) => ({ nodes: typeof v === 'function' ? (v as any)(s.nodes) : v })),
-  setEdges: (v) => set((s) => ({ edges: typeof v === 'function' ? (v as any)(s.edges) : v })),
+  setEdges: (v) => set((s) => {
+    const next = typeof v === 'function' ? (v as (prev: WfEdge[]) => WfEdge[])(s.edges) : v;
+    return { edges: normalizeEdgeIds(next) };
+  }),
   setSelectedId: (id) => set({ selectedId: id }),
   setWorkflowName: (name) => set({ workflowName: name }),
   setWorkflowId: (id) => set({ workflowId: id }),
@@ -46,13 +50,13 @@ export const useWorkflowStore = create<State>()(devtools(persist((set, get) => (
     if (historyIndex <= 0) return;
     historyIndex -= 1;
     const prev = history[historyIndex];
-    set({ nodes: prev.nodes, edges: prev.edges });
+    set({ nodes: prev.nodes, edges: normalizeEdgeIds(prev.edges) });
   },
   redo: () => {
     if (historyIndex >= history.length - 1) return;
     historyIndex += 1;
     const next = history[historyIndex];
-    set({ nodes: next.nodes, edges: next.edges });
+    set({ nodes: next.nodes, edges: normalizeEdgeIds(next.edges) });
   },
   clear: () => {
     history.splice(0, history.length);

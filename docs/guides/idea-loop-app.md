@@ -41,7 +41,7 @@ Siehe `idea-loop-app/.env.example`. Wichtige Variablen:
 1. „Neue Idee" → Slug, Titel, erste Anweisung → legt `idea-state.md` + `human-gate.json` an, startet `wf_idea_loop`.
 2. Run pausiert am `hitl`-Node → UI zeigt alle Dateien + Lagebild + Gate-Formular.
 3. Human schreibt Anweisung und wählt **Nächste Runde / Freigeben / Stoppen**.
-4. UI schreibt `human-gate.json` und resumiert den Run.
+4. UI schreibt `human-gate.json` und sendet `decision: "continue"` an `POST /api/hitl/tasks/{runId}/decision`.
 5. Researcher → Validator → Critic → State Updater → zurück zum Human-Gate.
 6. Bei **Freigeben** schreibt der Finalizer `idea-brief.md`; bei **Stoppen** der Killer `kill-log.md`.
 

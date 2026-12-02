@@ -1,0 +1,3 @@
+16:30:24.057 DEBUG SecurityUtils - register(BC) not registered - enabled=true, supported=false
+16:30:24.059 DEBUG SecurityUtils - register(EdDSA) not registered - enabled=true, supported=false
+16:30:24.152 INFO DefaultIoServiceFactoryFactory - No detected/configured IoServiceFactoryFactory; using Nio2ServiceFactoryFactory

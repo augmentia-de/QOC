@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,7 +46,7 @@ public final class TemplateResolver {
      */
     private static final Pattern TEMPLATE_PATTERN = Pattern.compile(
             "\\$\\{(?:state\\.(?<stateKey>[a-zA-Z0-9_.-]+)"
-                    + "|(?<node>[a-zA-Z0-9_-]+)(?:\\.output(?:\\.(?<field>[a-zA-Z0-9_.-]+))?)?)\\}");
+                    + "|(?<node>[a-zA-Z0-9_/-]+)(?:\\.output(?:\\.(?<field>[a-zA-Z0-9_.-]+))?)?)\\}");
 
     /** Distinguishes "unknown target" from "target present but value is null". */
     private static final Object RESOLUTION_FAILED = new Object();
@@ -213,6 +214,46 @@ public final class TemplateResolver {
             return resolved == RESOLUTION_FAILED ? null : resolved;
         }
         return template;
+    }
+
+    /**
+     * Recursively resolves placeholder strings in a value tree.
+     *
+     * <p>Node {@code args} are static configuration, but they frequently use
+     * runtime references such as {@code ${interviewer.output.filename}}. This
+     * method resolves those references while preserving non-string types:
+     * a value that consists of exactly one placeholder returns the referenced
+     * object (map, list, number), not its string form.</p>
+     *
+     * @param value arbitrary value (string, map, list, or scalar)
+     * @param ctx   workflow context; when {@code null} the value is returned
+     *              unchanged
+     * @return a new value tree with all placeholders resolved
+     */
+    public static Object resolveDeep(Object value, WorkflowContext ctx) {
+        if (ctx == null) return value;
+        if (value instanceof String text) {
+            if (!text.contains("${")) return text;
+            Matcher single = TEMPLATE_PATTERN.matcher(text.trim());
+            if (single.matches()) {
+                Object resolved = lookup(single, ctx);
+                return resolved == RESOLUTION_FAILED ? null : resolved;
+            }
+            return resolveStrict(text, ctx);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                out.put(String.valueOf(entry.getKey()), resolveDeep(entry.getValue(), ctx));
+            }
+            return out;
+        }
+        if (value instanceof java.util.Collection<?> collection) {
+            java.util.List<Object> out = new java.util.ArrayList<>(collection.size());
+            for (Object item : collection) out.add(resolveDeep(item, ctx));
+            return out;
+        }
+        return value;
     }
 
     /**

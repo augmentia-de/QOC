@@ -59,6 +59,16 @@ public final class ProjectContextWriterNode implements de.augmentia.qoc.workflow
             int maxBytes = GateOptions.intValue(opts, "max_bytes", DEFAULT_MAX_BYTES);
             if (maxBytes <= 0) maxBytes = DEFAULT_MAX_BYTES;
             String templateRoot = GateOptions.string(opts, "template_root", "templateRoot");
+            if (templateRoot.isBlank()) {
+                String dataDir = System.getProperty("engine.factory.data-dir", "").trim();
+                if (dataDir.isEmpty()) {
+                    dataDir = System.getenv().getOrDefault("ENGINE_FACTORY_DATA_DIR", "").trim();
+                }
+                if (!dataDir.isEmpty()) {
+                    Path candidate = Path.of(dataDir, "templates", "agents-md");
+                    if (Files.isDirectory(candidate)) templateRoot = candidate.toString();
+                }
+            }
 
             // Build variables from args + workflow state.
             Map<String, String> vars = buildVariables(opts, ctx, specPath, templateId);
@@ -152,6 +162,23 @@ public final class ProjectContextWriterNode implements de.augmentia.qoc.workflow
             structured.put("spec_hash", vars.getOrDefault("spec_hash", ""));
             structured.put("template_id", templateId);
             structured.put("sections", REQUIRED_SECTIONS);
+            structured.put("spec_path", specPath);
+            // Expose the spec text to the surrounding orchestration so a
+            // following subworkflow can receive it as its task input. The
+            // field is bounded to keep run journals small.
+            try {
+                if (specPath != null && !specPath.isBlank() && !"inline-spec".equals(specPath)) {
+                    Path specFile = GateOptions.resolve(workspace, specPath);
+                    if (specFile != null && Files.isRegularFile(specFile)) {
+                        String specText = Files.readString(specFile, StandardCharsets.UTF_8);
+                        int max = 64 * 1024;
+                        structured.put("spec", specText.length() > max
+                                ? specText.substring(0, max) : specText);
+                    }
+                }
+            } catch (RuntimeException | IOException ignored) {
+                // Spec echo is best-effort; AGENTS.md writing already succeeded.
+            }
             ctx.setNodeOutput(node.id(), structured);
             return new NodeResult(status, structured);
         } catch (RuntimeException | IOException e) {

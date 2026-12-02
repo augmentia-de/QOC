@@ -160,7 +160,8 @@ public sealed interface SessionEvent extends Payload {
 
     record WorkflowRunStarted(SessionId sessionId, String runId, String workflowId,
                               String definitionVersion, String contentHash, String input,
-                              String ownerId, Instant time, String workflowName) implements SessionEvent {
+                              String ownerId, Instant time, String workflowName,
+                              String parentRunId) implements SessionEvent {
         public WorkflowRunStarted {
             if (runId == null || runId.isBlank()) throw new IllegalArgumentException("runId must not be blank");
             if (workflowId == null || workflowId.isBlank()) throw new IllegalArgumentException("workflowId must not be blank");
@@ -170,6 +171,15 @@ public sealed interface SessionEvent extends Payload {
             if (ownerId == null) ownerId = "";
             if (time == null) time = Instant.EPOCH;
             if (workflowName == null) workflowName = "";
+            if (parentRunId == null) parentRunId = "";
+        }
+
+        /** Backward-compatible constructor for root runs and older call sites. */
+        public WorkflowRunStarted(SessionId sessionId, String runId, String workflowId,
+                                  String definitionVersion, String contentHash, String input,
+                                  String ownerId, Instant time, String workflowName) {
+            this(sessionId, runId, workflowId, definitionVersion, contentHash, input,
+                    ownerId, time, workflowName, "");
         }
     }
 

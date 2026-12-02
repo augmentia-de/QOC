@@ -1,5 +1,6 @@
 package de.augmentia.qoc.workflowrunner.runner;
 
+import de.augmentia.oc.engine.core.error.Aborted;
 import de.augmentia.oc.engine.core.model.EngineResult;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.Principal;
@@ -34,6 +35,11 @@ public class WorkflowExecutor {
 
     private static final Logger LOG = LoggerFactory.getLogger(WorkflowExecutor.class);
 
+    /** Decisions accepted by the HITL gate. */
+    private static final java.util.Set<String> HITL_DECISIONS = java.util.Set.of(
+            "approve", "approved", "rework", "reject", "rejected", "stop",
+            "deny", "denied", "continue", "next", "resume", "ack", "acknowledge");
+
     private final QocEngine engine;
     private final WorkflowDefinitionStore store;
     private final McpServerManager mcpManager;
@@ -41,6 +47,7 @@ public class WorkflowExecutor {
     private final int maxNodeRepetitions;
     private final String defaultContextTask;
     private final de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy;
+    private final WorkflowRunControl runControl;
 
     public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null);
@@ -81,6 +88,20 @@ public class WorkflowExecutor {
                             de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
                             int maxNodeRepetitions, String defaultContextTask,
                             de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy) {
+        this(engine, store, mcpManager, agentStore, maxNodeRepetitions, defaultContextTask,
+                executionPolicy, WorkflowRunControl.shared());
+    }
+
+    /**
+     * @param runControl run registry used for cooperative termination; when
+     *                   {@code null} the shared registry is used
+     */
+    public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store,
+                            McpServerManager mcpManager,
+                            de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
+                            int maxNodeRepetitions, String defaultContextTask,
+                            de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy,
+                            WorkflowRunControl runControl) {
         this.engine = engine;
         this.store = store;
         this.mcpManager = mcpManager;
@@ -88,6 +109,7 @@ public class WorkflowExecutor {
         this.maxNodeRepetitions = Math.max(1, maxNodeRepetitions);
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
         this.executionPolicy = executionPolicy;
+        this.runControl = runControl == null ? WorkflowRunControl.shared() : runControl;
     }
 
     /** The policy in effect; resolved on first use when none was injected. */
@@ -120,25 +142,34 @@ public class WorkflowExecutor {
             Object overrides = providedContext.getState("_mcpOverrides");
             if (overrides instanceof java.util.Map<?, ?> om) {
                 for (String key : new String[]{"workspace_path", "workspace", "workspacePath"}) {
-                    Object v = om.get(key);
-                    if (v != null && !String.valueOf(v).isBlank()) {
-                        try { return java.nio.file.Path.of(String.valueOf(v).trim()).toAbsolutePath().normalize(); }
-                        catch (Exception ignored) {}
-                    }
+                    java.nio.file.Path resolved = workspacePath(om.get(key));
+                    if (resolved != null) return resolved;
                 }
             }
         }
         Object parsed = tryParseJson(input);
         if (parsed instanceof java.util.Map<?, ?> m) {
             for (String key : new String[]{"workspace_path", "workspace", "workspacePath"}) {
-                Object v = m.get(key);
-                if (v != null && !String.valueOf(v).isBlank()) {
-                    try { return java.nio.file.Path.of(String.valueOf(v).trim()).toAbsolutePath().normalize(); }
-                    catch (Exception ignored) {}
-                }
+                java.nio.file.Path resolved = workspacePath(m.get(key));
+                if (resolved != null) return resolved;
             }
         }
         return null;
+    }
+
+    /**
+     * Accepts both legacy string workspaces and the structured envelope form
+     * ({@code {"repo_path": "...", "branch": "..."}}).
+     */
+    private static java.nio.file.Path workspacePath(Object value) {
+        String text = de.augmentia.qoc.workflowrunner.factory.gate.GateOptions.workspaceValue(value);
+        if (text.isBlank()) return null;
+        try {
+            return de.augmentia.qoc.workflowrunner.factory.gate.GateOptions
+                    .resolveAgainstWorkspaceRoot(java.nio.file.Path.of(text));
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     public WorkflowExecution executeRun(WorkflowDefinition def, String input) {
@@ -157,7 +188,20 @@ public class WorkflowExecutor {
         return executeRun(def, input, principal, null);
     }
 
-    public WorkflowExecution executeRun(WorkflowDefinition def, String input, de.augmentia.oc.engine.core.model.Principal principal, WorkflowContext providedContext) {
+    public WorkflowExecution executeRun(WorkflowDefinition def, String input,
+                                        de.augmentia.oc.engine.core.model.Principal principal,
+                                        WorkflowContext providedContext) {
+        return executeRun(def, input, principal, providedContext, "");
+    }
+
+    /**
+     * Starts a run and links it to a parent run. The parent link is persisted
+     * in {@code WorkflowRunStarted} so a terminate request can cascade across a
+     * process restart.
+     */
+    public WorkflowExecution executeRun(WorkflowDefinition def, String input,
+                                        de.augmentia.oc.engine.core.model.Principal principal,
+                                        WorkflowContext providedContext, String parentRunId) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         String workflowId = def.id();
         if (workflowId == null || workflowId.isBlank()) {
@@ -180,8 +224,10 @@ public class WorkflowExecutor {
 
         String user = principal.id();
         java.nio.file.Path runWorkspace = resolveRunWorkspace(input, providedContext);
-        // Title uses the workflow name (not the id) so chat/runs display a human-readable name.
-        SessionId session = engine.createSession(def.name(), user, "workspace", null, runWorkspace);
+        // The session title must start with "workflow:" so WorkflowRunJournal.scan
+        // can find it efficiently. The human-readable workflow name is carried
+        // by the WorkflowRunStarted event and shown by the run API.
+        SessionId session = engine.createSession("workflow:" + def.id(), user, "workspace", null, runWorkspace);
         String runId = session.value();
         JournalWorkflowEventSink sink = new JournalWorkflowEventSink(
                 engine.stores().journal(), session, runId, engine.clock(), ownerId);
@@ -214,9 +260,12 @@ public class WorkflowExecutor {
             }
         }
 
-        sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name());
+        // Register before the durable RunStarted event becomes visible, so a
+        // terminate request cannot miss the live run.
+        runControl.register(runId, parentRunId, session.value());
+        sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId);
 
-        return run(session, runId, expanded, ctx, context, sink, true, principal);
+        return run(session, runId, expanded, ctx, context, sink, true, principal, parentRunId);
     }
 
     /**
@@ -228,10 +277,19 @@ public class WorkflowExecutor {
 
     /**
      * Resumes an unfinished run with an optional HITL decision.
-     * @param hitlDecision "approve", "rework", or "rejected" (null = auto-resume)
-     * @param hitlFeedback Human feedback text for rework/rejected
+     *
+     * @param hitlDecision one of the supported HITL decisions, or {@code null}
+     *                     for a recovery resume without a human decision
+     * @param hitlFeedback human feedback text for rework/rejection/continue
      */
     public WorkflowExecution resume(String runId, String hitlDecision, String hitlFeedback) {
+        String normalizedDecision = hitlDecision == null ? null
+                : hitlDecision.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalizedDecision != null && !normalizedDecision.isBlank()
+                && !HITL_DECISIONS.contains(normalizedDecision)) {
+            throw new IllegalArgumentException("Unsupported HITL decision: " + hitlDecision);
+        }
+
         SessionId session;
         try {
             session = SessionId.parse(runId);
@@ -248,6 +306,10 @@ public class WorkflowExecutor {
         if ("COMPLETED".equalsIgnoreCase(snapshot.status())) {
             throw new IllegalStateException("Workflow run is already completed: " + runId);
         }
+        if ("TERMINATED".equalsIgnoreCase(snapshot.status())
+                || "CANCELLED".equalsIgnoreCase(snapshot.status())) {
+            throw new IllegalStateException("Workflow run was terminated: " + runId);
+        }
 
         WorkflowDefinition definition = loadDefinition(snapshot);
         if (definition == null) {
@@ -257,9 +319,11 @@ public class WorkflowExecutor {
         WorkflowContext ctx = new WorkflowContext();
         ctx.restore(snapshot.nodeOutputs(), snapshot.workflowState(), snapshot.currentNodeId(),
                 snapshot.input());
-        // Store HITL decision in context for the HITL node to read.
-        if (hitlDecision != null && !hitlDecision.isBlank()) {
-            ctx.setState("hitl_decision", hitlDecision);
+        // A decision from an earlier pause must not leak into this resume.
+        ctx.setState("hitl_decision", null);
+        ctx.setState("hitl_feedback", null);
+        if (normalizedDecision != null && !normalizedDecision.isBlank()) {
+            ctx.setState("hitl_decision", normalizedDecision);
             if (hitlFeedback != null) {
                 ctx.setState("hitl_feedback", hitlFeedback);
             }
@@ -275,6 +339,7 @@ public class WorkflowExecutor {
             if (info != null && info.ownerId() != null) resumeOwner = info.ownerId();
         } catch (RuntimeException ignored) {
         }
+        runControl.register(runId, snapshot.parentRunId(), session.value());
         JournalWorkflowEventSink sink = new JournalWorkflowEventSink(
                 engine.stores().journal(), session, runId, engine.clock(), resumeOwner);
         sink.runResumed(snapshot.resumeCount() + 1);
@@ -292,20 +357,31 @@ public class WorkflowExecutor {
             }
         } catch (RuntimeException ignored) {
         }
-        return run(session, runId, definition, ctx, snapshot.input(), sink, false, resumePrincipal);
+        return run(session, runId, definition, ctx, snapshot.input(), sink, false,
+                resumePrincipal, snapshot.parentRunId());
     }
 
     private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
                                   WorkflowContext ctx, String input,
                                   WorkflowEventSink sink, boolean storePrompt) {
-        return run(session, runId, definition, ctx, input, sink, storePrompt, Principal.anonymous());
+        return run(session, runId, definition, ctx, input, sink, storePrompt,
+                Principal.anonymous(), "");
     }
 
     private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
                                   WorkflowContext ctx, String input,
                                   WorkflowEventSink sink, boolean storePrompt,
                                   de.augmentia.oc.engine.core.model.Principal principal) {
+        return run(session, runId, definition, ctx, input, sink, storePrompt, principal, "");
+    }
+
+    private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
+                                  WorkflowContext ctx, String input,
+                                  WorkflowEventSink sink, boolean storePrompt,
+                                  de.augmentia.oc.engine.core.model.Principal principal,
+                                  String parentRunId) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
+        runControl.register(runId, parentRunId, session.value());
         ctx.setInitialPrompt(input == null ? "" : input);
         // Wall-clock accounting for the execution policy: the gate measures
         // elapsed time against this stamp. It is kept in a state key that the
@@ -317,13 +393,19 @@ public class WorkflowExecutor {
         NodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore, principal, session.value(), defaultContextTask);
         WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
         WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
-                definition, dispatcher, sink, maxNodeRepetitions, policyGate);
+                definition, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl);
 
         try {
             EngineResult result = engine.runPrompt(
                     session, "workflow:" + definition.id(), input,
                     workflowConfig(definition), storePrompt, provider, ctx, principal);
 
+            // A terminate request wins over a late COMPLETED/FAILED result.
+            if (isTerminated(runId)) {
+                sink.runFinished("TERMINATED");
+                return new WorkflowExecution(runId, session.value(), result.text(), "TERMINATED",
+                        false, false, null);
+            }
             if (result.failed()) {
                 sink.runFailed(new SessionError.Unknown("workflow",
                         result.errorMessage() == null ? "workflow failed" : result.errorMessage()));
@@ -338,11 +420,38 @@ public class WorkflowExecutor {
             sink.runFinished("COMPLETED");
             return new WorkflowExecution(runId, session.value(), result.text(), result.finish(),
                     false, false, null);
-        } catch (RuntimeException e) {
+        } catch (Aborted e) {
+            // An abort can also come from a permission rejection; only a
+            // terminate flag or an interrupted thread is a user termination.
+            if (isTerminated(runId)) {
+                sink.runFinished("TERMINATED");
+                return new WorkflowExecution(runId, session.value(), "", "TERMINATED",
+                        false, false, null);
+            }
             sink.runFailed(new SessionError.Unknown("workflow", e.getMessage()));
             return new WorkflowExecution(runId, session.value(), "", "FAILED",
                     true, false, e.getMessage());
+        } catch (RuntimeException e) {
+            if (isTerminated(runId)) {
+                sink.runFinished("TERMINATED");
+                return new WorkflowExecution(runId, session.value(), "", "TERMINATED",
+                        false, false, null);
+            }
+            sink.runFailed(new SessionError.Unknown("workflow", e.getMessage()));
+            return new WorkflowExecution(runId, session.value(), "", "FAILED",
+                    true, false, e.getMessage());
+        } finally {
+            runControl.unregister(runId);
         }
+    }
+
+    /**
+     * A run counts as terminated when the cooperative flag is set or the
+     * executing thread was interrupted. The flag is authoritative because a
+     * blocking provider or tool may consume the interrupt.
+     */
+    private boolean isTerminated(String runId) {
+        return runControl.isTerminated(runId) || Thread.currentThread().isInterrupted();
     }
 
     private WorkflowDefinition loadDefinition(WorkflowRunSnapshot snapshot) {

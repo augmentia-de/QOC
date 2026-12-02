@@ -46,9 +46,19 @@ public final class GateOptions {
                 }
             }
         }
-        // Priority 1: node-specific args (highest priority)
+        // Priority 1: node-specific args (highest priority). Resolve runtime
+        // placeholders (${node.output.field}) before the deterministic gate
+        // interprets paths or identifiers.
         if (node != null && node.data() != null && node.data().args() != null) {
-            options.putAll(node.data().args());
+            Object resolved = de.augmentia.qoc.workflowrunner.runner.TemplateResolver
+                    .resolveDeep(node.data().args(), ctx);
+            if (resolved instanceof Map<?, ?> map) {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (entry.getKey() != null) {
+                        options.put(String.valueOf(entry.getKey()), entry.getValue());
+                    }
+                }
+            }
         }
         return options;
     }
@@ -135,11 +145,65 @@ public final class GateOptions {
     }
 
     public static Path workspace(Map<String, Object> options) {
-        String value = string(options, "workspace_path", "workspacePath", "workspace");
+        String value = workspaceString(options, "workspace_path", "workspacePath", "workspace");
+        if (value.isBlank()) value = System.getProperty("engine.workspace", "").trim();
+        if (value.isBlank()) {
+            value = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
+        }
         if (value.isBlank()) {
             throw new IllegalArgumentException("workspace_path is required");
         }
-        return Path.of(value).toAbsolutePath().normalize();
+        return resolveAgainstWorkspaceRoot(Path.of(value));
+    }
+
+    /**
+     * Resolves a workspace option to a path string. Supports both the legacy
+     * string form ({@code "workspace_path": "/tmp/ws"}) and the envelope form
+     * ({@code "workspace": {"repo_path": "/tmp/ws", "branch": "main"}}).
+     */
+    public static String workspaceString(Map<String, Object> options, String... names) {
+        return workspaceValue(opt(options, names));
+    }
+
+    /** Extracts a path from a string, map, or Jackson object node. */
+    public static String workspaceValue(Object value) {
+        if (value == null) return "";
+        if (value instanceof Map<?, ?> map) {
+            for (String key : new String[]{"repo_path", "path", "workspace_path", "workspacePath", "workspace"}) {
+                Object candidate = map.get(key);
+                if (candidate == null || candidate instanceof Map<?, ?>) continue;
+                String text = String.valueOf(candidate).trim();
+                if (!text.isBlank()) return text;
+            }
+            return "";
+        }
+        if (value instanceof com.fasterxml.jackson.databind.JsonNode node) {
+            for (String key : new String[]{"repo_path", "path", "workspace_path", "workspacePath", "workspace"}) {
+                com.fasterxml.jackson.databind.JsonNode candidate = node.get(key);
+                if (candidate != null && !candidate.isNull() && !candidate.isContainerNode()) {
+                    String text = candidate.asText().trim();
+                    if (!text.isBlank()) return text;
+                }
+            }
+            return "";
+        }
+        return String.valueOf(value).trim();
+    }
+
+    /**
+     * Resolves a relative workspace path against the configured engine
+     * workspace (instead of the process working directory). Orchestrations can
+     * therefore isolate services with {@code services/payment-service}.
+     */
+    public static Path resolveAgainstWorkspaceRoot(Path path) {
+        if (path == null) return null;
+        Path resolved = path;
+        if (!resolved.isAbsolute()) {
+            String root = System.getProperty("engine.workspace", "").trim();
+            if (root.isBlank()) root = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
+            if (!root.isBlank()) resolved = Path.of(root).resolve(resolved);
+        }
+        return resolved.toAbsolutePath().normalize();
     }
 
     public static Path resolve(Path workspace, String path) {

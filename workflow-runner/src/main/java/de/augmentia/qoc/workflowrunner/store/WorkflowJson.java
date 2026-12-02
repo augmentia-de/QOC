@@ -10,7 +10,11 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -54,10 +58,42 @@ public final class WorkflowJson {
 
     public static WorkflowDefinition read(String json) {
         try {
-            return MAPPER.readValue(json, WorkflowDefinition.class);
+            return normalizeEditorMetadata(MAPPER.readValue(json, WorkflowDefinition.class));
         } catch (Exception e) {
             throw new IllegalArgumentException("Cannot deserialize workflow", e);
         }
+    }
+
+    /**
+     * Fills missing or duplicate edge ids on read. The runner does not need
+     * ids, but the React Flow editor does; normalizing here keeps legacy
+     * database rows and imported files usable without hiding the gap from the
+     * raw-JSON validation test.
+     */
+    private static WorkflowDefinition normalizeEditorMetadata(WorkflowDefinition def) {
+        List<WorkflowDefinition.Edge> normalized = new ArrayList<>(def.edges().size());
+        Set<String> used = new HashSet<>();
+        boolean changed = false;
+        for (int i = 0; i < def.edges().size(); i++) {
+            WorkflowDefinition.Edge edge = def.edges().get(i);
+            String current = edge.id() == null ? "" : edge.id().trim();
+            String base = current.isEmpty()
+                    ? "e-" + edge.source() + "-" + edge.target() + "-" + (i + 1)
+                    : current;
+            String id = base;
+            int suffix = 2;
+            while (!used.add(id)) id = base + "-" + suffix++;
+            if (!id.equals(edge.id())) {
+                edge = new WorkflowDefinition.Edge(id, edge.source(), edge.target(), edge.type(),
+                        edge.condition(), edge.sourceHandle(), edge.targetHandle());
+                changed = true;
+            }
+            normalized.add(edge);
+        }
+        if (!changed) return def;
+        return new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
+                def.nodes(), List.copyOf(normalized), def.agents(), def.ownerId(),
+                def.systemPrompt(), def.inputSchema());
     }
 
     public static String hash(String json) {

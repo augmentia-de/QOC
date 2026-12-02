@@ -87,7 +87,9 @@ class WorkflowApiTest {
                 .then().statusCode(200)
                 .body("runs[0].runId", equalTo(runId));
 
-        given().post("/api/workflows/runs/" + runId + "/resume")
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "approve"))
+                .post("/api/workflows/runs/" + runId + "/resume")
                 .then().statusCode(409);
 
         given().get("/api/workflows/wf-test/versions")
@@ -122,12 +124,219 @@ class WorkflowApiTest {
     }
 
     @Test
+    void terminatesAPausedRunAndBlocksResume() {
+        Map<String, Object> workflow = Map.of(
+                "id", "wf-terminate-test",
+                "name", "Terminate Test",
+                "version", "1.0.0",
+                "status", "draft",
+                "nodes", List.of(
+                        Map.of("id", "start", "type", "start"),
+                        Map.of("id", "hitl", "type", "hitl"),
+                        Map.of("id", "end", "type", "end")),
+                "edges", List.of(
+                        Map.of("id", "e1", "source", "start", "target", "hitl"),
+                        Map.of("id", "e2", "source", "hitl", "target", "end")),
+                "agents", List.of());
+
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-terminate-test")
+                .then().statusCode(200);
+
+        String runId = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", workflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().post("/api/workflows/runs/" + runId + "/terminate")
+                .then().statusCode(200)
+                .body("terminated", equalTo(true))
+                .body("affected", hasItem(runId));
+
+        given().get("/api/workflows/runs/" + runId)
+                .then().statusCode(200)
+                .body("status", equalTo("TERMINATED"))
+                .body("resumable", equalTo(false));
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "approve"))
+                .post("/api/workflows/runs/" + runId + "/resume")
+                .then().statusCode(409);
+    }
+
+    @Test
+    void pausesAndResumesWorkflowHitlWithDecision() {
+        Map<String, Object> workflow = hitlWorkflow("wf-hitl-approve");
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-hitl-approve")
+                .then().statusCode(200);
+
+        String runId = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", workflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().get("/api/workflows/runs/" + runId)
+                .then().statusCode(200)
+                .body("status", equalTo("PAUSED"))
+                .body("pausedNodeId", equalTo("hitl"))
+                .body("currentNodeId", equalTo("start"));
+
+        List<Map<String, Object>> tasks = given().get("/api/hitl/tasks")
+                .then().statusCode(200)
+                .extract().path("tasks");
+        org.assertj.core.api.Assertions.assertThat(tasks).anySatisfy(task -> {
+            org.assertj.core.api.Assertions.assertThat(task.get("runId")).isEqualTo(runId);
+            org.assertj.core.api.Assertions.assertThat(task.get("nodeId")).isEqualTo("hitl");
+            org.assertj.core.api.Assertions.assertThat(task.get("title")).isEqualTo("Approve me");
+        });
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "approve", "feedback", "looks good"))
+                .post("/api/hitl/tasks/" + runId + "/decision")
+                .then().statusCode(200)
+                .body("finish", equalTo("COMPLETED"));
+
+        given().get("/api/workflows/runs/" + runId)
+                .then().statusCode(200)
+                .body("status", equalTo("COMPLETED"))
+                .body("completedNodes", hasItem("hitl"))
+                .body("resumable", equalTo(false));
+    }
+
+    @Test
+    void hitlWithoutDecisionPausesAgain() {
+        Map<String, Object> workflow = hitlWorkflow("wf-hitl-no-decision");
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-hitl-no-decision")
+                .then().statusCode(200);
+
+        String runId = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", workflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of())
+                .post("/api/workflows/runs/" + runId + "/resume")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"));
+
+        given().get("/api/workflows/runs/" + runId)
+                .then().statusCode(200)
+                .body("status", equalTo("PAUSED"))
+                .body("pausedNodeId", equalTo("hitl"));
+    }
+
+    @Test
+    void hitlContinueCompletesAndRejectFails() {
+        Map<String, Object> continueWorkflow = hitlWorkflow("wf-hitl-continue");
+        given().contentType(ContentType.JSON)
+                .body(continueWorkflow)
+                .put("/api/workflows/wf-hitl-continue")
+                .then().statusCode(200);
+
+        String continueRun = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", continueWorkflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "continue"))
+                .post("/api/hitl/tasks/" + continueRun + "/decision")
+                .then().statusCode(200)
+                .body("finish", equalTo("COMPLETED"));
+
+        Map<String, Object> rejectWorkflow = hitlWorkflow("wf-hitl-reject");
+        given().contentType(ContentType.JSON)
+                .body(rejectWorkflow)
+                .put("/api/workflows/wf-hitl-reject")
+                .then().statusCode(200);
+
+        String rejectRun = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", rejectWorkflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "rejected", "feedback", "no"))
+                .post("/api/hitl/tasks/" + rejectRun + "/decision")
+                .then().statusCode(200)
+                .body("failed", equalTo(true));
+
+        given().get("/api/workflows/runs/" + rejectRun)
+                .then().statusCode(200)
+                .body("status", equalTo("FAILED"))
+                .body("resumable", equalTo(true));
+    }
+
+    @Test
+    void hitlReworkEmitsReworkStatusAndTracksCount() {
+        Map<String, Object> workflow = hitlWorkflow("wf-hitl-rework");
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-hitl-rework")
+                .then().statusCode(200);
+
+        String runId = given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", workflow, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("finish", equalTo("PAUSED"))
+                .extract().path("runId");
+
+        given().contentType(ContentType.JSON)
+                .body(Map.of("decision", "rework", "feedback", "improve it"))
+                .post("/api/hitl/tasks/" + runId + "/decision")
+                .then().statusCode(200)
+                .body("finish", equalTo("COMPLETED"));
+
+        given().get("/api/workflows/runs/" + runId)
+                .then().statusCode(200)
+                .body("nodeOutputs.hitl.status", equalTo("REWORK"))
+                .body("workflowState.rework_count", equalTo(1));
+    }
+
+    @Test
     void rejectsInvalidWorkflow() {
         given().contentType(ContentType.JSON)
                 .body(Map.of("workflow", Map.of("id", "broken", "nodes", List.of())))
                 .post("/api/workflows/run")
                 .then().statusCode(400)
                 .body("valid", equalTo(false));
+    }
+
+    private static Map<String, Object> hitlWorkflow(String id) {
+        return Map.of(
+                "id", id,
+                "name", "HITL Test",
+                "version", "1.0.0",
+                "status", "draft",
+                "nodes", List.of(
+                        Map.of("id", "start", "type", "start"),
+                        Map.of("id", "hitl", "type", "hitl", "data", Map.of(
+                                "title", "Approve me",
+                                "assignee", "human",
+                                "maxIterations", 2,
+                                "reworkTarget", "start")),
+                        Map.of("id", "end", "type", "end")),
+                "edges", List.of(
+                        Map.of("id", "e1", "source", "start", "target", "hitl"),
+                        Map.of("id", "e2", "source", "hitl", "target", "end")),
+                "agents", List.of());
     }
 
     private static Map<String, Object> workflowWithAgent(String id) {

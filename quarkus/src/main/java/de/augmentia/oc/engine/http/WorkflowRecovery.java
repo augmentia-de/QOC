@@ -1,5 +1,7 @@
 package de.augmentia.oc.engine.http;
 
+import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.qoc.workflowrunner.runner.JournalWorkflowEventSink;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunJournal;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunSnapshot;
@@ -124,6 +126,14 @@ public class WorkflowRecovery {
     public void importQocAgents() {
         if (agentStore == null || engineConfig == null) return;
         int imported = 0;
+        // qoc-config is the source of truth for factory agents. In development
+        // the agent store keeps old rows forever, so editing a prompt in
+        // qoc-config/agents had no effect until the row was deleted manually.
+        // The flag makes file definitions authoritative; production keeps the
+        // historical missing-only behaviour unless explicitly enabled.
+        boolean overwrite = Boolean.parseBoolean(
+                System.getProperty("engine.agent.import-overwrite",
+                        System.getenv().getOrDefault("ENGINE_AGENT_IMPORT_OVERWRITE", "false")));
         try {
             // 0. Baseline agents (build, plan) are defined in code and must always
             //    be available and non-editable. Imported first so editable
@@ -162,8 +172,9 @@ public class WorkflowRecovery {
                                         de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent agent =
                                                 mapper.readValue(json, de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent.class);
                                         if (agent != null && agent.id() != null && !agent.id().isBlank()) {
-                                            // DB takes precedence: only import from file if not already in DB
-                                            if (agentStore.get(agent.id()) == null) {
+                                            // Overwrite mode keeps qoc-config authoritative;
+                                            // the default preserves the historical DB-first rule.
+                                            if (overwrite || agentStore.get(agent.id()) == null) {
                                                 agentStore.save(agent.id(), agent);
                                             }
                                         }
@@ -229,6 +240,12 @@ public class WorkflowRecovery {
     public void importFileWorkflows() {
         if (store == null) return;
         int imported = 0;
+        // qoc-config/workflows is the source of truth for factory workflow
+        // definitions. Overwrite mode makes edits visible on restart instead
+        // of silently keeping the first-imported DB row forever.
+        boolean overwrite = Boolean.parseBoolean(
+                System.getProperty("engine.workflow.import-overwrite",
+                        System.getenv().getOrDefault("ENGINE_WORKFLOW_IMPORT_OVERWRITE", "false")));
         try {
             java.nio.file.Path dir = java.nio.file.Path.of(factoryDataDir == null || factoryDataDir.isBlank()
                     ? "./qoc-config" : factoryDataDir.trim());
@@ -244,7 +261,7 @@ public class WorkflowRecovery {
                         .forEach(f -> {
                             try {
                                 String id = f.getFileName().toString().replace(".json", "");
-                                if (store.get(id) != null) return; // DB takes precedence
+                                if (!overwrite && store.get(id) != null) return; // DB takes precedence
                                 String json = java.nio.file.Files.readString(f);
                                 de.augmentia.qoc.workflowrunner.model.WorkflowDefinition def =
                                         de.augmentia.qoc.workflowrunner.store.WorkflowJson.read(json);
@@ -278,10 +295,26 @@ public class WorkflowRecovery {
                     engineInstance.qocEngine(), store, engineInstance.mcp().manager(), agentStore,
                     engineInstance.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask);
             WorkflowRunJournal journal = new WorkflowRunJournal(engineInstance.qocEngine());
-            for (WorkflowRunSnapshot run : journal.scan(200)) {
+            java.util.List<WorkflowRunSnapshot> runs = journal.scan(200);
+            java.util.Map<String, WorkflowRunSnapshot> byId = new java.util.HashMap<>();
+            for (WorkflowRunSnapshot run : runs) {
+                byId.put(run.runId(), run);
+            }
+            for (WorkflowRunSnapshot run : runs) {
                 if (!run.resumable() || run.active()) continue;
-                if (!"RUNNING".equalsIgnoreCase(run.status())
-                        && !"PAUSED".equalsIgnoreCase(run.status())) {
+                // Only resume runs that were interrupted while executing.
+                // PAUSED means a HITL gate is waiting for a human decision;
+                // auto-resuming it would bypass the gate (and simply pause
+                // again because no decision is available).
+                if (!"RUNNING".equalsIgnoreCase(run.status())) {
+                    continue;
+                }
+                // A terminated parent must not have its children resumed after
+                // a restart. Mark them terminal as well; ignore failures.
+                if (hasTerminatedAncestor(run, byId, journal)) {
+                    LOG.infof("Workflow run %s has a terminated ancestor; marking TERMINATED",
+                            run.runId());
+                    markTerminated(engineInstance, run);
                     continue;
                 }
                 if (run.resumeCount() >= Math.max(1, maxResumeAttempts)) {
@@ -299,6 +332,37 @@ public class WorkflowRecovery {
             }
         } catch (RuntimeException e) {
             LOG.warnf("Workflow recovery scan failed: %s", e.getMessage());
+        }
+    }
+
+    /** Walks the durable parent chain; a terminated ancestor blocks recovery. */
+    private boolean hasTerminatedAncestor(WorkflowRunSnapshot run,
+                                          java.util.Map<String, WorkflowRunSnapshot> byId,
+                                          WorkflowRunJournal journal) {
+        String parent = run.parentRunId();
+        int guard = 0;
+        while (parent != null && !parent.isBlank() && guard++ < 32) {
+            WorkflowRunSnapshot ancestor = byId.get(parent);
+            if (ancestor == null) {
+                ancestor = journal.load(parent).orElse(null);
+            }
+            if (ancestor == null) return false;
+            if ("TERMINATED".equalsIgnoreCase(ancestor.status())) return true;
+            parent = ancestor.parentRunId();
+        }
+        return false;
+    }
+
+    /** Best-effort durable terminal marker for a skipped child run. */
+    private void markTerminated(Engine engineInstance, WorkflowRunSnapshot run) {
+        try {
+            SessionId session = SessionId.parse(run.runId());
+            new JournalWorkflowEventSink(
+                    engineInstance.qocEngine().stores().journal(),
+                    session, run.runId(), engineInstance.qocEngine().clock())
+                    .runFinished("TERMINATED");
+        } catch (RuntimeException e) {
+            LOG.debugf("Could not mark run %s as TERMINATED: %s", run.runId(), e.getMessage());
         }
     }
 }

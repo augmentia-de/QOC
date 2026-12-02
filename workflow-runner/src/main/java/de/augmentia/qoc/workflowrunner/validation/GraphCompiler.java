@@ -133,16 +133,41 @@ public class GraphCompiler {
         return new ValidationResult(errors.isEmpty(), errors, summary);
     }
 
-    public static ValidationResult validate(WorkflowDefinition def) {
-        return validate(def, Set.of());
-    }
-
     /**
      * Validates a definition and additionally accepts agents that live outside
      * the definition (global agent store, Option B). {@code externalAgentIds}
      * may be empty for self-contained definitions.
      */
     public static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds) {
+        return validate(def, externalAgentIds, true);
+    }
+
+    /**
+     * Validation used before executing a workflow.
+     *
+     * <p>Unlike {@link #validate(WorkflowDefinition, Set)}, this mode permits
+     * revisit cycles without an explicit {@code loop}/{@code hitl} anchor. The
+     * step provider always enforces {@code ENGINE_WORKFLOW_NODE_MAX_REPETITIONS}
+     * at runtime, so such definitions are runnable without a static budget
+     * node. Authoring and generation flows still use the strict overload.</p>
+     */
+    public static ValidationResult validateForExecution(WorkflowDefinition def,
+                                                        Set<String> externalAgentIds) {
+        return validate(def, externalAgentIds, false);
+    }
+
+    /** Strict validation with no external agents. */
+    public static ValidationResult validate(WorkflowDefinition def) {
+        return validate(def, Set.of(), true);
+    }
+
+    /** Execution validation with no external agents. */
+    public static ValidationResult validateForExecution(WorkflowDefinition def) {
+        return validate(def, Set.of(), false);
+    }
+
+    private static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds,
+                                             boolean enforceCycleBudgets) {
         List<String> errors = new ArrayList<>();
         if (def == null) {
             return new ValidationResult(false, List.of("Definition is null"), null);
@@ -182,7 +207,13 @@ public class GraphCompiler {
 
         // Check edges
         List<WorkflowDefinition.Edge> edges = new ArrayList<>();
+        Set<String> edgeIds = new HashSet<>();
         for (WorkflowDefinition.Edge e : def.edges()) {
+            if (e.id() == null || e.id().isBlank()) {
+                errors.add("Edge ID is required for edge '" + e.source() + "' -> '" + e.target() + "'");
+            } else if (!edgeIds.add(e.id())) {
+                errors.add("Duplicate edge ID: " + e.id());
+            }
             if (!nodeById.containsKey(e.source())) {
                 errors.add("Edge source '" + e.source() + "' not found");
             }
@@ -210,17 +241,19 @@ public class GraphCompiler {
         }
 
         // Cycles: edge-based loops are allowed; execution is bounded by the
-        // global step limit and the circuit breaker. Additionally, revisit loops
-        // must be budget-anchored (SDW-03): unanchored cycles are an error.
-        try {
-            TopologicalSort.sort(def);
-        } catch (IllegalStateException e) {
-            List<String> unanchored = unanchoredCycles(nodeById, edges);
-            if (!unanchored.isEmpty()) {
-                errors.add("Cycle detected in workflow graph (unanchored: "
-                        + String.join(", ", unanchored) + ")");
+        // global step limit and the circuit breaker. In strict authoring mode,
+        // revisit loops must additionally be budget-anchored (SDW-03).
+        if (enforceCycleBudgets) {
+            try {
+                TopologicalSort.sort(def);
+            } catch (IllegalStateException e) {
+                List<String> unanchored = unanchoredCycles(nodeById, edges);
+                if (!unanchored.isEmpty()) {
+                    errors.add("Cycle detected in workflow graph (unanchored: "
+                            + String.join(", ", unanchored) + ")");
+                }
+                // else: legal revisit loop - no error
             }
-            // else: legal revisit loop - no error
         }
 
         // Template validation: placeholders unknown to the resolver,
@@ -249,8 +282,11 @@ public class GraphCompiler {
 
         // SDW-07: gate-bypass invariant
         errors.addAll(validateGateBypass(nodeById, edges));
-        // SDW-03: budget binding on cyclic (revisit) edges
-        errors.addAll(validateBudgetBinding(nodeById, edges));
+        // SDW-03: budget binding on cyclic (revisit) edges. Execution validation
+        // relies on the runtime circuit breaker instead of a static anchor.
+        if (enforceCycleBudgets) {
+            errors.addAll(validateBudgetBinding(nodeById, edges));
+        }
 
         String summary = errors.isEmpty()
                 ? def.name() + " (" + def.nodes().size() + " nodes, " + def.agents().size() + " agents)"

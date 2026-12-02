@@ -35,11 +35,19 @@ public final class JournalWorkflowEventSink implements WorkflowEventSink {
     }
 
     @Override
-    public void runStarted(String workflowId, String definitionVersion, String contentHash, String input, String workflowName) {
+    public void runStarted(String workflowId, String definitionVersion, String contentHash,
+                           String input, String workflowName) {
+        runStarted(workflowId, definitionVersion, contentHash, input, workflowName, "");
+    }
+
+    @Override
+    public void runStarted(String workflowId, String definitionVersion, String contentHash,
+                           String input, String workflowName, String parentRunId) {
         String baseName = (workflowName == null || workflowName.isBlank()) ? workflowId : workflowName;
         String displayName = baseName + " " + clock.now();
         append(new SessionEvent.WorkflowRunStarted(session, runId, workflowId,
-                definitionVersion, contentHash, input, ownerId, clock.now(), displayName));
+                definitionVersion, contentHash, input, ownerId, clock.now(), displayName,
+                parentRunId == null ? "" : parentRunId));
     }
 
     @Override

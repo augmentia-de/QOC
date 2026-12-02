@@ -132,4 +132,34 @@ public class WebQuestionSource implements QuestionSource {
         Pending p = pendingById.remove(questionId);
         if (p != null) sessionToQuestionId.remove(p.session().value(), questionId);
     }
+
+    /**
+     * Cancels every pending question of a session and unblocks waiting prompt
+     * threads with an empty answer. Used when a workflow run is terminated.
+     *
+     * @return number of cancelled questions
+     */
+    public int cancel(SessionId session) {
+        if (session == null) return 0;
+        int count = 0;
+        for (Pending p : new ArrayList<>(pendingById.values())) {
+            if (!session.value().equals(p.session().value())) continue;
+            String id = p.id();
+            CompletableFuture<Answer> future = futures.remove(id);
+            pendingById.remove(id);
+            sessionToQuestionId.remove(session.value(), id);
+            if (future != null) {
+                future.complete(new Answer(List.of(), ""));
+                count++;
+            }
+            if (eventBus != null) {
+                try {
+                    eventBus.publishLive("questions",
+                            "{\"type\":\"question_resolved\",\"id\":\"" + id + "\"}");
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return count;
+    }
 }

@@ -138,13 +138,18 @@ async function submitGate(snap, action, instruction) {
   const input = tryParse(snap.input) || {};
   const slug = input.idea_slug;
   const round = (snap.workflowState && snap.workflowState.human_round) || 1;
-  const nextRound = action === 'NEXT' ? Number(round) + 1 : Number(round);
-  const gate = { action, round: action === 'NEXT' ? nextRound - 1 : Number(round), instruction: instruction || '', notes: '' };
+  const gate = { action, round: Number(round), instruction: instruction || '', notes: '' };
   // write round file number = current round (materialised by reader)
   const path = 'ideas/active/' + slug + '/human-gate.json';
   try {
     await api('/api/file', { method: 'POST', body: JSON.stringify({ path, content: JSON.stringify(gate, null, 2) }) });
-    await api('/api/workflows/runs/' + encodeURIComponent(snap.runId) + '/resume', { method: 'POST' });
+    // The HITL node is a pause gate. A 'continue' decision resumes it; the
+    // following human_gate_reader node reads the action/instruction from the
+    // file and performs the actual routing.
+    await api('/api/hitl/tasks/' + encodeURIComponent(snap.runId) + '/decision', {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'continue', feedback: instruction || '' })
+    });
     await pollRun(snap.runId);
   } catch (e) { alert('Fehler: ' + e.message); }
 }

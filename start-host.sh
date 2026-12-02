@@ -58,6 +58,10 @@ export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
 export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/qoc/docs/temp/project-workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
+# Development host: qoc-config/agents is authoritative, so prompt edits take
+# effect on restart without deleting rows from the agent store.
+export ENGINE_AGENT_IMPORT_OVERWRITE="${ENGINE_AGENT_IMPORT_OVERWRITE:-true}"
+export ENGINE_WORKFLOW_IMPORT_OVERWRITE="${ENGINE_WORKFLOW_IMPORT_OVERWRITE:-true}"
 export ENGINE_STORAGE="${ENGINE_STORAGE:-postgres}"
 export ENGINE_DB_KIND="${ENGINE_DB_KIND:-postgresql}"
 export ENGINE_DB_DRIVER="${ENGINE_DB_DRIVER:-org.postgresql.Driver}"

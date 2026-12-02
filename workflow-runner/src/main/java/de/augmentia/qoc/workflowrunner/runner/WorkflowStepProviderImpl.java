@@ -4,6 +4,7 @@ package de.augmentia.qoc.workflowrunner.runner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import de.augmentia.oc.engine.core.error.Aborted;
 import de.augmentia.oc.engine.core.model.FinishReason;
 import de.augmentia.oc.engine.core.model.SessionError;
 import de.augmentia.oc.engine.core.model.TokenCount;
@@ -38,6 +39,8 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
     private final Map<String, Integer> attempts = new HashMap<>();
     private final int maxNodeRepetitions;
     private final WorkflowPolicyGate policyGate;
+    private final String runId;
+    private final WorkflowRunControl runControl;
 
     public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher) {
         this(def, dispatcher, WorkflowEventSink.none(), 5);
@@ -60,17 +63,42 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
     public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher,
                                     WorkflowEventSink sink, int maxNodeRepetitions,
                                     WorkflowPolicyGate policyGate) {
+        this(def, dispatcher, sink, maxNodeRepetitions, policyGate, null, null);
+    }
+
+    /**
+     * @param runId       the run/session ID used for cooperative termination
+     * @param runControl  process-local run registry; may be {@code null}
+     */
+    public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher,
+                                    WorkflowEventSink sink, int maxNodeRepetitions,
+                                    WorkflowPolicyGate policyGate,
+                                    String runId, WorkflowRunControl runControl) {
         this.def = def;
         this.dispatcher = dispatcher;
         this.sink = sink == null ? WorkflowEventSink.none() : sink;
         this.maxNodeRepetitions = Math.max(1, maxNodeRepetitions);
         this.policyGate = policyGate;
+        this.runId = runId;
+        this.runControl = runControl;
     }
 
     @Override
     public StepResult provideStep(int stepNo, Object workflowContext) {
         LOG.debug("provideStep: stepNo={}, currentNode={}", stepNo, ((WorkflowContext) workflowContext).getCurrentNodeId());
+        LOG.debug("provideStep: workflowContext={}", ((WorkflowContext) workflowContext).getWorkflowState());
         WorkflowContext ctx = (WorkflowContext) workflowContext;
+
+        // Cooperative termination: checked before any further node is
+        // dispatched. Thread interrupts are only a fast path for blocking I/O
+        // and may be swallowed by a provider or tool.
+        if (runControl != null && runId != null && !runId.isBlank()
+                && runControl.isTerminated(runId)) {
+            throw new Aborted("workflow run terminated: " + runId);
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new Aborted("workflow run interrupted");
+        }
 
         String nodeId = getNextNodeId(def, ctx);
         if ("DONE".equals(nodeId) || nodeId == null) {
@@ -137,13 +165,25 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
             NodeResult result = dispatcher.dispatch(node, def, ctx,
                     ctx.getState("lastResult") != null ? ctx.getState("lastResult").toString() : "");
 
+            // A terminate request may arrive while the node is running. Do not
+            // publish a completion or advance the graph for a terminated run.
+            if (runControl != null && runId != null && !runId.isBlank()
+                    && runControl.isTerminated(runId)) {
+                throw new Aborted("workflow run terminated: " + runId);
+            }
+
             // HITL pause (SDW-08): suspend before completing the node, so the
             // resume re-enters exactly this node. Supports both signalling
             // styles (Status.PAUSED and pauseRequested()).
             if (result.status() == NodeResult.Status.PAUSED || result.pauseRequested()) {
                 attempts.remove(nodeId);
-                sink.nodeCompleted(nodeId, "PAUSED", "paused", null, result.sessionId(), delta(before, ctx.getWorkflowState()));
+                // A pause is not a completed visit. Roll the counter back so
+                // the resumed dispatch does not consume the circuit-breaker
+                // budget twice for the same human gate.
+                ctx.rollbackNodeExecution(nodeId);
                 String outputText = result.text() == null ? "" : result.text();
+                sink.nodeCompleted(nodeId, "PAUSED", outputText, result.structured(),
+                        result.sessionId(), delta(before, ctx.getWorkflowState()));
                 List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> events = new ArrayList<>();
                 events.add(new de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextDelta(outputText, outputText));
                 return new StepResult.Paused(
@@ -174,9 +214,18 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                 }
                 SessionError error = new SessionError.Unknown("workflow-node", failureText);
                 sink.nodeFailed(nodeId, error, attempt);
+                // A node that explicitly reports a non-retryable failure (for
+                // example a rejected HITL gate) must not be retried. The
+                // engine's InvalidOutput bucket is retryable, so map it to a
+                // permanent InvalidRequest instead.
+                de.augmentia.oc.engine.core.contract.provider.FailureKind failureKind =
+                        result.globalStatus() == de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE
+                                ? new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidRequest(
+                                        de.augmentia.oc.engine.core.contract.provider.InvalidRequestClassification.OTHER)
+                                : new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
+                                        de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.UNKNOWN);
                 return new StepResult.Failed(
-                        new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
-                                de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.UNKNOWN),
+                        failureKind,
                         result.text().isBlank() ? "Node failed: " + nodeId : "Node failed: " + nodeId + ": " + result.text());
             }
 
@@ -211,12 +260,20 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
             }
 
             ctx.setNodeOutput(nodeId, output);
+            // End nodes expose the last node's structured output as the
+            // workflow result; keep it in state so they do not depend on the
+            // agent-only lastStructuredResult.
+            ctx.setState("_lastNodeOutput", output);
             ctx.setState("lastResult", result.text());
             Object statusVal = null;
             Object outcomeVal = null;
-            if (result.structured() != null) {
-                if (result.structured().containsKey("status")) statusVal = result.structured().get("status");
-                if (result.structured().containsKey("outcome")) outcomeVal = result.structured().get("outcome");
+            // Read from the canonical output after the status/outcome/gate_status
+            // mirroring above. Reading result.structured() missed the mirror,
+            // so gate nodes left lastStatus at the previous agent outcome and
+            // every `status == 'PASS'` edge evaluated against stale data.
+            if (output instanceof Map<?, ?> om) {
+                if (om.containsKey("status")) statusVal = om.get("status");
+                if (om.containsKey("outcome")) outcomeVal = om.get("outcome");
             }
             if (statusVal == null) statusVal = outcomeVal;
             if (statusVal == null && result.text() != null) {
@@ -241,6 +298,9 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
 
             return new StepResult.Finished(
                     FinishReason.NORMAL, result.usage(), events, List.of());
+        } catch (Aborted e) {
+            // Deliberate stop: never convert it into a node failure.
+            throw e;
         } catch (RuntimeException e) {
             SessionError error = new SessionError.Unknown("workflow-node", e.getMessage());
             sink.nodeFailed(nodeId, error, attempt);
@@ -277,6 +337,16 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
         for (WorkflowDefinition.Edge e : outgoing) {
             if (e.condition() != null && !e.condition().isBlank()
                     && ConditionEvaluator.matches(e.condition(), ctx)) {
+                return e.target();
+            }
+        }
+
+        // No condition matched. Prefer an explicit unconditional default edge;
+        // older definitions commonly declare conditional branches first and the
+        // catch-all branch last. Falling back to the first edge would route those
+        // graphs into the first branch instead of their default.
+        for (WorkflowDefinition.Edge e : outgoing) {
+            if (e.condition() == null || e.condition().isBlank()) {
                 return e.target();
             }
         }

@@ -72,11 +72,11 @@ class StreamValidatorTest {
     }
 
     @Test
-    void resultBeforeCallIsADefect() {
+    void orphanResultBeforeCallIsIgnored() {
         CallId call = CallId.create();
-        assertThatThrownBy(() -> validator.validate(List.of(
+        assertThat(validator.validate(List.of(
                 new ModelEvent.ToolResultProvided(call, new OutcomePayload.Text("ok"), false))))
-                .isInstanceOf(Defect.class);
+                .hasSize(1);
     }
 
     @Test

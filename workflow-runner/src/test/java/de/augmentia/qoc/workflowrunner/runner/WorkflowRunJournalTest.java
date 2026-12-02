@@ -101,6 +101,48 @@ class WorkflowRunJournalTest {
     }
 
     @Test
+    void terminatedRunIsStickyAndNotResumable() {
+        SessionId session = engine.createSession("workflow:demo", "tester", "workspace");
+        append(session, new SessionEvent.WorkflowRunStarted(session, session.value(), "demo",
+                "v1", "hash", "hello", "tester", Instant.EPOCH, "demo run", "parent-run"));
+        append(session, new SessionEvent.WorkflowRunFinished(
+                session, session.value(), "TERMINATED", Instant.EPOCH));
+        // A late completion from the workflow thread must not resurrect the run.
+        append(session, new SessionEvent.WorkflowRunFinished(
+                session, session.value(), "COMPLETED", Instant.EPOCH));
+
+        WorkflowRunSnapshot snapshot = new WorkflowRunJournal(engine).load(session).orElseThrow();
+
+        assertEquals("TERMINATED", snapshot.status());
+        assertEquals("parent-run", snapshot.parentRunId());
+        assertFalse(snapshot.resumable());
+    }
+
+    @Test
+    void pausedNodeDoesNotAdvanceCurrentNode() {
+        SessionId session = engine.createSession("workflow:demo", "tester", "workspace");
+        append(session, new SessionEvent.WorkflowRunStarted(session, session.value(), "demo",
+                "v1", "hash", "hello", "tester", Instant.EPOCH, "demo run"));
+        append(session, new SessionEvent.WorkflowNodeStarted(session, session.value(), "start", 1, Instant.EPOCH));
+        append(session, new SessionEvent.WorkflowNodeCompleted(session, session.value(), "start",
+                "COMPLETED", "started", "started", "", Map.of("lastResult", "started"), Instant.EPOCH));
+        append(session, new SessionEvent.WorkflowNodeStarted(session, session.value(), "hitl", 1, Instant.EPOCH));
+        append(session, new SessionEvent.WorkflowNodeCompleted(session, session.value(), "hitl",
+                "PAUSED", "PAUSED", Map.of("approval", "pending"), "", Map.of(), Instant.EPOCH));
+        append(session, new SessionEvent.WorkflowRunFinished(
+                session, session.value(), "PAUSED", Instant.EPOCH));
+
+        WorkflowRunSnapshot snapshot = new WorkflowRunJournal(engine).load(session).orElseThrow();
+
+        assertEquals("PAUSED", snapshot.status());
+        assertEquals("start", snapshot.currentNodeId());
+        assertEquals("hitl", snapshot.pausedNodeId());
+        assertEquals(List.of("start"), snapshot.completedNodes());
+        assertEquals(Map.of("approval", "pending"), snapshot.nodeOutputs().get("hitl"));
+        assertTrue(snapshot.resumable());
+    }
+
+    @Test
     void scanFindsWorkflowSessionsOnly() {
         SessionId workflow = engine.createSession("workflow:demo", "tester", "workspace");
         append(workflow, new SessionEvent.WorkflowRunStarted(workflow, workflow.value(), "demo",

@@ -160,7 +160,7 @@ public final class WorkflowRunnerMain {
         server.createContext("/workflows/validate", ex -> {
             String body = readBody(ex);
             WorkflowDefinition def = MAPPER.readValue(body, WorkflowDefinition.class);
-            var result = GraphCompiler.validate(def);
+            var result = GraphCompiler.validateForExecution(def);
             java.util.List<String> sem = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
             java.util.List<String> semErrors = new java.util.ArrayList<>();
             java.util.List<String> semWarnings = new java.util.ArrayList<>();
@@ -187,7 +187,7 @@ public final class WorkflowRunnerMain {
             WorkflowDefinition def = MAPPER.convertValue(req.get("workflow"), WorkflowDefinition.class);
             String input = (String) req.getOrDefault("input", "");
 
-            var validation = GraphCompiler.validate(def);
+            var validation = GraphCompiler.validateForExecution(def);
             java.util.List<String> semRun = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
             java.util.List<String> semRunErrors = new java.util.ArrayList<>();
             for (String s : semRun) {

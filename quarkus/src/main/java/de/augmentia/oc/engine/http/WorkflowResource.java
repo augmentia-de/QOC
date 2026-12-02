@@ -2,9 +2,12 @@ package de.augmentia.oc.engine.http;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.runner.JournalWorkflowEventSink;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecution;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
+import de.augmentia.qoc.workflowrunner.runner.WorkflowRunControl;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunJournal;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunSnapshot;
 import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
@@ -44,6 +47,12 @@ public class WorkflowResource {
     SessionAccessGuard accessGuard;
 
     @Inject
+    DurableQuestionSource questionSource;
+
+    @Inject
+    DurableApprovalSource approvalSource;
+
+    @Inject
     @ConfigProperty(name = "engine.context.default-task", defaultValue = "start")
     String contextDefaultTask;
 
@@ -75,7 +84,7 @@ public class WorkflowResource {
         String user = accessGuard == null ? null : accessGuard.currentUser();
         if (def != null && (def.ownerId() == null || def.ownerId().isBlank()) && user != null && !user.isBlank()) {
             def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    def.nodes(), def.edges(), def.agents(), user);
+                    def.nodes(), def.edges(), def.agents(), user, def.systemPrompt(), def.inputSchema());
             def = store.save(def.id(), def);
         }
         return Response.status(Response.Status.CREATED).entity(def).build();
@@ -142,7 +151,8 @@ public class WorkflowResource {
         if (def != null && (def.ownerId() == null || def.ownerId().isBlank())) {
             String user = accessGuard == null ? null : accessGuard.currentUser();
             def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    def.nodes(), def.edges(), def.agents(), user == null ? "" : user, def.systemPrompt());
+                    def.nodes(), def.edges(), def.agents(), user == null ? "" : user,
+                    def.systemPrompt(), def.inputSchema());
         }
         // Schutz gegen versehentlichen Node-Verlust beim Speichern (UI): fehlende
         // Nodes aus der bestehenden Definition wiederherstellen.
@@ -155,7 +165,7 @@ public class WorkflowResource {
                 if (!incomingIds.contains(n.id())) merged.add(n);
             }
             def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    merged, def.edges(), def.agents(), def.ownerId(), def.systemPrompt());
+                    merged, def.edges(), def.agents(), def.ownerId(), def.systemPrompt(), def.inputSchema());
         }
         WorkflowDefinition saved = store.save(id, def);
         return Response.ok(saved).build();
@@ -176,7 +186,7 @@ public class WorkflowResource {
     @POST
     @Path("/workflows/validate")
     public Response validate(WorkflowDefinition def) {
-        var result = GraphCompiler.validate(def, knownAgentIds());
+        var result = GraphCompiler.validateForExecution(def, knownAgentIds());
         // P7.4: Include semantic findings (reachability, dead ends, decision branches, etc.)
         java.util.List<String> semanticFindings = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
         java.util.List<String> semanticErrors = new java.util.ArrayList<>();
@@ -251,8 +261,22 @@ public class WorkflowResource {
                         @HeaderParam("X-QOC-User") String user) {
         try {
             WorkflowDefinition def = MAPPER.convertValue(request.get("workflow"), WorkflowDefinition.class);
-            String input = request == null ? "" : String.valueOf(request.getOrDefault("input", ""));
-            var validation = GraphCompiler.validate(def, knownAgentIds());
+            Object rawInput = request == null ? "" : request.getOrDefault("input", "");
+            String input;
+            if (rawInput instanceof String s) {
+                input = s;
+            } else {
+                // Preserve structured job descriptors as JSON. Map.toString()
+                // ({key=value}) is not parseable by the intake/slicer and
+                // silently lost service_name/base_package/architecture_template_id.
+                try {
+                    input = de.augmentia.qoc.workflowrunner.store.WorkflowJson.mapper()
+                            .writeValueAsString(rawInput);
+                } catch (Exception e) {
+                    input = String.valueOf(rawInput);
+                }
+            }
+            var validation = GraphCompiler.validateForExecution(def, knownAgentIds());
             if (!validation.valid()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(Map.of("valid", false, "errors", validation.errors())).build();
@@ -286,8 +310,22 @@ public class WorkflowResource {
         Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(def.ownerId());
         if (denied != null) return denied;
         try {
-            String input = request == null ? "" : String.valueOf(request.getOrDefault("input", ""));
-            var validation = GraphCompiler.validate(def, knownAgentIds());
+            Object rawInput = request == null ? "" : request.getOrDefault("input", "");
+            String input;
+            if (rawInput instanceof String s) {
+                input = s;
+            } else {
+                // Preserve structured job descriptors as JSON. Map.toString()
+                // ({key=value}) is not parseable by the intake/slicer and
+                // silently lost service_name/base_package/architecture_template_id.
+                try {
+                    input = de.augmentia.qoc.workflowrunner.store.WorkflowJson.mapper()
+                            .writeValueAsString(rawInput);
+                } catch (Exception e) {
+                    input = String.valueOf(rawInput);
+                }
+            }
+            var validation = GraphCompiler.validateForExecution(def, knownAgentIds());
             if (!validation.valid()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(Map.of("valid", false, "errors", validation.errors())).build();
@@ -314,8 +352,12 @@ public class WorkflowResource {
     @GET
     @Path("/workflows/runs")
     public Response listRuns(@QueryParam("limit") @DefaultValue("50") int limit) {
+        return Response.ok(Map.of("runs", visibleRuns(limit))).build();
+    }
+
+    private List<WorkflowRunSnapshot> visibleRuns(int limit) {
         WorkflowRunJournal journal = new WorkflowRunJournal(engine.qocEngine());
-        List<WorkflowRunSnapshot> runs = journal.scan(limit);
+        List<WorkflowRunSnapshot> runs = journal.scan(Math.max(1, Math.min(limit, 500)));
         String user = accessGuard == null ? null : accessGuard.currentUser();
         boolean admin = accessGuard != null && accessGuard.isAdmin();
         if (!admin && user != null && !user.isBlank()) {
@@ -333,7 +375,7 @@ public class WorkflowResource {
             }
             runs = filtered;
         }
-        return Response.ok(Map.of("runs", runs)).build();
+        return runs;
     }
 
     @GET
@@ -360,8 +402,10 @@ public class WorkflowResource {
             if (denied != null) return denied;
         }
         try {
-            String decision = request == null ? null : (String) request.get("decision");
-            String feedback = request == null ? null : (String) request.get("feedback");
+            String decision = request == null || request.get("decision") == null
+                    ? null : String.valueOf(request.get("decision"));
+            String feedback = request == null || request.get("feedback") == null
+                    ? null : String.valueOf(request.get("feedback"));
             WorkflowExecution execution = executor().resume(runId, decision, feedback);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
@@ -375,6 +419,253 @@ public class WorkflowResource {
             return Response.status(Response.Status.CONFLICT)
                     .entity(Map.of("error", e.getMessage())).build();
         }
+    }
+
+    /**
+     * Terminates a run and every descendant run (sub-workflows). The operation
+     * is durable: a {@code WorkflowRunFinished("TERMINATED")} event is appended
+     * for every affected run, and the live thread is interrupted as a fast path
+     * for blocking provider/tool calls.
+     */
+    @POST
+    @Path("/workflows/runs/{runId}/terminate")
+    @Consumes(MediaType.WILDCARD)
+    public Response terminateRun(@PathParam("runId") String runId) {
+        if (accessGuard != null) {
+            Response denied = accessGuard.requireAccess(runId);
+            if (denied != null) return denied;
+        }
+        SessionId session;
+        try {
+            session = SessionId.parse(runId);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "invalid run id")).build();
+        }
+        WorkflowRunJournal journal = new WorkflowRunJournal(engine.qocEngine());
+        Optional<WorkflowRunSnapshot> loaded = journal.load(session);
+        if (loaded.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "run not found")).build();
+        }
+        if ("COMPLETED".equalsIgnoreCase(loaded.get().status())) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("error", "run already completed")).build();
+        }
+
+        WorkflowRunControl control = WorkflowRunControl.shared();
+        java.util.Set<String> affected = new java.util.LinkedHashSet<>(control.terminateTree(runId));
+
+        // Durable descendants: a restart clears the in-memory registry, so the
+        // persisted parent links are the fallback.
+        List<WorkflowRunSnapshot> all = journal.scan(500);
+        Map<String, WorkflowRunSnapshot> byId = new LinkedHashMap<>();
+        for (WorkflowRunSnapshot run : all) byId.put(run.runId(), run);
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        queue.add(runId);
+        while (!queue.isEmpty()) {
+            String parent = queue.poll();
+            for (WorkflowRunSnapshot run : all) {
+                if (parent.equals(run.parentRunId()) && affected.add(run.runId())) {
+                    queue.add(run.runId());
+                }
+            }
+        }
+
+        for (String id : affected) {
+            WorkflowRunSnapshot snapshot = byId.get(id);
+            // Never retroactively terminate a run that already completed or
+            // was cancelled; only live/paused/failed descendants are affected.
+            if (snapshot != null && ("COMPLETED".equalsIgnoreCase(snapshot.status())
+                    || "CANCELLED".equalsIgnoreCase(snapshot.status()))) {
+                continue;
+            }
+            control.terminate(id);
+            SessionId affectedSession;
+            try {
+                affectedSession = SessionId.parse(id);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            try {
+                engine.interrupt(affectedSession);
+            } catch (RuntimeException ignored) {
+                // Best effort: the cooperative flag still stops the next node.
+            }
+            try {
+                if (questionSource != null) questionSource.cancel(affectedSession);
+            } catch (RuntimeException ignored) {
+            }
+            try {
+                if (approvalSource != null) approvalSource.cancel(affectedSession);
+            } catch (RuntimeException ignored) {
+            }
+            try {
+                if (snapshot == null || !"TERMINATED".equalsIgnoreCase(snapshot.status())) {
+                    new JournalWorkflowEventSink(
+                            engine.qocEngine().stores().journal(),
+                            affectedSession, id, engine.qocEngine().clock())
+                            .runFinished("TERMINATED");
+                }
+            } catch (RuntimeException ignored) {
+                // The live executor writes the same terminal event.
+            }
+        }
+        return Response.ok(Map.of("terminated", true,
+                "affected", new ArrayList<>(affected))).build();
+    }
+
+    /**
+     * Lists durable HITL tasks. A task is a PAUSED workflow run; its identity is
+     * the run ID because the run journal is the durable task store in this
+     * version.
+     */
+    @GET
+    @Path("/hitl/tasks")
+    public Response listHitlTasks(@QueryParam("limit") @DefaultValue("100") int limit,
+                                  @QueryParam("assignee") String assignee) {
+        List<Map<String, Object>> tasks = new ArrayList<>();
+        for (WorkflowRunSnapshot run : visibleRuns(limit)) {
+            if (!"PAUSED".equalsIgnoreCase(run.status())) continue;
+            String nodeId = hitlNodeId(run);
+            if (nodeId.isBlank()) continue;
+            Map<String, Object> task = hitlTask(run);
+            Object taskAssignee = task.get("assignee");
+            if (assignee != null && !assignee.isBlank()
+                    && !assignee.equalsIgnoreCase(String.valueOf(taskAssignee))) {
+                continue;
+            }
+            tasks.add(task);
+        }
+        return Response.ok(Map.of("tasks", tasks)).build();
+    }
+
+    @GET
+    @Path("/hitl/tasks/{runId}")
+    public Response getHitlTask(@PathParam("runId") String runId) {
+        if (accessGuard != null) {
+            Response denied = accessGuard.requireAccess(runId);
+            if (denied != null) return denied;
+        }
+        WorkflowRunJournal journal = new WorkflowRunJournal(engine.qocEngine());
+        Optional<WorkflowRunSnapshot> loaded = journal.load(runId);
+        if (loaded.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "run not found")).build();
+        }
+        WorkflowRunSnapshot run = loaded.get();
+        if (!"PAUSED".equalsIgnoreCase(run.status())) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("error", "run is not paused")).build();
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("task", hitlTask(run));
+        body.put("run", run);
+        return Response.ok(body).build();
+    }
+
+    /**
+     * Applies a human decision and resumes the paused workflow. The decision is
+     * validated here and again by {@link WorkflowExecutor#resume(String, String, String)}.
+     */
+    @POST
+    @Path("/hitl/tasks/{runId}/decision")
+    @Consumes(MediaType.WILDCARD)
+    public Response decideHitlTask(@PathParam("runId") String runId, Map<String, Object> request) {
+        if (accessGuard != null) {
+            Response denied = accessGuard.requireAccess(runId);
+            if (denied != null) return denied;
+        }
+        String decision = request == null || request.get("decision") == null
+                ? null : String.valueOf(request.get("decision"));
+        String normalized = decision == null ? "" : decision.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.isBlank()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "decision is required")).build();
+        }
+        if (!java.util.Set.of("approve", "approved", "rework", "reject", "rejected", "stop",
+                "deny", "denied", "continue", "next", "resume", "ack", "acknowledge")
+                .contains(normalized)) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "unsupported decision: " + decision)).build();
+        }
+
+        WorkflowRunJournal journal = new WorkflowRunJournal(engine.qocEngine());
+        Optional<WorkflowRunSnapshot> loaded = journal.load(runId);
+        if (loaded.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "run not found")).build();
+        }
+        if (!"PAUSED".equalsIgnoreCase(loaded.get().status())) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("error", "run is not paused")).build();
+        }
+        String feedback = request.get("feedback") == null ? null : String.valueOf(request.get("feedback"));
+        try {
+            WorkflowExecution execution = executor().resume(runId, normalized, feedback);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("result", execution.result());
+            body.put("valid", true);
+            body.put("taskId", runId);
+            body.putAll(executionFields(execution));
+            return Response.ok(body).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", e.getMessage())).build();
+        } catch (IllegalStateException e) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("error", e.getMessage())).build();
+        }
+    }
+
+    private Map<String, Object> hitlTask(WorkflowRunSnapshot run) {
+        String nodeId = hitlNodeId(run);
+        WorkflowDefinition def = store.version(run.workflowId(), run.definitionVersion());
+        if (def == null) def = store.findByHash(run.workflowId(), run.contentHash());
+        if (def == null) def = store.get(run.workflowId());
+        WorkflowDefinition.Node node = findNode(def, nodeId);
+        String title = node != null && node.data() != null && !node.data().title().isBlank()
+                ? node.data().title() : nodeId;
+        String assignee = node != null && node.data() != null ? node.data().assignee() : "human";
+
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("taskId", run.runId());
+        task.put("runId", run.runId());
+        task.put("sessionId", run.sessionId());
+        task.put("workflowId", run.workflowId());
+        task.put("workflowName", run.workflowName());
+        task.put("status", run.status());
+        task.put("nodeId", nodeId);
+        task.put("title", title);
+        task.put("assignee", assignee);
+        task.put("input", run.input());
+        task.put("startedAt", run.startedAt());
+        task.put("updatedAt", run.updatedAt());
+        task.put("resumeCount", run.resumeCount());
+        Object pending = run.nodeOutputs().get(nodeId);
+        if (pending != null) task.put("pending", pending);
+        return task;
+    }
+
+    private static String hitlNodeId(WorkflowRunSnapshot run) {
+        if (run.pausedNodeId() != null && !run.pausedNodeId().isBlank()) {
+            return run.pausedNodeId();
+        }
+        // Backward compatibility for runs journaled before pausedNodeId existed:
+        // those snapshots advanced currentNodeId to the paused node.
+        if (run.currentNodeId() != null && !run.currentNodeId().isBlank()) {
+            return run.currentNodeId();
+        }
+        List<String> completed = run.completedNodes();
+        return completed.isEmpty() ? "" : completed.get(completed.size() - 1);
+    }
+
+    private static WorkflowDefinition.Node findNode(WorkflowDefinition def, String nodeId) {
+        if (def == null || nodeId == null || nodeId.isBlank()) return null;
+        for (WorkflowDefinition.Node node : def.nodes()) {
+            if (nodeId.equals(node.id())) return node;
+        }
+        return null;
     }
 
     private WorkflowExecutor executor() {

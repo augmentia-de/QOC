@@ -178,6 +178,26 @@ public class DurableQuestionSource implements QuestionSource {
         return webQuestionSource.resolve(session, questionId, selected, text);
     }
 
+    /**
+     * Cancels pending questions for a terminated run: unblocks the in-memory
+     * future and expires the durable row.
+     *
+     * @return number of in-memory questions that were still open
+     */
+    public int cancel(SessionId session) {
+        if (session == null) return 0;
+        int count = webQuestionSource.cancel(session);
+        DataSource ds = ds();
+        if (ds != null) {
+            try {
+                QuestionSql.expirePendingForSession(ds, session.value());
+            } catch (Exception e) {
+                LOG.warning("cancel pending questions failed: " + e.getMessage());
+            }
+        }
+        return count;
+    }
+
     private void persistPending(String id, String sessionId, List<Question> questions,
                                 Instant now, Instant deadline, String tokenHash) throws Exception {
         // Serialize questions to JSON

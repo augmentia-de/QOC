@@ -142,7 +142,7 @@ public class WorkflowGenerator {
                 }
             }
             def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    newNodes, def.edges(), newAgents, def.ownerId(), def.systemPrompt());
+                    newNodes, def.edges(), newAgents, def.ownerId(), def.systemPrompt(), def.inputSchema());
         }
         // Validate with GraphCompiler (best-effort; throws on structural issues).
         var validation = GraphCompiler.validate(def);

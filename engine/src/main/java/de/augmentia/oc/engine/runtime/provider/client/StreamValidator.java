@@ -74,13 +74,17 @@ public final class StreamValidator {
                     }
                 }
                 case ModelEvent.ToolResultProvided result -> {
-                    requireCall(result.callId());
+                    // Some providers interleave an orphan tool result before
+                    // the corresponding call (observed with large submit_result
+                    // payloads). It cannot be matched, so ignore it instead of
+                    // aborting the whole agent turn.
+                    if (!calledIds.contains(result.callId())) break;
                     if (!results.add(result.callId())) {
                         throw new Defect("second result for tool call: " + result.callId());
                     }
                 }
                 case ModelEvent.ToolFailed failed -> {
-                    requireCall(failed.callId());
+                    if (!calledIds.contains(failed.callId())) break;
                     if (!results.add(failed.callId())) {
                         throw new Defect("second result for tool call: " + failed.callId());
                     }

@@ -1,0 +1,2 @@
+16:32:40.488 DEBUG TemplateResolver - Resolving template: docs/${interviewer.output.filename}
+16:32:40.490 DEBUG TemplateResolver - Resolved: docs/${interviewer.output.filename} -> docs/payment-spec-V1.md

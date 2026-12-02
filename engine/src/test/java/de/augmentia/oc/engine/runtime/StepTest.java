@@ -100,6 +100,24 @@ class StepTest {
     }
 
     @Test
+    void wellFormedToolCallMarkupIsSalvagedAndExecuted() {
+        String leaked = "<|DSML| calls>\n"
+                + "<|DSML| invoke name=\"echo\">\n"
+                + "</|DSML| invoke>\n"
+                + "</|DSML| calls>";
+        Step step = new Step(provider(List.of(
+                new ModelEvent.TextEnded("b", leaked),
+                new ModelEvent.Finished(FinishReason.NORMAL, TokenCount.zero(), JsonValue.ofNull()))),
+                runtime(ToolAuthorizer.defaultAuthorizer()));
+
+        StepResult.Finished result = (StepResult.Finished) step.run(emptyPrepared(), context());
+
+        assertThat(result.toolCalls()).hasSize(1);
+        assertThat(result.toolCalls().getFirst().call().name().value()).isEqualTo("echo");
+        assertThat(result.toolCalls().getFirst().outcome()).isInstanceOf(ToolOutcome.Ok.class);
+    }
+
+    @Test
     void multipleRequestedToolsAreExecuted() {
         CallId first = CallId.create();
         CallId second = CallId.create();

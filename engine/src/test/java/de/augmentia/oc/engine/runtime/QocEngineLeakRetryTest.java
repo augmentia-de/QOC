@@ -42,9 +42,7 @@ class QocEngineLeakRetryTest {
 
                         <｜｜DSML｜｜ calls>
                         <｜｜DSML｜｜ invoke name="shell">
-                        <｜｜DSML｜｜ parameter name="command" string="true">ls</｜｜DSML｜｜ parameter>
-                        </｜｜DSML｜｜ invoke>
-                        </｜｜DSML｜｜ calls>""";
+                        <｜｜DSML｜｜ parameter name="command" string="true">ls</｜｜DSML｜｜ parameter>""";
                 return Stream.of(
                         new ModelEvent.TextStarted("text-1"),
                         new ModelEvent.TextDelta("text-1", leak),
@@ -79,9 +77,7 @@ class QocEngineLeakRetryTest {
         String leak = """
                 <|DSML| calls>
                 <|DSML| invoke name="shell">
-                <|DSML| parameter name="command" string="true">ls</|DSML| parameter>
-                </|DSML| invoke>
-                </|DSML| calls>""";
+                <|DSML| parameter name="command" string="true">ls</|DSML| parameter>""";
         ProviderAdapter provider = request -> {
             calls.incrementAndGet();
             return Stream.of(

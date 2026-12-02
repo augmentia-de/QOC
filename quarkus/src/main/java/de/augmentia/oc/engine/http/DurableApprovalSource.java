@@ -140,6 +140,19 @@ public class DurableApprovalSource implements ApprovalSource {
         return new ApprovalResult.Denied(Option.some("approval timed out"));
     }
 
+    /** Cancels pending approvals for a terminated run. */
+    public int cancel(SessionId sessionId) {
+        if (sessionId == null) return 0;
+        DataSource ds = ds();
+        if (ds == null) return 0;
+        try {
+            return PendingApprovalSql.cancelPendingForSession(ds, sessionId.value());
+        } catch (Exception e) {
+            LOG.warning("cancel pending approvals failed: " + e.getMessage());
+            return 0;
+        }
+    }
+
     public boolean resolve(String token, String decision, String feedback) {
         String hash = sha256(token);
         String requestId = findRequestIdByToken(hash);

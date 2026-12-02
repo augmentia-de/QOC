@@ -46,10 +46,15 @@ public final class IncrementDispatcher {
             }
         }
 
-        // Find next dispatchable increment (PLANNED + all depends_on completed)
+        // Find next dispatchable increment (PLANNED + not already completed +
+        // all depends_on completed). Skipping completed increments is what
+        // advances INC-01 -> INC-02; without it the first dependency-free
+        // increment was selected forever.
         for (Map<String, Object> inc : increments) {
             String status = String.valueOf(inc.getOrDefault("increment_status", "PLANNED"));
             if (!"PLANNED".equals(status)) continue;
+            String incrementId = String.valueOf(inc.getOrDefault("increment_id", ""));
+            if (!incrementId.isBlank() && completed.contains(incrementId)) continue;
 
             List<String> deps = new ArrayList<>();
             Object depsObj = inc.get("depends_on");

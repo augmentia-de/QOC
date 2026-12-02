@@ -80,6 +80,17 @@ public final class QuestionSql {
         }
     }
 
+    /** Expires every pending question of a session (run termination). */
+    public static int expirePendingForSession(DataSource dataSource, String sessionId) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "update question_request set status = 'expired' " +
+                             "where session_id = ? and status = 'pending'")) {
+            statement.setString(1, sessionId);
+            return statement.executeUpdate();
+        }
+    }
+
     public static String sessionIdForQuestion(DataSource dataSource, String questionId) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(

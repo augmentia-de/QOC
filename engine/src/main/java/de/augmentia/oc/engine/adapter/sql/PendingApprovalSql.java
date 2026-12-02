@@ -105,6 +105,17 @@ public final class PendingApprovalSql {
         }
     }
 
+    /** Cancels every pending approval of a session (run termination). */
+    public static int cancelPendingForSession(DataSource dataSource, String sessionId) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "update pending_approval set state = 'CANCELLED' " +
+                             "where session_id = ? and state in ('PENDING','ORPHANED')")) {
+            statement.setString(1, sessionId);
+            return statement.executeUpdate();
+        }
+    }
+
     public static int recoverOrphans(DataSource dataSource) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(

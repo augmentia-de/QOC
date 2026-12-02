@@ -42,18 +42,40 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
             de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
                     de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
                             de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+            // A directory containing only placeholder files from the contract
+            // bundle (the greenfield workflow writes "# Contract artifact")
+            // is not a real migration and must not require a flyway command.
+            Path migrationDir = workspace.resolve("src/main/resources/db/migration");
             boolean migrationExpected = policy.technology().gates().requireFlyway()
-                    || Files.isDirectory(workspace.resolve("src/main/resources/db/migration"));
-            if (flywayCommand.isBlank() && flywayRequired && migrationExpected) {
+                    || hasRealMigration(migrationDir);
+            // A flyway command cannot work when the pom does not declare the
+            // flyway-maven-plugin. In that case validate the SQL statically
+            // instead of executing a command that can only fail.
+            boolean staticSqlValidated = false;
+            if (!hasFlywayPlugin(workspace) && hasValidSqlMigration(migrationDir)) {
+                diagnostics.add("flyway plugin not configured; static SQL validation passed");
+                skipped.add("flyway");
+                staticSqlValidated = true;
+            }
+            if (flywayCommand.isBlank() && flywayRequired && migrationExpected && !staticSqlValidated) {
                 String profileCmd = policy.technology().commands().migration();
                 if (!profileCmd.isBlank()) {
                     flywayCommand = profileCmd;
                 }
             }
-            if (flywayCommand.isBlank() && flywayRequired && migrationExpected) {
-                diagnostics.add("persistence gate requires migration command but none configured");
-                return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_NO_MIGRATION_COMMAND, "schema_migration",
-                        diagnostics, metrics, ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
+            if (flywayCommand.isBlank() && flywayRequired && migrationExpected && !staticSqlValidated) {
+                // No flyway executable is configured (the shipped policy sets
+                // migration: ""). A generated app without a database cannot run
+                // a dry-run, so fall back to a deterministic static check of
+                // the SQL files instead of failing the whole workflow.
+                if (hasValidSqlMigration(migrationDir)) {
+                    diagnostics.add("flyway dry-run skipped (no command configured); static SQL validation passed");
+                    skipped.add("flyway");
+                } else {
+                    diagnostics.add("persistence gate requires migration command but none configured");
+                    return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_NO_MIGRATION_COMMAND, "schema_migration",
+                            diagnostics, metrics, ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
+                }
             }
             metrics.put("flyway_command", flywayCommand);
             if (!flywayCommand.isBlank()) {
@@ -136,6 +158,69 @@ public final class GatePersistenceAndIntegration implements de.augmentia.qoc.wor
             metrics.put("error", e.getMessage());
             return GateSupport.fail(node, ctx, gate, GateStatus.FAIL_SCHEMA_MIGRATION, "schema_migration", diagnostics, metrics,
                     ErrorCode.ERR_SCHEMA_CONFLICT, GlobalStatus.RETRYABLE_FAILURE);
+        }
+    }
+
+    /** True when the migration directory contains at least one real SQL file. */
+    private static boolean hasRealMigration(Path migrationDir) {
+        if (migrationDir == null || !Files.isDirectory(migrationDir)) return false;
+        try (var stream = Files.list(migrationDir)) {
+            return stream.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".sql"))
+                    .anyMatch(p -> {
+                        try {
+                            String text = Files.readString(p).strip();
+                            return !text.isEmpty()
+                                    && !text.startsWith("# Contract artifact")
+                                    && !text.startsWith("-- placeholder");
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    });
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean hasFlywayPlugin(Path workspace) {
+        Path pom = workspace.resolve("pom.xml");
+        if (!Files.isRegularFile(pom)) return false;
+        try {
+            return Files.readString(pom).contains("flyway-maven-plugin");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Static validity check for SQL migrations when no flyway/liquibase
+     * command is configured: at least one real DDL/DML statement with a
+     * statement terminator. This is not a parser, but it rejects empty or
+     * placeholder-only migration files.
+     */
+    private static boolean hasValidSqlMigration(Path migrationDir) {
+        if (migrationDir == null || !Files.isDirectory(migrationDir)) return false;
+        try (var stream = Files.list(migrationDir)) {
+            return stream.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".sql"))
+                    .anyMatch(p -> {
+                        try {
+                            String text = Files.readString(p).strip();
+                            if (text.isEmpty() || text.startsWith("# Contract artifact")) return false;
+                            String lower = text.toLowerCase(java.util.Locale.ROOT);
+                            boolean hasStatement = lower.contains(";")
+                                    && (lower.contains("create table")
+                                        || lower.contains("alter table")
+                                        || lower.contains("create index")
+                                        || lower.contains("create sequence")
+                                        || lower.contains("insert into"));
+                            return hasStatement;
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    });
+        } catch (Exception e) {
+            return false;
         }
     }
 

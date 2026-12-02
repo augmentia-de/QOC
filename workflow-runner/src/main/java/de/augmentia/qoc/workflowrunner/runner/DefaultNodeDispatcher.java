@@ -521,6 +521,23 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     NodeResult handleStart(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         String passed = (input == null || input.isBlank()) ? "started" : input;
+        // Inlined sub-workflows receive their task via node args.input (set by
+        // the orchestrator or by SubWorkflowExpander). Resolve it here so the
+        // sub-workflow starts with its own task instead of the previous
+        // sibling's output.
+        Object configured = node.data().args() == null ? null : node.data().args().get("input");
+        if (configured != null) {
+            Object resolved = TemplateResolver.resolveDeep(configured, ctx);
+            if (resolved instanceof Map<?, ?> || resolved instanceof java.util.Collection<?>) {
+                try {
+                    passed = WorkflowJson.mapper().writeValueAsString(resolved);
+                } catch (Exception e) {
+                    passed = String.valueOf(resolved);
+                }
+            } else {
+                passed = resolved == null ? "" : String.valueOf(resolved);
+            }
+        }
         ctx.setNodeOutput(node.id(), passed);
         return new NodeResult(passed, null);
     }
@@ -528,10 +545,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         // HITL (SDW-08): suspend the run pending human approval, or resume
-        // with a stored decision (approve / rework / rejected).
+        // with a stored decision (approve / rework / rejected / continue).
         String runKey = (cacheKey == null || cacheKey.isBlank()) ? "" : cacheKey;
-        String approvalId = "hitl:" + (ctx.getCurrentNodeId() == null ? node.id() : ctx.getCurrentNodeId())
-                + ":" + runKey;
+        String approvalId = "hitl:" + node.id() + ":" + runKey;
+        String title = node.data() != null && node.data().title() != null
+                ? node.data().title() : node.id();
+        String assignee = node.data() != null ? node.data().assignee() : "human";
 
         // Check if a decision was stored (resume path).
         Object decisionObj = ctx.getState("hitl_decision");
@@ -540,55 +559,87 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String feedback = feedbackObj == null ? "" : String.valueOf(feedbackObj).trim();
 
         if ("approve".equals(decision) || "approved".equals(decision)) {
-            // Approved: continue to next node.
+            // Approved: continue along the outgoing edges.
             Map<String, Object> state = new LinkedHashMap<>();
+            state.put("status", "APPROVED");
+            state.put("outcome", "APPROVED");
             state.put("approval", "approved");
             state.put("node", node.id());
+            state.put("task_id", approvalId);
             state.put("hitl_decision", "approved");
             state.put("hitl_feedback", feedback);
             ctx.setNodeOutput(node.id(), state);
+            ctx.setState("rework_count", 0);
+            clearHitlDecision(ctx);
             return new NodeResult("approved", state);
         }
 
+        if ("continue".equals(decision) || "next".equals(decision)
+                || "resume".equals(decision) || "ack".equals(decision)
+                || "acknowledge".equals(decision)) {
+            // A continue gate (for example a file- or form-based gate) does
+            // not impose a semantic route; the next node decides what to do.
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("status", "CONTINUED");
+            state.put("outcome", "CONTINUED");
+            state.put("approval", "continued");
+            state.put("node", node.id());
+            state.put("task_id", approvalId);
+            state.put("hitl_decision", "continued");
+            state.put("hitl_feedback", feedback);
+            ctx.setNodeOutput(node.id(), state);
+            clearHitlDecision(ctx);
+            return new NodeResult("continued", state);
+        }
+
         if ("rework".equals(decision)) {
-            // Rework: jump back to rework target (stored in node data or state).
+            // Rework: route back to the configured target. Unknown node-data
+            // properties are captured by NodeData.extraFields(), which is the
+            // supported place for workflow-specific settings such as
+            // `reworkTarget`.
             String reworkTarget = "";
             if (node.data() != null) {
-                // Check node data for reworkTarget
-                Object rt = null;
-                try { rt = node.data().getClass().getMethod("reworkTarget").invoke(node.data()); } catch (Exception ignored) {}
-                if (rt != null) reworkTarget = String.valueOf(rt);
+                Object rt = node.data().extraFields().get("reworkTarget");
+                if (rt == null) rt = node.data().extraFields().get("rework_target");
+                if (rt != null) reworkTarget = String.valueOf(rt).trim();
             }
-            if (reworkTarget.isBlank()) reworkTarget = String.valueOf(ctx.getState("rework_target") == null ? "" : ctx.getState("rework_target"));
-            // Track iteration count.
+            if (reworkTarget.isBlank()) {
+                Object stateTarget = ctx.getState("rework_target");
+                reworkTarget = stateTarget == null ? "" : String.valueOf(stateTarget).trim();
+            }
+
+            // Track iteration count. maxIterations() is normalized to 3 by
+            // NodeData's compact constructor when the workflow omits it.
             int reworkCount = 0;
             Object rc = ctx.getState("rework_count");
             if (rc instanceof Number n) reworkCount = n.intValue();
             reworkCount++;
             ctx.setState("rework_count", reworkCount);
-            // Check max reworks.
-            int maxReworks = 3;
-            Object mr = node.data() != null ? null : null;
-            if (node.data() != null) {
-                try {
-                    Object mv = node.data().getClass().getMethod("maxIterations").invoke(node.data());
-                    if (mv instanceof Number n) maxReworks = n.intValue();
-                } catch (Exception ignored) {}
-            }
+
+            int maxReworks = node.data() != null ? node.data().maxIterations() : 3;
+            if (maxReworks < 1) maxReworks = 1;
             if (reworkCount > maxReworks) {
                 // Force approve if too many reworks.
                 Map<String, Object> state = new LinkedHashMap<>();
+                state.put("status", "APPROVED");
+                state.put("outcome", "APPROVED");
                 state.put("approval", "approved");
                 state.put("node", node.id());
+                state.put("task_id", approvalId);
                 state.put("hitl_decision", "approved");
                 state.put("hitl_feedback", "Max reworks (" + maxReworks + ") exceeded, forced approve");
                 state.put("rework_count", reworkCount);
                 ctx.setNodeOutput(node.id(), state);
+                clearHitlDecision(ctx);
                 return new NodeResult("approved", state);
             }
+
             Map<String, Object> state = new LinkedHashMap<>();
+            state.put("status", "REWORK");
+            state.put("outcome", "REWORK");
             state.put("approval", "rework");
             state.put("node", node.id());
+            state.put("task_id", approvalId);
             state.put("hitl_decision", "rework");
             state.put("hitl_feedback", feedback);
             state.put("rework_target", reworkTarget);
@@ -596,14 +647,20 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             ctx.setNodeOutput(node.id(), state);
             // Signal rework by setting status in context for edge condition evaluation.
             ctx.setState("status", "rework");
+            clearHitlDecision(ctx);
             return new NodeResult("rework", state);
         }
 
-        if ("rejected".equals(decision)) {
+        if ("rejected".equals(decision) || "reject".equals(decision)
+                || "deny".equals(decision) || "denied".equals(decision)
+                || "stop".equals(decision)) {
             // Rejected: end the run, trigger spec rework.
             Map<String, Object> state = new LinkedHashMap<>();
+            state.put("status", "REJECTED");
+            state.put("outcome", "REJECTED");
             state.put("approval", "rejected");
             state.put("node", node.id());
+            state.put("task_id", approvalId);
             state.put("hitl_decision", "rejected");
             state.put("hitl_feedback", feedback);
             state.put("spec_rework_required", true);
@@ -612,6 +669,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             ctx.setState("status", "rejected");
             ctx.setState("spec_rework_required", true);
             ctx.setState("rejection_feedback", feedback);
+            clearHitlDecision(ctx);
             return new NodeResult("rejected", state, null,
                     NodeResult.Status.FAILED, null, null,
                     de.augmentia.oc.engine.core.model.TokenCount.zero(),
@@ -623,10 +681,20 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("approval", "pending");
         state.put("node", node.id());
-        state.put("title", node.data() != null && node.data().title() != null
-                ? node.data().title() : node.id());
+        state.put("task_id", approvalId);
+        state.put("title", title);
+        state.put("assignee", assignee);
         ctx.setNodeOutput(node.id(), state);
         return NodeResult.paused(approvalId, state);
+    }
+
+    /**
+     * Clears a consumed decision so a later visit to the same HITL node in the
+     * same run pauses again instead of silently reusing the old answer.
+     */
+    private static void clearHitlDecision(WorkflowContext ctx) {
+        ctx.setState("hitl_decision", null);
+        ctx.setState("hitl_feedback", null);
     }
 
     /** Merges a subworkflow result (JSON string or Map) into the parent structured output. */
@@ -665,10 +733,43 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         SUBWORKFLOW_DEPTH.set(previousDepth + 1);
         try {
             WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore);
-        Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
-        WorkflowContext subCtx = WorkflowContext.defaultsWithOverrides(nodeOpts);
-        WorkflowExecution execution = executor.executeRun(
-                expanded, input == null ? "" : input, principal, subCtx);
+            Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
+
+            // A subworkflow node may define its own task via args.input. Without
+            // this, every subworkflow in a sequential orchestration receives the
+            // previous subworkflow's output as its task.
+            Object subInputValue = node.data().args() == null ? null : node.data().args().get("input");
+            String subInput;
+            if (subInputValue != null) {
+                Object resolved = TemplateResolver.resolveDeep(subInputValue, ctx);
+                if (resolved instanceof Map<?, ?> || resolved instanceof java.util.Collection<?>) {
+                    try {
+                        subInput = WorkflowJson.mapper().writeValueAsString(resolved);
+                    } catch (Exception e) {
+                        subInput = String.valueOf(resolved);
+                    }
+                } else {
+                    subInput = resolved == null ? "" : String.valueOf(resolved);
+                }
+            } else {
+                subInput = input == null ? "" : input;
+            }
+
+            // Explicit contextRefs let a subworkflow consume artifacts from
+            // earlier orchestration stages (for example the system spec).
+            List<String> subRefs = node.data().contextRefs();
+            if (subRefs != null && !subRefs.isEmpty()) {
+                String assembled = ContextAssembler.assemble(def, ctx,
+                        ContextAssembler.Policy.CUSTOM, "subworkflow", subRefs);
+                if (assembled != null && !assembled.isBlank()) {
+                    subInput = "## Previous context\n" + assembled
+                            + "\n\n## Current task\n" + subInput;
+                }
+            }
+
+            WorkflowContext subCtx = WorkflowContext.defaultsWithOverrides(nodeOpts);
+            WorkflowExecution execution = executor.executeRun(
+                    expanded, subInput, principal, subCtx, cacheKey);
             Map<String, Object> structured = new java.util.LinkedHashMap<>();
             structured.put("subworkflow", ref);
             structured.put("runId", execution.runId());
@@ -1088,6 +1189,18 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleEnd(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
+        // End nodes act as the public result of a (sub-)workflow. Preserve the
+        // immediately preceding structured output so orchestration conditions
+        // and templates can read it (for example
+        // ${sub_spec_authoring.output.spec}); fall back to the historical
+        // "done" marker when no structured data exists.
+        Object last = ctx.getState("_lastNodeOutput");
+        if (last instanceof Map<?, ?> map && !map.isEmpty()) {
+            Map<String, Object> structured = WorkflowValues.canonicalMap(
+                    (Map<String, Object>) map);
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("done", structured);
+        }
         ctx.setNodeOutput(node.id(), "done");
         return new NodeResult("done", null);
     }
@@ -1103,7 +1216,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Object arts = optAny(opts, "contract_artifacts", "contractArtifacts");
         if (arts == null) {
             // Try context node output
-            Object no = ctx.getNodeOutput("n_contracts");
+            Object no = scopedNodeOutput(ctx, "n_contracts");
             if (no instanceof Map<?, ?> m) {
                 Object a = m.get("contract_artifacts");
                 if (a instanceof List<?> l) {
@@ -1148,27 +1261,43 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         // agent prompt stays project-agnostic.
         try {
             Object input = ctx.getInitialInput();
+            String inlineSpec = null;
             if (input instanceof Map<?, ?> m) {
                 Object sr = m.get("service_spec_ref");
                 if (sr != null) {
                     String specPath = sr.toString();
                     Path specFile = workspace.resolve(specPath).normalize();
                     if (specFile.startsWith(workspace) && Files.exists(specFile)) {
-                        String content = Files.readString(specFile);
-                        Path genericSpec = workspace.resolve("docs/spec.md").normalize();
-                        if (genericSpec.startsWith(workspace)) {
-                            Files.createDirectories(genericSpec.getParent());
-                            if (!Files.exists(genericSpec)) Files.writeString(genericSpec, content);
-                            appliedFiles.add("docs/spec.md");
+                        inlineSpec = Files.readString(specFile);
+                    }
+                }
+                if (inlineSpec == null) {
+                    for (String key : new String[]{"spec", "prompt", "input", "service_spec"}) {
+                        Object v = m.get(key);
+                        if (v != null && !String.valueOf(v).isBlank()) {
+                            inlineSpec = String.valueOf(v);
+                            break;
                         }
                     }
+                }
+            } else if (input != null && !String.valueOf(input).isBlank()) {
+                // A free-text run has no service_spec_ref; the text itself is
+                // the specification the builder agent expects at docs/spec.md.
+                inlineSpec = String.valueOf(input);
+            }
+            if (inlineSpec != null) {
+                Path genericSpec = workspace.resolve("docs/spec.md").normalize();
+                if (genericSpec.startsWith(workspace)) {
+                    Files.createDirectories(genericSpec.getParent());
+                    if (!Files.exists(genericSpec)) Files.writeString(genericSpec, inlineSpec);
+                    appliedFiles.add("docs/spec.md");
                 }
             }
         } catch (Exception e) {
             // skip
         }
         try {
-            Object slicerOut = ctx.getNodeOutput("n_slicer");
+            Object slicerOut = scopedNodeOutput(ctx, "n_slicer");
             if (slicerOut != null) {
                 String json = WorkflowJson.mapper().writeValueAsString(slicerOut);
                 Path incPlan = workspace.resolve("docs/increment-plan.json").normalize();
@@ -1182,7 +1311,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             // skip
         }
         try {
-            Object assetsOut = ctx.getNodeOutput("n_assets");
+            Object assetsOut = scopedNodeOutput(ctx, "n_assets");
             if (assetsOut != null) {
                 String json = WorkflowJson.mapper().writeValueAsString(assetsOut);
                 Path sharedAssets = workspace.resolve("docs/shared-assets.json").normalize();
@@ -1196,7 +1325,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             // skip
         }
         try {
-            Object contractsOut = ctx.getNodeOutput("n_contracts");
+            Object contractsOut = scopedNodeOutput(ctx, "n_contracts");
             if (contractsOut instanceof Map<?, ?> cm) {
                 Object tbp = cm.get("transaction_boundary_plan");
                 if (tbp != null) {
@@ -1476,6 +1605,20 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             structured.put("policy_violations", result.policyViolations());
             structured.put("rationale", result.rationale());
             ctx.setNodeOutput(node.id(), structured);
+            // Publish the descriptor and its identifying fields as workflow
+            // state. Downstream deterministic nodes (scaffolder, context
+            // writer, contract bundle) otherwise fall back to hardcoded
+            // order-service / com.enterprise.payments.auth defaults.
+            if (result.validatedJobDescriptor() != null && !result.validatedJobDescriptor().isEmpty()) {
+                ctx.setState("validated_job_descriptor", result.validatedJobDescriptor());
+                for (String key : new String[]{"service_name", "base_package", "service_spec_ref",
+                        "architecture_template_id", "runtime_stack", "build_tool"}) {
+                    Object value = result.validatedJobDescriptor().get(key);
+                    if (value != null && !String.valueOf(value).isBlank()) {
+                        ctx.setState(key, value);
+                    }
+                }
+            }
 
             return switch (result.outcome()) {
                 case "VALID" -> new NodeResult("VALID", structured);
@@ -1560,7 +1703,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             // Fall back to the contract designer's node output when the routed
             // input does not carry contract_artifacts / transaction_boundary_plan.
             if (!inputData.containsKey("contract_artifacts") || !inputData.containsKey("transaction_boundary_plan")) {
-                Object no = ctx.getNodeOutput("n_contracts");
+                Object no = scopedNodeOutput(ctx, "n_contracts");
                 if (no instanceof Map<?, ?> m) {
                     if (m.containsKey("contract_artifacts")) inputData.put("contract_artifacts", m.get("contract_artifacts"));
                     if (m.containsKey("transaction_boundary_plan")) inputData.put("transaction_boundary_plan", m.get("transaction_boundary_plan"));
@@ -1603,23 +1746,53 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            Map<String, Object> inputData = parsed instanceof Map<?, ?> m
+                    ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
             // Merge increment plan from n_slicer output (delivered via context).
             if (!inputData.containsKey("increment_plan")) {
-                Object slicerOut = ctx.getNodeOutput("n_slicer");
+                Object slicerOut = scopedNodeOutput(ctx, "n_slicer");
                 if (slicerOut instanceof Map<?, ?> sm) {
                     Object plan = sm.get("increment_plan");
-                    if (plan != null) inputData = new LinkedHashMap<>(inputData);
                     if (plan != null) inputData.put("increment_plan", plan);
                 }
             }
+
+            // Progress the plan: once the previous increment passed the fast
+            // probe (or its code was applied and tests were authored), record it
+            // as completed before dispatching the next one. Without this the
+            // dispatcher kept selecting INC-01 forever.
+            List<String> completed = new ArrayList<>();
+            Object completedState = ctx.getState("completed_increments");
+            if (completedState instanceof java.util.Collection<?> collection) {
+                for (Object item : collection) {
+                    if (item != null && !completed.contains(String.valueOf(item))) {
+                        completed.add(String.valueOf(item));
+                    }
+                }
+            }
+            String activeIncrement = str(ctx.getState("active_increment_id"), "");
+            Object lastStatus = ctx.getState("lastStatus");
+            String last = lastStatus == null ? "" : String.valueOf(lastStatus);
+            boolean previousFinished = "PASS".equalsIgnoreCase(last)
+                    || "PATCH_APPLIED".equalsIgnoreCase(last)
+                    || "TESTS_READY".equalsIgnoreCase(last);
+            if (!activeIncrement.isBlank() && previousFinished && !completed.contains(activeIncrement)) {
+                completed.add(activeIncrement);
+            }
+            ctx.setState("completed_increments", completed);
+            inputData.put("completed_increments", completed);
+
             IncrementDispatcher.Result result = new IncrementDispatcher().dispatch(inputData);
 
             structured.put("status", result.status());
             structured.put("active_increment_id", result.activeIncrementId());
             structured.put("outcome", result.outcome());
             structured.put("rationale", result.rationale());
+            structured.put("completed_increments", completed);
             ctx.setState("all_increments_completed", "ALL_COMPLETED".equals(result.status()));
+            if (!result.activeIncrementId().isBlank()) {
+                ctx.setState("active_increment_id", result.activeIncrementId());
+            }
             ctx.setNodeOutput(node.id(), structured);
 
             return new NodeResult(result.status(), structured);
@@ -1674,17 +1847,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private static Path workspace(Map<String, Object> options) {
-        String value = str(optAny(options, "workspace_path", "workspacePath", "workspace"), "");
-        if (value.isBlank()) {
-            value = System.getProperty("engine.workspace", "").trim();
-        }
-        if (value.isBlank()) {
-            value = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
-        }
-        if (value.isBlank()) {
-            value = "./workspace";
-        }
-        return Path.of(value).toAbsolutePath().normalize();
+        return NodeDispatchHelper.workspace(options);
     }
 
     private static Map<String, String> stringMap(Object value) {
@@ -1981,12 +2144,32 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return false;
     }
 
+    /**
+     * Resolves a well-known factory node output even when the workflow is
+     * inlined under a sub-workflow prefix (e.g. sub_payment_service/n_slicer).
+     * Handlers use stable local IDs (n_slicer, n_contracts, ...) and must not
+     * depend on the node being at the root of the graph.
+     */
+    private static Object scopedNodeOutput(WorkflowContext ctx, String localId) {
+        Object direct = ctx.getNodeOutput(localId);
+        if (direct != null) return direct;
+        String current = ctx.getCurrentNodeId();
+        if (current == null || current.isBlank()) return null;
+        String prefix = current;
+        int slash;
+        while ((slash = prefix.lastIndexOf('/')) > 0) {
+            prefix = prefix.substring(0, slash);
+            Object value = ctx.getNodeOutput(prefix + "/" + localId);
+            if (value != null) return value;
+        }
+        return null;
+    }
+
     private WorkflowDefinition.Agent findAgent(WorkflowDefinition def, String agentRef) {
         if (agentRef == null || agentRef.isBlank()) return null;
-        for (WorkflowDefinition.Agent a : def.agents()) {
-            if (a.id().equals(agentRef) || a.name().equalsIgnoreCase(agentRef)) return a;
-        }
-        // Option B: agents are stored globally and referenced by id/name.
+        // The global agent store is authoritative. Workflow files often carry
+        // only a stub (id/name/version/model) for editor round-tripping; using
+        // that stub first discarded the real prompt, tools and maxTokens.
         if (agentStore != null) {
             WorkflowDefinition.Agent stored = agentStore.get(agentRef);
             if (stored != null) return stored;
@@ -1994,6 +2177,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             for (WorkflowDefinition.Agent a : agentStore.listAll()) {
                 if (a.name().equalsIgnoreCase(agentRef) || a.id().equalsIgnoreCase(agentRef)) return a;
             }
+        }
+        // Fallback: inline agent definition from the workflow file.
+        for (WorkflowDefinition.Agent a : def.agents()) {
+            if (a.id().equals(agentRef) || a.name().equalsIgnoreCase(agentRef)) return a;
         }
         // Option B fallback: QOC agent not in store -> convert on the fly.
         if (engine != null) {

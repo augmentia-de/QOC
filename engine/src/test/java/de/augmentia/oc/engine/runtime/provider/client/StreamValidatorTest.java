@@ -67,6 +67,20 @@ class StreamValidatorTest {
     }
 
     @Test
+    void orphanToolResultIsIgnored() {
+        StreamValidator v = new StreamValidator();
+        CallId id = CallId.create();
+        List<ModelEvent> out = v.validate(List.of(
+                new ModelEvent.ToolResultProvided(id,
+                        new de.augmentia.oc.engine.core.contract.provider.OutcomePayload.Json(
+                                de.augmentia.oc.engine.core.json.JsonValue.ofNull()), false),
+                new ModelEvent.Finished(FinishReason.NORMAL,
+                        new de.augmentia.oc.engine.core.model.TokenCount(1, 1),
+                        de.augmentia.oc.engine.core.json.JsonValue.ofNull())));
+        assertThat(out).hasSize(2);
+    }
+
+    @Test
     void toolInputTwiceThrows() {
         StreamValidator v = new StreamValidator();
         CallId id = CallId.create();

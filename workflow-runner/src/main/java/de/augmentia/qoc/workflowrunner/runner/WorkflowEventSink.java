@@ -13,6 +13,15 @@ public interface WorkflowEventSink {
 
     void runStarted(String workflowId, String definitionVersion, String contentHash, String input, String workflowName);
 
+    /**
+     * Records the parent run for a sub-workflow. Sinks that do not persist a
+     * parent link keep the historical behaviour.
+     */
+    default void runStarted(String workflowId, String definitionVersion, String contentHash,
+                            String input, String workflowName, String parentRunId) {
+        runStarted(workflowId, definitionVersion, contentHash, input, workflowName);
+    }
+
     default void runStarted(String workflowId, String definitionVersion, String contentHash, String input) {
         runStarted(workflowId, definitionVersion, contentHash, input, "");
     }
