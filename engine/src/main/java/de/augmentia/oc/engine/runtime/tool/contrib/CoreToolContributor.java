@@ -23,7 +23,6 @@ import de.augmentia.oc.engine.runtime.skill.SkillCatalog;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Core tool family that is always available in the engine.
@@ -61,9 +60,7 @@ public final class CoreToolContributor implements ToolContributor {
         sink.accept(TodoTool.definition(todoTool));
 
         SkillCatalog emptySkillCatalog = SkillCatalog.empty();
-        Function<de.augmentia.oc.engine.core.model.AgentId, List<de.augmentia.oc.engine.core.model.Rule>> skillRules =
-                agentId -> List.of();
-        sink.accept(SkillTool.definition(emptySkillCatalog, skillRules));
-        sink.accept(SkillTool.listDefinition(emptySkillCatalog, skillRules));
+        sink.accept(SkillTool.definition(emptySkillCatalog));
+        sink.accept(SkillTool.listDefinition(emptySkillCatalog));
     }
 }

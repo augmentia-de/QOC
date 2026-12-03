@@ -23,7 +23,7 @@ class SkillAuthorizerTest {
     @Test
     void usesTheSkillIdAsPermissionResource() {
         ToolContext context = new ToolContext(SessionId.create(), AgentId.create(), MessageId.create(), CallId.create());
-        ToolDefinition definition = SkillTool.definition(SkillCatalogHolder.empty(), List.of());
+        ToolDefinition definition = SkillTool.definition(SkillCatalogHolder.empty());
         ToolCall call = new ToolCall(CallId.create(), new de.augmentia.oc.engine.core.model.ToolName("skill"),
                 JsonValue.of(java.util.Map.of("id", JsonValue.of("commit"))));
 
@@ -37,7 +37,7 @@ class SkillAuthorizerTest {
     @Test
     void usesWildcardForSkillListing() {
         ToolContext context = new ToolContext(SessionId.create(), AgentId.create(), MessageId.create(), CallId.create());
-        ToolDefinition definition = SkillTool.listDefinition(SkillCatalogHolder.empty(), agentId -> List.of());
+        ToolDefinition definition = SkillTool.listDefinition(SkillCatalogHolder.empty());
         ToolCall call = new ToolCall(CallId.create(), new de.augmentia.oc.engine.core.model.ToolName("skill_list"),
                 JsonValue.of(java.util.Map.of()));
 

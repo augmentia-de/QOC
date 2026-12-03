@@ -122,6 +122,16 @@ public final class ContextBuilder {
         return leastPrivilegeDefaults();
     }
 
+    /** Number of skills visible to this builder, for host diagnostics. */
+    public int skillCount() {
+        return skills == null ? 0 : skills.all().size();
+    }
+
+    /** The base permission rules applied to every execution in this builder. */
+    public List<Rule> defaultPermissions() {
+        return defaultPermissions;
+    }
+
     private final Conversation conversation;
     private final SkillCatalog skills;
     private final InstructionLoader instructionLoader;

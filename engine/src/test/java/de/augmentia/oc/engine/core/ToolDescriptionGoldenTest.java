@@ -85,8 +85,8 @@ class ToolDescriptionGoldenTest {
 
     @Test
     void skillDescription() {
-        assertThat(SkillTool.definition(de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty(),
-                java.util.List.of()).description()).isEqualTo("Load a skill by ID");
+        assertThat(SkillTool.definition(de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty()).description())
+                .isEqualTo("Load a skill by ID");
     }
 
 }

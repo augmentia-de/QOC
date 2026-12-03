@@ -1024,6 +1024,7 @@ commandLoader = new CommandLoader(workspacePath,
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
                 ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
+        LOG.infof("context builder skill(s): %d", contextBuilder.skillCount());
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
         if (contextBuilder != null) {
@@ -1159,6 +1160,11 @@ commandLoader = new CommandLoader(workspacePath,
                 buildExtensionPorts(),
                 null,
                 contextBuilder);
+        // QocEngine builds its own tool snapshot for the workflow path. The
+        // host registry is the authoritative one (skills, MCP, addons), so the
+        // workflow nodes must see exactly this snapshot and context builder.
+        qocEngine.setGlobalToolSnapshot(toolSnapshot);
+        qocEngine.setContextBuilder(contextBuilder);
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
             de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
@@ -1294,6 +1300,7 @@ commandLoader = new CommandLoader(workspacePath,
         modelRef = new ModelRef(ProviderId.create(), ModelId.create());
         titleGenerator = new TitleGenerator(provider, modelRef);
         step = new Step(provider, toolRuntime);
+        qocEngine.setStep(step);
         if (subagentTool != null) {
             subagentTool.setRunner((parent, agentName, prompt, depth, principal) ->
                     runSubagent(parent, agentName, prompt, depth, principal));
@@ -3007,22 +3014,24 @@ commandLoader = new CommandLoader(workspacePath,
                         config.skillAllow(), config.skillDeny(), config.skillMax())
                 : SkillCatalog.empty();
         skillCatalog = newSkillCatalog;
-        java.util.function.Function<AgentId, List<Rule>> skillRules = agentId -> {
-            String agentName = agentCatalogue.nameOf(agentId);
-            EngineConfig.AgentConfig cfg = agentName == null ? null : agentCatalogue.config(agentName);
-            return agentProfile(agentId, agentName, cfg).permissions();
-        };
-        registry.register(SkillTool.definition(skillCatalog, skillRules));
-        registry.register(SkillTool.listDefinition(skillCatalog, skillRules));
+        registry.register(SkillTool.definition(skillCatalog));
+        registry.register(SkillTool.listDefinition(skillCatalog));
         allowAll = List.of(new Rule("*", "*", Effect.ALLOW));
         if (undoSupport != null) undoSupport.rebuild();
         toolSnapshot = registry.snapshot(allowAll);
         toolRuntime = new ToolRuntime(toolSnapshot, effectiveAuthorizer,
                 permissionGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
         toolRuntimeRef.set(toolRuntime);
+        step = new Step(provider, toolRuntime);
+        if (qocEngine != null) qocEngine.setStep(step);
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),
                 ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
+        LOG.infof("context builder skill(s) after reload: %d", contextBuilder.skillCount());
+        if (qocEngine != null) {
+            qocEngine.setGlobalToolSnapshot(toolSnapshot);
+            qocEngine.setContextBuilder(contextBuilder);
+        }
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         LOG.infof("reloaded config: %d agent(s), %d skill(s)",
                 agentCatalogue.list().size(), skillCatalog.all().size());

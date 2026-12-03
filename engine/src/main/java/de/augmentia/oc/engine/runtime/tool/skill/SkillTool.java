@@ -11,7 +11,6 @@ import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.model.Effect;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.Rule;
-import de.augmentia.oc.engine.core.model.AgentId;
 import de.augmentia.oc.engine.core.model.SkillId;
 import de.augmentia.oc.engine.core.model.ToolContent;
 import de.augmentia.oc.engine.core.model.ToolName;
@@ -30,13 +29,17 @@ public final class SkillTool {
 
     private SkillTool() {}
 
-    public static ToolDefinition definition(SkillCatalog catalog, List<Rule> rules) {
+    /**
+     * The calling execution's {@link de.augmentia.oc.engine.core.contract.tool.ToolContext}
+     * carries the effective permission rules. No global agent registry lookup
+     * is needed, so this works for QOC agents and workflow agents alike.
+     */
+    public static ToolDefinition definition(SkillCatalog catalog) {
         if (catalog == null) throw new IllegalArgumentException("catalog must not be null");
-        List<Rule> safeRules = rules == null ? List.of() : rules;
         Schema input = Schema.obj(Map.of("id", Schema.str()));
         return new ToolDefinition(new ToolName("skill"), "Load a skill by ID",
                 input, Option.none(),
-                (value, context) -> execute(catalog, safeRules, value),
+                (value, context) -> execute(catalog, context.permissions(), value),
                 // "skill" is reserved for skill-ID rights (action=skill,
                 // resource=id). A dedicated tool action keeps skill allow/deny
                 // rules from hiding the tool itself.
@@ -44,41 +47,17 @@ public final class SkillTool {
     }
 
     /**
-     * Resolves the rules per calling agent so a {@code skill} deny hides and
-     * blocks the skill for that agent (SK-06/SK-08).
-     */
-    public static ToolDefinition definition(SkillCatalog catalog,
-                                            java.util.function.Function<AgentId, List<Rule>> rulesByAgent) {
-        if (catalog == null) throw new IllegalArgumentException("catalog must not be null");
-        java.util.function.Function<AgentId, List<Rule>> resolver =
-                rulesByAgent == null ? agentId -> List.of() : rulesByAgent;
-        Schema input = Schema.obj(Map.of("id", Schema.str()));
-        return new ToolDefinition(new ToolName("skill"), "Load a skill by ID",
-                input, Option.none(),
-                (value, context) -> {
-                    List<Rule> rules = resolver.apply(context.agentId());
-                    return execute(catalog, rules == null ? List.of() : rules, value);
-                }, new ToolOptions(Option.none(), Option.of("skill_load"), true, false));
-    }
-
-    /**
      * Lists every catalog entry, including skills hidden from the prompt via
      * {@code disable-model-invocation}. A {@code skill} deny for the calling
-     * agent also hides the entry (SK-08).
+     * execution also hides the entry (SK-08).
      */
-    public static ToolDefinition listDefinition(SkillCatalog catalog,
-                                                java.util.function.Function<AgentId, List<Rule>> rulesByAgent) {
+    public static ToolDefinition listDefinition(SkillCatalog catalog) {
         if (catalog == null) throw new IllegalArgumentException("catalog must not be null");
-        java.util.function.Function<AgentId, List<Rule>> resolver =
-                rulesByAgent == null ? agentId -> List.of() : rulesByAgent;
         Schema input = Schema.obj(Map.of());
         return new ToolDefinition(new ToolName("skill_list"),
                 "List every available skill, including hidden ones. Load one with skill(id).",
                 input, Option.none(),
-                (value, context) -> {
-                    List<Rule> rules = resolver.apply(context.agentId());
-                    return list(catalog, rules == null ? List.of() : rules);
-                },
+                (value, context) -> list(catalog, context.permissions()),
                 new ToolOptions(Option.none(), Option.of("skill_list"), true, false));
     }
 

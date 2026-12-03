@@ -80,38 +80,34 @@ class SkillToolTest {
     }
 
     @Test
-    void rulesAreResolvedPerCallingAgent() {
+    void rulesComeFromTheCallContext() {
         SkillCatalog catalog = SkillCatalog.of(List.of(skill("commit", "commit")));
-        AgentId deniedAgent = AgentId.create();
-        AgentId allowedAgent = AgentId.create();
-        var definition = SkillTool.definition(catalog, agentId ->
-                agentId.equals(deniedAgent)
-                        ? List.of(new Rule("skill", "commit", Effect.DENY))
-                        : List.of());
+        var definition = SkillTool.definition(catalog);
+        ToolContext denied = context(List.of(new Rule("skill", "commit", Effect.DENY)));
+        ToolContext allowed = context(List.of());
 
-        assertThat(execute(definition, deniedAgent, "commit")).isInstanceOf(ToolOutcome.Failed.class);
-        assertThat(execute(definition, allowedAgent, "commit")).isInstanceOf(ToolOutcome.Ok.class);
+        assertThat(execute(definition, denied, "commit")).isInstanceOf(ToolOutcome.Failed.class);
+        assertThat(execute(definition, allowed, "commit")).isInstanceOf(ToolOutcome.Ok.class);
     }
 
     private static ToolOutcome executeList(SkillCatalog catalog, List<Rule> rules) {
-        ToolContext context = new ToolContext(SessionId.create(), AgentId.create(),
-                MessageId.create(), CallId.create());
-        return SkillTool.listDefinition(catalog, agentId -> rules)
-                .execute().execute(JsonValue.of(Map.of()), context);
+        return SkillTool.listDefinition(catalog).execute().execute(
+                JsonValue.of(Map.of()), context(rules));
     }
 
     private static ToolOutcome execute(SkillCatalog catalog, List<Rule> rules, String id) {
-        ToolContext context = new ToolContext(SessionId.create(), AgentId.create(),
-                MessageId.create(), CallId.create());
-        return SkillTool.definition(catalog, rules).execute().execute(
-                JsonValue.of(Map.of("id", JsonValue.of(id))), context);
+        return execute(SkillTool.definition(catalog), context(rules), id);
     }
 
     private static ToolOutcome execute(de.augmentia.oc.engine.core.contract.tool.ToolDefinition definition,
-                                       AgentId agent, String id) {
-        ToolContext context = new ToolContext(SessionId.create(), agent,
-                MessageId.create(), CallId.create());
+                                       ToolContext context, String id) {
         return definition.execute().execute(JsonValue.of(Map.of("id", JsonValue.of(id))), context);
+    }
+
+    private static ToolContext context(List<Rule> rules) {
+        return new ToolContext(SessionId.create(), AgentId.create(), MessageId.create(), CallId.create(),
+                null, de.augmentia.oc.engine.core.model.Principal.anonymous(),
+                de.augmentia.oc.engine.core.port.world.ToolTokenService.disabled(), rules);
     }
 
     private static Skill skill(String id, String description) {

@@ -1,7 +1,5 @@
 package de.augmentia.oc.engine.http;
 
-import de.augmentia.oc.engine.core.model.AgentId;
-import de.augmentia.oc.engine.core.model.Rule;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
 import de.augmentia.oc.engine.runtime.skill.SkillCatalog;
@@ -13,6 +11,7 @@ import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 import io.quarkus.arc.properties.IfBuildProperty;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,9 +29,27 @@ public class SkillToolContributor implements QuarkusToolContributor {
         }
 
         List<Path> skillRoots = new ArrayList<>();
-        skillRoots.add(context.workspacePath().resolve("skill"));
-        skillRoots.add(context.workspacePath().resolve("skills"));
-        skillRoots.add(context.workspacePath().resolve(".opencode").resolve("skills"));
+        if (engine.skillsLoadWorkspace) {
+            skillRoots.add(context.workspacePath().resolve("skill"));
+            skillRoots.add(context.workspacePath().resolve("skills"));
+            skillRoots.add(context.workspacePath().resolve(".opencode").resolve("skills"));
+        }
+        if (engine.skillsLoadGlobal) {
+            skillRoots.add(Path.of(System.getProperty("user.home", "."),
+                    ".config", "opencode", "skills"));
+        }
+        if (engine.skillsLoadQocConfig) {
+            String qocDir = engine.qocConfigDirProperty.orElse("").trim();
+            if (qocDir.isBlank()) {
+                Path candidate = context.workspacePath().resolveSibling("qoc-config");
+                if (Files.isDirectory(candidate)) qocDir = candidate.toString();
+            }
+            if (!qocDir.isBlank()) {
+                Path root = Path.of(qocDir).toAbsolutePath().normalize();
+                skillRoots.add(root.resolve("skills"));
+                skillRoots.add(root.resolve(".opencode").resolve("skills"));
+            }
+        }
         for (String configured : engine.config.skillPaths()) {
             Path path = Path.of(configured);
             skillRoots.add(path.isAbsolute() ? path : context.workspacePath().resolve(path));
@@ -46,12 +63,7 @@ public class SkillToolContributor implements QuarkusToolContributor {
                     skillCatalog.all().stream().map(skill -> skill.id().value()).toList());
         }
 
-        java.util.function.Function<AgentId, List<Rule>> skillRules = agentId -> {
-            String agentName = engine.agentCatalogue.nameOf(agentId);
-            EngineConfig.AgentConfig cfg = agentName == null ? null : engine.agentCatalogue.config(agentName);
-            return engine.agentProfile(agentId, agentName, cfg).permissions();
-        };
-        registry.register(SkillTool.definition(skillCatalog, skillRules));
-        registry.register(SkillTool.listDefinition(skillCatalog, skillRules));
+        registry.register(SkillTool.definition(skillCatalog));
+        registry.register(SkillTool.listDefinition(skillCatalog));
     }
 }

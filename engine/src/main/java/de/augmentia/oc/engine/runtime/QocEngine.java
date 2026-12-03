@@ -153,16 +153,39 @@ public static record EngineConfig(
     private final java.util.concurrent.ConcurrentHashMap<String, AgentConfig> agentRegistry =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final de.augmentia.oc.engine.runtime.compaction.CompactionService compactionService;
-    private final de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder;
-    private final de.augmentia.oc.engine.runtime.step.Step step;
+    private volatile de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder;
+    private volatile de.augmentia.oc.engine.runtime.step.Step step;
     private final de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider;
-    private final de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot;
+    private volatile de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot;
     private volatile java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> toolSnapshotFactory;
     private volatile java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.runtime.context.ContextBuilder> contextBuilderForWorkspaceFactory;
     private final de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps;
     private final java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> toolContributors;
     public de.augmentia.oc.engine.core.contract.tool.ToolSnapshot globalToolSnapshot() {
         return toolSnapshot;
+    }
+
+    /**
+     * Replaces the process-wide tool snapshot, e.g. after the host reloaded
+     * skills or permissions. Workflow agent nodes read this snapshot.
+     */
+    public void setGlobalToolSnapshot(
+            de.augmentia.oc.engine.core.contract.tool.ToolSnapshot snapshot) {
+        if (snapshot != null) this.toolSnapshot = snapshot;
+    }
+
+    /** Replaces the context builder after a host configuration reload. */
+    public void setContextBuilder(de.augmentia.oc.engine.runtime.context.ContextBuilder builder) {
+        if (builder != null) this.contextBuilder = builder;
+    }
+
+    /**
+     * Replaces the step runner. Workflow agents must execute tools through the
+     * host runtime, otherwise they see the host tool list but the core
+     * engine's empty skill/MCP snapshot.
+     */
+    public void setStep(de.augmentia.oc.engine.runtime.step.Step newStep) {
+        if (newStep != null) this.step = newStep;
     }
 
     /**
@@ -1228,6 +1251,17 @@ public static record EngineConfig(
                             ? overrides.modelInfo()
                             : buildModelInfo(resolved);
 
+            // Effective rules for tools that make per-agent decisions. This is
+            // the same composition ContextBuilder uses for its tool/skill
+            // filtering, but the rules travel with the tool call so tools do
+            // not need to resolve a global agent registry.
+            java.util.List<de.augmentia.oc.engine.core.model.Rule> effectivePermissions =
+                    new java.util.ArrayList<>();
+            effectivePermissions.addAll(activeContextBuilder.defaultPermissions());
+            if (agent.permissions() != null) effectivePermissions.addAll(agent.permissions());
+            if (info.permissions() != null) effectivePermissions.addAll(info.permissions());
+            effectivePermissions = java.util.List.copyOf(effectivePermissions);
+
             int stepNo = 1;
             StringBuilder sb = new StringBuilder();
             // Step budget:
@@ -1370,7 +1404,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService);
+                                    null, principal, toolTokenService, effectivePermissions);
 
                     result = runStep.run(prepared, toolContext, liveSink);
                 }
@@ -1408,7 +1442,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService);
+                                    null, principal, toolTokenService, effectivePermissions);
                     result = runStep.run(prepared, toolContext, liveSink);
                 }
 
@@ -1725,7 +1759,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService);
+                                    null, principal, toolTokenService, effectivePermissions);
                     de.augmentia.oc.engine.runtime.step.StepResult finalResult =
                             runStep.run(finalPrepared, finalToolContext, liveSink);
                     if (finalResult instanceof de.augmentia.oc.engine.runtime.step.StepResult.Finished finalFinished) {
