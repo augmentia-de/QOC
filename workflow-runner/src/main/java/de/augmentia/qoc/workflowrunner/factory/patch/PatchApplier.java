@@ -129,15 +129,7 @@ public final class PatchApplier {
             return conflict("candidate_patch does not contain a recognisable unified diff path");
         }
 
-        List<String> protectedBuildPaths;
-        try {
-            de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
-                    de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
-                            de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
-            protectedBuildPaths = policy.testIntegrity().protectedBuildPaths();
-        } catch (RuntimeException e) {
-            protectedBuildPaths = List.of("pom.xml", "**/pom.xml", "src/test/**/archunit/**");
-        }
+        List<String> protectedBuildPaths = protectedBuildPaths();
 
         List<String> violations = new ArrayList<>();
         for (String path : touched) {
@@ -299,7 +291,7 @@ public final class PatchApplier {
         return tokens;
     }
 
-    private static String unquote(String value) {
+    static String unquote(String value) {
         String text = value.trim();
         if (text.length() < 2 || text.charAt(0) != '"' || text.charAt(text.length() - 1) != '"') {
             return text;
@@ -308,8 +300,20 @@ public final class PatchApplier {
         return tokens.isEmpty() ? text : tokens.get(0);
     }
 
+    /** Protected build/test-policy paths from the factory policy, with a safe default. */
+    static List<String> protectedBuildPaths() {
+        try {
+            de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy policy =
+                    de.augmentia.qoc.workflowrunner.factory.governance.FactoryPolicy.load(
+                            de.augmentia.qoc.workflowrunner.config.FactoryData.fromConfig());
+            return policy.testIntegrity().protectedBuildPaths();
+        } catch (RuntimeException e) {
+            return List.of("pom.xml", "**/pom.xml", "src/test/**/archunit/**");
+        }
+    }
+
     /** Returns {@code null} when the path is allowed by the hard policy. */
-    private static String hardPolicyViolation(String path, List<String> protectedBuildPaths) {
+    static String hardPolicyViolation(String path, List<String> protectedBuildPaths) {
         String lower = path.toLowerCase(Locale.ROOT);
         String[] segments = lower.split("/");
         for (String segment : segments) {
@@ -388,7 +392,7 @@ public final class PatchApplier {
                 || fileName.endsWith(".groovy") || fileName.endsWith(".scala");
     }
 
-    private static boolean matchesAny(String path, List<String> allowlist) {
+    static boolean matchesAny(String path, List<String> allowlist) {
         for (String raw : allowlist) {
             if (raw == null || raw.isBlank()) continue;
             String pattern = raw.trim().replace('\\', '/');

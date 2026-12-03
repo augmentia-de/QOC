@@ -22,14 +22,18 @@ public final class JsonValidatorNode implements NodeHandler {
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                              WorkflowContext ctx, String input) {
         Map<String, Object> opts = de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.mcpOptions(node, input, ctx);
-        String schemaStr = de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.str(
-            de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.optAny(opts, "schema", "schema_path", "schemaPath"), "");
-        String dataStr = de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.str(
-            de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.optAny(opts, "data", "input_data", "inputData"), input);
+        ObjectMapper mapper = new ObjectMapper();
+        String schemaStr;
+        String dataStr;
 
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
-            ObjectMapper mapper = new ObjectMapper();
+            schemaStr = valueAsJson(mapper,
+                    de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.optAny(opts, "schema", "schema_path", "schemaPath"),
+                    "");
+            dataStr = valueAsJson(mapper,
+                    de.augmentia.qoc.workflowrunner.runner.NodeDispatchHelper.optAny(opts, "data", "input_data", "inputData"),
+                    input);
             JsonNode dataNode = mapper.readTree(dataStr);
 
             if (schemaStr.isBlank()) {
@@ -69,5 +73,21 @@ public final class JsonValidatorNode implements NodeHandler {
         GlobalStatus gs = "VALID".equals(structured.get("status")) ? GlobalStatus.SUCCESS : GlobalStatus.RETRYABLE_FAILURE;
         return new NodeResult(String.valueOf(structured.get("outcome")), structured, null,
                 NodeResult.Status.COMPLETED, null, null, TokenCount.zero(), gs, null, "");
+    }
+
+    /**
+     * Accepts inline JSON text as well as structured maps/lists. Structured
+     * values come from template resolution ({@code ${node.output}}) and must not
+     * be stringified with {@link Object#toString()}, which is not JSON.
+     */
+    private static String valueAsJson(ObjectMapper mapper, Object value, String fallback) throws Exception {
+        if (value == null) {
+            return fallback == null ? "" : fallback;
+        }
+        if (value instanceof Map<?, ?> || value instanceof java.util.List<?>) {
+            return mapper.writeValueAsString(value);
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? (fallback == null ? "" : fallback) : text;
     }
 }

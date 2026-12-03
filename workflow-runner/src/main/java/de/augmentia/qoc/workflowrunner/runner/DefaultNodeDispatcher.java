@@ -155,6 +155,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     new de.augmentia.qoc.workflowrunner.factory.intake.FactoryIntakeContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.scaffold.FactoryScaffoldContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.patch.FactoryPatchContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.patch.FactoryChangeContributor(),
+                    new de.augmentia.qoc.workflowrunner.factory.plan.FactoryPlanContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.gate.GateNodeContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.governance.GovernanceDeliveryNodeContributor(),
                     new de.augmentia.qoc.workflowrunner.factory.recovery.FactoryRecoveryContributor(),

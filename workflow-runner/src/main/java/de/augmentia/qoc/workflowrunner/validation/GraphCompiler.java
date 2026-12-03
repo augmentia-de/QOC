@@ -42,6 +42,8 @@ public class GraphCompiler {
             "openrewrite_executor", "node_openrewrite_executor",
             "contract_validator", "node_contract_validator",
             "increment_dispatcher", "node_increment_dispatcher",
+            "plan_validator", "node_plan_validator",
+            "change_surface_validator", "node_change_surface_validator",
             "recovery_applier", "node_recovery_applier");
 
     /**
