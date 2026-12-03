@@ -498,8 +498,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     node.id(), estimated, CONTEXT_BUDGET_TOKENS);
         }
 
-        boolean compactCtx = boolOpt(node, "compactContext", true);
-        NodeResult result = runAgent(node, prefixedName, userPrompt, config, ctx, principal, overrides, compactCtx);
+        // The workflow step itself runs inside the run session. A nested
+        // runPrompt on that same session is rejected by the engine, so a
+        // context agent must use its own child session. Do not request the
+        // shared-session compaction path here.
+        NodeResult result = runAgent(node, prefixedName, userPrompt, config, ctx, principal, overrides, false);
         applyPostGuard(node, ctx, result);
         return result;
     }
@@ -1016,9 +1019,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 return new NodeResult("builtin check tool not found: " + tool,
                         Map.of("status", "UNKNOWN_TOOL", "tool", String.valueOf(tool)));
             }
-            Object workDirArg = resolvedArgs.getOrDefault("work_dir", ".");
-            Path workDir = Path.of(workDirArg == null ? "." : String.valueOf(workDirArg))
-                    .toAbsolutePath().normalize();
+            Object workDirArg = resolvedArgs.get("work_dir");
+            Path workDir = workDirArg == null
+                    ? NodeDispatchHelper.workspace(
+                            NodeDispatchHelper.mcpOptions(node, input, ctx))
+                    : Path.of(String.valueOf(workDirArg)).toAbsolutePath().normalize();
             Map<String, Object> result = check.execute(workDir, resolvedArgs, ctx);
             if (result.containsKey("status")) {
                 ctx.setState("check_result", result.get("status"));
@@ -1149,7 +1154,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchRecoveryApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
@@ -1354,7 +1359,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchPatchApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             String mode = str(optAny(opts, "mode"), "UNIFIED_DIFF");
@@ -1428,7 +1433,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Path workspace = workspace(opts);
@@ -1468,7 +1473,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchScaffolder(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         // Resolve contextRefs: merge referenced node outputs into opts.
         if (node.data() != null && node.data().contextRefs() != null) {
             for (String ref : node.data().contextRefs()) {
@@ -1570,7 +1575,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchPolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
@@ -1594,7 +1599,20 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                     parsed = wrap;
                 }
             }
-            Map<String, Object> jobDesc = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            // Node args carry the configured job descriptor. The routed input
+            // is usually the previous node's output, not a descriptor, so merge
+            // both: input values first, explicit node configuration second.
+            Map<String, Object> jobDesc = new LinkedHashMap<>();
+            if (parsed instanceof Map<?, ?> m) {
+                for (Map.Entry<?, ?> entry : m.entrySet()) {
+                    if (entry.getKey() != null) jobDesc.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+            for (Map.Entry<String, Object> entry : opts.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    jobDesc.put(entry.getKey(), entry.getValue());
+                }
+            }
             PolicyIntakeValidator.Result result = new PolicyIntakeValidator().validate(jobDesc);
 
 
@@ -1646,7 +1664,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
@@ -1673,7 +1691,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
@@ -1695,7 +1713,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchContractValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);
@@ -1742,7 +1760,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private NodeResult dispatchIncrementDispatcher(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input);
+        Map<String, Object> opts = mcpOptions(node, input, ctx);
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
             Object parsed = tryParseJson(input);

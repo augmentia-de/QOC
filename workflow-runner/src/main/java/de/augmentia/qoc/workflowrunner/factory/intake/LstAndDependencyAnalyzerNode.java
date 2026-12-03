@@ -37,7 +37,9 @@ public final class LstAndDependencyAnalyzerNode implements NodeHandler {
 
     private static final Pattern PACKAGE = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
     private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?([\\w.]+(?:\\.\\*)?)\\s*;");
-    private static final Pattern TYPE = Pattern.compile("(?m)\\b(?:class|interface|enum|record)\\s+(\\w+)");
+    private static final Pattern TYPE = Pattern.compile(
+            "(?m)^\\s*(?:(?:public|protected|private|abstract|final|static|sealed|non-sealed|strictfp)\\s+)*"
+                    + "(?:class|interface|enum|record)\\s+(\\w+)");
 
     @Override
     public NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,

@@ -27,6 +27,7 @@ class LstAndDependencyAnalyzerNodeTest {
         Files.writeString(root.resolve("a/A.java"), """
                 package com.example.a;
                 import com.example.b.B;
+                /** A comment that mentions a class to check. */
                 public class A {}
                 """);
         Files.writeString(root.resolve("b/B.java"), """
@@ -48,8 +49,17 @@ class LstAndDependencyAnalyzerNodeTest {
         assertEquals(NodeResult.Status.COMPLETED, result.status());
         assertEquals("ANALYZED", result.structured().get("status"));
         Map<?, ?> graph = (Map<?, ?>) result.structured().get("partial_dependency_graph");
-        assertEquals(2, ((List<?>) graph.get("nodes")).size());
+        List<?> nodes = (List<?>) graph.get("nodes");
+        assertEquals(2, nodes.size());
         assertEquals(2, ((List<?>) graph.get("edges")).size());
+        assertTrue(nodes.stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .anyMatch(n -> "com.example.a.A".equals(n.get("id"))));
+        assertTrue(nodes.stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .noneMatch(n -> "com.example.a.to".equals(n.get("id"))));
         assertTrue(((List<?>) result.structured().get("circular_dependencies")).size() >= 1);
     }
 

@@ -22,7 +22,17 @@ public final class FileReaderNode implements NodeHandler {
 
         Map<String, Object> structured = new LinkedHashMap<>();
         try {
-            Path filePath = Path.of(path);
+            if (path == null || path.isBlank()) {
+                throw new IllegalArgumentException("path is required");
+            }
+            Path workspace = NodeDispatchHelper.workspace(opts);
+            Path candidate = Path.of(path);
+            Path filePath = candidate.isAbsolute()
+                    ? candidate.normalize()
+                    : workspace.resolve(candidate).normalize();
+            if (!filePath.startsWith(workspace)) {
+                throw new IllegalArgumentException("path escapes workspace: " + path);
+            }
             String content = Files.readString(filePath, java.nio.charset.Charset.forName(encoding));
             structured.put("status", "SUCCESS");
             structured.put("outcome", "SUCCESS");

@@ -137,6 +137,28 @@ public class WorkflowExecutor {
      * (2) a {@code workspace}/workspace_path/workspacePath} key in the parsed input,
      * or (3) {@code null} (engine falls back to CWD).
      */
+    /**
+     * Makes the run workspace visible to deterministic nodes and factory
+     * handlers. They read {@code _mcpOverrides}, not the session metadata, so
+     * without this bridge they silently fell back to {@code ENGINE_WORKSPACE}.
+     * Explicit node args still win because {@code mcpOptions} applies them after
+     * the overrides.
+     */
+    private static void exposeRunWorkspace(WorkflowContext ctx, java.nio.file.Path runWorkspace) {
+        if (ctx == null || runWorkspace == null) return;
+        java.util.Map<String, Object> overrides = new java.util.LinkedHashMap<>();
+        Object existing = ctx.getState("_mcpOverrides");
+        if (existing instanceof java.util.Map<?, ?> map) {
+            for (java.util.Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    overrides.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+        }
+        overrides.putIfAbsent("workspace_path", runWorkspace.toString());
+        ctx.setState("_mcpOverrides", overrides);
+    }
+
     private static java.nio.file.Path resolveRunWorkspace(String input, WorkflowContext providedContext) {
         if (providedContext != null) {
             Object overrides = providedContext.getState("_mcpOverrides");
@@ -241,6 +263,7 @@ public class WorkflowExecutor {
             de.augmentia.oc.engine.runtime.context.ContextBuilder runCb = engine.contextBuilderForWorkspace(runWorkspace);
             if (runCb != null) ctx.setState("_contextBuilder", runCb);
         }
+        exposeRunWorkspace(ctx, runWorkspace);
 
         // Phase 0b: structured initial input + schema validation.
         Object parsedInput = tryParseJson(context);
@@ -333,6 +356,11 @@ public class WorkflowExecutor {
         WorkflowContext ctx = new WorkflowContext();
         ctx.restore(snapshot.nodeOutputs(), snapshot.workflowState(), snapshot.currentNodeId(),
                 snapshot.input());
+        exposeRunWorkspace(ctx, resolveRunWorkspace(snapshot.input(), ctx));
+        // Loop/guard routing is transient. It must never override the resume
+        // anchor; a stale value from a cycle before the pause would replay the
+        // wrong graph segment.
+        ctx.setState("nextNode", null);
         // A decision from an earlier pause must not leak into this resume.
         ctx.setState("hitl_decision", null);
         ctx.setState("hitl_feedback", null);

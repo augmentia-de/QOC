@@ -1224,6 +1224,10 @@ commandLoader = new CommandLoader(workspacePath,
             if (qocEngine.memoryStore() != null) cb.setMemoryStore(qocEngine.memoryStore());
             return cb;
         });
+        // Workflow agent sessions must see the run workspace, not the host's
+        // global workspace. QocEngine uses this factory for node-local tool
+        // snapshots (file/shell tools and process CWD).
+        qocEngine.setToolSnapshotFactory(this::buildEphemeralBaseSnapshot);
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
             qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);
