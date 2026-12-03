@@ -1,5 +1,7 @@
+import type { CSSProperties } from 'react';
 import { Link, Routes, Route } from 'react-router-dom';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
+import { hitlNavLabel, useHitlTaskCount } from './hooks/useHitlTaskCount.ts';
 import EditorPage from './EditorPage.tsx';
 import ChatPage from './features/chat/ChatPage.tsx';
 import Dashboard from './pages/Dashboard.tsx';
@@ -36,8 +38,22 @@ function Stub({ title }: { title: string }) {
   );
 }
 
+function navLinkStyle(highlight: boolean, isMobile: boolean): CSSProperties {
+  return {
+    color: highlight ? '#161616' : '#d4d4d4',
+    textDecoration: 'none',
+    fontSize: isMobile ? 11 : 12,
+    padding: isMobile ? '4px 6px' : '4px 8px',
+    borderRadius: 4,
+    background: highlight ? '#f0ad4e' : '#2d2d2d',
+    fontWeight: highlight ? 700 : 400,
+    whiteSpace: isMobile ? 'nowrap' : 'normal',
+  };
+}
+
 export default function App() {
   const isMobile = useIsMobile();
+  const hitlCount = useHitlTaskCount();
   const [authed, setAuthed] = useState<boolean>(!!getToken());
 
   useEffect(() => {
@@ -77,11 +93,19 @@ export default function App() {
       {!isMobile && (
         <nav style={{ display: 'flex', gap: 12, padding: '8px 16px', background: '#1e1e1e', borderBottom: '1px solid #333', alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'bold', color: '#5bc0de', marginRight: 8 }}>QOC</span>
-          {NAV.map((n) => (
-            <Link key={n.to} to={n.to} style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#2d2d2d' }}>
-              {n.label}
-            </Link>
-          ))}
+          {NAV.map((n) => {
+            const highlight = n.to === '/hitl' && hitlCount > 0;
+            return (
+              <Link
+                key={n.to}
+                to={n.to}
+                style={navLinkStyle(highlight, false)}
+                title={highlight ? `${hitlCount} offene HITL-Tasks` : undefined}
+              >
+                {n.to === '/hitl' ? hitlNavLabel(hitlCount) : n.label}
+              </Link>
+            );
+          })}
           {generateEnabled ? (
             <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#2d2d2d' }}>Generate</Link>
           ) : (
@@ -92,11 +116,19 @@ export default function App() {
       )}
       {isMobile && (
         <div style={{ padding: '8px 12px', background: '#1e1e1e', borderBottom: '1px solid #333', display: 'flex', gap: 8, overflowX: 'auto', alignItems: 'center' }}>
-          {NAV.map((n) => (
-            <Link key={n.to} to={n.to} style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 11, padding: '4px 6px', borderRadius: 4, background: '#2d2d2d', whiteSpace: 'nowrap' }}>
-              {n.label}
-            </Link>
-          ))}
+          {NAV.map((n) => {
+            const highlight = n.to === '/hitl' && hitlCount > 0;
+            return (
+              <Link
+                key={n.to}
+                to={n.to}
+                style={navLinkStyle(highlight, true)}
+                title={highlight ? `${hitlCount} offene HITL-Tasks` : undefined}
+              >
+                {n.to === '/hitl' ? hitlNavLabel(hitlCount) : n.label}
+              </Link>
+            );
+          })}
           {generateEnabled ? (
             <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 11, padding: '4px 6px', borderRadius: 4, background: '#2d2d2d', whiteSpace: 'nowrap' }}>Generate</Link>
           ) : (

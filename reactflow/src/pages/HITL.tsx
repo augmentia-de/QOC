@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HITL_TASKS_CHANGED_EVENT } from '../hooks/useHitlTaskCount.ts';
 
 interface HitlTask {
   taskId: string;
@@ -108,6 +109,7 @@ export default function HITL() {
       setFeedback('');
       await loadTasks();
       await loadRuns();
+      window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
       alert(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
