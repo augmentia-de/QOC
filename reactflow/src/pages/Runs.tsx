@@ -24,6 +24,7 @@ export default function Runs() {
   const [detail, setDetail] = useState<any>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
+  const [resumingRunId, setResumingRunId] = useState<string | null>(null);
   const [showAgentRuns, setShowAgentRuns] = useState(false);
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -184,6 +185,8 @@ export default function Runs() {
       window.location.href = '/hitl';
       return;
     }
+    if (resumingRunId === run.runId) return;
+    setResumingRunId(run.runId);
     try {
       const res = await fetch(`/api/workflows/runs/${encodeURIComponent(run.runId)}/resume`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
@@ -192,6 +195,7 @@ export default function Runs() {
       load();
       if (selected === run.runId) showDetail(run.runId);
     } catch (e) { console.error(e); alert('Resume fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e))); }
+    finally { setResumingRunId(null); }
   };
 
   const statusColor = (s: string, waiting?: boolean) => (waiting || s === 'PAUSED' || s === 'AWAITING_INPUT') ? '#f0ad4e' : (s === 'COMPLETED' ? '#5cb85c' : s === 'RUNNING' ? '#5bc0de' : s === 'FAILED' ? '#d9534f' : (s === 'TERMINATED' || s === 'CANCELLED') ? '#7f8c8d' : '#999');
@@ -246,7 +250,7 @@ export default function Runs() {
                     <div style={{ fontSize: 10, color: '#888', marginTop: 2, fontFamily: 'monospace' }}>{r.currentNodeId || '—'}</div>
                     <div style={{ fontSize: 10, color: '#666', marginTop: 2 }}>{new Date(r.startedAt).toLocaleString()}</div>
                     {(r.status === 'RUNNING' || r.status === 'PAUSED' || r.active) && <button onClick={(e) => { e.stopPropagation(); terminate(r); }} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6 }}>Terminate</button>}
-                    {r.resumable && r.status !== 'TERMINATED' && r.status !== 'CANCELLED' && <button onClick={(e) => { e.stopPropagation(); resumeRun(r); }} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginTop: 6, marginLeft: 6 }}>Resume</button>}
+                    {r.resumable && r.status !== 'TERMINATED' && r.status !== 'CANCELLED' && <button onClick={(e) => { e.stopPropagation(); resumeRun(r); }} disabled={resumingRunId === r.runId} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: resumingRunId === r.runId ? 'not-allowed' : 'pointer', opacity: resumingRunId === r.runId ? 0.6 : 1, fontSize: 11, marginTop: 6, marginLeft: 6 }}>{resumingRunId === r.runId ? 'Resume…' : 'Resume'}</button>}
                   </div>
                   {showAgentRuns && childEntries.length > 0 && (
                     <div style={{ paddingLeft: 12, display: 'grid', gap: 4 }}>
@@ -282,7 +286,7 @@ export default function Runs() {
                   <h3 style={{ fontSize: 14, color: '#5bc0de' }}>Detail</h3>
                   {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream()} disabled={!(selectedEntry?.sessionId || detail?.sessionId)} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: (selectedEntry?.sessionId || detail?.sessionId) ? 1 : 0.5 }}>Live Stream</button>}
                   {(detail.status === 'RUNNING' || detail.status === 'PAUSED') && <button onClick={() => terminateRun(detail.runId || detail.sessionId || selectedEntry?.runId, detail.sessionId)} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginLeft: 6 }}>Terminate</button>}
-                  {detail.resumable && detail.status !== 'TERMINATED' && detail.status !== 'CANCELLED' && <button onClick={() => resumeRun(detail as any)} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginLeft: 6 }}>Resume</button>}
+                  {detail.resumable && detail.status !== 'TERMINATED' && detail.status !== 'CANCELLED' && <button onClick={() => resumeRun(detail as any)} disabled={resumingRunId === (detail.runId || detail.sessionId)} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: resumingRunId === (detail.runId || detail.sessionId) ? 'not-allowed' : 'pointer', opacity: resumingRunId === (detail.runId || detail.sessionId) ? 0.6 : 1, fontSize: 11, marginLeft: 6 }}>{resumingRunId === (detail.runId || detail.sessionId) ? 'Resume…' : 'Resume'}</button>}
                 </div>
                 <div style={{ marginBottom: 8, fontSize: 11 }}>
                   <div><strong style={{ color: '#5bc0de' }}>Typ:</strong> {selectedEntry?.kind || 'workflow'}</div>

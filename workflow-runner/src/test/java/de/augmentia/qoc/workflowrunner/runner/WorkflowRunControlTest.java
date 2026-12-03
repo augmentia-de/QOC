@@ -62,4 +62,29 @@ class WorkflowRunControlTest {
         assertTrue(control.terminate("run"));
         assertFalse(control.terminate("run"));
     }
+
+    @Test
+    void activationAllowsExactlyOneConcurrentOwner() {
+        WorkflowRunControl control = new WorkflowRunControl();
+
+        assertTrue(control.tryActivate("run"));
+        assertTrue(control.isActive("run"));
+        assertFalse(control.tryActivate("run"));
+
+        control.deactivate("run");
+
+        assertFalse(control.isActive("run"));
+        assertTrue(control.tryActivate("run"));
+    }
+
+    @Test
+    void clearRemovesActiveExecutionSlots() {
+        WorkflowRunControl control = new WorkflowRunControl();
+        control.tryActivate("run");
+
+        control.clear();
+
+        assertFalse(control.isActive("run"));
+        assertTrue(control.tryActivate("run"));
+    }
 }

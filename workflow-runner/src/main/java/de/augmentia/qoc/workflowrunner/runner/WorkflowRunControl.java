@@ -30,10 +30,38 @@ public final class WorkflowRunControl {
     }
 
     private final ConcurrentHashMap<String, RunState> runs = new ConcurrentHashMap<>();
+    private final Set<String> activeRuns = ConcurrentHashMap.newKeySet();
 
     /** Shared registry used by the Quarkus host and the workflow runner. */
     public static WorkflowRunControl shared() {
         return SHARED;
+    }
+
+    /**
+     * Atomically reserves a run for execution.
+     *
+     * <p>A resume must use this gate before it reads the journal or releases a
+     * stale claim. Otherwise two concurrent resume requests can both observe
+     * the same non-active snapshot and execute the same run in parallel.</p>
+     *
+     * @return true when this caller now owns the run slot; false when another
+     *         execution is already active
+     */
+    public boolean tryActivate(String runId) {
+        if (runId == null || runId.isBlank()) return false;
+        return activeRuns.add(runId);
+    }
+
+    /** Releases the execution slot; safe to call more than once. */
+    public void deactivate(String runId) {
+        if (runId != null && !runId.isBlank()) {
+            activeRuns.remove(runId);
+        }
+    }
+
+    /** True while this process executes the run. */
+    public boolean isActive(String runId) {
+        return runId != null && !runId.isBlank() && activeRuns.contains(runId);
     }
 
     /**
@@ -118,8 +146,9 @@ public final class WorkflowRunControl {
         }
     }
 
-    /** Test hook: removes every registration. */
+    /** Test hook: removes every registration and execution slot. */
     public void clear() {
         runs.clear();
+        activeRuns.clear();
     }
 }

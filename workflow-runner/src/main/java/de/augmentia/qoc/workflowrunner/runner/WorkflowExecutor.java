@@ -260,12 +260,19 @@ public class WorkflowExecutor {
             }
         }
 
-        // Register before the durable RunStarted event becomes visible, so a
-        // terminate request cannot miss the live run.
-        runControl.register(runId, parentRunId, session.value());
-        sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId);
+        if (!runControl.tryActivate(runId)) {
+            throw new IllegalStateException("Workflow run is still active: " + runId);
+        }
+        try {
+            // Register before the durable RunStarted event becomes visible, so a
+            // terminate request cannot miss the live run.
+            runControl.register(runId, parentRunId, session.value());
+            sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId);
 
-        return run(session, runId, expanded, ctx, context, sink, true, principal, parentRunId);
+            return run(session, runId, expanded, ctx, context, sink, true, principal, parentRunId);
+        } finally {
+            runControl.deactivate(runId);
+        }
     }
 
     /**
@@ -297,6 +304,13 @@ public class WorkflowExecutor {
             throw new IllegalArgumentException("Invalid workflow run id: " + runId, e);
         }
 
+        // Atomically claim the run slot before reading the journal. Two
+        // concurrent resumes would otherwise both see active=false, both
+        // release the live claim, and both start the same graph.
+        if (!runControl.tryActivate(runId)) {
+            throw new IllegalStateException("Workflow run is still active: " + runId);
+        }
+        try {
         WorkflowRunJournal journal = new WorkflowRunJournal(engine);
         WorkflowRunSnapshot snapshot = journal.load(session)
                 .orElseThrow(() -> new IllegalArgumentException("Workflow run not found: " + runId));
@@ -359,6 +373,9 @@ public class WorkflowExecutor {
         }
         return run(session, runId, definition, ctx, snapshot.input(), sink, false,
                 resumePrincipal, snapshot.parentRunId());
+        } finally {
+            runControl.deactivate(runId);
+        }
     }
 
     private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
@@ -441,6 +458,7 @@ public class WorkflowExecutor {
             return new WorkflowExecution(runId, session.value(), "", "FAILED",
                     true, false, e.getMessage());
         } finally {
+            runControl.deactivate(runId);
             runControl.unregister(runId);
         }
     }

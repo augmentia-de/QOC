@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,6 +108,38 @@ class QocEngineWorkflowModeTest {
 
         assertThat(result.failed()).isTrue();
         assertThat(result.errorMessage()).contains("max steps");
+    }
+
+    @Test
+    void isActiveReportsDirectExecutionsUntilTheyFinish() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        WorkflowStepProvider provider = (stepNo, ctx) -> {
+            started.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new StepResult.WorkflowDone();
+        };
+
+        QocEngine engine = engineWithProvider(provider);
+        SessionId id = engine.createSession("workflow:test", "alice", "workspace");
+        Thread execution = Thread.ofVirtual().start(() ->
+                engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+                        Principal.anonymous()));
+
+        try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(engine.isActive(id)).isTrue();
+        } finally {
+            release.countDown();
+        }
+        execution.join(5_000);
+
+        assertThat(execution.isAlive()).isFalse();
+        assertThat(engine.isActive(id)).isFalse();
     }
 
     @Test

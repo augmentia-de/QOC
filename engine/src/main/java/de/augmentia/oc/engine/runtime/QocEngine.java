@@ -124,6 +124,14 @@ public static record EngineConfig(
             de.augmentia.oc.engine.core.port.world.ToolTokenService.disabled();
     private final SessionService sessionService;
     private final Coordinator coordinator;
+    /**
+     * Sessions executed through the direct claim-based {@link #runPrompt}
+     * path. The coordinator only knows about doorbell-driven executions, so
+     * without this set {@link #isActive(SessionId)} reports false while a
+     * workflow run is still executing in this JVM.
+     */
+    private final java.util.Set<de.augmentia.oc.engine.core.model.SessionId> directExecutions =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final StorageConfig storageConfig;
     private final boolean recoveryEnabled;
     private final de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider;
@@ -687,7 +695,7 @@ public static record EngineConfig(
 
     /** True while this JVM is actively executing the session. */
     public boolean isActive(SessionId session) {
-        return session != null && coordinator.active(session);
+        return session != null && (coordinator.active(session) || directExecutions.contains(session));
     }
 
     public Stores stores() { return stores; }
@@ -1098,6 +1106,8 @@ public static record EngineConfig(
             return de.augmentia.oc.engine.core.model.EngineResult.failed(
                     "session is already being executed: " + session.value(), false);
         }
+        directExecutions.add(session);
+        try {
         if ((workflowStepProvider == null) != (workflowContext == null)) {
             stores.claims().release(session);
             return de.augmentia.oc.engine.core.model.EngineResult.failed(
@@ -1837,6 +1847,9 @@ long totalOutputTokens = 0;
                             + " (prompt: " + normalizedPrompt + ")", true);
         } finally {
             stores.claims().release(session);
+        }
+        } finally {
+            directExecutions.remove(session);
         }
     }
 
