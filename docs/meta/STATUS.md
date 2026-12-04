@@ -484,6 +484,7 @@ Generated: 2026-11-22
 | File | Status |
 |---|---|
 | `plans/active/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
+| `plans/next/qoc-engineering-hardening.md` | Proposed — QP-01…QP-14: CI, docs truth, persistence boundary, security tests, hooks, subworkflows, HITL, metrics, engine split, workflow IR, PII/GDPR, execution SPI, dead-code cleanup |
 | `plans/next/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
 | `plans/active/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
 | `plans/next/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
