@@ -811,7 +811,7 @@ ein Sicherheitsnetz.**
 | QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
 | QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
-| QP-11 | **partial** | `WorkflowDocument`-Envelope (`qoc.workflow`/v1), Codec, Hash- und Schema-Validierung, Extension-Bag und `GET /api/workflows/{id}/document`; semantisches IR unabhängig von ReactFlow, Import und verlustfreie Projektion offen |
+| QP-11 | **partial** | `WorkflowDocument`-Envelope (`qoc.workflow`/v1), Codec, Hash- und Schema-Validierung, Extension-Bag, `GET /api/workflows/{id}/document` und `POST /api/workflows/import-document`; semantisches IR unabhängig von ReactFlow und verlustfreie Projektion offen |
 | QP-12 | **partial** | `PiiRedactionHook` (E-Mail/Telefon/Kreditkarte) für Modell-Input und gestreamte Text-Events, Tests; GDPR-Export/Delete, Audit-Chain und Host-Wiring offen |
 | QP-13 | **partial** | `ExecutionControlPort` (`wake`/`interrupt`/`active`/`shutdown`) und `Coordinator`-Implementierung; `QocEngine.executionControl()` als Host-Seam. Vollständige Claim/Step/Checkpoint/Complete-SPI und externe Contract-Tests offen |
 | QP-14 | **open** | – |
