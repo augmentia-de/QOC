@@ -16,6 +16,7 @@ import java.time.Instant;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 
 @QuarkusTest
 class PermissionResourceTest {
@@ -44,6 +45,14 @@ class PermissionResourceTest {
                     .body("data.find { it.id == '" + requestId + "' }.action", equalTo("bash"))
                     .body("data.find { it.id == '" + requestId + "' }.resources[0]",
                             equalTo("rm -rf /tmp/qoc-test"));
+
+            given().get("/api/hitl/permissions")
+                    .then().statusCode(200)
+                    .body("data.find { it.id == '" + requestId + "' }.sessionId", equalTo(id));
+
+            given().get("/api/hitl/summary")
+                    .then().statusCode(200)
+                    .body("permissions", greaterThanOrEqualTo(1));
         } finally {
             engine.resolvePermission(SessionId.parse(id), PermissionRequestId.parse(requestId),
                     Reply.ONCE, Option.none());

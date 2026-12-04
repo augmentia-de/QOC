@@ -31,7 +31,6 @@ import java.util.concurrent.TimeoutException;
 @ApplicationScoped
 public class WebApprovalSource implements ApprovalSource {
 
-    private static final long TIMEOUT_SECONDS = 300;
     private static final String PENDING = "PENDING";
     private static final String ORPHANED = "ORPHANED";
     private static final String DECIDED = "DECIDED";
@@ -47,6 +46,10 @@ public class WebApprovalSource implements ApprovalSource {
     @ConfigProperty(name = "engine.storage", defaultValue = "")
     String storageKind;
 
+    @Inject
+    @ConfigProperty(name = "engine.approval.interactive-timeout-seconds", defaultValue = "300")
+    long timeoutSeconds;
+
     private DataSource dataSourceOrNull() {
         if ("memory".equalsIgnoreCase(storageKind)) return null;
         return dataSource.isResolvable() ? dataSource.get() : null;
@@ -57,7 +60,7 @@ public class WebApprovalSource implements ApprovalSource {
                                   String action, String context) {
         String key = key(sessionId.value(), requestId.value());
         Instant now = Instant.now();
-        Instant deadline = now.plusSeconds(TIMEOUT_SECONDS);
+        Instant deadline = now.plusSeconds(Math.max(1, timeoutSeconds));
         if (dataSourceOrNull() != null) {
             try {
                 persistPending(requestId.value(), sessionId.value(), action, context, now, deadline);
@@ -71,7 +74,7 @@ public class WebApprovalSource implements ApprovalSource {
         CompletableFuture<ApprovalResult> future = new CompletableFuture<>();
         pending.put(key, future);
         try {
-            return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            return future.get(Math.max(1, timeoutSeconds), TimeUnit.SECONDS);
         } catch (TimeoutException e) {
             markExpired(requestId.value());
             return new ApprovalResult.Denied(Option.some("approval timed out"));

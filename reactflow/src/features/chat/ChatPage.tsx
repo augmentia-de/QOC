@@ -177,7 +177,10 @@ export default function ChatPage() {
   const loadSelectors = async () => {
     try {
       const agentsResponse = await Catalog.agents()
-      const workflowAgents = await QocApi.agents.list().catch(() => ({ agents: [] }))
+      const workflowsEnabled = typeof window === 'undefined' || (window as any).QOC_AUTH?.workflowsEnabled !== false
+      const workflowAgents = workflowsEnabled
+        ? await QocApi.agents.list().catch(() => ({ agents: [] }))
+        : { agents: [] }
       const byName = new Map<string, AgentOption>()
       const engineAgents = Array.isArray(agentsResponse?.data) ? agentsResponse.data : []
       for (const item of engineAgents) {

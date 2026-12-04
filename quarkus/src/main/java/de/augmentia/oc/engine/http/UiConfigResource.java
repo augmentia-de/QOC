@@ -1,9 +1,11 @@
 package de.augmentia.oc.engine.http;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Serves the runtime configuration for the browser UI as {@code /config.js}.
@@ -28,6 +30,14 @@ import jakarta.ws.rs.Produces;
 @ApplicationScoped
 public class UiConfigResource {
 
+    @Inject
+    @ConfigProperty(name = "qoc.workflows.enabled", defaultValue = "true")
+    boolean workflowsEnabled;
+
+    @Inject
+    @ConfigProperty(name = "qoc.workflow.generate.enabled", defaultValue = "true")
+    boolean generateEnabled;
+
     @GET
     @Produces("application/javascript")
     public String config() {
@@ -38,8 +48,10 @@ public class UiConfigResource {
         appendString(json, "clientId", text("ENGINE_UI_OIDC_CLIENT_ID", "engine.ui.oidc.client-id", "qoc-ui"));
         appendString(json, "audience", text("ENGINE_UI_OIDC_AUDIENCE", "engine.ui.oidc.audience", ""));
         appendString(json, "apiScope", text("ENGINE_UI_OIDC_API_SCOPE", "engine.ui.oidc.api-scope", ""));
-        json.append(",\"generateEnabled\":")
-                .append(de.augmentia.qoc.workflowrunner.generate.GenerateConfig.enabled());
+        json.append(",\"workflowsEnabled\":").append(workflowsEnabled);
+        json.append(",\"workflowHitlEnabled\":").append(workflowsEnabled);
+        json.append(",\"hitlEnabled\":true");
+        json.append(",\"generateEnabled\":").append(workflowsEnabled && generateEnabled);
         json.append('}');
         return "window.QOC_AUTH = " + json + ";\n";
     }

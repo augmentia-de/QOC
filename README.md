@@ -296,6 +296,22 @@ mvn package
 java -jar quarkus/target/quarkus-app/quarkus-run.jar
 ```
 
+### Build helper
+
+`scripts/build.sh` lists all supported build variants when called without
+arguments and wraps the Maven/UI commands:
+
+```bash
+./scripts/build.sh                       # help + all variants/options
+./scripts/build.sh jvm --skip-tests      # full app, JVM
+./scripts/build.sh engine-only           # no workflow runner/API/UI, core HITL stays
+./scripts/build.sh engine-only-native-core --docker-native
+./scripts/build.sh test-quarkus
+./scripts/build.sh coverage
+```
+
+See `./scripts/build.sh --help` for all variants and options.
+
 Quality rules:
 
 - JaCoCo instruction coverage **≥ 80 %**.

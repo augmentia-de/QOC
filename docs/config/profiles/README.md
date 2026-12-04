@@ -31,6 +31,39 @@ The defaults are deliberately boring:
 - `ci` uses the scripted provider, `allow-all` and `ask-mode=allow`
 - email, worktrees, MCP, skills and agent authoring are off unless the profile needs them
 
+
+---
+
+## Engine-only build (no workflow runner)
+
+The `chat` profile still ships the full app. For a deployable engine-only
+artifact without `workflow-runner`, no workflow APIs and no workflow UI, build
+the dedicated profile:
+
+```bash
+mvn -Pengine-only -pl quarkus -am clean package
+```
+
+Native variant:
+
+```bash
+mvn -Pengine-only,native-core -pl quarkus -am clean package -Dnative
+```
+
+The profile:
+
+- excludes `workflow-runner` / `workflow-runner-utils` from runtime,
+- removes workflow REST resources, node types, schema and workflow HITL,
+- sets `qoc.workflows.enabled=false` and `qoc.workflow.generate.enabled=false`,
+- enables the question addon and interactive approvals at build time,
+- keeps core HITL: questions and tool permissions.
+
+The engine-only app still uses the normal `application.properties`. Add a
+profile from this directory on top when you need different storage, auth or
+permission defaults. See
+[`../../plans/active/engine-only-build-profile.md`](../../plans/active/engine-only-build-profile.md)
+for the endpoint matrix and verification.
+
 ---
 
 ## How to use a profile
@@ -120,7 +153,7 @@ The property file carries the non-secret profile defaults; the `.env.example` ca
 
 ## Safety notes
 
-- `chat` disables factory nodes, but the bundled SPA still contains the workflow editor. If you need a chat-only surface, restrict `/workflow/` at the reverse proxy or ship a custom UI (`ENGINE_UI_DIR`).
+- `chat` disables factory nodes in the full app; the bundled SPA still contains the workflow editor. For a chat-only surface without workflow APIs or workflow UI, use the engine-only build above (or restrict `/workflow/` at the reverse proxy in the full app).
 - `inmemory` uses `allow-all`; it is a demo profile, not a production profile.
 - `secure` intentionally fails if `ENGINE_TOOL_TOKEN_SIGNING_KEY` is missing.
 - The OIDC profiles (`secure`, `serverless`, `registry`) need `ENGINE_SECURITY_MODE=oidc` in `.env` or `"security": {"mode": "oidc"}` in `settings.json`; enabling `quarkus.oidc` alone is not enough.

@@ -14,6 +14,12 @@
     <name>quarkus</name>
     <description>Quarkus outer skin (REST/SSE, wiring, config)</description>
 
+    <properties>
+        <!-- compile (full app) or provided (engine-only profile) -->
+        <workflow.scope>compile</workflow.scope>
+        <qoc.sourceDirectory>${project.basedir}/src/main/java</qoc.sourceDirectory>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -43,11 +49,13 @@
             <groupId>de.augmentia.qoc</groupId>
             <artifactId>workflow-runner</artifactId>
             <version>${project.version}</version>
+            <scope>${workflow.scope}</scope>
         </dependency>
         <dependency>
             <groupId>de.augmentia.qoc</groupId>
             <artifactId>workflow-runner-utils</artifactId>
             <version>${project.version}</version>
+            <scope>${workflow.scope}</scope>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -176,6 +184,56 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Engine-only build: no workflow-runner at runtime, no workflow APIs/UI. -->
+        <profile>
+            <id>engine-only</id>
+            <properties>
+                <workflow.scope>provided</workflow.scope>
+                <quarkus.profile>engine-only</quarkus.profile>
+                <qoc.sourceDirectory>${project.build.directory}/engine-only-src</qoc.sourceDirectory>
+                <!-- Workflow tests import the excluded workflow layer; core tests run in the full build. -->
+                <maven.test.skip>true</maven.test.skip>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>copy-engine-only-sources</id>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>copy-resources</goal>
+                                </goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/engine-only-src</outputDirectory>
+                                    <resources>
+                                        <resource>
+                                            <directory>src/main/java</directory>
+                                            <excludes>
+                                                <exclude>**/WorkflowResource.java</exclude>
+                                                <exclude>**/WorkflowRecovery.java</exclude>
+                                                <exclude>**/WorkflowAgentProviderBean.java</exclude>
+                                                <exclude>**/WorkflowBeans.java</exclude>
+                                                <exclude>**/WorkflowReflectionConfig.java</exclude>
+                                                <exclude>**/NodeTypesResource.java</exclude>
+                                                <exclude>**/SchemaResource.java</exclude>
+                                                <exclude>**/AgentStoreResource.java</exclude>
+                                                <exclude>**/AgentMarkdownExporter.java</exclude>
+                                                <exclude>**/QocAgentConverter.java</exclude>
+                                            </excludes>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <!-- Native profile: exclude A2A SDK (threading incompatible with GraalVM) -->
         <profile>
             <id>native</id>
@@ -348,6 +406,7 @@
     </profiles>
 
     <build>
+        <sourceDirectory>${qoc.sourceDirectory}</sourceDirectory>
         <plugins>
             <plugin>
                 <groupId>${quarkus.platform.group-id}</groupId>

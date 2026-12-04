@@ -54,6 +54,7 @@ Root: `qoc/`.
 | **Host JVM** | `./start-host.sh up` | Local host with PostgreSQL and bundled UI |
 | **Fast-jar** | `mvn package`, then `java -jar quarkus/target/quarkus-app/quarkus-run.jar` | Simple JVM deployment |
 | **Docker JVM** | `./deploy/docker-dev/deploy.sh up` | Reproducible JVM container |
+| **Engine-only** | `mvn -Pengine-only -pl quarkus -am clean package` | Chat/HITL without workflow runner or workflow UI |
 | **Native** | `-Pnative-core`, `-Pnative-standard`, `-Pnative-full` | Lower memory / faster startup |
 | **Tests** | `mvn test` / `mvn verify` | Unit, integration, ArchUnit, JaCoCo |
 
@@ -153,7 +154,7 @@ Authentication modes: `none`, `basic`, `oidc`, `proxy`, `mcp-oauth`. Authenticat
 | Axis | Main properties / files | Guide |
 |---|---|---|
 | Use-case presets | `docs/config/profiles/` (chat, factory, secure, inmemory, serverless, registry, CI) | [`profiles/README.md`](../config/profiles/README.md) |
-| Build profile | `addons-full`, `native-core`, `native-standard`, `native-full` | [02](02-build-and-run.md) |
+| Build profile | `engine-only`, `addons-full`, `native-core`, `native-standard`, `native-full` | [02](02-build-and-run.md) |
 | Storage | `engine.storage`, `engine.workflow.storage`, `engine.db.kind`, `engine.db.path` | [02](02-build-and-run.md) |
 | App roots | `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`, `ENGINE_WORKSPACE`, `ENGINE_UI_DIR` | [02](02-build-and-run.md) |
 | Deployment mode | `ENGINE_MODE`, `ENGINE_ROLE` | [03](03-deployment-modes.md) |

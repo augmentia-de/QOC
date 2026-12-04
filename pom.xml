@@ -38,6 +38,8 @@
         <quarkus.platform.version>3.40.1.1</quarkus.platform.version>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <compiler-plugin.version>3.14.1</compiler-plugin.version>
+        <!-- Clean builds must not depend on Maven's incremental class cache. -->
+        <maven.compiler.useIncrementalCompilation>false</maven.compiler.useIncrementalCompilation>
         <surefire-plugin.version>3.5.4</surefire-plugin.version>
     </properties>
 </project>

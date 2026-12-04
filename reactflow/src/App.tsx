@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Link, Routes, Route } from 'react-router-dom';
+import { Link, Navigate, Routes, Route } from 'react-router-dom';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
 import { hitlNavLabel, useHitlTaskCount } from './hooks/useHitlTaskCount.ts';
 import EditorPage from './EditorPage.tsx';
@@ -15,6 +15,8 @@ import Testbench from './pages/Testbench.tsx';
 import Settings from './pages/Settings.tsx';
 import { isOidcEnabled, loginOrLogout, getToken } from '@shared/auth';
 import { useState, useEffect } from 'react';
+
+const WORKFLOW_NAV = new Set(['/workflows', '/editor', '/runs', '/agents', '/testbench']);
 
 const NAV = [
   { to: '/', label: 'Dashboard' },
@@ -63,8 +65,11 @@ export default function App() {
       window.location.replace('/chat' + window.location.search);
     }
   }, []);
-  const generateEnabled = (typeof window !== 'undefined' && (window as any).QOC_AUTH?.generateEnabled === true);
+  const workflowsEnabled = (typeof window === 'undefined' || (window as any).QOC_AUTH?.workflowsEnabled !== false);
+  const generateEnabled = workflowsEnabled
+    && (typeof window !== 'undefined' && (window as any).QOC_AUTH?.generateEnabled === true);
   const oidc = isOidcEnabled();
+  const nav = workflowsEnabled ? NAV : NAV.filter((n) => !WORKFLOW_NAV.has(n.to));
   useEffect(() => {
     // handle OIDC callback if present
     (async () => {
@@ -93,7 +98,7 @@ export default function App() {
       {!isMobile && (
         <nav style={{ display: 'flex', gap: 12, padding: '8px 16px', background: '#1e1e1e', borderBottom: '1px solid #333', alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'bold', color: '#5bc0de', marginRight: 8 }}>QOC</span>
-          {NAV.map((n) => {
+          {nav.map((n) => {
             const highlight = n.to === '/hitl' && hitlCount > 0;
             return (
               <Link
@@ -106,17 +111,15 @@ export default function App() {
               </Link>
             );
           })}
-          {generateEnabled ? (
+          {generateEnabled && (
             <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#2d2d2d' }}>Generate</Link>
-          ) : (
-            <span title="Workflow-Generierung deaktiviert (ENGINE_WORKFLOW_GENERATE_ENABLED)" style={{ color: '#666', fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#1a1a1a', cursor: 'not-allowed', opacity: 0.5 }}>Generate</span>
           )}
           {loginBtn && <span style={{ marginLeft: 'auto' }}>{loginBtn}</span>}
         </nav>
       )}
       {isMobile && (
         <div style={{ padding: '8px 12px', background: '#1e1e1e', borderBottom: '1px solid #333', display: 'flex', gap: 8, overflowX: 'auto', alignItems: 'center' }}>
-          {NAV.map((n) => {
+          {nav.map((n) => {
             const highlight = n.to === '/hitl' && hitlCount > 0;
             return (
               <Link
@@ -129,10 +132,8 @@ export default function App() {
               </Link>
             );
           })}
-          {generateEnabled ? (
+          {generateEnabled && (
             <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 11, padding: '4px 6px', borderRadius: 4, background: '#2d2d2d', whiteSpace: 'nowrap' }}>Generate</Link>
-          ) : (
-            <span style={{ color: '#666', fontSize: 11, padding: '4px 6px', borderRadius: 4, background: '#1a1a1a', whiteSpace: 'nowrap', opacity: 0.5, cursor: 'not-allowed' }}>Generate</span>
           )}
           {loginBtn}
         </div>
@@ -141,16 +142,17 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/chat" element={<ChatPage />} />
-          <Route path="/workflows" element={<Workflows />} />
-          <Route path="/workflows/:id" element={<EditorPage />} />
-          <Route path="/editor" element={<EditorPage />} />
-          <Route path="/runs" element={<Runs />} />
-          <Route path="/agents" element={<Agents />} />
+          {workflowsEnabled && <Route path="/workflows" element={<Workflows />} />}
+          {workflowsEnabled && <Route path="/workflows/:id" element={<EditorPage />} />}
+          {workflowsEnabled && <Route path="/editor" element={<EditorPage />} />}
+          {workflowsEnabled && <Route path="/runs" element={<Runs />} />}
+          {workflowsEnabled && <Route path="/agents" element={<Agents />} />}
           <Route path="/mcp-servers" element={<McpServers />} />
-          <Route path="/generate" element={<Generate />} />
-          <Route path="/testbench" element={<Testbench />} />
+          {generateEnabled && <Route path="/generate" element={<Generate />} />}
+          {workflowsEnabled && <Route path="/testbench" element={<Testbench />} />}
           <Route path="/hitl" element={<HITL />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/chat" replace />} />
         </Routes>
       </div>
     </div>

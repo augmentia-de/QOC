@@ -32,6 +32,27 @@ contains only the SPI interfaces, never the addon implementations.
 
 ---
 
+### 1.1 Build helper
+
+`scripts/build.sh` is the single entry point for the supported build variants.
+Without arguments it prints all variants and options:
+
+```bash
+./scripts/build.sh
+./scripts/build.sh jvm --skip-tests
+./scripts/build.sh engine-only
+./scripts/build.sh engine-only-native-core --docker-native
+./scripts/build.sh native-full --native-xmx=12g
+./scripts/build.sh test-quarkus
+./scripts/build.sh coverage
+```
+
+Packaging/install variants always run `clean` to avoid stale workflow classes
+when switching between full and engine-only builds. Native variants skip tests;
+use `test`, `test-quarkus` or `verify` for the test gate.
+
+---
+
 ## 2. Prerequisites
 
 | Tool | Version / note |
@@ -75,6 +96,41 @@ Quality rules:
 # Install all modules locally without tests
 mvn install -DskipTests -Djacoco.skip=true
 ```
+
+---
+
+### 3.1 Engine-only build (no workflow runner)
+
+The full `quarkus` module contains both the core engine UI and the workflow
+runner. For a deployable chat/HITL app without workflows, build the engine-only
+profile:
+
+```bash
+mvn -Pengine-only -pl quarkus -am clean package
+```
+
+Native variant:
+
+```bash
+mvn -Pengine-only,native-core -pl quarkus -am clean package -Dnative
+```
+
+The profile:
+
+- removes `workflow-runner` and `workflow-runner-utils` from the runtime,
+- excludes workflow REST resources, node types, schema and workflow HITL,
+- sets `qoc.workflows.enabled=false` and `qoc.workflow.generate.enabled=false`,
+- enables the question addon and interactive approvals at build time,
+- keeps core sessions, chat, MCP/A2A, tool permissions and questions.
+
+The workflow UI routes are not registered; `/workflows`, `/editor`, `/runs`,
+`/agents`, `/testbench` and `/generate` are unavailable. Core HITL stays in
+`/hitl` with the **Fragen** and **Tool-Permissions** tabs.
+
+The profile skips the `quarkus` module tests because workflow tests import the
+excluded layer. Run the full test suite without `-Pengine-only` to cover them.
+See [`../plans/active/engine-only-build-profile.md`](../plans/active/engine-only-build-profile.md)
+for the endpoint matrix and verification.
 
 ---
 
@@ -126,6 +182,12 @@ quarkus/target/quarkus-1.0.0-SNAPSHOT-runner
 
 `addons-full` is active by default for JVM/dev builds. Activating any explicit
 `native-*` profile deactivates that default.
+
+> The table describes the full app. With `-Pengine-only,native-core` the
+> `workflow-runner` module is still built by `-am`, but it is `provided` and is
+> not part of the native runtime; workflow APIs and workflow UI are absent.
+> Use `-Pengine-only,native-standard` or `-Pengine-only,native-full` for the
+> same engine-only split with more addons.
 
 ### Build-time vs runtime
 
@@ -440,6 +502,10 @@ Notes:
 The addon-dependent capabilities are absent, not broken: the Quarkus
 contributors are still compiled but skip via `ClassNotFoundException` when the
 addon jar is not on the classpath.
+
+For an engine-only native image without workflows, combine the profiles:
+`-Pengine-only,native-core` (or `native-standard` / `native-full` for more
+tools).
 
 ---
 

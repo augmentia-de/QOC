@@ -161,7 +161,10 @@ public class Engine {
     AgentCatalogue agentCatalogue;
 
     @Inject
-    jakarta.enterprise.inject.Instance<WorkflowRecovery> workflowRecoveryInstance;
+    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.spi.WorkflowAgentProvider> workflowAgentProviderInstance;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.spi.WorkflowLifecycle> workflowLifecycleInstance;
 
     @Inject
     de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
@@ -1087,18 +1090,10 @@ commandLoader = new CommandLoader(workspacePath,
                         }
                         // 2. Workflow agent store (DB) -- workflow-managed agents.
                         try {
-                            if (workflowRecoveryInstance != null && workflowRecoveryInstance.isResolvable()) {
-                                de.augmentia.qoc.workflowrunner.store.AgentStorePort store =
-                                        workflowRecoveryInstance.get().agentStore;
-                                if (store != null) {
-                                    de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent a = store.get(lookup);
-                                    if (a == null) {
-                                        for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand : store.listAll()) {
-                                            if (cand != null && (lookup.equalsIgnoreCase(cand.id())
-                                                    || lookup.equalsIgnoreCase(cand.name()))) { a = cand; break; }
-                                        }
-                                    }
-                                    if (a != null) {
+                            if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
+                                de.augmentia.oc.engine.http.spi.WorkflowAgentView a =
+                                        workflowAgentProviderInstance.get().find(lookup);
+                                if (a != null) {
                                         java.util.List<String> tools = a.tools() == null ? java.util.List.of() : a.tools();
                                         de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> schemaOpt =
                                                 de.augmentia.oc.engine.core.model.Option.none();
@@ -1128,7 +1123,6 @@ commandLoader = new CommandLoader(workspacePath,
                                                 java.util.List.of(),
                                                 a.dataPolicyRules() == null ? "" : a.dataPolicyRules(),
                                                 a.permissions() == null ? java.util.List.of() : a.permissions());
-                                    }
                                 }
                             }
                         } catch (RuntimeException ignored) {}
@@ -2333,15 +2327,13 @@ commandLoader = new CommandLoader(workspacePath,
                 ? new de.augmentia.oc.engine.guardrail.CompositeHooks(guardrailHooks, validationHook)
                 : new de.augmentia.oc.engine.guardrail.CompositeHooks(toolHooks, validationHook);
         // Resolve per-agent built-in guardrails from the workflow agent store (if any).
-        de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent storeAgent = null;
+        de.augmentia.oc.engine.http.spi.WorkflowAgentView storeAgent = null;
         try {
-            de.augmentia.qoc.workflowrunner.store.AgentStorePort store =
-                    workflowRecoveryInstance != null && workflowRecoveryInstance.isResolvable()
-                            ? workflowRecoveryInstance.get().agentStore : null;
-            if (store != null) {
-                storeAgent = store.get(agentName);
+            if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
+                var provider = workflowAgentProviderInstance.get();
+                storeAgent = provider.find(agentName);
                 if (storeAgent == null) {
-                    for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand : store.listAll()) {
+                    for (de.augmentia.oc.engine.http.spi.WorkflowAgentView cand : provider.list()) {
                         if (cand == null) continue;
                         if (agentName.equalsIgnoreCase(cand.id()) || agentName.equalsIgnoreCase(cand.name())
                                 || agentName.toLowerCase().contains(String.valueOf(cand.id()).toLowerCase())
@@ -2627,19 +2619,11 @@ commandLoader = new CommandLoader(workspacePath,
         // permission rules in the unified store; fold them in so presets work.
         if (config == null) {
             try {
-                if (workflowRecoveryInstance != null && workflowRecoveryInstance.isResolvable()) {
-                    de.augmentia.qoc.workflowrunner.store.AgentStorePort store =
-                            workflowRecoveryInstance.get().agentStore;
-                    if (store != null) {
-                        de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent wa = store.get(name);
-                        if (wa == null) {
-                            for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent c : store.listAll()) {
-                                if (c != null && (name.equalsIgnoreCase(c.id()) || name.equalsIgnoreCase(c.name()))) { wa = c; break; }
-                            }
-                        }
-                        if (wa != null && wa.permissions() != null && !wa.permissions().isEmpty()) {
-                            rules.addAll(wa.permissions());
-                        }
+                if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
+                    de.augmentia.oc.engine.http.spi.WorkflowAgentView wa =
+                            workflowAgentProviderInstance.get().find(name);
+                    if (wa != null && wa.permissions() != null && !wa.permissions().isEmpty()) {
+                        rules.addAll(wa.permissions());
                     }
                 }
             } catch (RuntimeException ignored) {}
@@ -2981,9 +2965,9 @@ commandLoader = new CommandLoader(workspacePath,
         LOG.infof("reloaded config: %d agent(s), %d skill(s)",
                 agentCatalogue.list().size(), skillCatalog.all().size());
         // SSOT: re-import QOC agents into the unified store after reload.
-        if (workflowRecoveryInstance != null && workflowRecoveryInstance.isResolvable()) {
+        if (workflowLifecycleInstance != null && workflowLifecycleInstance.isResolvable()) {
             try {
-                workflowRecoveryInstance.get().importQocAgents();
+                workflowLifecycleInstance.get().importAgents();
             } catch (RuntimeException e) {
                 LOG.warnf("agent store re-import failed: %s", e.getMessage());
             }

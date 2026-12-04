@@ -1,6 +1,34 @@
 import { useEffect, useState } from 'react';
 import { HITL_TASKS_CHANGED_EVENT } from '../hooks/useHitlTaskCount.ts';
 
+interface QuestionOption {
+  label: string;
+  description?: string;
+}
+
+interface QuestionEntry {
+  header?: string;
+  question: string;
+  multiple?: boolean;
+  options?: QuestionOption[];
+}
+
+interface QuestionInfo {
+  id: string;
+  sessionId?: string;
+  sessionTitle?: string;
+  questions?: QuestionEntry[];
+}
+
+interface Permission {
+  id: string;
+  sessionId: string;
+  action: string;
+  resources?: string[];
+  save?: string[];
+  message?: string;
+}
+
 interface HitlTask {
   taskId: string;
   runId: string;
@@ -18,23 +46,7 @@ interface HitlTask {
   pending?: unknown;
 }
 
-interface Run {
-  runId: string;
-  sessionId: string;
-  workflowId: string;
-  status: string;
-  startedAt: string;
-}
-
-interface Permission {
-  id: string;
-  sessionId: string;
-  action: string;
-  resources: string[];
-  message?: string;
-}
-
-type Tab = 'workflow' | 'permissions';
+type Tab = 'questions' | 'permissions' | 'workflow';
 
 function userHeaders() {
   return { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') };
@@ -50,20 +62,58 @@ async function readJson(res: Response) {
 }
 
 export default function HITL() {
-  const [tab, setTab] = useState<Tab>('workflow');
+  const workflowsEnabled = typeof window === 'undefined' || (window as any).QOC_AUTH?.workflowsEnabled !== false;
+  const [tab, setTab] = useState<Tab>('questions');
+
+  const [questions, setQuestions] = useState<QuestionInfo[]>([]);
+  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questionText, setQuestionText] = useState<Record<string, string>>({});
+  const [questionSelected, setQuestionSelected] = useState<Record<string, string[]>>({});
+  const [questionBusy, setQuestionBusy] = useState<string | null>(null);
+
+  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [permissionsLoading, setPermissionsLoading] = useState(true);
+  const [permissionFeedback, setPermissionFeedback] = useState<Record<string, string>>({});
+  const [permissionBusy, setPermissionBusy] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<HitlTask[]>([]);
-  const [tasksLoading, setTasksLoading] = useState(true);
+  const [tasksLoading, setTasksLoading] = useState(workflowsEnabled);
   const [selectedTask, setSelectedTask] = useState<HitlTask | null>(null);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const [runs, setRuns] = useState<Run[]>([]);
-  const [selected, setSelected] = useState<Run | null>(null);
-  const [pending, setPending] = useState<Permission[]>([]);
-  const [loadingPending, setLoadingPending] = useState(false);
+  const loadQuestions = async () => {
+    setQuestionsLoading(true);
+    try {
+      const res = await fetch('/api/questions', { headers: userHeaders() });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(data.error || 'Fragen konnten nicht geladen werden');
+      setQuestions(Array.isArray(data.data) ? data.data : []);
+    } catch (e) {
+      console.error(e);
+      setQuestions([]);
+    } finally {
+      setQuestionsLoading(false);
+    }
+  };
+
+  const loadPermissions = async () => {
+    setPermissionsLoading(true);
+    try {
+      const res = await fetch('/api/hitl/permissions', { headers: userHeaders() });
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(data.error || 'Permissions konnten nicht geladen werden');
+      setPermissions(Array.isArray(data.data) ? data.data : []);
+    } catch (e) {
+      console.error(e);
+      setPermissions([]);
+    } finally {
+      setPermissionsLoading(false);
+    }
+  };
 
   const loadTasks = async () => {
+    if (!workflowsEnabled) return;
     setTasksLoading(true);
     try {
       const res = await fetch('/api/hitl/tasks?limit=100', { headers: userHeaders() });
@@ -78,21 +128,65 @@ export default function HITL() {
     }
   };
 
-  const loadRuns = async () => {
+  useEffect(() => {
+    void loadQuestions();
+    void loadPermissions();
+    void loadTasks();
+  }, []);
+
+  const replyQuestion = async (q: QuestionInfo) => {
+    if (!q.id || !q.sessionId) return;
+    setQuestionBusy(q.id);
     try {
-      const res = await fetch('/api/workflows/runs?limit=50', { headers: userHeaders() });
+      const selected = (q.questions || []).flatMap((_, index) => questionSelected[`${q.id}:${index}`] || []);
+      const text = questionText[q.id] || '';
+      const res = await fetch(`/api/session/${encodeURIComponent(q.sessionId)}/question/${encodeURIComponent(q.id)}/reply`, {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ selected, text }),
+      });
       const data = await readJson(res);
-      setRuns(Array.isArray(data.runs) ? data.runs : []);
+      if (!res.ok) throw new Error(data.message || 'Antwort fehlgeschlagen');
+      setQuestionText((prev) => ({ ...prev, [q.id]: '' }));
+      setQuestionSelected((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(next)) {
+          if (key.startsWith(`${q.id}:`)) delete next[key];
+        }
+        return next;
+      });
+      await Promise.all([loadQuestions(), loadPermissions()]);
+      window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
-      setRuns([]);
+      alert(e instanceof Error ? e.message : 'Antwort fehlgeschlagen');
+    } finally {
+      setQuestionBusy(null);
     }
   };
 
-  useEffect(() => {
-    loadTasks();
-    loadRuns();
-  }, []);
+  const decidePermission = async (p: Permission, reply: 'ONCE' | 'ALWAYS' | 'REJECT') => {
+    setPermissionBusy(p.id);
+    try {
+      const res = await fetch(`/api/session/${encodeURIComponent(p.sessionId)}/permission/${encodeURIComponent(p.id)}/reply`, {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ reply, feedback: permissionFeedback[p.id] || '' }),
+      });
+      if (!res.ok) {
+        const data = await readJson(res);
+        throw new Error(data.message || 'Entscheidung fehlgeschlagen');
+      }
+      setPermissionFeedback((prev) => ({ ...prev, [p.id]: '' }));
+      await Promise.all([loadPermissions(), loadQuestions()]);
+      window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
+    } catch (e) {
+      console.error(e);
+      alert(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
+    } finally {
+      setPermissionBusy(null);
+    }
+  };
 
   const decideTask = async (decision: string) => {
     if (!selectedTask) return;
@@ -108,51 +202,12 @@ export default function HITL() {
       setSelectedTask(null);
       setFeedback('');
       await loadTasks();
-      await loadRuns();
       window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
       alert(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
     } finally {
       setBusy(false);
-    }
-  };
-
-  const loadPending = async (run: Run) => {
-    setSelected(run);
-    setPending([]);
-    if (!run.sessionId) return;
-    setLoadingPending(true);
-    try {
-      const res = await fetch(
-        `/api/session/${encodeURIComponent(run.sessionId)}/permission?includeChildren=true`,
-        { headers: userHeaders() },
-      );
-      const data = await readJson(res);
-      setPending(Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : []));
-    } catch (e) {
-      console.error(e);
-      setPending([]);
-    } finally {
-      setLoadingPending(false);
-    }
-  };
-
-  const decidePermission = async (perm: Permission, approved: boolean) => {
-    try {
-      await fetch(
-        `/api/session/${encodeURIComponent(perm.sessionId)}/permission/${encodeURIComponent(perm.id)}/reply`,
-        {
-          method: 'POST',
-          headers: jsonHeaders(),
-          body: JSON.stringify({ reply: approved ? 'ONCE' : 'REJECT' }),
-        },
-      );
-      if (selected) await loadPending(selected);
-      await loadRuns();
-    } catch (e) {
-      console.error(e);
-      alert('Entscheidung fehlgeschlagen');
     }
   };
 
@@ -176,71 +231,161 @@ export default function HITL() {
     fontSize: 13,
   });
 
+  const card = { padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' } as const;
+
   return (
     <div style={{ padding: 24, color: '#d4d4d4' }}>
       <h1 style={{ fontSize: 22, color: '#5bc0de', marginBottom: 4 }}>HITL (Human-in-the-Loop)</h1>
       <p style={{ color: '#999', fontSize: 13, marginBottom: 12 }}>
-        Workflow-Gates entscheiden und offene Tool-Permissions beantworten.
+        Fragen beantworten, Tool-Permissions entscheiden{workflowsEnabled ? ' und Workflow-Gates freigeben' : ''}.
       </p>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <button style={tabStyle(tab === 'workflow')} onClick={() => setTab('workflow')}>
-          Workflow HITL ({tasks.length})
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+        <button style={tabStyle(tab === 'questions')} onClick={() => setTab('questions')}>
+          Fragen ({questions.length})
         </button>
         <button style={tabStyle(tab === 'permissions')} onClick={() => setTab('permissions')}>
-          Tool-Permissions
+          Tool-Permissions ({permissions.length})
         </button>
+        {workflowsEnabled && (
+          <button style={tabStyle(tab === 'workflow')} onClick={() => setTab('workflow')}>
+            Workflow HITL ({tasks.length})
+          </button>
+        )}
       </div>
 
-      {tab === 'workflow' && (
+      {tab === 'questions' && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {questionsLoading ? (
+            <p style={{ color: '#999' }}>Loading...</p>
+          ) : questions.length === 0 ? (
+            <p style={{ color: '#999' }}>Keine offenen Fragen.</p>
+          ) : questions.map((q) => (
+            <div key={q.id} style={card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 12, color: '#5bc0de', fontFamily: 'monospace' }}>{q.id}</span>
+                <span style={{ fontSize: 11, color: '#777' }}>{q.sessionTitle || q.sessionId}</span>
+              </div>
+              {(q.questions || []).map((entry, index) => (
+                <div key={`${q.id}-${index}`} style={{ marginTop: 10 }}>
+                  {entry.header && <div style={{ fontSize: 12, color: '#f0ad4e', fontWeight: 'bold' }}>{entry.header}</div>}
+                  <div style={{ fontSize: 13, marginTop: 2, whiteSpace: 'pre-wrap' }}>{entry.question}</div>
+                  {Array.isArray(entry.options) && entry.options.length > 0 && (
+                    <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
+                      {entry.options.map((option) => {
+                        const key = `${q.id}:${index}`;
+                        const selected = questionSelected[key] || [];
+                        const checked = selected.includes(option.label);
+                        return (
+                          <label key={option.label} style={{ fontSize: 12, color: '#ccc' }}>
+                            <input
+                              type={entry.multiple ? 'checkbox' : 'radio'}
+                              name={`question-${q.id}-${index}`}
+                              checked={checked}
+                              onChange={() => setQuestionSelected((prev) => {
+                                const current = prev[key] || [];
+                                const next = entry.multiple
+                                  ? (checked ? current.filter((value) => value !== option.label) : [...current, option.label])
+                                  : [option.label];
+                                return { ...prev, [key]: next };
+                              })}
+                              style={{ marginRight: 6 }}
+                            />
+                            {option.label}
+                            {option.description ? <span style={{ color: '#888' }}> — {option.description}</span> : null}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <textarea
+                value={questionText[q.id] || ''}
+                onChange={(e) => setQuestionText((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                placeholder="Antwort / Ergänzung (optional)…"
+                rows={3}
+                style={{ display: 'block', width: '100%', marginTop: 8, padding: 6, background: '#111', color: '#ddd', border: '1px solid #333', borderRadius: 4 }}
+              />
+              <button
+                disabled={questionBusy === q.id}
+                onClick={() => replyQuestion(q)}
+                style={{ ...btn('#27ae60', questionBusy === q.id), marginTop: 8 }}
+              >
+                Antwort senden
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'permissions' && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {permissionsLoading ? (
+            <p style={{ color: '#999' }}>Loading...</p>
+          ) : permissions.length === 0 ? (
+            <p style={{ color: '#999' }}>Keine ausstehenden Permissions.</p>
+          ) : permissions.map((p) => (
+            <div key={`${p.sessionId}-${p.id}`} style={card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 'bold', color: '#f0ad4e' }}>{p.action}</span>
+                <span style={{ fontSize: 11, color: '#777', fontFamily: 'monospace' }}>{p.sessionId}</span>
+              </div>
+              <div style={{ fontSize: 11, color: '#d4d4d4', marginTop: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                {(p.resources || []).join('\n')}
+              </div>
+              {p.message && <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>{p.message}</div>}
+              <textarea
+                value={permissionFeedback[p.id] || ''}
+                onChange={(e) => setPermissionFeedback((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                placeholder="Feedback / Begründung (optional)…"
+                rows={2}
+                style={{ display: 'block', width: '100%', marginTop: 8, padding: 6, background: '#111', color: '#ddd', border: '1px solid #333', borderRadius: 4 }}
+              />
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                <button disabled={permissionBusy === p.id} onClick={() => decidePermission(p, 'ONCE')} style={btn('#27ae60', permissionBusy === p.id)}>Genehmigen</button>
+                <button disabled={permissionBusy === p.id} onClick={() => decidePermission(p, 'ALWAYS')} style={btn('#2980b9', permissionBusy === p.id)}>Immer erlauben</button>
+                <button disabled={permissionBusy === p.id} onClick={() => decidePermission(p, 'REJECT')} style={btn('#c0392b', permissionBusy === p.id)}>Ablehnen</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'workflow' && workflowsEnabled && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div style={{ display: 'grid', gap: 6 }}>
             {tasksLoading ? (
               <p style={{ color: '#999' }}>Loading...</p>
             ) : tasks.length === 0 ? (
-              <p style={{ color: '#999' }}>Keine offenen HITL-Tasks.</p>
-            ) : (
-              tasks.map((task) => (
-                <div
-                  key={task.taskId}
-                  onClick={() => {
-                    setSelectedTask(task);
-                    setFeedback('');
-                  }}
-                  style={{
-                    padding: 10,
-                    background: '#1e1e1e',
-                    borderRadius: 6,
-                    border: '1px solid #333',
-                    cursor: 'pointer',
-                    outline: selectedTask?.taskId === task.taskId ? '2px solid #337ab7' : 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: 13, fontWeight: 'bold', color: '#f0ad4e' }}>
-                      {task.title || task.nodeId}
-                    </span>
-                    <span style={{ fontSize: 11, color: '#999' }}>{task.status}</span>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
-                    {task.workflowName || task.workflowId} · {task.assignee}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#555', marginTop: 2, fontFamily: 'monospace' }}>
-                    {task.runId}
-                  </div>
+              <p style={{ color: '#999' }}>Keine offenen Workflow-HITL-Tasks.</p>
+            ) : tasks.map((task) => (
+              <div
+                key={task.taskId}
+                onClick={() => { setSelectedTask(task); setFeedback(''); }}
+                style={{
+                  ...card,
+                  cursor: 'pointer',
+                  outline: selectedTask?.taskId === task.taskId ? '2px solid #337ab7' : 'none',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 'bold', color: '#f0ad4e' }}>{task.title || task.nodeId}</span>
+                  <span style={{ fontSize: 11, color: '#999' }}>{task.status}</span>
                 </div>
-              ))
-            )}
+                <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
+                  {task.workflowName || task.workflowId} · {task.assignee}
+                </div>
+                <div style={{ fontSize: 11, color: '#555', marginTop: 2, fontFamily: 'monospace' }}>{task.runId}</div>
+              </div>
+            ))}
           </div>
-
           <div>
             {!selectedTask ? (
               <p style={{ color: '#999' }}>Task auswählen.</p>
             ) : (
-              <div style={{ padding: 14, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
-                <h2 style={{ fontSize: 17, color: '#5bc0de', margin: '0 0 8px' }}>
-                  {selectedTask.title || selectedTask.nodeId}
-                </h2>
+              <div style={card}>
+                <h2 style={{ fontSize: 17, color: '#5bc0de', margin: '0 0 8px' }}>{selectedTask.title || selectedTask.nodeId}</h2>
                 <div style={{ fontSize: 12, color: '#aaa', lineHeight: 1.6 }}>
                   <div>Workflow: {selectedTask.workflowName || selectedTask.workflowId}</div>
                   <div>Node: {selectedTask.nodeId}</div>
@@ -248,13 +393,11 @@ export default function HITL() {
                   <div>Run: {selectedTask.runId}</div>
                   <div>Pausiert seit: {selectedTask.updatedAt}</div>
                 </div>
-
                 {selectedTask.input && (
                   <pre style={{ marginTop: 10, padding: 8, background: '#111', color: '#bbb', fontSize: 11, maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
                     {selectedTask.input}
                   </pre>
                 )}
-
                 <label style={{ display: 'block', marginTop: 12, fontSize: 12, color: '#aaa' }}>
                   Feedback / Begründung
                   <textarea
@@ -264,77 +407,12 @@ export default function HITL() {
                     style={{ display: 'block', width: '100%', marginTop: 4, padding: 6, background: '#111', color: '#ddd', border: '1px solid #333', borderRadius: 4 }}
                   />
                 </label>
-
                 <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
-                  <button disabled={busy} onClick={() => decideTask('approve')} style={btn('#27ae60', busy)}>
-                    Approve
-                  </button>
-                  <button disabled={busy} onClick={() => decideTask('continue')} style={btn('#2980b9', busy)}>
-                    Continue
-                  </button>
-                  <button disabled={busy} onClick={() => decideTask('rework')} style={btn('#f39c12', busy)}>
-                    Rework
-                  </button>
-                  <button disabled={busy} onClick={() => decideTask('rejected')} style={btn('#c0392b', busy)}>
-                    Reject
-                  </button>
+                  <button disabled={busy} onClick={() => decideTask('approve')} style={btn('#27ae60', busy)}>Approve</button>
+                  <button disabled={busy} onClick={() => decideTask('continue')} style={btn('#2980b9', busy)}>Continue</button>
+                  <button disabled={busy} onClick={() => decideTask('rework')} style={btn('#f39c12', busy)}>Rework</button>
+                  <button disabled={busy} onClick={() => decideTask('rejected')} style={btn('#c0392b', busy)}>Reject</button>
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {tab === 'permissions' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div style={{ display: 'grid', gap: 6 }}>
-            {runs.length === 0 ? (
-              <p style={{ color: '#999' }}>Keine Runs verfügbar.</p>
-            ) : (
-              runs.map((r) => (
-                <div
-                  key={r.runId}
-                  onClick={() => loadPending(r)}
-                  style={{
-                    padding: 10,
-                    background: '#1e1e1e',
-                    borderRadius: 6,
-                    border: '1px solid #333',
-                    cursor: 'pointer',
-                    outline: selected?.runId === r.runId ? '2px solid #337ab7' : 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#5bc0de' }}>{r.runId}</span>
-                    <span style={{ fontSize: 12, color: '#999' }}>{r.status}</span>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#555', marginTop: 4 }}>{r.workflowId} · {r.startedAt}</div>
-                </div>
-              ))
-            )}
-          </div>
-          <div>
-            {!selected ? (
-              <p style={{ color: '#999' }}>Run auswählen.</p>
-            ) : loadingPending ? (
-              <p style={{ color: '#999' }}>Loading permissions...</p>
-            ) : pending.length === 0 ? (
-              <p style={{ color: '#999' }}>Keine ausstehenden Permissions.</p>
-            ) : (
-              <div style={{ display: 'grid', gap: 6 }}>
-                {pending.map((p) => (
-                  <div key={p.id} style={{ padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
-                    <div style={{ fontSize: 13, fontWeight: 'bold', color: '#f0ad4e' }}>{p.action}</div>
-                    <div style={{ fontSize: 11, color: '#d4d4d4', marginTop: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                      {(p.resources || []).join('\n')}
-                    </div>
-                    {p.message && <div style={{ fontSize: 11, color: '#555', marginTop: 4 }}>{p.message}</div>}
-                    <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                      <button onClick={() => decidePermission(p, true)} style={btn('#27ae60')}>Genehmigen</button>
-                      <button onClick={() => decidePermission(p, false)} style={btn('#c0392b')}>Ablehnen</button>
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
           </div>

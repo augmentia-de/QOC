@@ -1,6 +1,7 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.oc.engine.http.spi.WorkflowLifecycle;
 import de.augmentia.qoc.workflowrunner.runner.JournalWorkflowEventSink;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunJournal;
@@ -26,7 +27,7 @@ import org.jboss.logging.Logger;
  * "server restarted" prompt.</p>
  */
 @ApplicationScoped
-public class WorkflowRecovery {
+public class WorkflowRecovery implements WorkflowLifecycle {
 
     private static final Logger LOG = Logger.getLogger(WorkflowRecovery.class);
 
@@ -121,6 +122,11 @@ public class WorkflowRecovery {
             // types keep the engine operational.
             LOG.warnf("Node registry not installed: %s", e.getMessage());
         }
+    }
+
+    @Override
+    public void importAgents() {
+        importQocAgents();
     }
 
     public void importQocAgents() {

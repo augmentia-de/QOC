@@ -33,6 +33,20 @@ class UiConfigResourceTest {
     }
 
     @Test
+    void rendersCoreHitlAndWorkflowFlags() {
+        UiConfigResource resource = new UiConfigResource();
+        resource.workflowsEnabled = false;
+        resource.generateEnabled = true;
+
+        String js = resource.config();
+
+        assertThat(js).contains("\"workflowsEnabled\":false");
+        assertThat(js).contains("\"workflowHitlEnabled\":false");
+        assertThat(js).contains("\"hitlEnabled\":true");
+        assertThat(js).contains("\"generateEnabled\":false");
+    }
+
+    @Test
     void rendersConfiguredOidcValues() {
         assumeNoEnvironmentOverrides();
         System.setProperty("engine.ui.oidc.enabled", "true");

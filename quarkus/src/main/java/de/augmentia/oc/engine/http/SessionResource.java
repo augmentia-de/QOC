@@ -6,7 +6,8 @@ import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionId;
-import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentProvider;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentView;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -29,7 +30,7 @@ public class SessionResource {
     SessionAccessGuard accessGuard;
 
     @Inject
-    AgentStorePort agentStore;
+    jakarta.enterprise.inject.Instance<WorkflowAgentProvider> workflowAgentProviderInstance;
 
     @Inject
     AgentCatalogue agentCatalogue;
@@ -430,18 +431,9 @@ public class SessionResource {
         if (selector == null || !selector.startsWith("wf:")) return null;
         String lookup = selector.substring(3);
         try {
-            de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent a =
-                    agentStore == null ? null : agentStore.get(lookup);
-            if (a == null && agentStore != null) {
-                for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand
-                        : agentStore.listAll()) {
-                    if (cand != null && (lookup.equalsIgnoreCase(cand.id())
-                            || lookup.equalsIgnoreCase(cand.name()))) {
-                        a = cand;
-                        break;
-                    }
-                }
-            }
+            WorkflowAgentView a = workflowAgentProviderInstance != null
+                    && workflowAgentProviderInstance.isResolvable()
+                    ? workflowAgentProviderInstance.get().find(lookup) : null;
             if (a == null || agentCatalogue == null) return null;
             if (agentCatalogue.config(a.name()) == null
                     && agentCatalogue.config(lookup) == null) {
