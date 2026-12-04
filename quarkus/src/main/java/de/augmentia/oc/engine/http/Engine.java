@@ -152,6 +152,9 @@ public class Engine {
     EngineMetrics metrics;
 
     @Inject
+    EmailHitlChannel emailHitlChannel;
+
+    @Inject
     de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider;
 
     @Inject
@@ -1171,8 +1174,13 @@ commandLoader = new CommandLoader(workspacePath,
         qocEngine.setContextBuilder(contextBuilder);
         qocEngine.setMetrics(metrics);
         qocEngine.setHumanTasks(humanTaskStore());
-        qocEngine.setHitlChannels(new de.augmentia.oc.engine.runtime.hitl.HitlChannels(
-                java.util.List.of(new de.augmentia.oc.engine.runtime.hitl.LoggingHitlChannel())));
+        java.util.List<de.augmentia.oc.engine.core.port.human.HitlChannel> hitlChannels =
+                new java.util.ArrayList<>();
+        hitlChannels.add(new de.augmentia.oc.engine.runtime.hitl.LoggingHitlChannel());
+        if (emailHitlChannel != null && emailHitlChannel.isConfigured()) {
+            hitlChannels.add(emailHitlChannel);
+        }
+        qocEngine.setHitlChannels(new de.augmentia.oc.engine.runtime.hitl.HitlChannels(hitlChannels));
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
             de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
