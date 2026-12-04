@@ -248,7 +248,7 @@ Important semantics:
 | **Context** | System prompt, `AGENTS.md`/`CLAUDE.md`, `SYSTEM.md`/`APPEND_SYSTEM.md`, history, conversation folding, title generation, prompt cache key. |
 | **Compaction** | Automatic on overflow, manual, epoch/instruction semantics, context window. |
 | **Revert/Snapshots** | Session snapshots, file snapshots, commit/abort. |
-| **Skills** | Scan, frontmatter, progressive disclosure, 8 KiB body limit, `allow`/`deny`/`max`, hidden skills. |
+| **Skills** | Scan, frontmatter, progressive disclosure, 2,000-char description / 50,000-char body limits, `allow`/`deny`/`max`, hidden skills. |
 | **Tools** | `read`, `write`, `edit`, `patch`, `glob`, `grep`, `shell` (incl. PTY/background/timeout), process tools, web fetch, Firecrawl, secure REST, skills, todos, questions, worktrees, subagent/task, MCP, A2A, email, remote shell, `submit_result`. |
 | **MCP** | Stdio/HTTP, tools, resources, discovery, OAuth, server manager, UI-registered servers. |
 | **A2A** | External agents as tools, agent card cache, discovery, opt-in JSON-RPC server. |

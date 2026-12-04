@@ -284,7 +284,7 @@ Implemented beyond the original M0–M14 scope:
 | Area | State |
 |---|---|
 | **LLM trace** | Dedicated rotating file (2 MiB × 20): request body, text, tool calls, usage, raw provider errors and transport failures. Configured via `ENGINE_LLM_LOG_*`; auth headers are not logged. |
-| **Skills** | Discovery under `<workspace>/skill(s)` and `<workspace>/.opencode/skills`, plus `skills.paths`. Load-time limits `skills.allow`, `skills.deny`, `skills.max`; body limit raised to 8 KiB. Agent-specific `skill` rules hide and block. |
+| **Skills** | Discovery under `<workspace>/skill(s)` and `<workspace>/.opencode/skills`, plus `skills.paths`. Load-time limits `skills.allow`, `skills.deny`, `skills.max`; description/body limits raised to 2,000/50,000 characters. Agent-specific `skill` rules hide and block. |
 | **Revert** | `POST /api/session/{id}/revert`: restores the pre-turn workspace snapshot, deletes the conversation from the last user message, deletes instructions and appends `RevertCommitted` (log stays append-only). Snapshot capture can be disabled with `ENGINE_REVERT_SNAPSHOT=false`. |
 | **Compaction** | `POST /api/session/{id}/compact`: manual pass with the session affinity headers; keeps the last 8 messages. Overflow compaction remains automatic. |
 | **M6 shell / PTY** | Optional one-off PTY via `pty: true` and `script(1)` (installed as `util-linux` in the image); falls back to a normal process when `script` is missing. Persistent PTY is still open. |

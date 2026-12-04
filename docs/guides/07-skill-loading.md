@@ -97,7 +97,8 @@ disable-model-invocation: false
 
 - `name` defaults to the ID.
 - `description` is the only text the model sees beforehand.
-- `description` ≤ 500 characters, body ≤ 8 KiB.
+- `description` ≤ 2,000 characters, body ≤ 50,000 characters. Limits count
+  Unicode code points, not bytes.
 - `metadata.opencode/autoinvoke: false` or `disable-model-invocation: true`
   hides the skill from the prompt.
 - `when-to-use` is documentation only; it is not evaluated. Put trigger words

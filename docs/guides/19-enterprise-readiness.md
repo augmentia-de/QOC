@@ -450,7 +450,7 @@ that, QOC contains a range of extensions that go beyond OpenCode.
 
 ## 5. Skills
 
-- Progressive disclosure, 8 KiB body limit.
+- Progressive disclosure, 2,000-char description / 50,000-char body limits.
 - **BM25 filter** (`topK`, `minScore`, `thresholdCount`, `alwaysInclude`).
 - **Per-agent configuration:** `allow`/`deny` are compiled into permission
   rules, prompt modes `none`/`core`/`top-k`/`all`, `max`.

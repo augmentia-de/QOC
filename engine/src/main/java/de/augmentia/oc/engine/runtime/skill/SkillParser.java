@@ -4,7 +4,6 @@ import de.augmentia.oc.engine.core.json.DecodeError;
 import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.model.SkillId;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,11 +12,15 @@ import java.util.Map;
 /**
  * Parses a Markdown skill with a small YAML frontmatter subset. Invalid
  * frontmatter yields a decode error; the caller skips the file (SK-11).
+ *
+ * <p>Size limits are counted in Unicode code points, not bytes: descriptions
+ * are capped at {@value #MAX_DESCRIPTION_CHARS} characters and bodies at
+ * {@value #MAX_BODY_CHARS} characters.</p>
  */
 public final class SkillParser {
 
-    public static final int MAX_DESCRIPTION = 500;
-    public static final int MAX_BODY_BYTES = 8 * 1024;
+    public static final int MAX_DESCRIPTION_CHARS = 2_000;
+    public static final int MAX_BODY_CHARS = 50_000;
 
     public Result<Skill> parse(Path file, String content) {
         if (file == null) return error("$", "file is null");
@@ -45,11 +48,11 @@ public final class SkillParser {
         if (idValue == null || idValue.isBlank()) return error("$.id", "cannot derive skill id");
 
         String description = top.getOrDefault("description", "");
-        if (description.getBytes(StandardCharsets.UTF_8).length > MAX_DESCRIPTION) {
-            return error("$.description", "description exceeds " + MAX_DESCRIPTION + " characters");
+        if (charCount(description) > MAX_DESCRIPTION_CHARS) {
+            return error("$.description", "description exceeds " + MAX_DESCRIPTION_CHARS + " characters");
         }
-        if (body.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
-            return error("$.body", "body exceeds " + MAX_BODY_BYTES + " bytes");
+        if (charCount(body) > MAX_BODY_CHARS) {
+            return error("$.body", "body exceeds " + MAX_BODY_CHARS + " characters");
         }
 
         boolean autoinvoke = !"false".equalsIgnoreCase(metadata.get("opencode/autoinvoke"))
@@ -113,6 +116,10 @@ public final class SkillParser {
             return value.substring(1, value.length() - 1);
         }
         return value;
+    }
+
+    private static int charCount(String value) {
+        return value == null ? 0 : value.codePointCount(0, value.length());
     }
 
     private static Result<Skill> error(String path, String message) {

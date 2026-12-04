@@ -118,19 +118,45 @@ class SkillParserTest {
     }
 
     @Test
-    void tooLongDescriptionIsRejected() {
-        String description = "x".repeat(SkillParser.MAX_DESCRIPTION + 1);
+    void descriptionAtLimitIsAccepted() {
+        String description = "x".repeat(SkillParser.MAX_DESCRIPTION_CHARS);
+        Skill skill = parse("limit.md",
+                "---\ndescription: " + description + "\n---\nbody");
+        assertThat(skill.description()).hasSize(SkillParser.MAX_DESCRIPTION_CHARS);
+    }
+
+    @Test
+    void descriptionAboveLimitIsRejected() {
+        String description = "x".repeat(SkillParser.MAX_DESCRIPTION_CHARS + 1);
         Result<Skill> result = parser.parse(Path.of("/work/flat.md"),
                 "---\ndescription: " + description + "\n---\nbody");
         assertThat(result).isInstanceOf(Result.Err.class);
     }
 
     @Test
-    void tooLargeBodyIsRejected() {
-        String body = "x".repeat(SkillParser.MAX_BODY_BYTES + 1);
+    void bodyAtLimitIsAccepted() {
+        String body = "x".repeat(SkillParser.MAX_BODY_CHARS);
+        Skill skill = parse("limit.md",
+                "---\ndescription: x\n---\n" + body);
+        assertThat(skill.body()).hasSize(SkillParser.MAX_BODY_CHARS);
+    }
+
+    @Test
+    void bodyAboveLimitIsRejected() {
+        String body = "x".repeat(SkillParser.MAX_BODY_CHARS + 1);
         Result<Skill> result = parser.parse(Path.of("/work/flat.md"),
                 "---\ndescription: x\n---\n" + body);
         assertThat(result).isInstanceOf(Result.Err.class);
+    }
+
+    @Test
+    void limitsCountCodePointsNotUtf16Units() {
+        String description = "\uD83D\uDE00".repeat(SkillParser.MAX_DESCRIPTION_CHARS);
+        Skill skill = parse("emoji.md",
+                "---\ndescription: " + description + "\n---\nbody");
+        assertThat(skill.description().length()).isGreaterThan(SkillParser.MAX_DESCRIPTION_CHARS);
+        assertThat(skill.description().codePointCount(0, skill.description().length()))
+                .isEqualTo(SkillParser.MAX_DESCRIPTION_CHARS);
     }
 
     @Test
