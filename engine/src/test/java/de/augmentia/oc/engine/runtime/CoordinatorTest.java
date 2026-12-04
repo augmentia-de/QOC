@@ -47,6 +47,18 @@ class CoordinatorTest {
     }
 
     @Test
+    void coordinatorExposesTransportNeutralExecutionControlPort() {
+        SessionId session = SessionId.create();
+        de.augmentia.oc.engine.core.port.runtime.ExecutionControlPort control =
+                coordinator((id, execution, scope) -> new ExecutionOutcome.Succeeded());
+
+        assertThat(control.wake(session, true)).isTrue();
+        assertThat(control.active(session)).isFalse();
+        assertThat(control.interrupt(session)).isFalse();
+        control.shutdown();
+    }
+
+    @Test
     void interruptingAnInactiveSessionIsANoOp() {
         Coordinator coordinator = coordinator((id, execution, scope) -> new ExecutionOutcome.Succeeded());
         assertThat(coordinator.interrupt(SessionId.create())).isFalse();

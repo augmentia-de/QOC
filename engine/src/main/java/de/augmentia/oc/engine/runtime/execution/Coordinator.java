@@ -7,6 +7,7 @@ import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionEvent;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.port.runtime.Clock;
+import de.augmentia.oc.engine.core.port.runtime.ExecutionControlPort;
 import de.augmentia.oc.engine.core.port.store.ClaimStore;
 import de.augmentia.oc.engine.core.port.store.Journal;
 
@@ -18,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * coalesces wakes, exactly one terminal event per execution period and the
  * claim rules of I-03.
  */
-public final class Coordinator {
+public final class Coordinator implements ExecutionControlPort {
 
     private final ClaimStore claims;
     private final Journal journal;
@@ -53,7 +54,13 @@ public final class Coordinator {
         return true;
     }
 
+    @Override
+    public boolean wake(SessionId session, boolean input) {
+        return wake(session, input ? ExecutionScope.INPUT : ExecutionScope.CONTROL);
+    }
+
     /** I-03-05: interrupting an inactive session is a no-op. */
+    @Override
     public boolean interrupt(SessionId session) {
         SessionExecution execution = active.get(session);
         if (execution == null) return false;
@@ -62,12 +69,14 @@ public final class Coordinator {
     }
 
     /** Stops all local executions; the claim stays (I-03-04). */
+    @Override
     public void shutdown() {
         for (SessionExecution execution : active.values()) {
             execution.stop(InterruptReason.SHUTDOWN);
         }
     }
 
+    @Override
     public boolean active(SessionId session) {
         return active.containsKey(session);
     }

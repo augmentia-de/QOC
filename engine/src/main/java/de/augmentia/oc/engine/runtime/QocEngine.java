@@ -721,6 +721,9 @@ public static record EngineConfig(
     public Stores stores() { return stores; }
     public StorageConfig storageConfig() { return storageConfig; }
     public Clock clock() { return clock; }
+    public de.augmentia.oc.engine.core.port.runtime.ExecutionControlPort executionControl() {
+        return coordinator;
+    }
     public de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider() { return provider; }
     public de.augmentia.oc.engine.runtime.compaction.CompactionService compactionService() { return compactionService; }
     public de.augmentia.oc.engine.runtime.context.ContextBuilder contextBuilder() { return contextBuilder; }
