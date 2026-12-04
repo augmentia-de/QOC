@@ -718,6 +718,34 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
     }
 
+    /**
+     * A resumed parent must not start a second child for the same node. The
+     * child run is linked by parent run and parent node, so a completed child
+     * can be reused after a crash between child completion and parent advance.
+     */
+    private java.util.Optional<WorkflowExecution> completedChild(String workflowRef, String parentNodeId) {
+        if (engine == null || cacheKey == null || cacheKey.isBlank()
+                || workflowRef == null || workflowRef.isBlank()
+                || parentNodeId == null || parentNodeId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            for (WorkflowRunSnapshot snapshot : new WorkflowRunJournal(engine).scan(200)) {
+                if (!cacheKey.equals(snapshot.parentRunId())) continue;
+                if (!workflowRef.equals(snapshot.workflowId())) continue;
+                if (!parentNodeId.equals(snapshot.parentNodeId())) continue;
+                if (snapshot.active() || !"COMPLETED".equalsIgnoreCase(snapshot.status())) continue;
+                Object last = snapshot.workflowState().get("lastResult");
+                String result = last == null ? "" : String.valueOf(last);
+                return java.util.Optional.of(new WorkflowExecution(snapshot.runId(),
+                        snapshot.sessionId(), result, "COMPLETED", false, false, null));
+            }
+        } catch (RuntimeException ignored) {
+            // Reuse is a recovery optimization; a failed scan must not block a fresh child.
+        }
+        return java.util.Optional.empty();
+    }
+
     NodeResult handleSubworkflow(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         String ref = node.data().workflowRef();
@@ -776,8 +804,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             }
 
             WorkflowContext subCtx = WorkflowContext.defaultsWithOverrides(nodeOpts);
-            WorkflowExecution execution = executor.executeRun(
-                    expanded, subInput, principal, subCtx, cacheKey);
+            WorkflowExecution execution = completedChild(ref, node.id()).orElse(null);
+            if (execution == null) {
+                execution = executor.executeRun(
+                        expanded, subInput, principal, subCtx, cacheKey, node.id());
+            }
             Map<String, Object> structured = new java.util.LinkedHashMap<>();
             structured.put("subworkflow", ref);
             structured.put("runId", execution.runId());

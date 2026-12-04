@@ -64,6 +64,20 @@ class WorkflowRunJournalTest {
     }
 
     @Test
+    void replaysParentRunAndNodeForIdempotentSubworkflows() {
+        SessionId session = engine.createSession("workflow:demo", "tester", "workspace");
+        append(session, new SessionEvent.WorkflowRunStarted(session, session.value(), "demo",
+                "v1", "hash", "hello", "tester", Instant.EPOCH, "demo run",
+                "run-parent", "agent-hash", "sub-node"));
+        append(session, new SessionEvent.WorkflowRunFinished(session, session.value(), "COMPLETED", Instant.EPOCH));
+
+        WorkflowRunSnapshot snapshot = new WorkflowRunJournal(engine).load(session).orElseThrow();
+        assertEquals("run-parent", snapshot.parentRunId());
+        assertEquals("sub-node", snapshot.parentNodeId());
+        assertEquals("agent-hash", snapshot.agentConfigHash());
+    }
+
+    @Test
     void unfinishedRunIsResumable() {
         SessionId session = engine.createSession("workflow:demo", "tester", "workspace");
         append(session, new SessionEvent.WorkflowRunStarted(session, session.value(), "demo",

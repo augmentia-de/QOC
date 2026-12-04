@@ -19,14 +19,22 @@ public interface WorkflowEventSink {
      */
     default void runStarted(String workflowId, String definitionVersion, String contentHash,
                             String input, String workflowName, String parentRunId) {
-        runStarted(workflowId, definitionVersion, contentHash, input, workflowName, parentRunId, "");
+        runStarted(workflowId, definitionVersion, contentHash, input, workflowName, parentRunId, "", "");
     }
 
     /** Records the pinned agent configuration hash for reproducible resumes. */
     default void runStarted(String workflowId, String definitionVersion, String contentHash,
                             String input, String workflowName, String parentRunId,
                             String agentConfigHash) {
-        runStarted(workflowId, definitionVersion, contentHash, input, workflowName, parentRunId);
+        runStarted(workflowId, definitionVersion, contentHash, input, workflowName, parentRunId,
+                agentConfigHash, "");
+    }
+
+    /** Records the parent node of a sub-workflow for idempotent reuse. */
+    default void runStarted(String workflowId, String definitionVersion, String contentHash,
+                            String input, String workflowName, String parentRunId,
+                            String agentConfigHash, String parentNodeId) {
+        runStarted(workflowId, definitionVersion, contentHash, input, workflowName);
     }
 
     default void runStarted(String workflowId, String definitionVersion, String contentHash, String input) {

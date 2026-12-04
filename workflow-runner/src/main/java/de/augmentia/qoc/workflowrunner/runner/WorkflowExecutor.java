@@ -224,6 +224,18 @@ public class WorkflowExecutor {
     public WorkflowExecution executeRun(WorkflowDefinition def, String input,
                                         de.augmentia.oc.engine.core.model.Principal principal,
                                         WorkflowContext providedContext, String parentRunId) {
+        return executeRun(def, input, principal, providedContext, parentRunId, "");
+    }
+
+    /**
+     * Starts a run and links it to a parent run and parent node. The parent
+     * node is persisted so a resumed parent can reuse a completed child instead
+     * of executing it again.
+     */
+    public WorkflowExecution executeRun(WorkflowDefinition def, String input,
+                                        de.augmentia.oc.engine.core.model.Principal principal,
+                                        WorkflowContext providedContext, String parentRunId,
+                                        String parentNodeId) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         String workflowId = def.id();
         if (workflowId == null || workflowId.isBlank()) {
@@ -291,7 +303,7 @@ public class WorkflowExecutor {
             // terminate request cannot miss the live run.
             runControl.register(runId, parentRunId, session.value());
             sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId,
-                    WorkflowJson.agentConfigHash(expanded));
+                    WorkflowJson.agentConfigHash(expanded), parentNodeId);
 
             return run(session, runId, expanded, ctx, context, sink, true, principal, parentRunId);
         } finally {
