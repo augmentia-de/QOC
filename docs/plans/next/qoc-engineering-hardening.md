@@ -8,7 +8,7 @@
 > acceptance criteria.
 >
 > **Implementation snapshot:** QP-01, QP-02, QP-03, QP-04 and QP-10 are
-> implemented; QP-05 and QP-08 are partially implemented; the remaining
+> implemented; QP-05, QP-08 and QP-09 are partially implemented; the remaining
 > work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
 >
 > **Non-goals:**
@@ -808,7 +808,7 @@ ein Sicherheitsnetz.**
 | QP-06 | **open** | – |
 | QP-07 | **open** | baut auf `active/hitl-implementation.md` auf; Deadline/Assignee/Kanal/durable `human_task` fehlen |
 | QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
-| QP-09 | **open** | `RetentionService` ist bereits extrahiert; `quarkus.Engine` bleibt die große God-Class |
+| QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
 | QP-11 | **open** | – |
 | QP-12 | **open** | – |
