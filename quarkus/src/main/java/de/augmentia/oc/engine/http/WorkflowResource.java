@@ -665,6 +665,12 @@ public class WorkflowResource {
             return Response.status(Response.Status.CONFLICT)
                     .entity(Map.of("error", "run is not paused")).build();
         }
+        String assignee = String.valueOf(hitlTask(loaded.get()).getOrDefault("assignee", "human"));
+        if (accessGuard != null && !de.augmentia.qoc.workflowrunner.runner.HitlAssignee.allowed(
+                assignee, accessGuard.currentUser(), accessGuard.currentRoles())) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "HITL task is assigned to another user")).build();
+        }
         String feedback = request.get("feedback") == null ? null : String.valueOf(request.get("feedback"));
         try {
             WorkflowExecution execution = executor().resume(runId, normalized, feedback);
