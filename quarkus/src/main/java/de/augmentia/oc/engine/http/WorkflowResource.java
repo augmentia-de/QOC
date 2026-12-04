@@ -225,6 +225,9 @@ public class WorkflowResource {
             return Response.status(Response.Status.FORBIDDEN)
                     .entity(Map.of("error", "workflow generation disabled (ENGINE_WORKFLOW_GENERATE_ENABLED)")).build();
         }
+        if (de.augmentia.qoc.workflowrunner.generate.GenerateConfig.viaWorkflow()) {
+            return generateViaWorkflow(prompt.trim());
+        }
         try {
             java.util.function.Function<String, String> llmCaller = p -> engine.generateText(p);
             de.augmentia.qoc.workflowrunner.generate.WorkflowGenerator generator =
@@ -239,6 +242,68 @@ public class WorkflowResource {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(Map.of("error", e.getMessage())).build();
         }
+    }
+
+    /**
+     * Runs {@code sub_workflow_authoring} through the regular workflow engine.
+     * The generated definition is written by the final persist node; the ID is
+     * chosen by the API so it does not depend on the engine result text.
+     */
+    private Response generateViaWorkflow(String prompt) {
+        WorkflowDefinition authoring = store.get("sub_workflow_authoring");
+        if (authoring == null) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .entity(Map.of("error", "sub_workflow_authoring is not available")).build();
+        }
+        var validation = GraphCompiler.validateForExecution(authoring, knownAgentIds());
+        if (!validation.valid()) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(Map.of("error", "sub_workflow_authoring is invalid: " + validation.errors())).build();
+        }
+
+        String workflowId = "wf-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("prompt", prompt);
+        input.put("workflow_id", workflowId);
+        input.put("persist", true);
+        String inputJson;
+        try {
+            inputJson = de.augmentia.qoc.workflowrunner.store.WorkflowJson.mapper()
+                    .writeValueAsString(input);
+        } catch (Exception e) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(Map.of("error", "cannot encode authoring input: " + e.getMessage())).build();
+        }
+
+        String principalUser = accessGuard == null ? null : accessGuard.currentUser();
+        WorkflowExecution execution;
+        try {
+            execution = principalUser == null || principalUser.isBlank()
+                    ? executor().executeRun(authoring, inputJson)
+                    : executor().executeRun(authoring, inputJson, principalUser);
+        } catch (RuntimeException e) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(Map.of("error", "workflow authoring failed: " + e.getMessage())).build();
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("runId", execution.runId());
+        body.put("sessionId", execution.sessionId());
+        body.put("finish", execution.finish());
+        body.put("failed", execution.failed());
+        body.put("paused", execution.paused());
+        if (execution.error() != null) body.put("error", execution.error());
+        if (execution.failed()) {
+            return Response.status(422).entity(body).build();
+        }
+        if (execution.paused()) {
+            return Response.status(Response.Status.ACCEPTED).entity(body).build();
+        }
+        WorkflowDefinition generated = store.get(workflowId);
+        if (generated == null) {
+            body.put("error", "authoring workflow did not persist a definition");
+            return Response.status(422).entity(body).build();
+        }
+        return Response.status(Response.Status.CREATED).entity(generated).build();
     }
 
     @GET

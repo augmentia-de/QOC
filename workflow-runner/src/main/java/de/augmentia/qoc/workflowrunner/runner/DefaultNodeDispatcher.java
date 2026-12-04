@@ -25,6 +25,9 @@ import de.augmentia.qoc.workflowrunner.factory.context.ProjectContextWriterNode;
 import de.augmentia.qoc.workflowrunner.factory.recovery.GateFailureTriage;
 import de.augmentia.qoc.workflowrunner.factory.recovery.RecoveryApplier;
 import de.augmentia.qoc.workflowrunner.factory.openrewrite.OpenRewriteExecutor;
+import de.augmentia.qoc.workflowrunner.generate.GenerateConfig;
+import de.augmentia.qoc.workflowrunner.generate.WorkflowPersistenceService;
+import de.augmentia.qoc.workflowrunner.generate.WorkflowPlanCompiler;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStorePort;
 
@@ -832,6 +835,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         // Edge-based loop: the counter is incremented on each iteration
         // and passed as state to all following nodes.
         int maxIter = Math.max(1, node.data().maxIterations());
+        Object maxOverride = ctx.getState("maxIterations:" + node.id());
+        if (maxOverride instanceof Number n) maxIter = Math.max(1, n.intValue());
         String counterKey = "loopCounter:" + node.id();
         int counter = 0;
         Object current = ctx.getState(counterKey);
@@ -1212,6 +1217,172 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return new NodeResult("done", null);
     }
 
+    // ==================== workflow authoring nodes ====================
+
+    NodeResult handleWorkflowPlanBuild(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                       WorkflowContext ctx, String input) {
+        String raw = input;
+        List<String> incoming = TopologicalSort.incomingSources(def, node.id());
+        if (incoming.size() == 1) {
+            Object pred = ctx.getNodeOutput(incoming.get(0));
+            if (pred != null) raw = asPlanText(pred);
+        }
+        if (raw == null || raw.isBlank()) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", "INVALID");
+            out.put("errors", List.of("planner reply is empty"));
+            out.put("warnings", List.of());
+            ctx.setNodeOutput(node.id(), out);
+            return new NodeResult("workflow plan invalid", out);
+        }
+
+        String workflowId = generatedWorkflowId(ctx);
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
+        String loopRef = str(opts.get("loopRef"), "");
+        if (!loopRef.isBlank()) {
+            int retries = GenerateConfig.maxRetries();
+            Object initial = ctx.getInitialInput();
+            if (initial instanceof Map<?, ?> map && map.get("max_retries") instanceof Number n) {
+                retries = Math.max(1, n.intValue());
+            }
+            ctx.setState("maxIterations:" + loopRef, retries);
+        }
+        WorkflowPlanCompiler.BuildResult result = new WorkflowPlanCompiler(WorkflowJson.mapper())
+                .compile(raw, workflowId, GenerateConfig.maxSteps());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", result.status().name());
+        if (result.workflow() != null) out.put("workflow", result.workflow());
+        out.put("errors", result.errors());
+        out.put("warnings", result.warnings());
+        ctx.setNodeOutput(node.id(), out);
+        return new NodeResult(result.valid() ? "workflow plan valid" : "workflow plan invalid", out);
+    }
+
+    NodeResult handleWorkflowPersist(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                     WorkflowContext ctx, String input) {
+        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
+        String workflowRef = str(opts.get("workflowRef"), "n_plan_build");
+        String warningsRef = str(opts.get("warningsRef"), "");
+
+        Map<String, Object> plan = asMap(scopedNodeOutput(ctx, workflowRef));
+        if (plan.isEmpty()) plan = asMap(input);
+        String status = str(plan.get("status"), "");
+        if (!"VALID".equalsIgnoreCase(status)) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", "SKIPPED");
+            out.put("reason", "plan is not valid");
+            out.put("warnings", extractWarnings(plan));
+            ctx.setNodeOutput(node.id(), out);
+            return new NodeResult("workflow not persisted", out);
+        }
+
+        Object workflowValue = plan.get("workflow");
+        WorkflowDefinition generated;
+        try {
+            generated = WorkflowJson.mapper().convertValue(workflowValue, WorkflowDefinition.class);
+        } catch (RuntimeException e) {
+            return NodeResult.failed("WORKFLOW_BUILD_MISSING",
+                    "cannot read generated workflow: " + e.getMessage());
+        }
+        if (generated == null) {
+            return NodeResult.failed("WORKFLOW_BUILD_MISSING", "generated workflow is missing");
+        }
+
+        String workflowId = generatedWorkflowId(ctx);
+        if (!workflowId.equals(generated.id())) {
+            generated = new WorkflowDefinition(workflowId, generated.name(), generated.version(),
+                    generated.status(), generated.nodes(), generated.edges(), generated.agents(),
+                    generated.ownerId(), generated.systemPrompt(), generated.inputSchema());
+        }
+
+        boolean persist = true;
+        Object initial = ctx.getInitialInput();
+        if (initial instanceof Map<?, ?> initialMap && initialMap.get("persist") instanceof Boolean b) {
+            persist = b;
+        }
+
+        List<String> warnings = new ArrayList<>(extractWarnings(plan));
+        if (!warningsRef.isBlank()) {
+            warnings.addAll(extractWarnings(scopedNodeOutput(ctx, warningsRef)));
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (!persist) {
+            out.put("status", "SKIPPED");
+            out.put("workflowId", workflowId);
+            out.put("workflow", generated);
+            out.put("warnings", warnings);
+            ctx.setNodeOutput(node.id(), out);
+            return new NodeResult("workflow not persisted", out);
+        }
+
+        try {
+            WorkflowDefinition saved = new WorkflowPersistenceService(store, agentStore).persist(generated);
+            out.put("status", "PERSISTED");
+            out.put("workflowId", saved.id());
+            out.put("workflow", saved);
+            out.put("warnings", warnings);
+            ctx.setNodeOutput(node.id(), out);
+            return new NodeResult("workflow persisted", out);
+        } catch (RuntimeException e) {
+            return NodeResult.failed("WORKFLOW_PERSIST_FAILED",
+                    "cannot persist workflow: " + e.getMessage());
+        }
+    }
+
+    private static String generatedWorkflowId(WorkflowContext ctx) {
+        Object existing = ctx.getState("generatedWorkflowId");
+        if (existing != null && !existing.toString().isBlank()) return existing.toString();
+        String id = "";
+        Object initial = ctx.getInitialInput();
+        if (initial instanceof Map<?, ?> map) {
+            Object configured = map.get("workflow_id");
+            if (configured != null) id = configured.toString().trim();
+        }
+        if (id.isBlank()) id = "wf-" + UUID.randomUUID().toString().substring(0, 8);
+        ctx.setState("generatedWorkflowId", id);
+        return id;
+    }
+
+    private static String asPlanText(Object value) {
+        if (value == null) return "";
+        if (value instanceof Map<?, ?> || value instanceof java.util.Collection<?>) {
+            try {
+                return WorkflowJson.mapper().writeValueAsString(value);
+            } catch (Exception e) {
+                return String.valueOf(value);
+            }
+        }
+        return String.valueOf(value);
+    }
+
+    private static Map<String, Object> asMap(Object value) {
+        if (value instanceof Map<?, ?> map) return mapOpt(map);
+        if (value instanceof String text && text.strip().startsWith("{")) {
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> parsed = WorkflowJson.mapper().readValue(text, Map.class);
+                return parsed == null ? Map.of() : parsed;
+            } catch (Exception ignored) {
+                return Map.of();
+            }
+        }
+        return Map.of();
+    }
+
+    private static List<String> extractWarnings(Object value) {
+        if (value instanceof String text && text.strip().startsWith("{")) {
+            return extractWarnings(asMap(text));
+        }
+        Object warnings = value;
+        if (value instanceof Map<?, ?> map) warnings = map.get("warnings");
+        if (!(warnings instanceof java.util.Collection<?> collection)) return List.of();
+        List<String> result = new ArrayList<>();
+        for (Object item : collection) {
+            if (item != null && !item.toString().isBlank()) result.add(item.toString());
+        }
+        return result;
+    }
 
     // ==================== deterministic factory nodes ====================
 

@@ -44,7 +44,8 @@ public class GraphCompiler {
             "increment_dispatcher", "node_increment_dispatcher",
             "plan_validator", "node_plan_validator",
             "change_surface_validator", "node_change_surface_validator",
-            "recovery_applier", "node_recovery_applier");
+            "recovery_applier", "node_recovery_applier",
+            "node_workflow_plan_build", "node_workflow_persist");
 
     /**
      * Registry supplied by the host. {@code null} means "not configured" and

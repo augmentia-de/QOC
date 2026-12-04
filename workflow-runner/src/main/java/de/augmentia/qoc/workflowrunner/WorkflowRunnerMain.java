@@ -12,6 +12,7 @@ import de.augmentia.oc.engine.core.wiring.StorageKind;
 import de.augmentia.oc.engine.core.wiring.Stores;
 import de.augmentia.oc.engine.runtime.QocEngine;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.runner.WorkflowExecution;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
 import de.augmentia.qoc.workflowrunner.store.CheckpointStore;
 import de.augmentia.qoc.workflowrunner.store.AgentStore;
@@ -227,6 +228,38 @@ public final class WorkflowRunnerMain {
             if (prompt == null || prompt.isBlank()) {
                 sendJson(ex, 400, Map.of("error", "prompt is required"));
                 return;
+            }
+            if (GenerateConfig.viaWorkflow()) {
+                WorkflowDefinition authoring = store.get("sub_workflow_authoring");
+                if (authoring != null) {
+                    try {
+                        String workflowId = "wf-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+                        String inputJson = WorkflowJson.mapper().writeValueAsString(Map.of(
+                                "prompt", prompt,
+                                "workflow_id", workflowId,
+                                "persist", true));
+                        WorkflowExecution execution = new WorkflowExecutor(engine, store)
+                                .executeRun(authoring, inputJson);
+                        if (execution.failed()) {
+                            sendJson(ex, 422, Map.of("error", execution.error() == null
+                                    ? "workflow authoring failed" : execution.error(),
+                                    "runId", execution.runId()));
+                            return;
+                        }
+                        WorkflowDefinition generated = store.get(workflowId);
+                        if (generated == null) {
+                            sendJson(ex, 422, Map.of("error",
+                                    "authoring workflow did not persist a definition",
+                                    "runId", execution.runId()));
+                            return;
+                        }
+                        sendJson(ex, 201, generated);
+                        return;
+                    } catch (Exception e) {
+                        sendJson(ex, 500, Map.of("error", "workflow authoring failed: " + e.getMessage()));
+                        return;
+                    }
+                }
             }
             try {
                 WorkflowGenerator generator = new WorkflowGenerator(

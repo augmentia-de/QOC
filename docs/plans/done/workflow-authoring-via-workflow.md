@@ -1,11 +1,30 @@
 # Plan: Workflow-Authoring als QOC-Workflow
 
-**Status:** Proposed (2026-12-04)
+**Status:** Implemented (2026-12-04) — `WorkflowPlanCompiler`,
+`WorkflowPersistenceService`, `node_workflow_plan_build` /
+`node_workflow_persist`, `sub_workflow_authoring`, `GenerateConfig`-Flag,
+Tests; vollständiges `mvn test` grün.
 **Basis:** `docs/plans/done/workflow-generate.md` (MVP), aktueller `WorkflowGenerator`
 **Ziel:** Den bestehenden `WorkflowGenerator` als regulären QOC-Workflow
 (`sub_workflow_authoring`) ausführbar machen — mit deterministischer
 Validierung, Repair-Loop, Persistenz erst nach erfolgreicher Prüfung und
 optionaler HITL-Freigabe.
+
+## Implementierungsnotizen (2026-12-04)
+
+- Die Authoring-Nodes sind **Built-ins** im `DefaultNodeDispatcher`, weil sie
+  Zugriff auf `WorkflowDefinitionStore` und `AgentStorePort` benötigen. Ein
+  separater ServiceLoader-Contributor hätte diese Abhängigkeiten nicht.
+- Die Architect-/Reviewer-Agenten liegen **inline** in
+  `sub_workflow_authoring.json`. Dadurch ist der Workflow auch im
+  Standalone-Runner ohne externen AgentStore lauffähig.
+- Der neue API-Pfad ist über
+  `ENGINE_WORKFLOW_GENERATE_VIA_WORKFLOW` opt-in; der Legacy-Pfad bleibt
+  Default.
+- `wf_all_tools.json` und `node_registry.yaml` enthalten die neuen Nodes, damit
+  UI und All-Nodes-Coverage vollständig bleiben.
+- `max_retries` wird über den State-Key `maxIterations:n_retry` an den
+  Loop-Node übergeben; `GenerateConfig.maxRetries()` liefert den Default.
 
 ---
 

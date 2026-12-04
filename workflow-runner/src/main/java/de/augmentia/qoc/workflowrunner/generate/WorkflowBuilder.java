@@ -18,6 +18,10 @@ public final class WorkflowBuilder {
     private WorkflowBuilder() {}
 
     public static WorkflowDefinition build(WorkflowPlanParser.WorkbookResult result) {
+        return build(result, null);
+    }
+
+    public static WorkflowDefinition build(WorkflowPlanParser.WorkbookResult result, String workflowId) {
         if (result == null || result.steps() == null || result.steps().isEmpty()) {
             throw new IllegalArgumentException("WorkbookResult must contain at least one step");
         }
@@ -110,7 +114,9 @@ public final class WorkflowBuilder {
 
         String name = result.workflowName() != null && !result.workflowName().isBlank()
                 ? result.workflowName() : "generated-workflow";
-        String id = "wf-" + System.currentTimeMillis();
+        String id = workflowId == null || workflowId.isBlank()
+                ? "wf-" + System.currentTimeMillis()
+                : workflowId.trim();
 
         return new WorkflowDefinition(id, name, "1.0.0", "draft",
                 nodes, edges, new ArrayList<>(agentsByRole.values()), "", "");

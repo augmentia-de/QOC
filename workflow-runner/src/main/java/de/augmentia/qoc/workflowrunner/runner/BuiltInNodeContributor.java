@@ -28,7 +28,8 @@ public final class BuiltInNodeContributor implements NodeContributor {
         return Set.of(
                 "agent", "agent_followup", "context_agent_executor", "decision", "start", "hitl",
                 "subworkflow", "fork", "join", "loop", "compact", "guard", "inject",
-                "classify", "mcp_call", "rest_call", "end"
+                "classify", "mcp_call", "rest_call", "end",
+                "node_workflow_plan_build", "node_workflow_persist"
         );
     }
 
@@ -54,6 +55,8 @@ public final class BuiltInNodeContributor implements NodeContributor {
         d.registerHandler("classify", d::handleClassify);
         d.registerHandler("mcp_call", d::handleMcpCall);
         d.registerHandler("rest_call", d::handleRestCall);
+        d.registerHandler("node_workflow_plan_build", d::handleWorkflowPlanBuild);
+        d.registerHandler("node_workflow_persist", d::handleWorkflowPersist);
         d.registerHandler("end", d::handleEnd);
     }
 }
