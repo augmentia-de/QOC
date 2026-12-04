@@ -556,11 +556,14 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         if (engine == null || cacheKey == null || cacheKey.isBlank()) return;
         try {
             if (engine.humanTasks().findOpen(cacheKey, node.id()).isPresent()) return;
-            engine.humanTasks().upsert(new de.augmentia.oc.engine.core.model.HumanTask(
-                    approvalId, cacheKey, cacheKey, def.id(), node.id(), title, assignee,
-                    de.augmentia.oc.engine.core.model.HumanTask.Status.OPEN,
-                    engine.clock().now(), deadline == null ? java.time.Instant.EPOCH : deadline,
-                    "", "", "api", java.time.Instant.EPOCH));
+            de.augmentia.oc.engine.core.model.HumanTask task =
+                    new de.augmentia.oc.engine.core.model.HumanTask(
+                            approvalId, cacheKey, cacheKey, def.id(), node.id(), title, assignee,
+                            de.augmentia.oc.engine.core.model.HumanTask.Status.OPEN,
+                            engine.clock().now(), deadline == null ? java.time.Instant.EPOCH : deadline,
+                            "", "", "api", java.time.Instant.EPOCH);
+            engine.humanTasks().upsert(task);
+            engine.hitlChannels().taskOpened(task);
         } catch (RuntimeException ignored) {
             // The journal remains authoritative; the read model must not block the pause.
         }
@@ -569,7 +572,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private void decideHumanTask(String approvalId, String decision, String feedback) {
         if (engine == null || approvalId == null || approvalId.isBlank()) return;
         try {
-            engine.humanTasks().decide(approvalId, decision, feedback, engine.clock().now());
+            if (engine.humanTasks().decide(approvalId, decision, feedback, engine.clock().now())) {
+                engine.humanTasks().find(approvalId).ifPresent(
+                        task -> engine.hitlChannels().taskDecided(task));
+            }
         } catch (RuntimeException ignored) {
         }
     }
@@ -577,7 +583,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private void expireHumanTask(String approvalId) {
         if (engine == null || approvalId == null || approvalId.isBlank()) return;
         try {
-            engine.humanTasks().expire(approvalId, engine.clock().now());
+            if (engine.humanTasks().expire(approvalId, engine.clock().now())) {
+                engine.humanTasks().find(approvalId).ifPresent(
+                        task -> engine.hitlChannels().taskExpired(task));
+            }
         } catch (RuntimeException ignored) {
         }
     }

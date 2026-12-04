@@ -146,6 +146,8 @@ public static record EngineConfig(
             new de.augmentia.oc.engine.core.noop.InMemoryMetrics();
     private volatile de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTasks =
             de.augmentia.oc.engine.core.noop.NoOpHumanTasks.INSTANCE;
+    private volatile de.augmentia.oc.engine.runtime.hitl.HitlChannels hitlChannels =
+            de.augmentia.oc.engine.runtime.hitl.HitlChannels.empty();
     private final EventPublisher eventPublisher;
     private final AgentResolver agentResolver;
     private final TracerProvider tracerProvider;
@@ -733,6 +735,14 @@ public static record EngineConfig(
 
     public void setHumanTasks(de.augmentia.oc.engine.core.port.store.HumanTaskStore store) {
         if (store != null) this.humanTasks = store;
+    }
+
+    public de.augmentia.oc.engine.runtime.hitl.HitlChannels hitlChannels() {
+        return hitlChannels;
+    }
+
+    public void setHitlChannels(de.augmentia.oc.engine.runtime.hitl.HitlChannels channels) {
+        if (channels != null) this.hitlChannels = channels;
     }
     public de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider() { return provider; }
     public de.augmentia.oc.engine.runtime.compaction.CompactionService compactionService() { return compactionService; }

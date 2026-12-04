@@ -1171,6 +1171,8 @@ commandLoader = new CommandLoader(workspacePath,
         qocEngine.setContextBuilder(contextBuilder);
         qocEngine.setMetrics(metrics);
         qocEngine.setHumanTasks(humanTaskStore());
+        qocEngine.setHitlChannels(new de.augmentia.oc.engine.runtime.hitl.HitlChannels(
+                java.util.List.of(new de.augmentia.oc.engine.runtime.hitl.LoggingHitlChannel())));
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
             de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
