@@ -610,6 +610,7 @@ public String generateText(String prompt) {
     private Path workspacePath;
     private Path workspaceBase;
     private WorkspaceFileService workspaceFileService;
+    private AgentCatalogueService agentCatalogueService;
 
     private CredentialStore credentialStore;
     private InstructionStore instructions;
@@ -3045,40 +3046,11 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     public void createAgent(String name, String content) {
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("agent name must not be blank");
-        if (content == null) content = "";
-        String safe = name.trim().replaceAll("[^A-Za-z0-9_-]", "_");
-        if (safe.isBlank()) throw new IllegalArgumentException("invalid agent name");
-        try {
-            java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("user.home", "."),
-                    ".config", "opencode", "agents");
-            java.nio.file.Files.createDirectories(dir);
-            java.nio.file.Path file = dir.resolve(safe + ".md");
-            java.nio.file.Files.writeString(file, content, java.nio.charset.StandardCharsets.UTF_8,
-                    java.nio.file.StandardOpenOption.CREATE,
-                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
-            reloadConfig();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("cannot create agent: " + name, e);
-        }
+        agentCatalogueService().createAgent(name, content);
     }
 
     public void deleteAgent(String name) {
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("agent name must not be blank");
-        String safe = name.trim().replaceAll("[^A-Za-z0-9_-]", "_");
-        if (safe.isBlank()) throw new IllegalArgumentException("invalid agent name");
-        if (safe.equalsIgnoreCase("build") || safe.equalsIgnoreCase("plan")) {
-            throw new IllegalArgumentException("cannot delete baseline agent: " + safe);
-        }
-        try {
-            java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("user.home", "."),
-                    ".config", "opencode", "agents");
-            java.nio.file.Path file = dir.resolve(safe + ".md");
-            java.nio.file.Files.deleteIfExists(file);
-            reloadConfig();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("cannot delete agent: " + name, e);
-        }
+        agentCatalogueService().deleteAgent(name);
     }
 
     /**
@@ -3091,52 +3063,12 @@ commandLoader = new CommandLoader(workspacePath,
      *         be fetched
      */
     public java.util.Map<String, Object> fetchAgentConfig(String name, String callerToken) {
-        if (name == null || name.isBlank()) return null;
-        String sourceUrl = config.agentSourceUrl();
-        if (sourceUrl == null || sourceUrl.isBlank()) return null;
-        String baseUrl = sourceUrl.endsWith("/") ? sourceUrl.substring(0, sourceUrl.length() - 1) : sourceUrl;
-        try {
-            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
-                    .connectTimeout(java.time.Duration.ofSeconds(10))
-                    .build();
-            java.net.http.HttpRequest.Builder req = java.net.http.HttpRequest.newBuilder()
-                    .uri(java.net.URI.create(baseUrl + "/api/agent/"
-                            + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8)))
-                    .timeout(java.time.Duration.ofSeconds(30))
-                    .GET();
-            String token = callerToken != null && !callerToken.isBlank()
-                    ? callerToken : config.agentSourceToken();
-            if (token != null && !token.isBlank()) {
-                req.header("Authorization", "Bearer " + token);
-            }
-            java.net.http.HttpResponse<String> response = client.send(req.build(),
-                    java.net.http.HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                LOG.warnf("agent fetch: server returned %d for %s", response.statusCode(), name);
-                return null;
-            }
-            de.augmentia.oc.engine.core.json.JsonValue parsed =
-                    de.augmentia.oc.engine.core.json.Json.parse(response.body()).valueOrNull();
-            if (!(parsed instanceof de.augmentia.oc.engine.core.json.JsonValue.Obj obj)) return null;
-            de.augmentia.oc.engine.core.json.JsonValue configVal = obj.values().get("config");
-            if (!(configVal instanceof de.augmentia.oc.engine.core.json.JsonValue.Obj configObj)) return null;
-            Object javaConfig = de.augmentia.oc.engine.core.json.JsonValues.toJava(configObj);
-            if (!(javaConfig instanceof java.util.Map<?, ?> map)) return null;
-            java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
-            map.forEach((k, v) -> result.put(String.valueOf(k), v));
-            return result;
-        } catch (Exception e) {
-            LOG.warnf("agent fetch failed for %s: %s", name, e.getMessage());
-            return null;
-        }
+        return agentCatalogueService().fetchAgentConfig(name, callerToken);
     }
 
     /** Returns the full agent definition in {@code settings.json} shape. */
     public de.augmentia.oc.engine.core.json.JsonValue.Obj agentConfig(String name) {
-        if (name == null || name.isBlank()) return null;
-        EngineConfig.AgentConfig cfg = agentCatalogue.config(name);
-        if (cfg == null) return null;
-        return EngineConfig.agentToJson(cfg, agentCatalogue.agentSkills(name));
+        return agentCatalogueService().agentConfig(name);
     }
 
     /**
@@ -3144,30 +3076,23 @@ commandLoader = new CommandLoader(workspacePath,
      * caller must call {@link #removeTransientAgent(String)} afterwards.
      */
     public void defineTransientAgent(String name, java.util.Map<String, Object> config) {
-        de.augmentia.oc.engine.core.json.JsonValue value =
-                de.augmentia.oc.engine.core.json.JsonValues.fromJava(config);
-        if (!(value instanceof de.augmentia.oc.engine.core.json.JsonValue.Obj obj)) {
-            throw new IllegalArgumentException("invalid agent config");
-        }
-        EngineConfig.AgentConfig cfg = EngineConfig.agentFromJson(obj);
-        EngineConfig.AgentSkillsConfig skills = EngineConfig.agentSkillsFromJson(obj);
-        defineTransientAgent(name, cfg, skills);
+        agentCatalogueService().defineTransientAgent(name, config);
     }
 
     /** Materialises an in-memory agent for one MCP call (no filesystem access). */
     public void defineTransientAgent(String name, EngineConfig.AgentConfig cfg,
                                      EngineConfig.AgentSkillsConfig skills) {
-        agentCatalogue.define(name, cfg, skills);
+        agentCatalogueService().defineTransientAgent(name, cfg, skills);
     }
 
     /** Removes an agent that was materialised for a single MCP call. */
     public void removeTransientAgent(String name) {
-        agentCatalogue.remove(name);
+        agentCatalogueService().removeTransientAgent(name);
     }
 
     /** Returns true when the agent is already part of the local catalogue. */
     public boolean hasAgent(String name) {
-        return name != null && !name.isBlank() && agentCatalogue.config(name) != null;
+        return agentCatalogueService().hasAgent(name);
     }
 
     /**
@@ -3217,7 +3142,7 @@ commandLoader = new CommandLoader(workspacePath,
 
 
     public List<AgentCatalogue.AgentDto> agents() {
-        return agentCatalogue.list();
+        return agentCatalogueService().agents();
     }
 
     /**
@@ -3226,56 +3151,19 @@ commandLoader = new CommandLoader(workspacePath,
      * handling remains in charge.
      */
     public boolean agentAllowed(String agentSelector, List<String> principalRoles) {
-        if (agentSelector == null || agentSelector.isBlank()) return true;
-        AgentCatalogue.AgentDto found = agentCatalogue.list().stream()
-                .filter(agent -> agent.name().equalsIgnoreCase(agentSelector)
-                        || agent.id().equalsIgnoreCase(agentSelector))
-                .findFirst()
-                .orElse(null);
-        return found == null || agentCatalogue.isAllowed(found.name(), principalRoles);
+        return agentCatalogueService().agentAllowed(agentSelector, principalRoles);
     }
 
     public String agentContent(String name) {
-        if (name == null || name.isBlank()) return null;
-        String safe = name.trim().replaceAll("[^A-Za-z0-9_-]", "_");
-        if (safe.isBlank()) return null;
-        try {
-            java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("user.home", "."),
-                    ".config", "opencode", "agents");
-            java.nio.file.Path file = dir.resolve(safe + ".md");
-            if (!java.nio.file.Files.isRegularFile(file)) return null;
-            return java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException e) {
-            return null;
-        }
+        return agentCatalogueService().agentContent(name);
     }
 
     public String agentHash(String name) {
-        String content = agentContent(name);
-        if (content == null) return null;
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : digest) sb.append(String.format("%02x", b));
-            return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            return null;
-        }
+        return agentCatalogueService().agentHash(name);
     }
 
     public String agentUpdatedAt(String name) {
-        String safe = name == null ? null : name.trim().replaceAll("[^A-Za-z0-9_-]", "_");
-        if (safe == null || safe.isBlank()) return null;
-        try {
-            java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("user.home", "."),
-                    ".config", "opencode", "agents");
-            java.nio.file.Path file = dir.resolve(safe + ".md");
-            if (!java.nio.file.Files.isRegularFile(file)) return null;
-            return java.time.Instant.ofEpochMilli(java.nio.file.Files.getLastModifiedTime(file).toMillis()).toString();
-        } catch (java.io.IOException e) {
-            return null;
-        }
+        return agentCatalogueService().agentUpdatedAt(name);
     }
 
     /** Listed skills (description set, autoinvoke enabled), sorted by ID. */
@@ -3296,7 +3184,7 @@ commandLoader = new CommandLoader(workspacePath,
     public record SkillDto(String id, String name, String description, boolean listed) {}
 
     public String agentName(AgentId id) {
-        return agentCatalogue.nameOf(id);
+        return agentCatalogueService().agentName(id);
     }
 
     public List<String> mcpServerNames() {
@@ -3450,6 +3338,13 @@ commandLoader = new CommandLoader(workspacePath,
 
     public byte[] zipDirectory(String path) {
         return workspaceFileService.zipDirectory(path);
+    }
+
+    private AgentCatalogueService agentCatalogueService() {
+        if (agentCatalogueService == null) {
+            agentCatalogueService = new AgentCatalogueService(config, agentCatalogue, this::reloadConfig);
+        }
+        return agentCatalogueService;
     }
 
     private de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTaskStore() {
