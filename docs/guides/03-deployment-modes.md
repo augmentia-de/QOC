@@ -1,7 +1,7 @@
-# QOC Deployment Modes: Server, Serverless, Worker
+# 03 — QOC Deployment Modes: Server, Serverless, Registry, Worker
 
-Status: Design/decision document
-Date: 2026-11-04
+> **Status:** Server and registry implemented; serverless partial; worker design.
+> **Date:** 2026-11-04; current-state checked 2026-12-04.
 
 This document explains the three operating modes of QOC, their responsibilities,
 their agent-config sources, tool policies, workspace semantics, and identity
@@ -25,6 +25,8 @@ propagation. It distinguishes between the **implemented current state** and the
 | Session cleanup | no | yes (ephemeral) | no |
 | Identity | User/Admin | caller token (delegated) | service or delegated user |
 | Main benefit | orchestration, authoring, interactive work | parallel, independent subtasks | multiple workers on a shared workspace |
+
+> **Registry mode** is a server-mode variant: `ENGINE_MODE=server`, `ENGINE_ROLE=registry`. It keeps the agent catalogue and authoring API but rejects execution. See §11 and [06 — Agent Registry](06-agent-registry.md).
 
 ---
 
@@ -73,7 +75,7 @@ available via `AgentCatalogue.config(name)` and `GET /api/agent/{name}`.
 
 ### Tools
 
-The full tool catalog is registered:
+The full tool catalog is registered, subject to addon gates (`engine.addon.*`), build profile and agent filters:
 
 - Workspace: `read`, `write`, `edit`, `patch`, `glob`, `grep`, `shell`
 - Worktrees: `git_worktree_create`, `git_worktree_list`, `git_worktree_remove`
@@ -399,7 +401,7 @@ Not implemented. Requires:
 6. **`Engine.isOwner`:** checks only the directory prefix.
 7. **`McpServerResource`:** user = Principal ID; raw token is forwarded to
    the agent fetch.
-8. **`ToolContext`:** contains **no** principal.
+8. **`ToolContext`:** carries a `Principal` (since 2026-11); async tools must still verify that the request-scoped principal does not get lost.
 9. **A2A:** Basic or trusted-proxy header.
 
 ### Known gaps
@@ -410,7 +412,7 @@ Not implemented. Requires:
   name.
 - Roles are barely enforced (only `admin`); no `agent:read`/
   `skill:read`/`mcp:run` scopes.
-- No principal in `ToolContext`; async tools can lose the request scope.
+- `ToolContext` now carries a principal, but async tools can still lose the request scope; per-user MCP credentials remain open.
 - MCP servers receive no per-user token; global credentials.
 - Raw token is only forwarded for the agent fetch.
 
@@ -422,7 +424,7 @@ Not implemented. Requires:
 - Scopes: `qoc-admin`, `qoc-editor` (`agent:write`), `qoc-user`
   (`agent:read`, `mcp:run`, own sessions), `qoc-worker` (`agent:read`,
   `mcp:run`)
-- Principal in `ToolContext` / `ExecutionIdentity`
+- Principal in `ToolContext` / `ExecutionIdentity`; verify end-to-end propagation through async tools and MCP/A2A
 - Token exchange (RFC 8693) for outgoing calls (`aud=mcp-server`,
   `aud=qoc-engine`), `act` claim for delegation
 - Per-user credentials encrypted, no global MCP token
@@ -463,7 +465,7 @@ Not implemented. Requires:
 4. Enforce authoring via authz + read-only mounts
 5. Enforce scopes `agent:read`/`agent:write`/`mcp:run`
 6. `SessionInfo.owner` + DB migration
-7. Propagate principal into `ToolContext`
+7. Verify principal propagation through async tools and MCP/A2A
 
 ### Tests
 
@@ -493,7 +495,7 @@ Not implemented. Requires:
 
 The design for delegation to local, serverless, and server workers via the
 `subagent` tool – including worker pool, routing, MCP proxy variants, and
-cloud topologies – is in `guides/Subagent-Delegation.md`.
+cloud topologies – is in `guides/09-subagent-delegation-and-worker-pools.md`.
 
 ## 11. Registry role (optional)
 
@@ -510,4 +512,4 @@ ENGINE_AGENT_AUTHORING_ENABLED=true
 - Serverless and VM workers use `ENGINE_AGENT_SOURCE_URL` against the
   registry.
 
-Details: `guides/Agent-Registry.md`.
+Details: `guides/06-agent-registry.md`.

@@ -7,6 +7,8 @@
 >
 > **Validity:** values without a `${...}`-default are mandatory.
 > Environment variables override properties (Quarkus standard).
+>
+> **Small presets:** for copy-paste profiles by use case (chat, factory, secure, inmemory, serverless, registry, CI), see [`profiles/README.md`](profiles/README.md). The profiles are overlays and intentionally shorter than this reference.
 
 ---
 
@@ -73,6 +75,8 @@ engine.workflow.max-resume-attempts=10
 ---
 
 ## 1. Profile: DEV (allow-all, DB)
+
+> **Short preset:** [`profiles/factory`](profiles/factory/) for a full local factory, or [`profiles/chat`](profiles/chat/) for chat only.
 
 **Goal:** local development, fast iteration, full persistence,
 minimal friction (no login, everything allowed).
@@ -171,6 +175,8 @@ ENGINE_AUDIT_RETENTION_DAYS=1
 ---
 
 ## 2. Profile: SECURE (least-privilege, In-Memory, Serverless)
+
+> **Note:** This older combined profile is kept as a reference. The current presets split it into `profiles/secure` (PostgreSQL + OIDC) and `profiles/inmemory` (ephemeral demo). See [`profiles/README.md`](profiles/README.md).
 
 **Goal:** hardened, ephemeral, resource-light operation (no DB,
 no restart recovery, minimal attack surface, isolated shell).

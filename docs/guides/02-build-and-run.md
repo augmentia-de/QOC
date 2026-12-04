@@ -1,6 +1,6 @@
-# Build and Run Configuration
+# 02 — Build and Run Configuration
 
-Status: verified 2026-11-23 (JVM full suite + native `core`/`standard`/`full` smoke builds).
+Status: verified 2026-11-23 (JVM full suite + native `core`/`standard`/`full` smoke builds); configuration rows checked 2026-12-04.
 Scope: how to build QOC, how to run it as JVM or native image, and how the
 storage modes, addon profiles and runtime properties interact.
 
@@ -233,8 +233,10 @@ binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 | `engine.agents.baseline-dir` | `ENGINE_AGENTS_BASELINE_DIR` | empty | Optional directory with `build.json` / `plan.json` overrides |
 | `engine.agents.build.path` | `ENGINE_AGENTS_BUILD_PATH` | empty | Explicit `build.json` path (highest precedence) |
 | `engine.agents.plan.path` | `ENGINE_AGENTS_PLAN_PATH` | empty | Explicit `plan.json` path (highest precedence) |
-| `engine.provider.url` | `ENGINE_PROVIDER_URL` / `OPENAI_BASE_URL` | OpenAI endpoint | OpenAI-compatible provider |
-| `engine.provider.api-key` | `OPENAI_API_KEY` / `ENGINE_PROVIDER_API_KEY` | `demo-key` | API key |
+| `engine.provider.type` | `ENGINE_PROVIDER_TYPE` | `http` | `http` (custom JDK adapter) or `langchain4j` |
+| `engine.provider.scripted` | `ENGINE_PROVIDER_SCRIPTED` | `true` in `application.properties`; `false` in `start.sh` | Use the scripted demo provider |
+| `engine.provider.url` | `ENGINE_PROVIDER_URL` / `OPENAI_BASE_URL` | OpenAI endpoint | OpenAI-compatible provider; `start.sh` appends `/chat/completions` when only `OPENAI_BASE_URL` is set |
+| `engine.provider.api-key` | `OPENAI_API_KEY` / `ENGINE_PROVIDER_API_KEY` (via `start.sh`) | `demo-key` | API key |
 | `engine.model.id` | `ENGINE_MODEL_ID` / `OPENAI_MODEL` | `gpt-4o-mini` | Model ID |
 | `engine.permission.default` | `ENGINE_PERMISSION_DEFAULT` | `least-privilege` | `least-privilege` or `allow-all` |
 | `engine.auth.password` | `OPENCODE_SERVER_PASSWORD` | empty | HTTP Basic auth (empty = off) |
@@ -245,11 +247,12 @@ binary (`DEV_NATIVE_REBUILD=auto`), or always with `DEV_NATIVE_REBUILD=always`.
 | `engine.workflow.storage` | `ENGINE_WORKFLOW_STORAGE` | `auto` | Workflow/agent store kind |
 | `engine.factory.data-dir` | `ENGINE_FACTORY_DATA_DIR` | `./qoc-config` | Single external root: agents, workflows, registries, policies, schemas, guardrails, permissions, templates |
 | `engine.data-dir` | `ENGINE_DATA_DIR` | `./qoc-config` | Writable data root for independent apps (workflow/agent stores, journal); falls back to `engine.factory.data-dir` |
-| `engine.workflow.storage-dir` | `ENGINE_WORKFLOW_STORAGE_DIR` | `./qoc-config` | Override for the workflow/agent file store directory (separate from read-only config) |
+| `engine.workflow.storage-dir` | `ENGINE_WORKFLOW_STORAGE_DIR` | `./qoc-config` | Override for the workflow file store directory (separate from read-only config) |
 | `engine.agent.storage-dir` | `ENGINE_AGENT_STORAGE_DIR` | `./qoc-config` | Override for the agent file store directory |
 | `engine.ui.dir` | `ENGINE_UI_DIR` | empty | External UI directory served under `/app/` (SPA fallback); empty = bundled UI only |
+| `engine.skills.enabled` | `ENGINE_SKILLS_ENABLED` | `false` | Runtime skill discovery; the build-time addon is separate (`engine.addon.skills.enabled`) |
 | `engine.llm-log.enabled` | `ENGINE_LLM_LOG_ENABLED` | `true` | Write LLM request/response traces |
-| `engine.llm-log.path` | `ENGINE_LLM_LOG_PATH` | `${LOG_DIR:-./log}/llm.log` | Trace file |
+| `engine.llm-log.path` | `ENGINE_LLM_LOG_PATH` | `${LOG_DIR:../log}/llm.log` | Trace file |
 
 ### 6.2 Storage modes (`engine.storage`)
 
@@ -339,7 +342,7 @@ only the bundled QOC UI is available.
 are exposed via `GET /api/node-types` with `inputSchema`, `outputSchema` and
 `ui.fields`, so an app UI can render configuration forms generically.
 
-### 6.3 Addon and tool gates
+### 6.4 Addon and tool gates
 
 | Feature | Property (env) | Default | Notes |
 |---|---|---|---|
@@ -349,7 +352,7 @@ are exposed via `GET /api/node-types` with `inputSchema`, `outputSchema` and
 | Email tools | `engine.email.enabled` (`ENGINE_EMAIL_ENABLED`) | on | Requires IMAP/SMTP host; build-time gate |
 | Skills | `engine.addon.skills.enabled` (`ENGINE_ADDON_SKILLS_ENABLED`) | on | `enableIfMissing=true` |
 | Agent authoring | `engine.addon.agent-authoring.enabled` (`ENGINE_ADDON_AGENT_AUTHORING_ENABLED`) | on | `enableIfMissing=true` |
-| Question tool | `engine.addon.question.enabled` (`ENGINE_ADDON_QUESTION_ENABLED`) | off | Set to `true` to expose `question` |
+| Question tool | `engine.addon.question.enabled` (`ENGINE_ADDON_QUESTION_ENABLED`) | off | Set to `true` to expose `question`; `engine.question.timeout-seconds` defaults to `259200` (3 days) |
 | MCP tools | `engine.addon.mcp.enabled` (`ENGINE_ADDON_MCP_ENABLED`) | off | Set to `true` to expose MCP tooling |
 | Session tools | `engine.addon.sessions.enabled` (`ENGINE_ADDON_SESSIONS_ENABLED`) | off | Set to `true` to expose session tooling |
 
@@ -357,7 +360,7 @@ The `engine.addon.*` and `engine.memory/email.enabled` properties are
 `@IfBuildProperty` gates. In a packaged JVM/native image they must be set
 **before the build** (in dev mode: before startup).
 
-### 6.4 Extension ports
+### 6.5 Extension ports
 
 | Port | Property | Default | Behaviour |
 |---|---|---|---|
@@ -370,7 +373,7 @@ If an addon is absent from the build (e.g. `native-core`), the related port
 falls back to a no-op instead of failing. This is intentional: storage modes
 and addon profiles are orthogonal.
 
-### 6.5 Agent definition load hierarchy
+### 6.6 Agent definition load hierarchy
 
 Agents are assembled from several sources. Later sources override earlier
 sources by **agent name**; the baseline agents `build` and `plan` are always
@@ -408,7 +411,7 @@ Notes:
 - Native images include the defaults via
   `quarkus.native.resources.includes=agents/**`.
 
-### 6.6 Security and authentication
+### 6.7 Security and authentication
 
 | Feature | Property / env |
 |---|---|
@@ -448,8 +451,7 @@ addon jar is not on the classpath.
 ENGINE_STORAGE=memory \
 ENGINE_RECOVERY_ENABLED=false \
 ENGINE_PERMISSION_DEFAULT=allow-all \
-ENGINE_PROVIDER_SCRIPTED=false \
-OPENAI_API_KEY=demo-key \
+ENGINE_PROVIDER_SCRIPTED=true \
 mvn -pl quarkus quarkus:dev
 ```
 
@@ -515,6 +517,51 @@ ENGINE_MEMORY_ENABLED=true \
 ENGINE_WORKTREE_ENABLED=true \
 ./quarkus/target/quarkus-1.0.0-SNAPSHOT-runner
 ```
+
+---
+
+### 8.6 Host run with `start-host.sh`
+
+`start-host.sh` mirrors the native dev container but runs Quarkus in dev mode on the host. It reads `deploy/.env` (and optional `ENV_FILE`), uses PostgreSQL by default, and serves the UI on port `8090`.
+
+```bash
+./start-host.sh up
+# UI: http://localhost:8090/
+#     http://localhost:8090/workflow/
+./start-host.sh logs
+./start-host.sh down
+```
+
+The script uses `${VAR:-default}` for these values, so anything set in `deploy/.env`, `ENV_FILE` or the shell wins. Defaults are:
+
+- `ENGINE_STORAGE=postgres`, `ENGINE_DB_KIND=postgresql`
+- `ENGINE_FACTORY_DATA_DIR=./qoc-config`
+- `ENGINE_WORKSPACE=./docs/temp/project-workspace` when `deploy/.env` sets it (the normal path)
+- `ENGINE_PERMISSION_DEFAULT=allow-all` for local runs
+- all optional addons enabled (`web`, `worktree`, `memory`, `email`, `skills`, `agent-authoring`, `question`, `mcp`, `sessions`)
+- question timeout `259200` seconds (3 days)
+
+> **Fallback note:** If neither `deploy/.env` nor `ENV_FILE` sets `ENGINE_WORKSPACE`, the script falls back to `$REPO_ROOT/docs/temp/project-workspace`. Set `ENGINE_WORKSPACE` explicitly when running without `deploy/.env`.
+
+Do not use `start-host.sh` defaults as production defaults.
+
+### 8.7 Idea-Loop app bundle (external UI + config, memory storage)
+
+```bash
+cd qoc
+ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
+# UI: http://localhost:8080/app/   (Idea-Loop)
+#     http://localhost:8080/       (QOC)
+```
+
+Or with the app's own launcher:
+
+```bash
+cd qoc/idea-loop-app
+./run.sh up
+```
+
+The app bundle ships its own workflows, agents, prompts, policies, registries and UI under `config/` and `ui/`. See [16 — Idea Loop App](16-idea-loop-app.md) and `docs/plans/active/qoc-app-plugin-platform.md`.
 
 ---
 
@@ -602,23 +649,3 @@ Useful endpoints:
 | `POST /api/session` | Create a session |
 | `POST /api/session/{id}/prompt` | Run a prompt |
 | `GET /api/event?session=…&live=true` | SSE event stream |
-
-### 8.6 Idea-Loop app bundle (external UI + config, memory storage)
-
-```bash
-cd qoc
-ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
-# UI: http://localhost:8080/app/   (Idea-Loop)
-#     http://localhost:8080/       (QOC)
-```
-
-Or with the app's own launcher:
-
-```bash
-cd qoc/idea-loop-app
-./run.sh up
-```
-
-The app bundle ships its own workflows, agents, prompts, policies, registries and UI
-under `config/` and `ui/`. See `docs/plans/active/qoc-app-plugin-platform.md` for the
-full app/plugin platform design.

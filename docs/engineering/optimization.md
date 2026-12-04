@@ -10,7 +10,7 @@
 
 # QOC – Optimization Opportunities
 
-As of: 2026-10-24  
+As of: 2026-10-24
 Reference: current code in `engine` and `quarkus`, spec under
 `docs/spec/`.
 
@@ -471,7 +471,7 @@ These values are starting points, not dogma:
 - `docs/diagrams/10-deployment.md`
 - `docs/spec/module-plan.md`
 - `docs/spec/java-packages.md`
-- `docs/guides/LoadAgentConfig.md`
+- `docs/guides/05-agent-configuration-and-reload.md`
 - `docs/engineering/optimization.md`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/context/ContextBuilder.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/step/Step.java`
@@ -590,7 +590,7 @@ providers are adapters. The core stays free of Kafka, CDI or Quarkus.
 | Option | Pros | Cons |
 |---|---|---|
 | A. Embedded in QOC (`quarkus` + SmallRye Reactive Messaging) | one deployable, simple start | heavier image, Kafka reflection in native, messaging coupled to engine lifecycle |
-| B. External gateway / orchestrator (recommended) | QOC stays lean (HTTP/gRPC only), messaging scaling independent, provider swap without QOC changes, matches `guides/LoadAgentConfig.md` (orchestrator → Kafka → workers) | extra service, extra hop |
+| B. External gateway / orchestrator (recommended) | QOC stays lean (HTTP/gRPC only), messaging scaling independent, provider swap without QOC changes, matches `guides/05-agent-configuration-and-reload.md` (orchestrator → Kafka → workers) | extra service, extra hop |
 
 Recommendation: **B**. QOC exposes `POST /api/execute` (and optionally gRPC).
 A separate `qoc-gateway` owns Kafka, idempotency, retries, DLQ and
@@ -1179,35 +1179,35 @@ Inject only:
 
 Full content is loaded via `skill(id)`.
 
-**Pros:** simple, low cost, already partly implemented.  
+**Pros:** simple, low cost, already partly implemented.
 **Cons:** still grows with skill count.
 
 #### B. Agent-specific skill sets
 
 Only load skills relevant to the agent.
 
-**Pros:** strong reduction.  
+**Pros:** strong reduction.
 **Cons:** configuration burden.
 
 #### C. Phase-based skill sets
 
 Only load skills relevant to the current phase.
 
-**Pros:** strong reduction, aligns with workflow.  
+**Pros:** strong reduction, aligns with workflow.
 **Cons:** phase detection must be reliable.
 
 #### D. Retrieval / search
 
 Use keyword, BM25 or vector search to select top-K skills.
 
-**Pros:** scales to very large catalogs.  
+**Pros:** scales to very large catalogs.
 **Cons:** retrieval quality becomes critical.
 
 #### E. Namespaces
 
 Group skills by namespace and expose only the namespace summary.
 
-**Pros:** clean mental model.  
+**Pros:** clean mental model.
 **Cons:** requires namespace discipline.
 
 ### 8.3 Recommended approach
@@ -1270,7 +1270,7 @@ for the current task.
 - Model calls `skill(id)` directly.
 - For complex selection, a subagent can recommend a skill.
 
-**Pros:** balances simplicity and reasoning.  
+**Pros:** balances simplicity and reasoning.
 **Cons:** more moving parts.
 
 ### 9.5 Recommendation
@@ -1351,9 +1351,9 @@ You are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. 
 
 ## Context-Building Strategies & Skill Permission Gaps (merged from context-build.md)
 
-> **Status:** Design draft · 2026-10-29  
-> **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)  
-> **Related:** `docs/engineering/optimization.md`, `docs/history/a2a.md`, `docs/guides/security.md`  
+> **Status:** Design draft · 2026-10-29
+> **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
+> **Related:** `docs/engineering/optimization.md`, `docs/history/a2a.md`, `docs/guides/04-security.md`
 > **Scope:** Context construction, skill filtering, skill injection, and skill permission comparison with OpenCode (`oc/`).
 
 ---
@@ -1486,7 +1486,7 @@ Architecture, Implementation, QA, Deployment).
    }
    ```
 
-**Pros:** Deterministic, auditable, small prompts.  
+**Pros:** Deterministic, auditable, small prompts.
 **Cons:** Phase detection must be reliable; risk of hiding needed skills.
 
 ### 3.4 Strategy C – Semantic filtering (BM25 / Embeddings)
@@ -1549,7 +1549,7 @@ messages) and inject only Top-K.
    }
    ```
 
-**Pros:** Scales to 50+ skills, high relevance.  
+**Pros:** Scales to 50+ skills, high relevance.
 **Cons:** Risk of missing skills (mitigated by `alwaysInclude` + fallback).
 
 ### 3.5 Strategy D – Hybrid (Core + Semantic)
@@ -1564,7 +1564,7 @@ the rest.
 2. Filter non-core skills by phase + semantic ranking.
 3. Merge: core + filtered (deduplicated, sorted by ID).
 
-**Pros:** Best balance of relevance and safety.  
+**Pros:** Best balance of relevance and safety.
 **Cons:** Needs heuristics for "core" definition.
 
 ### 3.6 Strategy E – On-demand `skill_provider` tool
@@ -1606,7 +1606,7 @@ public final class SkillProviderTool {
 automatically before each model turn and injects the result as a tool result
 or system block. This avoids prompt bloat while keeping skills visible.
 
-**Pros:** No prompt bloat, flexible, model can request more.  
+**Pros:** No prompt bloat, flexible, model can request more.
 **Cons:** Tool results may be weighted less than system prompt by some models.
 
 ### 3.7 Injection methods
@@ -1679,7 +1679,7 @@ does not use `guidanceDelta()`. Adding these would close the gap.
 
 #### 4.3.1 Add `autoinvoke` flag to Skill
 
-**Current:** `Skill.listed()` is a boolean.  
+**Current:** `Skill.listed()` is a boolean.
 **Gap:** Cannot distinguish "visible in prompt" from "loadable via tool".
 
 **Fix:** Add `autoinvoke` boolean to `Skill` record:
@@ -1734,7 +1734,7 @@ This requires a `PermissionContext` or callback in `ToolContext`.
 
 #### 4.3.3 Add description-presence filter
 
-**Current:** `SkillCatalog.listed()` includes all `listed` skills.  
+**Current:** `SkillCatalog.listed()` includes all `listed` skills.
 **Fix:**
 ```java
 .filter(skill -> skill.description() != null && !skill.description().isBlank())
@@ -1745,13 +1745,13 @@ implicit filter).
 
 #### 4.3.4 Add skill tags for semantic matching
 
-**Current:** `Skill` has no tags.  
+**Current:** `Skill` has no tags.
 **Fix:** Add `List<String> tags` to `Skill` record and use them in `SkillRanker`
 for keyword matching.
 
 #### 4.3.5 Add policy plugin mechanism
 
-**Current:** No `ManagedPolicy` equivalent.  
+**Current:** No `ManagedPolicy` equivalent.
 **Fix:** Add a `SkillPolicy` SPI:
 ```java
 public interface SkillPolicy {
@@ -1767,7 +1767,7 @@ at runtime (e.g., for managed environments).
 #### 4.3.6 Use `guidanceDelta()` in ContextBuilder
 
 **Current:** `ContextBuilder.prepare()` calls `skills.instructions(rules)` (full
-render).  
+render).
 **Fix:** Track previous catalog epoch in session state and use
 `guidanceDelta()` for incremental updates:
 
@@ -1793,7 +1793,7 @@ the merge semantics.
 
 #### 4.3.8 Add remote skill sources (optional)
 
-**Current:** Only local filesystem.  
+**Current:** Only local filesystem.
 **Fix:** Add `SkillRemoteSource` that fetches `index.json` from a URL and caches
 by version. Lower priority; only if needed.
 
@@ -1836,7 +1836,7 @@ by version. Lower priority; only if needed.
 ## 6. References
 
 - `qoc/docs/engineering/optimization.md` – prompt minimization and context economy
-- `qoc/docs/guides/security.md` – security model including A2A
+- `qoc/docs/guides/04-security.md` – security model including A2A
 - `qoc/docs/spec/permissions/02-evaluation.md` – permission evaluation
 - `qoc/docs/spec/permissions/03-effect-matrix.md` – effect matrix
 - `qoc/docs/spec/betrieb/02-skills.md` – skill specification

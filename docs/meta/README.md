@@ -1,7 +1,7 @@
 # QOC – Documentation
 
 > **Status:** 2026-11-22
-> **Reference:** QOC Java engine (Java 21, Quarkus, LangChain4j).  
+> **Reference:** QOC Java engine (Java 21, Quarkus, LangChain4j).
 > **Role:** Entry point into the documentation. The operative specification
 > is under [`spec/`](../spec/README.md); analysis and reference material is kept
 > separate.
@@ -58,9 +58,9 @@ QOC-specific implementation aids, but not normative spec:
 
 | Document | Content |
 |---|---|
-| [`langchain4j.md`](../guides/langchain4j.md) | LangChain4j integration in the Java engine |
-| [`security.md`](../guides/security.md) | Operation under a dedicated OS user, path permissions |
-| [`LoadAgentConfig.md`](../guides/LoadAgentConfig.md) | Reloading agent configuration at runtime |
+| [`13-provider-langchain4j.md`](../guides/13-provider-langchain4j.md) | LangChain4j integration in the Java engine |
+| [`04-security.md`](../guides/04-security.md) | Security model, OAuth target and OS-based hardening |
+| [`05-agent-configuration-and-reload.md`](../guides/05-agent-configuration-and-reload.md) | Reloading agent configuration at runtime |
 | [`engineering/optimization.md`](../engineering/optimization.md) | Ideas and sketch catalog |
 
 ### Reference and analysis material
@@ -76,7 +76,7 @@ implementation specification:
 | [`03-bounded-contexts.md`](../history/03-bounded-contexts.md) | Module boundaries, coupling, strangler plan |
 | [`04-change-impact.md`](../history/04-change-impact.md) | Hotspots, invariants, impact matrix |
 | [`flow-db-service/`](../history/flow-db-service/README.md) | Deep data flow of a prompt |
-| [`guides/memory.md`](../guides/memory.md) | Memory usage and DB/file storage during a task |
+| [`guides/14-memory-and-storage.md`](../guides/14-memory-and-storage.md) | Memory usage and DB/file storage during a task |
 | [`ANALYSIS-ARCHITECTURE-JAVA.md`](../history/ANALYSIS-ARCHITECTURE-JAVA.md) | meta-analysis of the Java architecture |
 | [`history/learnings/pi.md`](../history/learnings/pi.md) | Experiences from the pi coding agent |
 | [`history/learnings/oc-open.md`](../history/learnings/oc-open.md) | Learnings from OpenCode for QOC |

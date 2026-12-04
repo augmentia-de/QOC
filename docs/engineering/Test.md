@@ -12,7 +12,7 @@
 >
 > **References:** [`spec/qualitaet/01-tests.md`](../spec/qualitaet/01-tests.md)
 > (automated test types), [`engineering/core.md`](./core.md),
-> [`engineering/resilience.md`](./resilience.md), [`guides/security.md`](../guides/security.md).
+> [`engineering/resilience.md`](./resilience.md), [`guides/04-security.md`](../guides/04-security.md).
 
 ## 1. Scope
 
@@ -749,11 +749,11 @@ A run counts as passed when:
 | Async/heartbeat | [`engineering/resilience.md`](./resilience.md) |
 | Storage | [`engineering/storage.md`](./storage.md) |
 | In-memory runtime | [`engineering/storage.md`](./storage.md) |
-| Security | [`guides/security.md`](../guides/security.md) |
-| Subagents | [`guides/Subagent-Delegation.md`](../guides/Subagent-Delegation.md) |
-| A2A | [`guides/a2a.md`](../guides/a2a.md) |
-| Agent registry | [`guides/Agent-Registry.md`](../guides/Agent-Registry.md) |
-| Skills | [`guides/skill-loading.md`](../guides/skill-loading.md) |
+| Security | [`guides/04-security.md`](../guides/04-security.md) |
+| Subagents | [`guides/09-subagent-delegation-and-worker-pools.md`](../guides/09-subagent-delegation-and-worker-pools.md) |
+| A2A | [`guides/08-a2a-client-and-server.md`](../guides/08-a2a-client-and-server.md) |
+| Agent registry | [`guides/06-agent-registry.md`](../guides/06-agent-registry.md) |
+| Skills | [`guides/07-skill-loading.md`](../guides/07-skill-loading.md) |
 | Operation/HTTP/SSE | [`spec/betrieb/01-http-streaming.md`](../spec/betrieb/01-http-streaming.md) |
 
 ---

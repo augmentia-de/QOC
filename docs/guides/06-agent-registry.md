@@ -1,4 +1,4 @@
-# Agent Registry (Option A)
+# 06 — Agent Registry (Option A)
 
 Status: optional, implemented (Registry role in QOC)
 Date: 2026-11-04
@@ -53,18 +53,20 @@ Important:
 - `ENGINE_ROLE=registry` disables execution, not authoring.
 - `ENGINE_AGENT_AUTHORING_ENABLED=true` must remain set.
 
-### Docker (optional)
+### Docker (optional, legacy compose)
+
+The registry role is implemented; the ready-made compose service currently lives in the deprecated compose stack:
 
 ```bash
-cd deploy
-docker compose up -d qoc-registry
+cd deploy/_deprecated
+docker compose --profile e2e up -d qoc-registry
 ```
 
 The service uses the `e2e` profile and is fixed to port `8074`
 (`ENGINE_MODE=server`, `ENGINE_ROLE=registry`, OIDC against Keycloak).
 With the OIDC setup, Keycloak is a prerequisite (`deploy/start-oidc.sh`).
 
-The registry then runs at `http://localhost:8074`.
+The registry then runs at `http://localhost:8074`. For a current deployment, configure the same environment variables in your own compose/Kubernetes manifest instead of relying on the deprecated stack.
 
 ## 4. API
 
@@ -167,5 +169,5 @@ curl -i -X POST http://localhost:8074/api/run \
   (`registryBlocked`, Agent endpoints)
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/McpServerResource.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/a2a/QocAgentExecutor.java`
-- `deploy/docker-compose.yml` (Service `qoc-registry`, profile `e2e`)
-- `docs/guides/deployment-modes.md`
+- `deploy/_deprecated/docker-compose.yml` (Service `qoc-registry`, profile `e2e`)
+- `docs/guides/03-deployment-modes.md`

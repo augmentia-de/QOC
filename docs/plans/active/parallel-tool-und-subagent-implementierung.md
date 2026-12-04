@@ -1,9 +1,9 @@
 # Implementation plan: parallel tool execution and parallel subagent execution
 
-> **Status:** Implemented (2026-11-23) — see § 11  
-> **Date:** 2026-11-22, implementation 2026-11-23  
-> **Project:** `qoc`  
-> **References:** `docs/guides/Subagent-Delegation.md`, `docs/engineering/engineering/resilience.md`,
+> **Status:** Implemented (2026-11-23) — see § 11
+> **Date:** 2026-11-22, implementation 2026-11-23
+> **Project:** `qoc`
+> **References:** `docs/guides/09-subagent-delegation-and-worker-pools.md`, `docs/engineering/engineering/resilience.md`,
 > `docs/engineering/engineering/orchestration.md`, existing E2E plan
 > `/home/torsten/.opencode/plan/e2e-subagent-parallel-tests.md`
 
@@ -51,7 +51,7 @@ Optionally the cap can be made configurable (see WP 5).
 | Background tasks | `BackgroundTasks.java` | in-memory, virtual threads, thread-safe |
 | Parent token accumulation | `Engine.runSubagent` | read-modify-write on `SessionStore` — **not atomic** |
 
-**Contradiction:** `docs/guides/Subagent-Delegation.md` §9/§11 describes
+**Contradiction:** `docs/guides/09-subagent-delegation-and-worker-pools.md` §9/§11 describes
 `tasks[]` as **parallel** with partial results. The code and
 `SubagentParallelTest.batchTasksRunSequentially…` currently say
 **sequential, fail-fast**.
@@ -255,7 +255,7 @@ These items are **not a prerequisite** for WP 1–4 but worthwhile:
 | `engine/src/test/.../subagent/SubagentToolParallelBatchTest.java` | new |
 | `engine/src/test/.../subagent/SubagentParallelTest.java` | keep default test, add parallel test |
 | `quarkus/src/test/.../EngineSubagentUsageTest.java` | new (token race) |
-| `docs/guides/Subagent-Delegation.md` | align §9/§11 with actual behaviour |
+| `docs/guides/09-subagent-delegation-and-worker-pools.md` | align §9/§11 with actual behaviour |
 | `docs/engineering/engineering/resilience.md` | update known gaps / status |
 | `.ai/FACTS.md`, `.ai/ARCHITECTURE.md` | append chronologically after implementation |
 

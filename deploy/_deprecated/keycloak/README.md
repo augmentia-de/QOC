@@ -1,7 +1,7 @@
 # Local Keycloak for QOC
 
 This directory starts a locally reproducible Keycloak for the
-Authorization Code + PKCE flow described in `docs/security.md` §9.
+Authorization Code + PKCE flow described in `docs/guides/04-security.md` §9.
 
 ## Quick start
 
@@ -61,12 +61,12 @@ SKIP_BUILD=true ./deploy/start-oidc.sh
 ## Known gaps
 
 - The BFF/session-cookie step is not implemented yet, so tokens are exposed to
-  XSS in `sessionStorage`. See `docs/security.md` §9.
+  XSS in `sessionStorage`. See `docs/guides/04-security.md` §9.
 - Per-user session isolation is still a stub: `HttpApi.isOwner()` accepts every
   authenticated principal. Do not treat the current local setup as a
   multi-tenant deployment.
 - Token exchange for MCP (`aud=mcp-server`, `scope=mcp:run`) is designed in
-  `docs/security.md` §9 but not implemented.
+  `docs/guides/04-security.md` §9 but not implemented.
 
 ## Issuer / hostname split
 
@@ -97,7 +97,7 @@ The access token must contain `"aud": ["qoc-engine", ...]`.
 ## Notes
 
 - The audience mapper is attached directly to `qoc-ui`/`qoc-cli` to keep the
-  bootstrap script short. The target architecture in `docs/security.md` uses a
+  bootstrap script short. The target architecture in `docs/guides/04-security.md` uses a
   reusable `qoc-api` client scope; either representation produces the same
   access token audience.
 - `qoc-cli` exists only for local automation. Do not enable the password grant

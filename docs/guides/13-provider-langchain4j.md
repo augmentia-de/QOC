@@ -1,7 +1,19 @@
-# LangChain4j in QOC
+# 13 — LangChain4j in QOC
 
-> **Status:** 2026-10-31 · LangChain4j 1.19.3 (via Quarkus LangChain4j 1.13.3)
-> **Merged from:** `l4j-use.md` (Integration Guide) + `guides/langchain4j.md` (replacement potential)
+> **Status:** Part 1 (adapter) implemented and opt-in via `engine.provider.type=langchain4j`; the default is `http`. Part 2 is replacement analysis, not current behaviour.
+> **Version:** LangChain4j 1.19.3 (via Quarkus LangChain4j 1.13.3)
+> **Merged from:** `l4j-use.md` (integration guide) + this file's predecessor (replacement potential).
+
+Minimal opt-in:
+
+```properties
+engine.provider.type=langchain4j
+engine.provider.scripted=false
+engine.model.id=<model-id>
+OPENAI_API_KEY=<key>
+```
+
+`langchain4j` requires a `ChatModel`/`StreamingChatModel` bean; if neither is available, `ProviderProducer` falls back to the HTTP adapter with a warning.
 
 ## Part 1: Integration Guide
 
@@ -223,8 +235,8 @@ Mapping details:
 
 # LangChain4j in QOC – usage, replacement potential and boundaries
 
-> **Status:** 2026-10-31  
-> **Version:** LangChain4j 1.19.3 (via Quarkus LangChain4j), `decision-gate` uses 1.22.0  
+> **Status:** 2026-10-31
+> **Version:** LangChain4j 1.19.3 (via Quarkus LangChain4j), `decision-gate` uses 1.22.0
 > **Purpose:** Where LangChain4j can replace the existing implementation – working
 > backwards from the LLM HTTP calls – and what deliberately stays custom.
 
@@ -244,8 +256,9 @@ Engine/Step → ProviderAdapter → HttpProviderAdapter
   → ProviderErrorClassifier                  (HTTP → FailureKind)
 ```
 
-`langchain4j.md` describes a planned LC adapter; it is not implemented. The
-`decision-gate` prototype uses LC 1.22.0, QOC pins 1.19.3.
+`LangChain4jProviderAdapter` **is implemented** and selected when
+`engine.provider.type=langchain4j`; the default remains the custom HTTP adapter.
+The `decision-gate` prototype uses LC 1.22.0, QOC pins 1.19.3.
 
 ---
 
@@ -577,7 +590,7 @@ the LC agentic layer.
 
 ## 8. References
 
-- `langchain4j.md` – existing integration guide
+- [13 — Provider: LangChain4j](13-provider-langchain4j.md) — this guide
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/provider/client/`
 - `engine/src/main/java/de/augmentia/oc/engine/core/contract/provider/`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/ProviderProducer.java`

@@ -263,7 +263,7 @@ OAuth endpoints are stubs.
 
 **Files:**
 - `quarkus/.../http/McpServerResource.java`
-- `docs/guides/*`, `docs/guides/security.md`
+- `docs/guides/*`, `docs/guides/04-security.md`
 
 **Tests:**
 - Contract tests for `initialize`, `tools/list`, `tools/call`.
@@ -318,7 +318,7 @@ code only has external webhook.
 - `quarkus/.../guardrail/GuardrailHooks.java`
 - `quarkus/.../guardrail/GuardrailRegistry.java`
 - `quarkus/.../guardrail/WebhookClient.java`
-- `docs/guides/security.md`
+- `docs/guides/04-security.md`
 
 **Tests:**
 - Unit: block/rewrite/redact/ask.

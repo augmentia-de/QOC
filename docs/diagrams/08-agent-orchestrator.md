@@ -295,5 +295,5 @@ The existing building blocks this can build on:
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/SubagentTool.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/subagent/SubagentRunner.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/execution/Coordinator.java`
-- `docs/guides/LoadAgentConfig.md`
+- `docs/guides/05-agent-configuration-and-reload.md`
 - `docs/engineering/optimization.md`

@@ -1,4 +1,6 @@
-# Idea-Loop App — Guide
+# 16 — Idea-Loop App Guide
+
+> **Status:** Implemented app bundle (`idea-loop-app/`); verify the workflow and agent files before production use.
 
 Die Idea-Loop-App ist eine unabhängige QOC-Anwendung für iterative Ideenentwicklung
 (Human → Researcher → Validator → Critic → Human) mit Markdown/Mermaid-Artefakten.

@@ -1,19 +1,19 @@
-# Greenfield-Workflow — Textlicher Ablauf (verständlich für jeden ITler)
+# 10 — Greenfield-Workflow: Textlicher Ablauf
 
-**Workflow-ID:** `wf_greenfield`  
-**Datei:** `qoc-config/workflows/wf_greenfield.json`  
-**Zweck:** Aus einer Service-Spezifikation einen vollständigen, getesteten, reviewten und dokumentierten Java/Quarkus-Service erzeugen — von der leeren Codebasis bis zum fertigen Pull Request.
+> **Status:** Beschreibt `qoc-config/workflows/wf_greenfield.json` (32 Nodes, 56 Edges) · Stand 2026-12-04
+> **Hinweis:** `wf_greenfield_v2.json` (42 Nodes, 73 Edges) ergänzt agentische Slicer-/Asset-/Quality-Validierungsloops; dieser Text beschreibt die Basisvariante.
+> **Zweck:** Aus einer Service-Spezifikation einen vollständigen, getesteten, reviewten und dokumentierten Java/Quarkus-Service erzeugen — von der leeren Codebasis bis zum fertigen Pull Request.
 
-Dieses Dokument beschreibt den kompletten Ablauf in Worten, ohne dass der Leser den JSON-Graphen oder die Engine-Internals kennen muss.
+Dieses Dokument beschreibt den Ablauf in Worten, ohne dass der Leser den JSON-Graphen oder die Engine-Internals kennen muss.
 
 ---
 
 ## 0. Was ist ein „Greenfield"-Lauf?
 
-Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `docs/spec.md`) und endet mit einem **fertigen Service**: Code, Tests, Contracts, Dokumentation, Audit-Trail und optional einem Pull Request. Der Lauf ist deterministisch (feste Schritte, Gates, Regeln) und wird nur an wenigen Stellen von einem Menschen freigegeben (HITL).
+Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `docs/spec.md`) und endet mit einem **fertigen Service**: Code, Tests, Contracts, Dokumentation, Audit-Trail und optional einem Pull Request. Routing, Gates, Budgets und Status sind deterministisch; LLMs arbeiten nur in Agenten-Nodes. An wenigen Stellen gibt ein Mensch frei (HITL).
 
-**Eingabe:** Pfad zur Spezifikation + Job-Descriptor.  
-**Ausgabe:** Arbeitsverzeichnis mit implementiertem Service, Tests, Contracts, AGENTS.md, PR-Dokumentation, Audit-Log, Telemetrie.  
+**Eingabe:** Pfad zur Spezifikation + Job-Descriptor.
+**Ausgabe:** Arbeitsverzeichnis mit implementiertem Service, Tests, Contracts, AGENTS.md, PR-Dokumentation, Audit-Log, Telemetrie.
 **Endzustände:** `SUCCESS_WITH_CHANGES`, `POLICY_REJECTED`, `AWAITING_INPUT`, `NON_RETRYABLE_FAILURE`.
 
 ---
@@ -76,20 +76,24 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 ### Schritt 3.2: Contract Risk Decision (`decision_contract_risk`)
 **Was passiert:** Basierend auf dem Risk-Tier des Contracts wird entschieden:
 
-- **Niedriges/Mittleres Risiko** (`CONTRACT_DEFINED` && `risk_tier != HIGH_RISK`) → Contracts werden automatisch angewendet (Schritt 3.3).
-- **Hohes Risiko** (`HIGH_RISK_CHANGE` oder `risk_tier == HIGH_RISK`) → **HITL-Gate** (Schritt 3.6): ein Mensch muss die Contract-Änderung freigeben. Strukturierte Eingabe (Begründung/Entscheidung) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
+- **Niedriges/Mittleres Risiko** (`CONTRACT_DEFINED` && `risk_tier != HIGH_RISK`) → Contracts werden automatisch angewendet (Schritt 3.4).
+- **Hohes Risiko** (`HIGH_RISK_CHANGE` oder `risk_tier == HIGH_RISK`) → **HITL-Gate** (Schritt 3.3): ein Mensch muss die Contract-Änderung freigeben. Strukturierte Eingabe (Begründung/Entscheidung) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
 
-### Schritt 3.3: Apply Contract Artifacts (`n_apply_contracts`)
+### Schritt 3.3: HITL — High-Risk Contract Approval (`n_hitl_contracts`) [nur bei High Risk]
+**Was passiert:** Ein Mensch prüft die High-Risk-Contract-Änderung. **Im Zielbild** wird die Entscheidung (APPROVE/REJECT) plus Begründung strukturiert über `human-gate.json` transportiert und vom Nachfolger `node_human_gate_reader` validiert (analog Idea-Loop, siehe Abschnitt 9.1). **Aktuell** pausiert der HITL-Node und wird per Resume fortgesetzt.
+
+**Ergebnis:**
+- `APPROVED` → weiter zu Schritt 3.4 (Apply Contract Artifacts)
+- `REJECTED` → **Abbruch** (Ende: `POLICY_REJECTED`)
+
+### Schritt 3.4: Apply Contract Artifacts (`n_apply_contracts`)
 **Was passiert:** Die Contract-Artefakte (OpenAPI-Specs, Avro-Schemas, SQL-DDL) werden in den Workspace geschrieben.
 
 **Ergebnis:**
-- `PATCH_APPLIED` → weiter (Context Writer → Contract Validator)
+- `PATCH_APPLIED` → weiter zum Contract Validator
 - `PATCH_REJECTED` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
-### Schritt 3.4: Context Writer (`n_context_writer`)
-**Was passiert:** Der Kontext (Spec, Contracts, Assets) wird als Patch in den Workspace geschrieben — typischerweise die AGENTS.md und zugehörige Kontextdateien.
-
-**Ergebnis:** `PATCH_APPLIED` → weiter.
+> **Hinweis:** `n_context_writer` existiert nur im Brownfield-Workflow. Im Greenfield-Workflow schreibt `n_agents_md` in Phase 2 den Projektkontext; es gibt keinen separaten Context-Writer-Node.
 
 ### Schritt 3.5: Contract Validator (`n_contract_validate`)
 **Was passiert:** Die Contracts werden syntaktisch und semantisch geprüft (OpenAPI/Avro/SQL Dry-Run). Breaking Changes werden erkannt.
@@ -98,13 +102,6 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - `VALID` → weiter zu Phase 4 (Increment Dispatcher)
 - `INVALID` mit `contract_retries < 2` → zurück zu Schritt 3.1 (Contract Designer) mit Feedback
 - `INVALID` mit `contract_retries >= 2` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
-
-### Schritt 3.6: HITL — High-Risk Contract Approval (`n_hitl_contracts`) [nur bei High Risk]
-**Was passiert:** Ein Mensch prüft die High-Risk-Contract-Änderung. Die Entscheidung (APPROVE/REJECT) plus Begründung wird strukturiert über `human-gate.json` transportiert und vom Nachfolger `node_human_gate_reader` validiert (analog Idea-Loop, siehe Abschnitt 9.1).
-
-**Ergebnis:**
-- `APPROVED` → weiter zu Schritt 3.3 (Apply Contract Artifacts)
-- `REJECTED` → **Abbruch** (Ende: `POLICY_REJECTED`)
 
 ---
 
@@ -118,7 +115,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - `ALL_COMPLETED` → alle Inkremente fertig → weiter zu Phase 5 (Verification)
 
 ### Schritt 4.2: Domain Builder (`n_build_loop`)
-**Was passiert:** Ein Agent (LLM) implementiert das ausgewählte Inkrement: Java-Code, Tests, Konfiguration. Er arbeitet im Workspace und nutzt die vorhandenen Contracts, Assets und die AGENTS.md als Kontext.
+**Was passiert:** Ein Agent (LLM) implementiert das ausgewählte Inkrement: Produktionscode und Konfiguration. Tests folgen im Subworkflow `sub_test_authoring`. Er arbeitet im Workspace und nutzt die vorhandenen Contracts, Assets und die AGENTS.md als Kontext.
 
 **Ergebnis:**
 - `PATCH_READY` → Code wurde erzeugt → weiter (Patch Applier)
@@ -129,7 +126,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 
 - `RESCOPED` → Scope wurde reduziert → zurück zum Increment Dispatcher (nächstes Inkrement)
 - `REPAIR` → Reparatur versucht → zurück zum Build-Loop
-- `NEEDS_HUMAN` → HITL-Eskalation (Schritt 4.8)
+- `NEEDS_HUMAN` → HITL-Eskalation (Schritt 5.4)
 - `UNRECOVERABLE` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 4.4: Patch Applier (`n_apply_code`)
@@ -141,21 +138,18 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - (kein Status / Default) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 4.5: Test Authoring (`n_tests`) [Subworkflow]
-**Was passiert:** Der Subworkflow `sub_test_authoring` erstellt und charakterisiert Tests:
-1. Coverage-Baseline erfassen
-2. Tests generieren (Unit/Integration)
-3. Compile-Check
-4. Quality-Guard (keine disabled Tests, keine gelöschten Tests)
+**Was passiert:** Der Subworkflow `sub_test_authoring` besteht aktuell aus `start → write_tests (agent_test_writer) → end`. Der Agent schreibt und aktualisiert die Tests für das aktuelle Inkrement. Eine eigene Coverage-Baseline, ein Compile-Check oder ein Quality-Guard sind im Subworkflow **nicht** enthalten; diese Prüfungen liegen in der Verification Cascade (`sub_verification_cascade`).
 
 **Ergebnis:**
-- `FAIL` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
-- Erfolg → weiter (Fast Probe)
+- `TESTS_READY` → weiter (Fast Probe)
+- `TEST_FAILED` → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 4.6: Increment Fast Probe (`n_fast_probe`)
 **Was passiert:** Ein schneller Compile- und Unit-Test-Durchlauf für das gerade implementierte Inkrement. Schnelles Feedback, bevor die volle Verification-Kaskade läuft.
 
 **Ergebnis:**
-- `!= PASS` → zurück zum Build-Loop (Inkrement fehlgeschlagen, erneut versuchen)
+- `FAIL_UNIT_TEST` → zurück zu Test Authoring (`n_tests`)
+- anderer Status `!= PASS` → zurück zum Build-Loop
 - `PASS` && nicht alle Inkremente fertig → zurück zum Increment Dispatcher (nächstes Inkrement)
 - `PASS` && alle Inkremente fertig → weiter zu Phase 5 (Verification Cascade)
 
@@ -181,20 +175,20 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 **Was passiert:** Basierend auf dem `gate_status` wird entschieden:
 
 - **PASS** → weiter (Risk Classifier)
-- **FAIL_RECOVERABLE** mit recoverable Stage (TEST_SMELL oder COVERAGE) + Budget OK + keine Ping-Pong → zurück zu Test Authoring
-- **FAIL_RECOVERABLE** mit anderer Stage + Budget OK + keine Ping-Pong → zurück zum Build-Loop
-- **FAIL_RECOVERABLE** mit Budget-Exhaustion oder Ping-Pong → weiter (Escalation Decision)
+- **FAIL_RECOVERABLE** mit Stage `TEST_SMELL` oder `COVERAGE` + `budget_ok` + `fingerprint_count < 2` + kein Ping-Pong → zurück zu Test Authoring
+- **FAIL_RECOVERABLE** mit anderer Stage + `budget_ok` + `fingerprint_count < 2` + kein Ping-Pong → zurück zum Build-Loop
+- **FAIL_RECOVERABLE** mit `!budget_ok` oder `fingerprint_count >= 2` oder Ping-Pong → weiter (Escalation Decision)
 - **FAIL_HARD** (oder kein Match) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 5.3: Escalation Decision (`decision_escalation`) [nur bei Erschöpfung]
 **Was passiert:**
 
-- Budget OK && `fingerprint_count < 2` → zurück zum Build-Loop (Modell-Upgrade versucht)
-- Budget erschöpft && `fingerprint_count >= 2` → HITL-Eskalation (Schritt 5.4)
+- `budget_ok == true` && `fingerprint_count < 2` → zurück zum Build-Loop (Modell-Upgrade versucht)
+- `budget_ok == false` **oder** `fingerprint_count >= 2` **oder** `ping_pong == true` → HITL-Eskalation (Schritt 5.4)
 - (Default) → **Abbruch** (Ende: `NON_RETRYABLE_FAILURE`)
 
 ### Schritt 5.4: HITL — Escalation Rescue (`n_hitl_escalation`) [nur bei Erschöpfung]
-**Was passiert:** Ein Mensch prüft die Eskalation (Budget erschöpft oder Ping-Pong). Strukturierte Eingabe (APPROVE/REJECT + Reparatur-Hinweis) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
+**Was passiert:** Ein Mensch prüft die Eskalation (Budget erschöpft oder Ping-Pong). **Zielbild:** strukturierte Eingabe (APPROVE/REJECT + Reparatur-Hinweis) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1); aktuell Pause/Resume.
 
 **Ergebnis:**
 - `APPROVED` → zurück zum Build-Loop
@@ -212,7 +206,7 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 - `CLASSIFIED` && `hitl_required` → HITL-Gate (Schritt 6.2)
 
 ### Schritt 6.2: HITL — Final PR Approval (`n_hitl_pr`) [nur bei hitl_required]
-**Was passiert:** Ein Mensch gibt den Pull Request frei. Strukturierte Eingabe (APPROVE/REJECT + Reviewer-Kommentar) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1).
+**Was passiert:** Ein Mensch gibt den Pull Request frei. **Zielbild:** strukturierte Eingabe (APPROVE/REJECT + Reviewer-Kommentar) via `human-gate.json` + `node_human_gate_reader` (siehe Abschnitt 9.1); aktuell Pause/Resume.
 
 **Ergebnis:**
 - `APPROVED` → weiter (PR Documenter)
@@ -264,6 +258,8 @@ Ein Greenfield-Lauf startet mit **nichts außer einer Spezifikation** (z. B. `do
 ---
 
 ## 9. HITL-Gates (mit strukturierter Eingabe)
+
+> **Ist-Stand 2026-12-04:** `wf_greenfield` nutzt die drei HITL-Nodes als Pause/Resume. `node_human_gate_reader` ist implementiert (z. B. in `wf_all_tools`) und das Idea-Loop-Pattern funktioniert, aber die Greenfield-Gates sind noch nicht migriert. Die folgenden Schritte beschreiben das Zielbild.
 
 Die drei Human-Gates im Greenfield-Lauf können — analog zum Idea-Loop-App-Pattern —
 **strukturierte Eingaben** entgegennehmen. Da der `hitl`-Node selbst keine
@@ -343,7 +339,6 @@ dient als Vorlage für die Factory-Gates.
 - **Keine semantische Validierung** der Agent-Outputs (fehlende Felder werden nicht erkannt; jetzt teilweise möglich via `node_json_validator` / `node_json_extract`).
 - **Technologie-Neutralität** ist deklarativ (ein hardcodiertes `qoc-java`-Profil).
 - **HITL-with-Input** ist jetzt über `node_human_gate_reader` + `human-gate.json` verfügbar (analog Idea-Loop), aber die Factory-Gates nutzen es noch nicht (aktuell Pause + Resume ohne Eingabe). Migration der 3 Gates ist P1.
+- **Condition-Ausdrücke:** Der `ConditionEvaluator` unterstützt `state.<key>`, `status`, `<node>.output` und `<node>.output.<field>` sowie Vergleiche, aber **nicht** `&&`, `||`, `!` oder `outcome == ...`. Mehrere Bedingungen im Workflow werden daher nicht wie geschrieben ausgewertet; im Zweifel greift die erste ausgehende Edge. Siehe [12 — HITL Rework Analysis](12-workflow-hitl-rework-analysis.md).
 
----
-
-*Quellen: `qoc-config/workflows/wf_greenfield.json`, `sub_test_authoring.json`, `sub_verification_cascade.json`, `sub_blocker_and_error_recovery.json`, `qoc/docs/analysis/factory-workflow-assessment.md`*
+*Quellen: `qoc-config/workflows/wf_greenfield.json`, `sub_test_authoring.json`, `sub_verification_cascade.json`; historisch: `qoc-config/workflows/old/sub_blocker_and_error_recovery.json`, [`docs/history/factory-workflow-assessment.md`](../history/factory-workflow-assessment.md)*

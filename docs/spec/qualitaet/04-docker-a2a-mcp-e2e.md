@@ -4,7 +4,7 @@
 > protocols (A2A, MCP) in three containers with different agents.
 >
 > **Basis:** `docs/history/a2a.md` (Phase 1–3), `docs/spec/tools/04-mcp.md`,
-> `docs/spec/tools/09-mcp-server.md`, `docs/guides/security.md` §4.8a, `deploy/Dockerfile`.
+> `docs/spec/tools/09-mcp-server.md`, `docs/guides/04-security.md` §4.8a, `deploy/Dockerfile`.
 >
 > **Status:** 2026-10-28 · Spec document (no implementation).
 

@@ -1,7 +1,7 @@
-# Subagent Delegation – Worker Pool, Routing, and Cloud Topologies
+# 09 — Subagent Delegation, Worker Pool, Routing and Cloud Topologies
 
-Status: Design/decision document (not implemented)
-Date: 2026-11-04
+> **Status:** Design/decision document. Local subagents and parallel batches are implemented; the worker registry, router and remote worker pool are not implemented.
+> **Date:** 2026-11-04; current-state section updated 2026-12-04.
 
 This document describes how the orchestrator delegates subtasks to local,
 serverless, and server workers via the existing `subagent` tool — including
@@ -936,4 +936,4 @@ Options:
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/McpServerResource.java`
 - `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/mcp/McpDiscoveryClient.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/A2AConfig.java`
-- `docs/guides/deployment-modes.md`
+- `docs/guides/03-deployment-modes.md`

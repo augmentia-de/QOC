@@ -1,7 +1,7 @@
 # AWS Lambda – Serverless Mode (planned)
 
 > **Status:** spec-only
-> **Source:** `guides/deployment-modes.md`
+> **Source:** `guides/03-deployment-modes.md`
 
 ## Limitations
 
@@ -31,10 +31,10 @@ ENGINE_TURN_MAX_WALL_MINUTES=10
 ## Agent Synchronization
 
 Serverless loads agents dynamically from the server (GCP VM) via an
-OIDC-protected API. See `guides/deployment-modes.md` §2.
+OIDC-protected API. See `guides/03-deployment-modes.md` §2.
 
 ## MCP Access
 
 Serverless should be reachable via MCP with an additional tool
 `qoc_run_agent_with_config` (stateless subagent run with agent configuration).
-See `guides/deployment-modes.md` §3.3.
+See `guides/03-deployment-modes.md` §3.3.

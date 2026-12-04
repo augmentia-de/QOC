@@ -1,6 +1,6 @@
-# Enterprise Readiness – QOC
+# 19 — Enterprise Readiness: QOC
 
-> **Status:** 2026-10-31  
+> **Status:** Assessment · 2026-10-31; verify against current code before citing.
 > **Purpose:** Positioning of QOC against the four pillars that turn an
 > agent demo into a production-ready solution: **transactions,
 > idempotency, audit, human approval.** QOC addresses all four — but
@@ -398,7 +398,7 @@ lies — multi-instance approval, global audit, distributed transactions.
 
 # QOC – Extensions over OpenCode
 
-> **Status:** 2026-10-31  
+> **Status:** 2026-10-31
 > **Purpose:** Overview of the capabilities QOC provides beyond the
 > OpenCode reference code (`oc/`). QOC is a Java/Quarkus reimplementation
 > of the OpenCode engine; `oc/` serves only as a reference and is never
@@ -423,15 +423,14 @@ that, QOC contains a range of extensions that go beyond OpenCode.
 
 - **Authentication modes:** `none`, `basic`, `oidc` (Keycloak), `proxy`
   (trusted reverse proxy), `mcp-oauth`.
-- **Principal propagation** via CDI `PrincipalContext` +
-  `ToolContext.metadata()`.
+- **Principal propagation** via CDI `PrincipalContext` + `ToolContext.principal()` (since 2026-11; see [03 — Deployment Modes](03-deployment-modes.md)).
 - **Trusted-proxy CIDRs**, egress allowlists for webhook and A2A.
 - **Three layers:** OS hardening, engine policy (deny by default), shell
   scanner.
 - **Webhook guardrail:** optional external policy service (PII, security,
   logging) as CDI SPI.
 - **Audit logging** for permission, tool, and guardrail decisions.
-- **OS-based security guide** (`docs/guides/OS-based-guides/security.md`).
+- **OS-based security guide** ([04 — Security, OS-based section](04-security.md#consolidated-os-based-security)).
 
 ## 3. A2A (Agent-to-Agent) – Client and Server
 

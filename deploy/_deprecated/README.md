@@ -266,7 +266,7 @@ docker compose up -d qoc-registry
 
 Workers and serverless instances then use
 `ENGINE_AGENT_SOURCE_URL=http://host.docker.internal:8074`.
-Details: `docs/guides/Agent-Registry.md`.
+Details: `docs/guides/06-agent-registry.md`.
 
 ## Secure runtime layout
 

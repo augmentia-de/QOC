@@ -1,5 +1,7 @@
 # config/settings.md — Configuration hierarchy and modes
 
+> **Small presets:** use-case overlays live in [`profiles/`](profiles/README.md); this document explains the hierarchy and merge order.
+
 ## 1. Overview
 
 QOC has three independent configuration layers:
@@ -250,6 +252,8 @@ permissions:
 ---
 
 ## 8. Example 2: Secure Mode (restricted, headless/remote)
+
+> **Current presets:** [`profiles/secure`](profiles/secure/) (PostgreSQL + OIDC) and [`profiles/inmemory`](profiles/inmemory/) (ephemeral). This example is the older combined reference.
 
 **Goal:** Automated operation without human input, least-privilege, hardened.
 

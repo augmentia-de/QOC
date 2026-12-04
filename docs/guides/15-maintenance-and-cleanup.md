@@ -1,6 +1,8 @@
-# Maintenance & Cleanup — Database
+# 15 — Maintenance & Cleanup: Database
 
-> Project: `qoc` · DB: PostgreSQL (`qoc`, Port 20000) · As of: 2026-11-18
+> **Status:** Operational snapshot · 2026-11-18. Re-measure before acting; table sizes and row counts drift.
+> **Safety:** The destructive SQL in §4B requires a backup and explicit human approval. Do not run `DELETE`, `VACUUM FULL`, FK migrations or version pruning on production without review.
+> **Project:** `qoc` · DB: PostgreSQL (`qoc`, Port 20000)
 
 ## 1. Table Overview and Sizes
 

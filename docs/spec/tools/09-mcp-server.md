@@ -143,6 +143,6 @@ Additional `_meta` fields:
 - `agentCreated`
 - `agentDeleted`
 
-This extension is spec-only and is described in `guides/deployment-modes.md`.
+This extension is spec-only and is described in `guides/03-deployment-modes.md`.
 Invariant M-01 applies to standard mode; in serverless mode, M-01 becomes
 "at least `qoc_run_agent`, optionally `qoc_run_agent_with_config`".

@@ -356,7 +356,6 @@ The complete saga is **opt-in**; the default is `manual` (current MVP behavior).
 |---|---|---|
 | Remote Shell | `spec/tools/08-remote-shell.md` | SSH exec/read/write/list/stat + download/upload |
 | AWS Lambda Serverless | `deployment/05-aws-lambda-serverless.md` | Serverless mode with agent sync |
-| Server/Serverless modes | `guides/deployment-modes.md` | Two modes + MCP tool `qoc_run_agent_with_config` |
 | OIDC/Auth0 | `spec/betrieb/04-oidc-auth0.md` | Auth0 as OIDC provider |
 
 ## Partial (partially implemented)
@@ -365,9 +364,10 @@ The complete saga is **opt-in**; the default is `manual` (current MVP behavior).
 |---|---|---|
 | Quality | `spec/qualitaet/README.md` | Engine coverage 80.26% (2026-11-22); engine/quarkus ArchUnit green, including the dedicated `core.wiring` rule (A2); POM gate not enforced |
 | Async Approvals | `plans/active/async-approval.md` | Phases 1+2+3 implemented; suspend/resume live |
-| Webhook Guardrail | `guides/security.md` | Specification + service |
+| Webhook Guardrail | `guides/04-security.md` | Specification + service |
+| Server/Serverless modes | `guides/03-deployment-modes.md` | Server + registry implemented; serverless fetch/inline config implemented; leaf policy/ephemeral cleanup planned; worker planned |
 | GCP Auth0 | `deployment/03-gcp-auth0.md` | Auth0 on GCP (partial) |
-| A2A Server | `guides/a2a.md` | Opt-in server |
+| A2A Server | `guides/08-a2a-client-and-server.md` | Opt-in server |
 | Saga orchestration (M5–M10) | `plans/active/saga-orchestration.md` | MVP (manual per-call undo) implemented; complete saga (scope, durable compensation, recovery, backup/restore, REST/UI) planned |
 | SDLC workflow graph | `engineering/Workflow-SDLC.md` | Phase 1 (ConditionEvaluator) done; graph compiler checks / semantic review still partial |
 | Task-level SAGA | `engineering/engineering/orchestration.md` | Concept + storage requirements documented; `SagaStore`/durable task-level compensation not implemented (tool-level MVP exists) |
@@ -427,9 +427,9 @@ enforce these incoming directions; they need small tests in the consumer modules
 
 | Feature | Document | Description |
 |---|---|---|
-| Server Mode (VM) | `guides/deployment-modes.md` | Agents locally, admin creates new ones |
-| Serverless Mode (Lambda) | `guides/deployment-modes.md` | Agents loaded from server, OIDC |
-| MCP tool `qoc_run_agent_with_config` | `guides/deployment-modes.md` | Stateless subagent run with config |
+| Server Mode (VM) | `guides/03-deployment-modes.md` | Agents locally, admin creates new ones |
+| Serverless Mode (Lambda) | `guides/03-deployment-modes.md` | Agents loaded from server, OIDC |
+| MCP tool `qoc_run_agent_with_config` | `guides/03-deployment-modes.md` | Stateless subagent run with config |
 | Remote Shell | `spec/tools/08-remote-shell.md` | SSH-based remote operations |
 
 ## Planned Documentation

@@ -750,5 +750,5 @@ Updated: 2026-11-11.
 
 ## Docs
 
-- [ ] Update `docs/guides/security.md` with token pass-through flow.
+- [ ] Update `docs/guides/04-security.md` with token pass-through flow.
 - [ ] Document `securerest` tool in spec/tools.

@@ -1,9 +1,7 @@
-# Research Agent – Asynchronous and Parallel Research
+# 17 — Research Agent: Asynchronous and Parallel Research
 
-> **Status:** Design · 2026-11-04
-> **Purpose:** Architecture and usage of a Research Agent that performs web search,
-> fetch, analysis, summarization, and verification, and returns results to the
-> caller. Supports asynchronous and parallel execution.
+> **Status:** Design · 2026-11-04; the underlying `subagent` tool is implemented.
+> **Purpose:** Architecture and usage of a Research Agent that performs web search, fetch, analysis, summarization, and verification, and returns results to the caller. Supports asynchronous and parallel execution.
 
 ## 1. Research Agent as Agent Definition
 
@@ -50,8 +48,8 @@ or SSE (`GET /api/event`).
 
 An orchestrator agent spawns multiple research subagents in parallel. If the
 LLM provider supports parallel tool calls, the subagents are started in a single
-step. The engine executes them in parallel (max. 4 at a time, semaphore in
-SubagentRunner).
+step. `SubagentTool` executes `tasks[].parallel=true` concurrently with a local
+cap of 4; the global subagent semaphore still applies.
 
 ## 3. Orchestrator Agent
 

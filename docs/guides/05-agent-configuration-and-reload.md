@@ -1,4 +1,15 @@
-# LoadAgentConfig – Reloading Agent Configuration
+# 05 — Agent Configuration, Reload and Execution Gateway
+
+> **Status:** Part 1 (reload) partially implemented; Part 2 (Execution Gateway) and Part 3 (distributed orchestrator/worker) are design and not implemented.
+> **Implemented surface:** `POST /api/config/reload` (admin or `opencode`), `Engine.reloadConfig()`, `EngineConfig.reload()`, `AgentCatalogue.reload()`.
+
+This file contains three related designs:
+
+1. **Reload** — reload agent configuration without restarting the application.
+2. **Execution Gateway** — a task-oriented execution API in front of sessions.
+3. **Distributed orchestrator/worker** — config IDs, tasks, results and worker lifecycle.
+
+Parts 2 and 3 are target pictures. Do not treat their endpoints, data models or command names as current behaviour.
 
 ## Contents
 
@@ -59,29 +70,24 @@ In addition, the configuration should be overridable from the outside, both
 
 ## Current state
 
-- `EngineConfig` is loaded once in `@PostConstruct`.
-- `AgentCatalogue` is built once from `EngineConfig.agents()`.
-- `Engine.wire()` builds once:
-  - tool registry
-  - MCP servers
-  - global `ToolSnapshot`
-  - `ModelRef`
-  - `ContextBuilder`
-- `runPrompt(...)` reads `agentCatalogue.config(agentName)` dynamically on
-  every prompt.
-- `filterToolSnapshot(...)` filters the global snapshot per prompt based on the
-  agent config.
-- The global `ToolSnapshot` is frozen; MCP tools are registered at startup.
+- `EngineConfig` and `AgentCatalogue` are loaded at startup.
+- `Engine.reloadConfig()` exists and is reachable through `POST /api/config/reload` (admin or `opencode`). It:
+  - reloads `settings.json`,
+  - reloads the agent catalogue,
+  - rescans skill roots and rebuilds the `SkillCatalog`,
+  - rebuilds the `ContextBuilder` and tool snapshot.
+- `runPrompt(...)` reads `agentCatalogue.config(agentName)` dynamically on every prompt.
+- `filterToolSnapshot(...)` filters the global snapshot per prompt based on the agent config.
+- MCP servers are registered at startup; `Engine.reloadConfig()` does **not** reconcile new/removed MCP servers.
+- The provider is produced at startup; global provider/model changes still require a restart.
 - Sessions store the agent as an `AgentId` in the database.
 
 It follows that:
 
-- Agent tool/MCP filters and model overrides already take effect on the next
-  prompt.
-- Global model/provider changes and new MCP servers currently require a
-  restart.
-- Agent identities (`AgentId`) must not simply be regenerated, otherwise
-  existing sessions break.
+- Agent tool/MCP filters and per-agent skill policies take effect on the next prompt.
+- New/removed MCP servers and global provider changes currently require a restart.
+- Agent identities (`AgentId`) must not simply be regenerated, otherwise existing sessions break.
+- The per-request override, same/new-session reload body and Execution Gateway described below are **not implemented**.
 
 ## Target picture
 
@@ -143,7 +149,9 @@ Phase 2, complete:
 
 `POST /api/config/reload`
 
-Body:
+> **Current API (2026-12-04):** no request body; the endpoint reloads and returns `{"status":"reloaded"}`. The body, `mode`, `sessionId`, `agent`, `override` and `persist` fields below are the target design, not current behaviour.
+
+Body (target):
 
 ```json
 {
@@ -348,7 +356,7 @@ existing sessions.
 
 ---
 
-# Task/Execution Gateway
+# Part 2 — Task/Execution Gateway (design)
 
 ## Goal
 
@@ -664,7 +672,7 @@ without changing global config state.
 
 ---
 
-# Distributed orchestrator/worker architecture
+# Part 3 — Distributed Orchestrator/Worker Architecture (design)
 
 ## Goal
 

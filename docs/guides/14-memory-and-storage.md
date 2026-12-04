@@ -1,10 +1,9 @@
-# Memory Usage and DB/File Storage During Task Execution
+# 14 — Memory Usage and DB/File Storage During Task Execution
 
-> **Status:** 2026-11-05
+> **Status:** Analysis snapshot · 2026-11-05; line numbers and code may have drifted.
 > **Reference:** QOC Java Engine under `qoc/`.
 > **Role:** Analysis and reference document, not an operative specification.
-> **Method:** Reading code in the working tree. All statements include
-> `path:line` evidence; interpretations are marked as such.
+> **Method:** Reading code in the working tree. All statements include `path:line` evidence; interpretations are marked as such. Re-verify against the current code before acting on a line reference.
 
 ## 1. Goal and Scope
 

@@ -1,7 +1,10 @@
-# HITL Rework & Workflow-Analyse — Fehler und Optimierungen
+# 12 — HITL Rework & Workflow-Analyse
+
+> **Status:** Historische Analyse · 2026-12-01. Keine aktuelle Spezifikation; Code und Tests gewinnen.
+> **Aktueller Ablauf:** [10 — Greenfield-Workflow](10-workflow-greenfield.md).
+> **Scope:** HITL 3-Optionen (approve/rework/rejected), Workflow-Validierung, Node-Implementierung
 
 **Datum:** 2026-12-01
-**Scope:** HITL 3-Optionen (approve/rework/rejected), Workflow-Validierung, Node-Implementierung
 
 ---
 

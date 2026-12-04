@@ -15,35 +15,36 @@
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |
 | understand or extend saga/undo | `plans/done/saga-undo-tools.md` -> `plans/active/saga-orchestration.md` |
 | understand or extend workflows | `engineering/workflow.md` -> `workflow-runner/` |
-| schedule a workflow (cron/interval) | `guides/scheduled-trigger.md` |
+| schedule a workflow (cron/interval) | `guides/18-scheduled-trigger.md` |
 | understand RBAC / OIDC | `engineering/Workflow-OIDC.md` |
 | understand structured output | `engineering/core.md` |
 | integrate MCP servers/tools in the UI | `engineering/MCP-UI-Integration.md` |
 | understand the ACP adapter | `plans/active/acp-adapter.md` |
+| choose a config profile (chat/factory/secure/inmemory) | `config/profiles/README.md` |
 | configure tools and permissions | `plans/active/tool-configuration.md` -> `spec/permissions/` |
 | understand rights and policies | `spec/permissions/README.md` -> `spec/permissions/02-evaluation.md` |
 | integrate providers | `spec/provider/README.md` -> `spec/provider/02-event-stream.md` |
 | understand persistence | `spec/persistence/README.md` -> `spec/persistence/01-jdbc-flyway.md` |
 | operate QOC | `spec/betrieb/README.md` -> `spec/betrieb/01-http-streaming.md` |
 | deploy QOC | `deployment/README.md` |
-| understand server/serverless/worker modes | `guides/deployment-modes.md` |
-| run QOC as an agent registry | `guides/Agent-Registry.md` |
-| design subagent delegation and worker pools | `guides/Subagent-Delegation.md` |
+| understand server/serverless/worker modes | `guides/03-deployment-modes.md` |
+| run QOC as an agent registry | `guides/06-agent-registry.md` |
+| design subagent delegation and worker pools | `guides/09-subagent-delegation-and-worker-pools.md` |
 | check quality and tests | `spec/qualitaet/README.md` -> `spec/qualitaet/01-tests.md` |
 | review architecture and code | `review.md` (§7: engine architecture 2026-11-22) |
 | prioritize optimizations | `engineering/optimization.md` |
 | see open decisions | `open-questions.md` |
 | see documentation status | `STATUS.md` |
-| see planned / not-yet-implemented work | `FUTURE-WORK.md` |
+| see planned / not-yet-implemented work | `ROADMAP.md` and `STATUS.md` |
 
 ## Top documents
 
-1. `guides/enterprise.md` - Erweiterungen gegenueber OpenCode
-2. `guides/enterprise.md` - Enterprise-Readiness (vier Saeulen)
-3. `README.md` - entry point and documentation roles
-4. `STATUS.md` - implemented / partial / spec-only
-5. `ROADMAP.md` - M0-M14 + M15+
-6. `FUTURE-WORK.md` - planned and not-yet-implemented parts
+1. `guides/README.md` - numbered reading order for the guides
+2. `guides/01-system-overview.md` - system orientation
+3. `guides/19-enterprise-readiness.md` - extensions over OpenCode and enterprise assessment
+4. `README.md` - entry point and documentation roles
+5. `STATUS.md` - implemented / partial / spec-only
+6. `ROADMAP.md` - M0-M14 + M15+
 7. `spec/README.md` - language-neutral specs
 8. `spec/module-plan.md` - modules and ports
 9. `spec/java-packages.md` - Java packages and ArchUnit
@@ -52,7 +53,7 @@
 12. `open-questions.md` - decisions
 13. `engineering/optimization.md` - optimization catalog
 14. `engineering/optimization.md` - prompt minimization and context economy
-15. `guides/security.md` - security model and OAuth target picture
+15. `guides/04-security.md` - security model and OAuth target picture
 16. `deployment/cicd.md` - CI/CD-Pipeline
 
 ## Spec map
@@ -79,17 +80,17 @@
 
 ## Guides
 
-QOC-specific implementation guides; the operative spec remains under `spec/`:
+Numbered reading order: [`guides/README.md`](../guides/README.md). QOC-specific implementation guides; the operative spec remains under `spec/`:
 
-- `guides/langchain4j.md` - LangChain4j integration and replacement potential
+- `guides/13-provider-langchain4j.md` - LangChain4j integration and replacement potential
 - `history/learnings/deepseek-harness.md` - learnings from deepseek-harness for QOC
-- `guides/OS-based-guides/security.md` - running under a dedicated OS user
-- `guides/LoadAgentConfig.md` - reloading agent configuration
-- `guides/a2a.md` - A2A client and server configuration
-- `guides/skill-loading.md` - skill discovery, filtering and per-agent configuration
+- `guides/04-security.md#consolidated-os-based-security` - running under a dedicated OS user
+- `guides/05-agent-configuration-and-reload.md` - reloading agent configuration
+- `guides/08-a2a-client-and-server.md` - A2A client and server configuration
+- `guides/07-skill-loading.md` - skill discovery, filtering and per-agent configuration
 - `engineering/optimization.md` - ideas and sketch catalog
-- `guides/deployment-modes.md` - Server/Serverless-Modi (planned, spec-only)
-- `guides/research-agent.md` - Research-Agent (async, parallel)
+- `guides/03-deployment-modes.md` - server implemented, serverless partial, worker planned
+- `guides/17-research-agent.md` - Research-Agent (async, parallel)
 
 ## Modules
 
@@ -166,6 +167,6 @@ implementation specification:
 - `history/03-bounded-contexts.md`
 - `history/04-change-impact.md`
 - `history/flow-db-service/README.md`
-- `guides/memory.md` - memory usage and DB/file storage during a task
+- `guides/14-memory-and-storage.md` - memory usage and DB/file storage during a task
 - `engineering/storage.md` - unified storage configuration (engine.storage, MCP, Agents, RBAC)
 - `review.md` - Code review 2026-11-09, addendum 2026-11-22, engine architecture review §7

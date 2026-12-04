@@ -1,7 +1,7 @@
 # Documentation Status
 
 > **Status:** 2026-11-22
-> **Reference:** QOC Java engine under `qoc/`.  
+> **Reference:** QOC Java engine under `qoc/`.
 > **Purpose:** Quick overview of which documents are specification, implementation
 > or working material. The status is a documentation statement, not a substitute
 > for build and test results.
@@ -39,15 +39,15 @@
 
 | Feature | Document | Status | Note |
 |---|---|---|---|
-| OC-plus overview | [`guides/enterprise.md`](../guides/enterprise.md) | `reference` | Extensions over OpenCode |
-| Enterprise readiness | [`guides/enterprise.md`](../guides/enterprise.md) | `working` | Four pillars + implementation plan |
+| OC-plus overview | [`guides/19-enterprise-readiness.md`](../guides/19-enterprise-readiness.md) | `reference` | Extensions over OpenCode |
+| Enterprise readiness | [`guides/19-enterprise-readiness.md`](../guides/19-enterprise-readiness.md) | `working` | Four pillars + implementation plan |
 | Async approvals | [`plans/active/async-approval.md`](../plans/active/async-approval.md) | `partial` | Phases 1+2+3 implemented; suspend/resume + tool result cache live |
-| Skills | [`guides/skill-loading.md`](../guides/skill-loading.md) | `implemented` | BM25, per-agent allow/deny/prompt |
-| A2A | [`guides/a2a.md`](../guides/a2a.md) | `implemented` | Client + opt-in Server |
-| Server/Serverless-Modi | [`guides/deployment-modes.md`](../guides/deployment-modes.md) | `spec-only` | Two modes + MCP tool (planned) |
+| Skills | [`guides/07-skill-loading.md`](../guides/07-skill-loading.md) | `implemented` | BM25, per-agent allow/deny/prompt |
+| A2A | [`guides/08-a2a-client-and-server.md`](../guides/08-a2a-client-and-server.md) | `implemented` | Client + opt-in Server |
+| Server/Serverless-Modi | [`guides/03-deployment-modes.md`](../guides/03-deployment-modes.md) | `partial` | Server implemented; serverless fetch/inline config implemented, leaf policy/ephemeral cleanup planned; worker planned |
 | AWS ECS minimal | [`deployment/04-aws-ecs-minimal.md`](../deployment/04-aws-ecs-minimal.md) | `implemented` | Test-Stack (ECS/Fargate/EFS/Neon) |
 | AWS Lambda Serverless | [`deployment/05-aws-lambda-serverless.md`](../deployment/05-aws-lambda-serverless.md) | `spec-only` | Lambda-specific (planned) |
-| Webhook Guardrail | [`guides/security.md`](../guides/security.md) | `partial` | Specification + service |
+| Webhook Guardrail | [`guides/04-security.md`](../guides/04-security.md) | `partial` | Specification + service |
 | SDLC-Workflow-Graph | [`engineering/Workflow-SDLC.md`](../engineering/Workflow-SDLC.md) | `working` | Complete definition (Nodes/Edges/Agents); migration plan Phase 1 (ConditionEvaluator) done 2026-11-14 |
 | Workflow engine | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | `workflow-runner`: graph compiler, executor, stores (memory/SQLite/Postgres), sub-workflows, context agents, node contracts, structured output, `verifyOnStop`, workflow generator |
 | Workflow UI | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | ReactFlow editor under `/workflow/`: workflows, runs, agents, MCP servers, settings, i18n, mobile |
@@ -61,7 +61,7 @@
 | Deployment – Keycloak | [`deployment/README.md`](../deployment/README.md) | `implemented` | Local Keycloak (`deploy/keycloak`, `deploy/docker-oidc-native`); Auth0 remains spec-only (`deployment/03-gcp-auth0.md`) |
 | Resilience & retry | [`engineering/resilience.md`](../engineering/resilience.md) | `partial` | Error classification, retry policy, loop detector, webhook alerter, optional LLM triage; `SessionWake` is an intentional no-op |
 | In-memory runtime | [`engineering/engineering/storage.md`](../engineering/storage.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
-| Memory/storage analysis | [`guides/memory.md`](../guides/memory.md) | `reference` | Memory and DB/file storage during a task |
+| Memory/storage analysis | [`guides/14-memory-and-storage.md`](../guides/14-memory-and-storage.md) | `reference` | Memory and DB/file storage during a task |
 | Saga / Undo (M1–M4) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
 | Saga orchestration (M5–M10) | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
 

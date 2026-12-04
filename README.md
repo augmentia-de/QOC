@@ -89,7 +89,7 @@ permissions:
   hidden skills via `disable-model-invocation`.
 - **Operations:** SQLite or PostgreSQL, Docker (JVM/native), systemd,
   OpenTelemetry, rotating LLM trace.
-- **Guardrails:** declarative rules, CDI SPI, [external webhook guardrail](docs/webhook.md) – [provider](webhook-guardrail/README.md).
+- **Guardrails:** declarative rules, CDI SPI, [external webhook guardrail](docs/guides/04-security.md#webhook-guardrail-service-merged-from-webhookmd).
 - **A2A:** Agent-to-Agent client (external agents as tools, `engine.a2a.urls`), discovery/UI at `/api/a2a/agents` with cached agent cards, and an opt-in JSON-RPC server (`engine.a2a.server.enabled`, agent card at `/.well-known/agent-card.json`).
 - **Quality gates:** ArchUnit, JaCoCo ≥ 80 %, `mvn verify`.
 
@@ -153,7 +153,7 @@ Quarkus, Jackson, or HTTP types.
 
 ```bash
 cd qoc
-cp deploy/.env.example .env
+cp .env.example .env
 # edit .env: OPENAI_API_KEY, model, DB backend
 ```
 
@@ -261,7 +261,7 @@ All endpoints live under `/api`. The full surface is defined in
 
 The most important variables (full list in
 [`quarkus/src/main/resources/application.properties`](./quarkus/src/main/resources/application.properties)
-and [`deploy/.env.example`](./deploy/.env.example)):
+and [`.env.example`](./.env.example)):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -311,7 +311,7 @@ Quality rules:
 
 ```bash
 cd qoc
-cp deploy/.env.example deploy/.env
+cp .env.example deploy/.env
 # edit deploy/.env: JDBC URL, username, password
 ./deploy/build-image.sh
 cd deploy && docker compose up -d qoc-local
@@ -321,7 +321,7 @@ cd deploy && docker compose up -d qoc-local
 setting**. The database is external (for example Neon). `qoc-local` bind-mounts
 the workspace, HOME, SQLite file and log from the host. For a single-node
 SQLite deployment, use `deploy/build-image-sqlite.sh` and the SQLite values
-from `deploy/.env.example`.
+from `.env.example`.
 
 All deployment variants (ports, profiles, hardening) are listed in
 `deploy/README.md`; the shell-isolated variant is
@@ -385,20 +385,21 @@ qoc/
 
 | Goal | Entry point |
 |---|---|
-| Overview and roles | [`docs/INDEX.md`](./docs/INDEX.md) |
-| Implementation status | [`docs/STATUS.md`](./docs/STATUS.md) |
-| Implementation order | [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| Guides and reading order | [`docs/guides/README.md`](./docs/guides/README.md) |
+| Config profiles (chat/factory/secure/inmemory/…) | [`docs/config/profiles/README.md`](./docs/config/profiles/README.md) |
+| Documentation index | [`docs/meta/INDEX.md`](./docs/meta/INDEX.md) |
+| Implementation status | [`docs/meta/STATUS.md`](./docs/meta/STATUS.md) |
+| Implementation order | [`docs/meta/ROADMAP.md`](./docs/meta/ROADMAP.md) |
 | Operative specification | [`docs/spec/README.md`](./docs/spec/README.md) |
-| Architecture and data flow | [`docs/analysis/overview.md`](./docs/analysis/overview.md) |
+| Architecture and data flow | [`docs/history/overview.md`](./docs/history/overview.md) |
 | Diagrams | [`docs/diagrams/README.md`](./docs/diagrams/README.md) |
-| Decisions | [`docs/open-questions.md`](./docs/open-questions.md) |
-| Ideas (Kafka, MCP server) | [`docs/guides/ideas.md`](./docs/guides/ideas.md) |
+| Open decisions | [`docs/meta/open-questions.md`](./docs/meta/open-questions.md) |
 
 ---
 
 ## Contributing
 
-1. Read `docs/ROADMAP.md` and identify the current milestone.
+1. Read `docs/meta/ROADMAP.md` and identify the current milestone.
 2. Implement only the current milestone — sequentially, not in parallel.
 3. Add tests and architecture rules that protect the milestone.
 4. `mvn verify` must be green (tests, ArchUnit, JaCoCo ≥ 80 %).
@@ -415,15 +416,15 @@ implementations.
 
 | If you want to… | Start here |
 |---|---|
-| understand the architecture | [`docs/overview.md`](./docs/analysis/overview.md) → [`docs/diagrams/`](./docs/diagrams/README.md) |
-| implement a milestone | [`docs/ROADMAP.md`](./docs/ROADMAP.md) → [`docs/spec/README.md`](./docs/spec/README.md) |
+| understand the architecture | [`docs/history/overview.md`](./docs/history/overview.md) → [`docs/diagrams/`](./docs/diagrams/README.md) |
+| implement a milestone | [`docs/meta/ROADMAP.md`](./docs/meta/ROADMAP.md) → [`docs/spec/README.md`](./docs/spec/README.md) |
 | read the tool contract | [`docs/spec/tools/README.md`](./docs/spec/tools/README.md) |
 | check permissions | [`docs/spec/permissions/README.md`](./docs/spec/permissions/README.md) |
 | connect a provider | [`docs/spec/provider/README.md`](./docs/spec/provider/README.md) |
 | operate QOC | [`docs/spec/betrieb/README.md`](./docs/spec/betrieb/README.md) |
 | review quality gates | [`docs/spec/qualitaet/README.md`](./docs/spec/qualitaet/README.md) |
-| see implementation status | [`docs/STATUS.md`](./docs/STATUS.md) |
-| optimize context or cost | [`docs/optimization.md`](./docs/optimization.md) |
+| see implementation status | [`docs/meta/STATUS.md`](./docs/meta/STATUS.md) |
+| optimize context or cost | [`docs/engineering/optimization.md`](./docs/engineering/optimization.md) |
 
 ## Typical request flow
 

@@ -17,7 +17,7 @@
 | 5 | AWS ECS Fargate (minimal) | implemented (Test) | `04-aws-ecs-minimal.md` |
 | 6 | AWS Lambda (Serverless) | spec-only | `05-aws-lambda-serverless.md` |
 | 7 | Serverless Free Tier | spec-only | `07-serverless-free-tier.md` |
-| 7 | Server/Serverless Modes | spec-only | `guides/deployment-modes.md` |
+| 8 | Server/Serverless Modes | partial | `guides/03-deployment-modes.md` |
 
 ## Common Principles
 
@@ -34,7 +34,7 @@ These documents reference them but do not duplicate them.
 
 ## Security
 
-See `06-security-hardening.md` and `docs/guides/security.md`.
+See `06-security-hardening.md` and `docs/guides/04-security.md`.
 
 ## Consolidated: Native Deployment
 

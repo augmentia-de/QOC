@@ -56,7 +56,7 @@ export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 
 # Defaults (mirror docker-dev-native compose)
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
-export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/qoc/docs/temp/project-workspace}"
+export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/docs/temp/project-workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
 # Development host: qoc-config/agents is authoritative, so prompt edits take
 # effect on restart without deleting rows from the agent store.
@@ -67,27 +67,28 @@ export ENGINE_DB_KIND="${ENGINE_DB_KIND:-postgresql}"
 export ENGINE_DB_DRIVER="${ENGINE_DB_DRIVER:-org.postgresql.Driver}"
 export ENGINE_FLYWAY_LOCATIONS="${ENGINE_FLYWAY_LOCATIONS:-classpath:db/migration}"
 export QUARKUS_FLYWAY_LOCATIONS="${QUARKUS_FLYWAY_LOCATIONS:-classpath:db/migration}"
-# Permission mode: secure by default (least-privilege). Override via env/.env for testing.
-export ENGINE_PERMISSION_DEFAULT="allow-all"
-export ENGINE_PERMISSION_ASK_MODE="interactive"
+# Local host default: allow-all for convenience. Set ENGINE_PERMISSION_DEFAULT
+# to least-privilege (and ask-mode=deny) in .env for a hardened run.
+export ENGINE_PERMISSION_DEFAULT="${ENGINE_PERMISSION_DEFAULT:-allow-all}"
+export ENGINE_PERMISSION_ASK_MODE="${ENGINE_PERMISSION_ASK_MODE:-interactive}"
 # This host lacks unprivileged user namespaces, so bwrap cannot run.
-export ENGINE_SHELL_SANDBOX_ENABLED="false"
+export ENGINE_SHELL_SANDBOX_ENABLED="${ENGINE_SHELL_SANDBOX_ENABLED:-false}"
 
 # Enable all optional addons/tools for host runs
-export ENGINE_ADDON_WEB_ENABLED="true"
-export ENGINE_WORKTREE_ENABLED="true"
-export ENGINE_MEMORY_ENABLED="true"
-export ENGINE_EMAIL_ENABLED="true"
-export ENGINE_ADDON_SKILLS_ENABLED="true"
-export ENGINE_ADDON_AGENT_AUTHORING_ENABLED="true"
-export ENGINE_ADDON_QUESTION_ENABLED="true"
-export ENGINE_ADDON_MCP_ENABLED="true"
-export ENGINE_ADDON_SESSIONS_ENABLED="true"
-export ENGINE_QUESTION_TIMEOUT_SECONDS="259200"
-export ENGINE_PROVENANCE_ENABLED="true"
-export ENGINE_DECISION_ENABLED="true"
-export ENGINE_DATAPOLICY_ENABLED="true"
-export ENGINE_LOG_JSON=false
+export ENGINE_ADDON_WEB_ENABLED="${ENGINE_ADDON_WEB_ENABLED:-true}"
+export ENGINE_WORKTREE_ENABLED="${ENGINE_WORKTREE_ENABLED:-true}"
+export ENGINE_MEMORY_ENABLED="${ENGINE_MEMORY_ENABLED:-true}"
+export ENGINE_EMAIL_ENABLED="${ENGINE_EMAIL_ENABLED:-true}"
+export ENGINE_ADDON_SKILLS_ENABLED="${ENGINE_ADDON_SKILLS_ENABLED:-true}"
+export ENGINE_ADDON_AGENT_AUTHORING_ENABLED="${ENGINE_ADDON_AGENT_AUTHORING_ENABLED:-true}"
+export ENGINE_ADDON_QUESTION_ENABLED="${ENGINE_ADDON_QUESTION_ENABLED:-true}"
+export ENGINE_ADDON_MCP_ENABLED="${ENGINE_ADDON_MCP_ENABLED:-true}"
+export ENGINE_ADDON_SESSIONS_ENABLED="${ENGINE_ADDON_SESSIONS_ENABLED:-true}"
+export ENGINE_QUESTION_TIMEOUT_SECONDS="${ENGINE_QUESTION_TIMEOUT_SECONDS:-259200}"
+export ENGINE_PROVENANCE_ENABLED="${ENGINE_PROVENANCE_ENABLED:-true}"
+export ENGINE_DECISION_ENABLED="${ENGINE_DECISION_ENABLED:-true}"
+export ENGINE_DATAPOLICY_ENABLED="${ENGINE_DATAPOLICY_ENABLED:-true}"
+export ENGINE_LOG_JSON="${ENGINE_LOG_JSON:-false}"
 export MAVEN_CONFIG="${MAVEN_CONFIG:-$HOME/.m2}"
 export MAVEN_OPTS="${MAVEN_OPTS:--Duser.home=$HOME}"
 export MAVEN_REPO="${MAVEN_REPO:-$HOME/.m2}"

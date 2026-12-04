@@ -1,6 +1,6 @@
 # AWS + OAuth/OIDC (Auth0) – Plan und Betrieb
 
-Stand: 2026-11-04  
+Stand: 2026-11-04
 Ziel: QOC als Native-Container auf AWS ECS Fargate betreiben und mit Auth0 als
 OIDC-Provider absichern.
 
@@ -180,7 +180,7 @@ mit `QUARKUS_OIDC_ENABLED=true` gebaut werden.
 ## 5. Referenzen
 
 - `deploy/keycloak/README.md` – lokales Keycloak-Setup (superseded, als Referenz)
-- `docs/security.md` – Sicherheitsmodell und OAuth-Zielbild
+- `docs/guides/04-security.md` – Sicherheitsmodell und OAuth-Zielbild
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/security/OidcPrincipalProducer.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/security/SecurityConfig.java`
 - `deploy/aws-ecs-minimal/` – AWS-ECS-Terraform

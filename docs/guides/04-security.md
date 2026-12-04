@@ -1,11 +1,11 @@
-# guides/security.md – QOC Production Security
+# 04 — QOC Production Security
 
-> **Status:** Specification · 2026-11-04
+> **Status:** Specification · 2026-11-04; implementation varies by section
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Companion:** `docs/guides/OS-based-guides/security.md`,
+> **Companion:** [OS-based security](#consolidated-os-based-security),
 > `docs/spec/permissions/*`,
-> `docs/spec/betrieb/*`,
-> `docs/webhook.md` (merged into §4.9a)
+> `docs/spec/betrieb/*`
+> **Webhook:** the former `docs/webhook.md` is merged into §4.9a and the webhook section below.
 
 ---
 
@@ -14,9 +14,10 @@
 This document describes the security model of QOC and the production-ready
 features that must be enabled for a secure deployment.
 
-Authentication is **optional**. If no authentication is configured, QOC grants
-all rights to every caller. This is intentional for local development and
-trusted environments, but it is **not** a production configuration.
+Authentication is **optional**. If no authentication is configured, QOC does
+not authenticate callers; authorization still follows the configured permission
+default. `engine.permission.default=least-privilege` is the safe default;
+`allow-all` is a local convenience and is **not** a production configuration.
 
 ---
 
@@ -229,7 +230,7 @@ When `security.mode = "oidc"`:
 
 #### 4.9a External webhook guardrails
 
-- **Service**: External provider `qoc/webhook-guardrail/` (Quarkus) implementing the contract in [`docs/guides/security.md` (webhook section)](#49a-external-webhook-guardrails).
+- **Service**: External provider `qoc/webhook-guardrail/` (Quarkus) implementing the contract in §4.9a and the webhook section below.
 - **Activation**: `disabled` / `enabled` / `shadow`. QOC works normally when disabled. A webhook is only active if `guardrails.webhook.enabled = true` and `url` is set.
 - **Events**: `tool.before`, `tool.after`, `permission.evaluate`.
 - **PII**: Optional PII detection/redaction handled by the webhook service (categories: `email`, `phone`, `credit_card`, `iban`, `national_id`, `address`, `name`, `secret`). Categories are fixed. QOC transports and receives redacted results.
@@ -2192,7 +2193,7 @@ decisions are fixed:
 > **Companion:** `spec/tools/03-bash-hitl.md` (shell tool, scanner, HITL),
 > `spec/permissions/03-effect-matrix.md` (`external_directory`),
 > `spec/betrieb/03-credentials.md`, `spec/betrieb/README.md`,
-> `langchain4j.md`.
+> [13 — Provider: LangChain4j](13-provider-langchain4j.md).
 >
 > **Status:** 2026-10-22.
 

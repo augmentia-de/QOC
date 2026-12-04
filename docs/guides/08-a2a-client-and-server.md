@@ -1,12 +1,12 @@
-# A2A – Agent-to-Agent Protocol: Client and Server Configuration
+# 08 — A2A: Agent-to-Agent Protocol Client and Server Configuration
 
 > **Subject:** How to configure QOC as an A2A **client** (external agents as
 > tools) and as an A2A **server** (exposing QOC agents over JSON-RPC).
 >
-> **Status:** 2026-10-28 · Implementation guide (QOC-specific)
+> **Status:** 2026-10-28 · Implementation guide (QOC-specific); client and opt-in server implemented
 >
 > **See also:** [`docs/history/a2a.md`](../history/a2a.md) (analysis and
-> phases), [`docs/guides/security.md`](../guides/security.md) §4.8a (security model),
+> phases), [04 — Security](04-security.md) §4.8a (security model),
 > [`docs/spec/tools/04-mcp.md`](../spec/tools/04-mcp.md) (MCP, the
 > complementary protocol).
 

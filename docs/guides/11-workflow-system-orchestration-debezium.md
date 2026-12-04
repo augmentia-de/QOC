@@ -1,4 +1,7 @@
-# System Orchestration with Debezium – successful run (2026-12-02)
+# 11 — System Orchestration with Debezium: Successful Run (2026-12-02)
+
+> **Status:** Historical run report. Not a current specification; re-run before relying on counts, node IDs or gate results.
+> **Related:** [10 — Greenfield-Workflow](10-workflow-greenfield.md), [12 — HITL Rework Analysis](12-workflow-hitl-rework-analysis.md).
 
 ## Result
 

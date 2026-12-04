@@ -38,6 +38,6 @@ QOC uses a three-layer approach:
    execution.
 3. **Input validation** — shell scanner and structured tool boundaries.
 
-See [`docs/security.md`](./docs/security.md) and
-[`docs/guides/OS-based-security.md`](./docs/guides/OS-based-security.md) for
-details.
+See [`docs/guides/04-security.md`](./docs/guides/04-security.md) and the
+[OS-based security section](./docs/guides/04-security.md#consolidated-os-based-security)
+for details.
