@@ -168,6 +168,22 @@ class WorkflowApiTest {
     }
 
     @Test
+    void exportsPortableWorkflowDocument() {
+        Map<String, Object> workflow = workflow("wf-document");
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-document")
+                .then().statusCode(200);
+
+        given().get("/api/workflows/wf-document/document")
+                .then().statusCode(200)
+                .body("format", equalTo("qoc.workflow"))
+                .body("schemaVersion", equalTo(1))
+                .body("workflow.id", equalTo("wf-document"))
+                .body("contentHash", not(equalTo("")));
+    }
+
+    @Test
     void pausesAndResumesWorkflowHitlWithDecision() {
         Map<String, Object> workflow = hitlWorkflow("wf-hitl-approve");
         given().contentType(ContentType.JSON)

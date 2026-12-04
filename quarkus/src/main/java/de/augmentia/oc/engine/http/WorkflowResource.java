@@ -100,6 +100,19 @@ public class WorkflowResource {
         return Response.ok(def).build();
     }
 
+    @GET
+    @Path("/workflows/{id}/document")
+    public Response getWorkflowDocument(@PathParam("id") String id) {
+        WorkflowDefinition def = store.get(id);
+        if (def == null) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "not found")).build();
+        }
+        Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(def.ownerId());
+        if (denied != null) return denied;
+        return Response.ok(de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.create(def)).build();
+    }
+
     @PUT
     @Path("/workflows/{id}")
     public Response saveWorkflow(@PathParam("id") String id, WorkflowDefinition def) {
