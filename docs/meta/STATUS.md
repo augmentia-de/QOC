@@ -484,7 +484,7 @@ Generated: 2026-11-22
 | File | Status |
 |---|---|
 | `plans/active/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
-| `plans/next/qoc-engineering-hardening.md` | In progress — P0/QP-01…QP-04 done; QP-05/QP-06/QP-08/QP-09/QP-12/QP-13 partial; QP-07/QP-11/QP-14 open |
+| `plans/next/qoc-engineering-hardening.md` | In progress — P0/QP-01…QP-04 done; QP-05/QP-06/QP-07/QP-08/QP-09/QP-12/QP-13 partial; QP-11/QP-14 open |
 | `plans/next/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
 | `plans/active/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
 | `plans/next/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |
