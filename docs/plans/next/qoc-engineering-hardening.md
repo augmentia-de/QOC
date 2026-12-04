@@ -8,8 +8,8 @@
 > acceptance criteria.
 >
 > **Implementation snapshot:** QP-01, QP-02, QP-03, QP-04 and QP-10 are
-> implemented; QP-05, QP-08 and QP-09 are partially implemented; the remaining
-> work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
+> implemented; QP-05, QP-08, QP-09 and QP-12 are partially implemented; the
+> remaining work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
 >
 > **Non-goals:**
 > - no UI redesign,
@@ -811,7 +811,7 @@ ein Sicherheitsnetz.**
 | QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
 | QP-11 | **open** | – |
-| QP-12 | **open** | – |
+| QP-12 | **partial** | `PiiRedactionHook` (E-Mail/Telefon/Kreditkarte) für Modell-Input und gestreamte Text-Events, Tests; GDPR-Export/Delete, Audit-Chain und Host-Wiring offen |
 | QP-13 | **open** | – |
 | QP-14 | **open** | – |
 
