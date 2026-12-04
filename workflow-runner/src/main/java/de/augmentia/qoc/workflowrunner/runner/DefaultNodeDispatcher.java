@@ -559,6 +559,29 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String title = node.data() != null && node.data().title() != null
                 ? node.data().title() : node.id();
         String assignee = node.data() != null ? node.data().assignee() : "human";
+        java.time.Instant deadline = engine == null || node.data() == null
+                ? null
+                : HitlDeadline.resolve(node.data().extraFields(), engine.clock().now()).orElse(null);
+
+        // A deadline is fail-closed: a late decision does not silently approve.
+        if (deadline != null && engine != null
+                && HitlDeadline.expired(deadline, engine.clock().now())) {
+            Map<String, Object> timeout = new LinkedHashMap<>();
+            timeout.put("status", "REJECTED");
+            timeout.put("outcome", "REJECTED");
+            timeout.put("approval", "expired");
+            timeout.put("node", node.id());
+            timeout.put("task_id", approvalId);
+            timeout.put("deadline", deadline.toString());
+            timeout.put("hitl_decision", "expired");
+            ctx.setNodeOutput(node.id(), timeout);
+            ctx.setState("status", "rejected");
+            return new NodeResult("hitl-timeout", timeout, null,
+                    NodeResult.Status.FAILED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE,
+                    null, "HITL_TIMEOUT");
+        }
 
         // Check if a decision was stored (resume path).
         Object decisionObj = ctx.getState("hitl_decision");
@@ -692,6 +715,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         state.put("task_id", approvalId);
         state.put("title", title);
         state.put("assignee", assignee);
+        if (deadline != null) state.put("deadline", deadline.toString());
         ctx.setNodeOutput(node.id(), state);
         return NodeResult.paused(approvalId, state);
     }
