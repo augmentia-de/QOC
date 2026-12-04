@@ -1170,6 +1170,7 @@ commandLoader = new CommandLoader(workspacePath,
         qocEngine.setGlobalToolSnapshot(toolSnapshot);
         qocEngine.setContextBuilder(contextBuilder);
         qocEngine.setMetrics(metrics);
+        qocEngine.setHumanTasks(humanTaskStore());
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
             de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
@@ -3439,6 +3440,17 @@ commandLoader = new CommandLoader(workspacePath,
 
     public byte[] zipDirectory(String path) {
         return workspaceFileService.zipDirectory(path);
+    }
+
+    private de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTaskStore() {
+        de.augmentia.oc.engine.core.wiring.StorageKind kind = storageConfigField == null
+                ? de.augmentia.oc.engine.core.wiring.StorageKind.MEMORY
+                : storageConfigField.defaultKind();
+        return switch (kind) {
+            case MEMORY -> new de.augmentia.oc.engine.adapter.memory.InMemoryHumanTasks();
+            case SQLITE -> new de.augmentia.oc.engine.adapter.sqlite.SqliteHumanTasks(dataSource);
+            case POSTGRES -> new de.augmentia.oc.engine.adapter.sql.SqlHumanTasks(dataSource);
+        };
     }
 
     private Path workspaceRoot() {

@@ -1,5 +1,6 @@
 package de.augmentia.oc.engine.contract;
 
+import de.augmentia.oc.engine.adapter.memory.InMemoryHumanTasks;
 import de.augmentia.oc.engine.adapter.sql.*;
 import de.augmentia.oc.engine.adapter.time.SystemClock;
 import de.augmentia.oc.engine.core.model.*;
@@ -65,6 +66,11 @@ public final class Contracts {
 
     public static Stream<ApprovalStore> approvals() {
         return Stream.of(new InMemoryApprovals(), new SqlApprovals(PostgresSupport.dataSource()));
+    }
+
+    public static Stream<HumanTaskStore> humanTasks() {
+        return Stream.of(new InMemoryHumanTasks(),
+                new de.augmentia.oc.engine.adapter.sql.SqlHumanTasks(PostgresSupport.dataSource()));
     }
 
     public static Stream<InstructionFixture> instructions() {

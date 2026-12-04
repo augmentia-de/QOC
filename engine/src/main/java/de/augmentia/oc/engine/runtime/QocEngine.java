@@ -144,6 +144,8 @@ public static record EngineConfig(
     private final de.augmentia.oc.engine.runtime.resilience.WebhookAlerter webhookAlerter;
     private volatile de.augmentia.oc.engine.core.port.runtime.MetricsPort metrics =
             new de.augmentia.oc.engine.core.noop.InMemoryMetrics();
+    private volatile de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTasks =
+            de.augmentia.oc.engine.core.noop.NoOpHumanTasks.INSTANCE;
     private final EventPublisher eventPublisher;
     private final AgentResolver agentResolver;
     private final TracerProvider tracerProvider;
@@ -723,6 +725,14 @@ public static record EngineConfig(
     public Clock clock() { return clock; }
     public de.augmentia.oc.engine.core.port.runtime.ExecutionControlPort executionControl() {
         return coordinator;
+    }
+
+    public de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTasks() {
+        return humanTasks;
+    }
+
+    public void setHumanTasks(de.augmentia.oc.engine.core.port.store.HumanTaskStore store) {
+        if (store != null) this.humanTasks = store;
     }
     public de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider() { return provider; }
     public de.augmentia.oc.engine.runtime.compaction.CompactionService compactionService() { return compactionService; }

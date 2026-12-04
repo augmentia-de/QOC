@@ -550,6 +550,38 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return new NodeResult(passed, null);
     }
 
+    private void upsertHumanTask(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                 String approvalId, String title, String assignee,
+                                 java.time.Instant deadline) {
+        if (engine == null || cacheKey == null || cacheKey.isBlank()) return;
+        try {
+            if (engine.humanTasks().findOpen(cacheKey, node.id()).isPresent()) return;
+            engine.humanTasks().upsert(new de.augmentia.oc.engine.core.model.HumanTask(
+                    approvalId, cacheKey, cacheKey, def.id(), node.id(), title, assignee,
+                    de.augmentia.oc.engine.core.model.HumanTask.Status.OPEN,
+                    engine.clock().now(), deadline == null ? java.time.Instant.EPOCH : deadline,
+                    "", "", "api", java.time.Instant.EPOCH));
+        } catch (RuntimeException ignored) {
+            // The journal remains authoritative; the read model must not block the pause.
+        }
+    }
+
+    private void decideHumanTask(String approvalId, String decision, String feedback) {
+        if (engine == null || approvalId == null || approvalId.isBlank()) return;
+        try {
+            engine.humanTasks().decide(approvalId, decision, feedback, engine.clock().now());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void expireHumanTask(String approvalId) {
+        if (engine == null || approvalId == null || approvalId.isBlank()) return;
+        try {
+            engine.humanTasks().expire(approvalId, engine.clock().now());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         // HITL (SDW-08): suspend the run pending human approval, or resume
@@ -576,6 +608,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             timeout.put("hitl_decision", "expired");
             ctx.setNodeOutput(node.id(), timeout);
             ctx.setState("status", "rejected");
+            expireHumanTask(approvalId);
             return new NodeResult("hitl-timeout", timeout, null,
                     NodeResult.Status.FAILED, null, null,
                     de.augmentia.oc.engine.core.model.TokenCount.zero(),
@@ -601,6 +634,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             state.put("hitl_feedback", feedback);
             ctx.setNodeOutput(node.id(), state);
             ctx.setState("rework_count", 0);
+            decideHumanTask(approvalId, "approved", feedback);
             clearHitlDecision(ctx);
             return new NodeResult("approved", state);
         }
@@ -619,6 +653,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             state.put("hitl_decision", "continued");
             state.put("hitl_feedback", feedback);
             ctx.setNodeOutput(node.id(), state);
+            decideHumanTask(approvalId, "continued", feedback);
             clearHitlDecision(ctx);
             return new NodeResult("continued", state);
         }
@@ -661,6 +696,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                 state.put("hitl_feedback", "Max reworks (" + maxReworks + ") exceeded, forced approve");
                 state.put("rework_count", reworkCount);
                 ctx.setNodeOutput(node.id(), state);
+                decideHumanTask(approvalId, "approved", "Max reworks exceeded");
                 clearHitlDecision(ctx);
                 return new NodeResult("approved", state);
             }
@@ -678,6 +714,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             ctx.setNodeOutput(node.id(), state);
             // Signal rework by setting status in context for edge condition evaluation.
             ctx.setState("status", "rework");
+            decideHumanTask(approvalId, "rework", feedback);
             clearHitlDecision(ctx);
             return new NodeResult("rework", state);
         }
@@ -700,6 +737,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             ctx.setState("status", "rejected");
             ctx.setState("spec_rework_required", true);
             ctx.setState("rejection_feedback", feedback);
+            decideHumanTask(approvalId, "rejected", feedback);
             clearHitlDecision(ctx);
             return new NodeResult("rejected", state, null,
                     NodeResult.Status.FAILED, null, null,
@@ -716,6 +754,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         state.put("title", title);
         state.put("assignee", assignee);
         if (deadline != null) state.put("deadline", deadline.toString());
+        upsertHumanTask(node, def, approvalId, title, assignee, deadline);
         ctx.setNodeOutput(node.id(), state);
         return NodeResult.paused(approvalId, state);
     }
