@@ -9,6 +9,8 @@ import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.runtime.QocEngine;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader;
 import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
 
@@ -48,6 +50,7 @@ public class WorkflowExecutor {
     private final String defaultContextTask;
     private final de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy;
     private final WorkflowRunControl runControl;
+    private final NodeTypeCatalog catalog;
 
     public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null);
@@ -102,6 +105,23 @@ public class WorkflowExecutor {
                             int maxNodeRepetitions, String defaultContextTask,
                             de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy,
                             WorkflowRunControl runControl) {
+        this(engine, store, mcpManager, agentStore, maxNodeRepetitions, defaultContextTask,
+                executionPolicy, runControl, null);
+    }
+
+    /**
+     * @param catalog node catalog snapshot for this executor; {@code null}
+     *                resolves the host catalog, then the configured sources.
+     *                The snapshot is used for every run started by this
+     *                executor, so a concurrent reload cannot change an
+     *                in-flight graph.
+     */
+    public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store,
+                            McpServerManager mcpManager,
+                            de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
+                            int maxNodeRepetitions, String defaultContextTask,
+                            de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy,
+                            WorkflowRunControl runControl, NodeTypeCatalog catalog) {
         this.engine = engine;
         this.store = store;
         this.mcpManager = mcpManager;
@@ -110,6 +130,23 @@ public class WorkflowExecutor {
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
         this.executionPolicy = executionPolicy;
         this.runControl = runControl == null ? WorkflowRunControl.shared() : runControl;
+        this.catalog = (catalog == null || catalog.size() == 0) ? loadCatalog() : catalog;
+    }
+
+    private static NodeTypeCatalog loadCatalog() {
+        NodeTypeCatalog installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeTypeCatalog();
+        if (installed != null && installed.size() > 0) return installed;
+        try {
+            return NodeTypeCatalogLoader.load();
+        } catch (RuntimeException e) {
+            LOG.warn("Node catalog not available for workflow executor: {}", e.getMessage());
+            return NodeTypeCatalog.empty();
+        }
+    }
+
+    /** The catalog snapshot used by this executor. */
+    public NodeTypeCatalog catalog() {
+        return catalog;
     }
 
     /** The policy in effect; resolved on first use when none was injected. */
@@ -453,7 +490,8 @@ public class WorkflowExecutor {
         if (ctx.getState("startedAtMillis") == null) {
             ctx.setState("startedAtMillis", engine.clock().now().toEpochMilli());
         }
-        NodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore, principal, session.value(), defaultContextTask);
+        NodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore,
+                principal, session.value(), defaultContextTask, catalog);
         WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
         WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
                 definition, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl);

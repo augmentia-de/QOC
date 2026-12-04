@@ -17,6 +17,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import './index.css';
 import nodeTypes from './nodeRegistry.ts';
+import { DeterministicNode } from './components/workflowNodes.tsx';
+import { listNodeTypes, reloadNodeTypes, findDescriptor, type NodeTypeDescriptor } from './services/nodeTypes.ts';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
 import { SchemaSource } from './components/SchemaSource.tsx';
 import NodeListView from './components/NodeListView.tsx';
@@ -116,8 +118,50 @@ const NODE_CONTRIBUTORS = [
   },
 ];
 
-// Flat list for backward compat
-const NODE_PALETTE = NODE_CONTRIBUTORS.flatMap((c) => c.nodes);
+const CATEGORY_ORDER = ['built-in', 'integration', 'deterministic', 'other'];
+const CATEGORY_LABELS: Record<string, string> = {
+  'built-in': 'Built-in Nodes',
+  'integration': 'Integration Nodes',
+  'deterministic': 'Deterministic Nodes',
+  'other': 'Other Nodes',
+};
+const CATEGORY_COLORS: Record<string, string> = {
+  'built-in': '#2563eb',
+  'integration': '#0891b2',
+  'deterministic': '#0d9488',
+  'other': '#6b7280',
+};
+
+function paletteFromDescriptors(descriptors: NodeTypeDescriptor[]) {
+  const groups = new Map<string, any>();
+  for (const d of descriptors) {
+    if (!d.id || d.enabled === false) continue;
+    const category = d.ui?.category || (d.type === 'built-in' ? 'built-in' : 'deterministic');
+    const color = CATEGORY_COLORS[category] || CATEGORY_COLORS.other;
+    let group = groups.get(category);
+    if (!group) {
+      group = {
+        id: category,
+        label: CATEGORY_LABELS[category] || category,
+        defaultOpen: category === 'built-in' || category === 'integration',
+        color,
+        nodes: [],
+      };
+      groups.set(category, group);
+    }
+    group.nodes.push({
+      type: d.id,
+      label: d.displayName || d.id,
+      color,
+      deprecated: Boolean(d.deprecated),
+    });
+  }
+  return [...groups.values()].sort((a, b) => {
+    const ai = CATEGORY_ORDER.indexOf(a.id);
+    const bi = CATEGORY_ORDER.indexOf(b.id);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
+}
 
 
 const MOCK_API = 'http://localhost:3001';
@@ -226,7 +270,15 @@ export default function EditorPage() {
   const edges = useWorkflowStore((s) => s.edges);
   const selectedId = useWorkflowStore((s) => s.selectedId);
   const selected = selectedId ? nodes.find((n) => n.id === selectedId) || null : null;
+  const [nodeTypeDescriptors, setNodeTypeDescriptors] = useState<NodeTypeDescriptor[]>([]);
+  const [paletteContributors, setPaletteContributors] = useState<any[]>(NODE_CONTRIBUTORS);
+  const [flowNodeTypes, setFlowNodeTypes] = useState<any>(nodeTypes);
+  const palette = useMemo(() => paletteContributors.flatMap((c) => c.nodes), [paletteContributors]);
   const selectedNode = (selected as any);
+  const selectedDescriptor = useMemo(
+    () => findDescriptor(nodeTypeDescriptors, selectedNode?.type),
+    [nodeTypeDescriptors, selectedNode?.type],
+  );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const selectedEdge = selectedEdgeId ? edges.find((e: any) => e.id === selectedEdgeId) || null : null;
   const setNodes = useWorkflowStore((s) => s.setNodes);
@@ -245,6 +297,15 @@ const [openContributors, setOpenContributors] = useState(() => {
   for (const c of NODE_CONTRIBUTORS) init[c.id] = c.defaultOpen !== false;
   return init;
 });
+  useEffect(() => {
+    setOpenContributors((prev) => {
+      const next = { ...prev };
+      for (const contrib of paletteContributors) {
+        if (!(contrib.id in next)) next[contrib.id] = contrib.defaultOpen !== false;
+      }
+      return next;
+    });
+  }, [paletteContributors]);
   const [showJsonOverlay, setShowJsonOverlay] = useState(false);
   const [showRunOverlay, setShowRunOverlay] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -775,6 +836,40 @@ const [openContributors, setOpenContributors] = useState(() => {
   };
 
   const showToast = useCallback((msg: string) => setToast(msg), []);
+
+  const refreshNodeTypes = useCallback(async () => {
+    try {
+      const descriptors = await listNodeTypes();
+      if (!descriptors.length) return;
+      setNodeTypeDescriptors(descriptors);
+      setPaletteContributors(paletteFromDescriptors(descriptors));
+      setFlowNodeTypes((prev) => {
+        const next = { ...prev };
+        for (const d of descriptors) {
+          if (d.enabled !== false && !next[d.id]) next[d.id] = DeterministicNode;
+        }
+        return next;
+      });
+    } catch {
+      // The editor remains usable with the built-in fallback palette when
+      // the workflow API is not reachable (e.g. static preview).
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshNodeTypes();
+  }, [refreshNodeTypes]);
+
+  const handleReloadNodeTypes = useCallback(async () => {
+    try {
+      const result = await reloadNodeTypes('strict');
+      await refreshNodeTypes();
+      showToast('Node types reloaded: ' + (result?.nodeTypes ?? 0) + ' types'
+        + (result?.warnings?.length ? ' (' + result.warnings.length + ' warnings)' : ''));
+    } catch (e: any) {
+      showToast('Node type reload failed: ' + (e?.message || e));
+    }
+  }, [refreshNodeTypes, showToast]);
   const requestConfirm = useCallback((message: string, onConfirm: () => void) => {
     setConfirmState({ message, onConfirm });
   }, []);
@@ -943,7 +1038,7 @@ const [openContributors, setOpenContributors] = useState(() => {
           <input data-testid="workflow-name" aria-label="Workflow-Name" value={workflowName} onChange={(e) => setWorkflowName(e.target.value)} placeholder="Workflow name" style={{ background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, padding: '4px 8px', fontSize: 12, width: '100%' }} />
         </div>
         <div style={{ display: 'flex', gap: 4, padding: 6, background: '#161616', overflowX: 'auto', borderBottom: '1px solid #333' }}>
-          {NODE_PALETTE.map((n) => (
+          {palette.map((n) => (
             <button
               key={n.type}
               data-testid={'palette-' + n.type}
@@ -960,7 +1055,7 @@ const [openContributors, setOpenContributors] = useState(() => {
             <NodeListView nodes={nodes} selectedId={selected?.id} onSelect={(id) => setSelected(nodes.find((n) => n.id === id) || null)} onAddNode={() => { const t = prompt('Node-Typ:', 'agent'); if (t) addNode(t); }} onDeleteNode={(id) => setNodes((nds) => nds.filter((n) => n.id !== id))} />
           </div>
           <div data-testid="workflow-canvas" style={{ flex: 1 }}>
-            <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={onNodeClick} nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={{ type: 'labeled' }} deleteKeyCode={['Backspace', 'Delete']} fitView>
+            <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={onNodeClick} nodeTypes={flowNodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={{ type: 'labeled' }} deleteKeyCode={['Backspace', 'Delete']} fitView>
               <Controls />
               <Background variant={BackgroundVariant.Dots} gap={12} size={1} />
             </ReactFlow>
@@ -997,6 +1092,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         <button data-testid="toolbar-list" aria-label="Load/List" onClick={() => setShowListOverlay(true)} style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Load/List</button>
         <button data-testid="toolbar-clear" aria-label="Clear" onClick={() => { useWorkflowStore.getState().clear(); }} style={{ background: '#888', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Clear</button>
         <button data-testid="toolbar-validate" aria-label="Validate" onClick={handleValidate} style={{ background: '#f0ad4e', color: '#000', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Validate</button>
+        <button data-testid="toolbar-reload-node-types" aria-label="Reload node types" onClick={handleReloadNodeTypes} style={{ background: '#0d9488', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Reload Node Types</button>
         <button data-testid="toolbar-layout" aria-label="Auto-Layout" onClick={handleAutoLayout} style={{ background: '#6f42c1', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Auto-Layout</button>
         <button data-testid="toolbar-json" aria-label="JSON" onClick={() => setShowJsonOverlay(true)} style={{ background: '#6c757d', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>JSON</button>
         <a href="/core/" style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none' }}>Chat (Core)</a>
@@ -1004,7 +1100,7 @@ const [openContributors, setOpenContributors] = useState(() => {
       </div>
       {isMobile && (
         <div style={{ display: 'flex', gap: 4, padding: 6, background: '#161616', overflowX: 'auto', borderBottom: '1px solid #333' }}>
-          {NODE_PALETTE.map((n) => (
+          {palette.map((n) => (
             <button
               key={n.type}
               data-testid={'palette-' + n.type}
@@ -1021,7 +1117,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         {!isMobile && (
         <div style={{ width: 200, padding: 8, background: '#161616', color: '#d4d4d4', borderRight: '1px solid #333', overflow: 'auto' }}>
           <h4 style={{ margin: '0 0 8px' }}>Nodes</h4>
-          {NODE_CONTRIBUTORS.map((contrib) => (
+          {paletteContributors.map((contrib) => (
             <div key={contrib.id} style={{ marginBottom: 8 }}>
               <button
                 onClick={() => setOpenContributors((prev) => ({ ...prev, [contrib.id]: !prev[contrib.id] }))}
@@ -1068,7 +1164,7 @@ const [openContributors, setOpenContributors] = useState(() => {
               const draggedIds = new Set(dragged.map((n) => n.id));
               setNodes((prev) => prev.map((n) => (draggedIds.has(n.id) ? (dragged.find((d) => d.id === n.id) || n) : n)));
             }}
-            nodeTypes={nodeTypes}
+            nodeTypes={flowNodeTypes}
             edgeTypes={edgeTypes}
             defaultEdgeOptions={{ type: 'labeled' }}
             fitView
@@ -1107,13 +1203,19 @@ const [openContributors, setOpenContributors] = useState(() => {
               <input value={selectedNode.data?.label || ''} onChange={(e) => updateSelected('label', e.target.value)} disabled={selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor'} style={{ width: '100%', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', opacity: (selectedNode.type === 'agent' || selectedNode.type === 'context_agent_executor') ? 0.6 : 1 }} />
             </label>
             {/* Node Config Panel for deterministic/utility nodes */}
-            {(selectedNode.type?.startsWith('node_') || selectedNode.type === 'agent' || selectedNode.type === 'agent_followup' || selectedNode.type === 'guard' || selectedNode.type === 'mcp_call' || selectedNode.type === 'rest_call' || selectedNode.type === 'inject' || selectedNode.type === 'compact' || selectedNode.type === 'loop' || selectedNode.type === 'hitl' || selectedNode.type === 'subworkflow' || selectedNode.type === 'classify') && (
+            {(selectedDescriptor || selectedNode.type?.startsWith('node_') || selectedNode.type === 'agent' || selectedNode.type === 'agent_followup' || selectedNode.type === 'guard' || selectedNode.type === 'mcp_call' || selectedNode.type === 'rest_call' || selectedNode.type === 'inject' || selectedNode.type === 'compact' || selectedNode.type === 'loop' || selectedNode.type === 'hitl' || selectedNode.type === 'subworkflow' || selectedNode.type === 'classify') && (
               <div style={{ marginTop: 8, borderTop: '1px solid #444', paddingTop: 8 }}>
                 <NodeConfigPanel
                   node={selectedNode}
+                  descriptor={selectedDescriptor}
                   onUpdate={(nodeId, args) => {
                     setNodes((prev) => prev.map((n) =>
                       n.id === nodeId ? { ...n, data: { ...n.data, args } } : n
+                    ))
+                  }}
+                  onUpdateNodeData={(nodeId, patch) => {
+                    setNodes((prev) => prev.map((n) =>
+                      n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
                     ))
                   }}
                 />

@@ -77,6 +77,18 @@ public final class WorkflowRunnerMain {
         AgentStore agentStore = new AgentStore(Paths.get(storageDir));
         CheckpointStore checkpoints = new CheckpointStore(Paths.get(storageDir));
 
+        // Node types are data. Load the merged descriptor catalog once at
+        // startup; validation and dispatch use the same snapshot.
+        de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog loadedCatalog;
+        try {
+            loadedCatalog = de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader.load();
+        } catch (RuntimeException e) {
+            System.err.println("Node catalog not available: " + e.getMessage());
+            loadedCatalog = de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog.empty();
+        }
+        final de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog nodeCatalog = loadedCatalog;
+        GraphCompiler.useNodeCatalog(nodeCatalog);
+
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
 
         // Health
@@ -161,8 +173,8 @@ public final class WorkflowRunnerMain {
         server.createContext("/workflows/validate", ex -> {
             String body = readBody(ex);
             WorkflowDefinition def = MAPPER.readValue(body, WorkflowDefinition.class);
-            var result = GraphCompiler.validateForExecution(def);
-            java.util.List<String> sem = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+            var result = GraphCompiler.validateForExecution(def, java.util.Set.of(), nodeCatalog);
+            java.util.List<String> sem = GraphSemanticsValidator.validate(def, nodeCatalog.registry());
             java.util.List<String> semErrors = new java.util.ArrayList<>();
             java.util.List<String> semWarnings = new java.util.ArrayList<>();
             for (String s : sem) {
@@ -188,8 +200,8 @@ public final class WorkflowRunnerMain {
             WorkflowDefinition def = MAPPER.convertValue(req.get("workflow"), WorkflowDefinition.class);
             String input = (String) req.getOrDefault("input", "");
 
-            var validation = GraphCompiler.validateForExecution(def);
-            java.util.List<String> semRun = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+            var validation = GraphCompiler.validateForExecution(def, java.util.Set.of(), nodeCatalog);
+            java.util.List<String> semRun = GraphSemanticsValidator.validate(def, nodeCatalog.registry());
             java.util.List<String> semRunErrors = new java.util.ArrayList<>();
             for (String s : semRun) {
                 if (!s.startsWith("WARN:")) semRunErrors.add(s);
@@ -201,7 +213,7 @@ public final class WorkflowRunnerMain {
                 return;
             }
 
-            WorkflowExecutor executor = new WorkflowExecutor(engine, store);
+            WorkflowExecutor executor = new WorkflowExecutor(engine, store, null, agentStore, 5, "start", null, null, nodeCatalog);
             String result = executor.execute(def, input);
             sendJson(ex, 200, Map.of("result", result, "valid", true));
         });
@@ -238,7 +250,7 @@ public final class WorkflowRunnerMain {
                                 "prompt", prompt,
                                 "workflow_id", workflowId,
                                 "persist", true));
-                        WorkflowExecution execution = new WorkflowExecutor(engine, store)
+                        WorkflowExecution execution = new WorkflowExecutor(engine, store, null, agentStore, 5, "start", null, null, nodeCatalog)
                                 .executeRun(authoring, inputJson);
                         if (execution.failed()) {
                             sendJson(ex, 422, Map.of("error", execution.error() == null

@@ -44,6 +44,9 @@ public class WorkflowRecovery implements WorkflowLifecycle {
     AgentStorePort agentStore;
 
     @Inject
+    NodeTypeCatalogService nodeTypeCatalogService;
+
+    @Inject
     EngineConfig engineConfig;
 
     @ConfigProperty(name = "engine.workflow.recovery.enabled", defaultValue = "true")
@@ -100,27 +103,18 @@ public class WorkflowRecovery implements WorkflowLifecycle {
      */
     private void installNodeRegistry() {
         try {
-            // The injected config value is authoritative here; the loader's own
-            // system-property/env lookup is the fallback for non-Quarkus hosts.
-            java.nio.file.Path dataDir = (factoryDataDir == null || factoryDataDir.isBlank())
-                    ? null
-                    : java.nio.file.Path.of(factoryDataDir.trim());
-            de.augmentia.qoc.workflowrunner.registry.NodeRegistry registry =
-                    dataDir == null
-                            ? de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader.load()
-                            : de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader.load(
-                                    de.augmentia.qoc.workflowrunner.config.FactoryData.of(dataDir));
-            de.augmentia.qoc.workflowrunner.validation.GraphCompiler.useNodeRegistry(registry);
-            if (registry.size() > 0) {
-                LOG.infof("Node registry loaded: %d node types (aliases: %d)",
-                        registry.size(), registry.aliases().size());
+            var catalog = nodeTypeCatalogService.current();
+            de.augmentia.qoc.workflowrunner.validation.GraphCompiler.useNodeCatalog(catalog);
+            if (catalog.size() > 0) {
+                LOG.infof("Node catalog loaded: %d node types (aliases: %d)",
+                        catalog.size(), catalog.aliasMap().size());
             } else {
-                LOG.debug("No node registry configured; using built-in node types");
+                LOG.debug("No node catalog configured; using built-in node types");
             }
         } catch (RuntimeException e) {
-            // A broken registry must not prevent startup; the built-in node
+            // A broken catalog must not prevent startup; the built-in node
             // types keep the engine operational.
-            LOG.warnf("Node registry not installed: %s", e.getMessage());
+            LOG.warnf("Node catalog not installed: %s", e.getMessage());
         }
     }
 
@@ -299,7 +293,8 @@ public class WorkflowRecovery implements WorkflowLifecycle {
             Engine engineInstance = engine.get();
             WorkflowExecutor executor = new WorkflowExecutor(
                     engineInstance.qocEngine(), store, engineInstance.mcp().manager(), agentStore,
-                    engineInstance.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask);
+                    engineInstance.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask,
+                    null, null, nodeTypeCatalogService.current());
             WorkflowRunJournal journal = new WorkflowRunJournal(engineInstance.qocEngine());
             java.util.List<WorkflowRunSnapshot> runs = journal.scan(200);
             java.util.Map<String, WorkflowRunSnapshot> byId = new java.util.HashMap<>();

@@ -1,16 +1,10 @@
-import { useState, useEffect } from 'react'
+import { descriptorFields, type NodeFieldDef, type NodeTypeDescriptor } from '../services/nodeTypes.ts'
 
-export type FieldDef = {
-  name: string
-  label: string
+export type FieldDef = NodeFieldDef & {
   type: 'text' | 'number' | 'textarea' | 'select' | 'checkbox' | 'password'
-  options?: string[]
-  min?: number
-  max?: number
-  placeholder?: string
 }
 
-// Node-specific field definitions for deterministic nodes
+// Fallback definitions for hosts that do not expose /api/node-types yet.
 export const NODE_FIELD_DEFS: Record<string, FieldDef[]> = {
   'agent_followup': [
     { name: 'sessionRef', label: 'Session Ref (Agent Node ID)', type: 'text', placeholder: 'n_domain_builder' },
@@ -18,7 +12,6 @@ export const NODE_FIELD_DEFS: Record<string, FieldDef[]> = {
     { name: 'feedbackRef', label: 'Feedback Ref (Validator Node ID)', type: 'text', placeholder: 'n_validator' },
     { name: 'followUpPrompt', label: 'Follow-up Prompt', type: 'textarea', placeholder: 'The previous output was incomplete...' },
   ],
-  // Core nodes
   'mcp_call': [
     { name: 'mcpServer', label: 'MCP Server', type: 'text', placeholder: 'server-name' },
     { name: 'mcpTool', label: 'MCP Tool', type: 'text', placeholder: 'tool-name' },
@@ -127,19 +120,38 @@ const ALIASES: Record<string, string> = {
 }
 
 export function getNodeFieldDefs(nodeType: string): FieldDef[] {
-  const type = ALIASES[nodeType] || nodeType;
-  return NODE_FIELD_DEFS[type] || [];
+  const type = ALIASES[nodeType] || nodeType
+  return NODE_FIELD_DEFS[type] || []
+}
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value, null, 2) } catch { return String(value) }
+  }
+  return String(value)
+}
+
+function parseValue(name: string, raw: string): unknown {
+  if (name !== 'args' && name !== 'headers' && name !== 'inputSchema' && name !== 'outputContract') {
+    return raw
+  }
+  if (!raw.trim()) return {}
+  try { return JSON.parse(raw) } catch { return raw }
 }
 
 interface NodeConfigPanelProps {
   node: any
   onUpdate: (nodeId: string, args: Record<string, unknown>) => void
+  onUpdateNodeData?: (nodeId: string, patch: Record<string, unknown>) => void
+  descriptor?: NodeTypeDescriptor
 }
 
-export function NodeConfigPanel({ node, onUpdate }: NodeConfigPanelProps) {
+export function NodeConfigPanel({ node, onUpdate, onUpdateNodeData, descriptor }: NodeConfigPanelProps) {
   if (!node) return null
   const args = (node.data?.args && typeof node.data.args === 'object') ? node.data.args : {}
-  const fieldDefs = getNodeFieldDefs(node.type)
+  const descriptorDefs = descriptorFields(descriptor) as FieldDef[]
+  const fieldDefs = descriptorDefs.length > 0 ? descriptorDefs : getNodeFieldDefs(node.type)
 
   if (fieldDefs.length === 0) {
     return (
@@ -149,63 +161,83 @@ export function NodeConfigPanel({ node, onUpdate }: NodeConfigPanelProps) {
     )
   }
 
-  const handleChange = (name: string, value: any) => {
+  const handleChange = (name: string, raw: unknown) => {
+    if (name === 'mcpServer' || name === 'mcpTool') {
+      onUpdateNodeData?.(node.id, { [name]: raw })
+      return
+    }
+    const value = typeof raw === 'string' ? parseValue(name, raw) : raw
     onUpdate(node.id, { ...args, [name]: value })
   }
 
   return (
     <div className="node-config-panel p-3 space-y-3">
-      <h3 className="text-sm font-bold text-gray-700">{node.data?.title || node.type}</h3>
-      <p className="text-xs text-gray-500">{node.id}</p>
-      {fieldDefs.map(field => (
-        <div key={field.name} className="field-group">
-          <label className="block text-xs font-medium text-gray-600 mb-1">{field.label}</label>
-          {field.type === 'select' && (
-            <select
-              className="w-full border rounded px-2 py-1 text-sm"
-              value={String(args[field.name] ?? '')}
-              onChange={e => handleChange(field.name, e.target.value)}
-            >
-              {(field.options || []).map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          )}
-          {field.type === 'textarea' && (
-            <textarea
-              className="w-full border rounded px-2 py-1 text-sm font-mono"
-              rows={3}
-              value={String(args[field.name] ?? '')}
-              placeholder={field.placeholder}
-              onChange={e => handleChange(field.name, e.target.value)}
-            />
-          )}
-          {field.type === 'checkbox' && (
-            <input
-              type="checkbox"
-              checked={Boolean(args[field.name])}
-              onChange={e => handleChange(field.name, e.target.checked)}
-            />
-          )}
-          {field.type === 'number' && (
-            <input
-              type="number"
-              className="w-full border rounded px-2 py-1 text-sm"
-              value={String(args[field.name] ?? '')}
-              min={field.min}
-              max={field.max}
-              onChange={e => handleChange(field.name, Number(e.target.value))}
-            />
-          )}
-          {(field.type === 'text' || field.type === 'password') && (
-            <input
-              type={field.type}
-              className="w-full border rounded px-2 py-1 text-sm"
-              value={String(args[field.name] ?? '')}
-              placeholder={field.placeholder}
-              onChange={e => handleChange(field.name, e.target.value)}
-            />
-          )}
-        </div>
-      ))}
+      <h3 className="text-sm font-bold text-gray-700">{node.data?.title || descriptor?.displayName || node.type}</h3>
+      <p className="text-xs text-gray-500">{node.id}{descriptor?.handler && descriptor.handler !== node.type ? ` → ${descriptor.handler}` : ''}</p>
+      {descriptor?.description && <p className="text-xs text-gray-500">{descriptor.description}</p>}
+      {fieldDefs.map(field => {
+        const fieldType = field.type || 'text'
+        const current = field.name === 'mcpServer'
+          ? node.data?.mcpServer
+          : field.name === 'mcpTool'
+            ? node.data?.mcpTool
+            : args[field.name]
+        const value = current === undefined || current === null || current === ''
+          ? (field.default === undefined ? '' : displayValue(field.default))
+          : displayValue(current)
+        return (
+          <div key={field.name} className="field-group">
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              {field.label || field.name}{field.required ? ' *' : ''}
+            </label>
+            {fieldType === 'select' && (
+              <select
+                className="w-full border rounded px-2 py-1 text-sm"
+                value={String(value)}
+                onChange={e => handleChange(field.name, e.target.value)}
+              >
+                <option value="">--</option>
+                {(field.options || []).map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            )}
+            {fieldType === 'textarea' && (
+              <textarea
+                className="w-full border rounded px-2 py-1 text-sm font-mono"
+                rows={3}
+                value={String(value)}
+                placeholder={field.placeholder}
+                onChange={e => handleChange(field.name, e.target.value)}
+              />
+            )}
+            {fieldType === 'checkbox' && (
+              <input
+                type="checkbox"
+                checked={Boolean(current ?? field.default)}
+                onChange={e => handleChange(field.name, e.target.checked)}
+              />
+            )}
+            {fieldType === 'number' && (
+              <input
+                type="number"
+                className="w-full border rounded px-2 py-1 text-sm"
+                value={String(value)}
+                min={field.min}
+                max={field.max}
+                onChange={e => handleChange(field.name, Number(e.target.value))}
+              />
+            )}
+            {(fieldType === 'text' || fieldType === 'password') && (
+              <input
+                type={fieldType}
+                className="w-full border rounded px-2 py-1 text-sm"
+                value={String(value)}
+                placeholder={field.placeholder}
+                onChange={e => handleChange(field.name, e.target.value)}
+              />
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

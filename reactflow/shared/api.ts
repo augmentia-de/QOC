@@ -228,6 +228,13 @@ export const Runs = {
   get: (runId: string) => request('/workflows/runs/' + encodeURIComponent(runId)),
 }
 
+export const NodeTypes = {
+  list: () => request('/node-types'),
+  reload: (mode: 'strict' | 'warn' = 'strict') => request('/node-types/reload?mode=' + encodeURIComponent(mode), {
+    method: 'POST',
+  }),
+}
+
 export const Questions = {
   list: () => request('/questions'),
   reply: (sessionId: string, questionId: string, payload: string | { selected?: string[]; text?: string }) => request(

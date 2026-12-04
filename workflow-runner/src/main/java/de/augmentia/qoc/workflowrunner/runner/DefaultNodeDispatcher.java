@@ -12,8 +12,10 @@ import de.augmentia.oc.engine.runtime.tool.mcp.McpClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
+import de.augmentia.qoc.workflowrunner.registry.NodeDescriptor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
-import de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader;
 import de.augmentia.qoc.workflowrunner.factory.patch.PatchApplier;
 import de.augmentia.qoc.workflowrunner.factory.scaffold.Scaffolder;
 import de.augmentia.qoc.workflowrunner.factory.testintegrity.TestIntegritySnapshot;
@@ -67,6 +69,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     /** Node handlers by type (built-ins first, then contributed handlers). */
     private final Map<String, NodeHandler> handlers = new LinkedHashMap<>();
+    /** Descriptor snapshot this dispatcher validates/dispatches against. */
+    private final NodeTypeCatalog catalog;
     /** Registry passed to node contributors; may be empty. */
     private final NodeRegistry nodeRegistry;
 
@@ -100,6 +104,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                                  McpServerManager mcpManager, AgentStorePort agentStore,
                                  de.augmentia.oc.engine.core.model.Principal principal,
                                  String cacheKey, String defaultContextTask) {
+        this(engine, store, mcpManager, agentStore, principal, cacheKey, defaultContextTask, null);
+    }
+
+    /**
+     * @param catalog descriptor snapshot for this dispatcher; {@code null}
+     *                resolves the currently installed catalog, then the
+     *                configured factory-data sources
+     */
+    public DefaultNodeDispatcher(QocEngine engine, WorkflowDefinitionStore store,
+                                 McpServerManager mcpManager, AgentStorePort agentStore,
+                                 de.augmentia.oc.engine.core.model.Principal principal,
+                                 String cacheKey, String defaultContextTask,
+                                 NodeTypeCatalog catalog) {
         this.engine = engine;
         this.store = store;
         this.expander = store != null ? new SubWorkflowExpander(store) : null;
@@ -109,26 +126,39 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         this.cacheKey = cacheKey;
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
 
-        this.nodeRegistry = loadNodeRegistry();
+        this.catalog = (catalog == null || catalog.size() == 0) ? loadCatalog() : catalog;
+        this.nodeRegistry = this.catalog.registry();
         registerBuiltInHandlers();
         loadContributors();
+
+        // Fail fast in tests/logs: a descriptor that references a handler which
+        // does not exist is a configuration error. The dispatcher still stays
+        // operational; the node fails deterministically on dispatch.
+        List<String> missing = this.catalog.missingHandlers(handlers.keySet());
+        if (!missing.isEmpty()) {
+            LOG.warn("Node descriptors without a handler: {}", missing);
+        }
     }
 
+    /** The catalog snapshot in effect for this dispatcher. */
+    public NodeTypeCatalog catalog() {
+        return catalog;
+    }
 
-    private static NodeRegistry loadNodeRegistry() {
-        // Prefer the registry the host installed in GraphCompiler: it is the
+    private static NodeTypeCatalog loadCatalog() {
+        // Prefer the catalog the host installed in GraphCompiler: it is the
         // exact set of node types the definition was validated against.
         try {
-            NodeRegistry installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeRegistry();
+            NodeTypeCatalog installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeTypeCatalog();
             if (installed != null && installed.size() > 0) return installed;
         } catch (RuntimeException e) {
-            LOG.debug("Installed node registry not readable: {}", e.getMessage());
+            LOG.debug("Installed node catalog not readable: {}", e.getMessage());
         }
         try {
-            return NodeRegistryLoader.load();
+            return NodeTypeCatalogLoader.load();
         } catch (RuntimeException e) {
-            LOG.warn("Node registry not available for dispatcher: {}", e.getMessage());
-            return NodeRegistry.empty();
+            LOG.warn("Node catalog not available for dispatcher: {}", e.getMessage());
+            return NodeTypeCatalog.empty();
         }
     }
 
@@ -196,7 +226,25 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     @Override
     public java.util.Set<String> registeredNodeTypes() {
-        return java.util.Set.copyOf(handlers.keySet());
+        java.util.Set<String> out = new java.util.LinkedHashSet<>(handlers.keySet());
+        out.addAll(catalog.ids());
+        out.addAll(catalog.aliases());
+        return java.util.Set.copyOf(out);
+    }
+
+    /**
+     * The handler IDs available in a dispatcher built with the production
+     * contributor set. Used by the reload endpoint to distinguish a removed
+     * handler from a merely unused optional contributor.
+     */
+    public static java.util.Set<String> knownHandlerTypes() {
+        try {
+            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(null, null);
+            return java.util.Set.copyOf(dispatcher.handlers.keySet());
+        } catch (RuntimeException e) {
+            LOG.warn("Cannot build handler catalogue: {}", e.getMessage());
+            return java.util.Set.of();
+        }
     }
 
     /**
@@ -227,15 +275,24 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String type = node.type();
         // Resolve registry aliases first (e.g. gate_test_integrity ->
         // node_gate_test_integrity), then fall back to the literal type.
-        String canonical = type == null ? null : nodeRegistry.resolve(type);
-        NodeHandler handler = canonical == null ? null : handlers.get(canonical);
-        if (handler == null) handler = type == null ? null : handlers.get(type);
+        NodeDescriptor descriptor = type == null ? null : catalog.descriptor(type);
+        String canonical = type == null ? null : catalog.resolve(type);
+        String handlerId = descriptor == null
+                ? canonical
+                : descriptor.effectiveHandler();
+        NodeHandler handler = handlerId == null ? null : handlers.get(handlerId);
+        if (handler == null && canonical != null) handler = handlers.get(canonical);
+        if (handler == null && type != null) handler = handlers.get(type);
         if (handler == null) {
-            String message = "Unknown node type '" + type + "' for node " + node.id();
+            boolean hasDescriptor = descriptor != null;
+            String message = hasDescriptor
+                    ? "Unknown handler '" + handlerId + "' for node type '" + type + "' (node " + node.id() + ")"
+                    : "Unknown node type '" + type + "' for node " + node.id();
             ctx.setNodeOutput(node.id(), message);
-            return NodeResult.failed("UNKNOWN_NODE_TYPE", message);
+            return NodeResult.failed(hasDescriptor ? "UNKNOWN_NODE_HANDLER" : "UNKNOWN_NODE_TYPE", message);
         }
-        return handler.handle(node, def, ctx, input);
+        WorkflowDefinition.Node effective = NodeConfigMerger.apply(node, descriptor);
+        return handler.handle(effective, def, ctx, input);
     }
 
     NodeResult handleAgent(WorkflowDefinition.Node node, WorkflowDefinition def,
@@ -840,7 +897,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         int previousDepth = SUBWORKFLOW_DEPTH.get();
         SUBWORKFLOW_DEPTH.set(previousDepth + 1);
         try {
-            WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore);
+            WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore,
+                    5, "start", null, null, catalog);
             Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
 
             // A subworkflow node may define its own task via args.input. Without

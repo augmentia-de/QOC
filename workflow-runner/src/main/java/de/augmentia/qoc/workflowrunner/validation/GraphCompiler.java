@@ -1,7 +1,15 @@
 package de.augmentia.qoc.workflowrunner.validation;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeDescriptor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
+import de.augmentia.qoc.workflowrunner.runner.ContractViolationException;
+import de.augmentia.qoc.workflowrunner.runner.NodeConfigMerger;
+import de.augmentia.qoc.workflowrunner.runner.NodeContractValidator;
 import de.augmentia.qoc.workflowrunner.runner.TemplateResolver;
 import de.augmentia.qoc.workflowrunner.runner.TopologicalSort;
 
@@ -58,6 +66,14 @@ public class GraphCompiler {
      * validation of the built-in kinds.</p>
      */
     private static volatile NodeRegistry nodeRegistry;
+    /**
+     * Configured catalog installed by the host. It is the authoritative source
+     * for node descriptors and handler mappings; {@link #nodeRegistry} remains
+     * as a compatibility bridge for callers that only know the raw registry.
+     */
+    private static volatile NodeTypeCatalog nodeTypeCatalog;
+
+    private static final ObjectMapper SCHEMA_MAPPER = new ObjectMapper();
 
     /** Node types that require an agent (agentRef). */
     private static final Set<String> AGENT_NODE_TYPES =
@@ -82,12 +98,29 @@ public class GraphCompiler {
      *                 node types
      */
     public static void useNodeRegistry(NodeRegistry registry) {
-        nodeRegistry = (registry == null || registry.size() == 0) ? null : registry;
+        if (registry == null || registry.size() == 0) {
+            nodeRegistry = null;
+            nodeTypeCatalog = null;
+            return;
+        }
+        nodeRegistry = registry;
+        nodeTypeCatalog = new NodeTypeCatalog(registry);
+    }
+
+    /** Installs a per-host catalog snapshot. */
+    public static void useNodeCatalog(NodeTypeCatalog catalog) {
+        if (catalog == null || catalog.size() == 0) {
+            nodeRegistry = null;
+            nodeTypeCatalog = null;
+            return;
+        }
+        nodeTypeCatalog = catalog;
+        nodeRegistry = catalog.registry();
     }
 
     /**
-     * Register a dynamically loaded node type.
-     * Must be called after loading a JAR via DynamicNodeLoader.
+     * Register a dynamically loaded node type. Kept for host compatibility;
+     * dynamic JAR loading itself is not part of Weg A.
      */
     public static void registerDynamicNodeType(String id, String type, String displayName, String description) {
         NodeRegistry registry = nodeRegistry();
@@ -98,16 +131,26 @@ public class GraphCompiler {
 
     /** The registry currently in effect, or {@code null} when none is configured. */
     public static NodeRegistry nodeRegistry() {
-        return nodeRegistry;
+        NodeTypeCatalog catalog = nodeTypeCatalog;
+        return catalog == null ? nodeRegistry : catalog.registry();
+    }
+
+    /** The catalog currently installed by the host, or {@code null}. */
+    public static NodeTypeCatalog nodeTypeCatalog() {
+        return nodeTypeCatalog;
     }
 
     /** Node types accepted by the compiler (built-ins plus registry IDs/aliases). */
     public static Set<String> validNodeTypes() {
-        NodeRegistry registry = nodeRegistry;
-        if (registry == null) return BUILT_IN_NODE_TYPES;
+        return validNodeTypes(nodeTypeCatalog());
+    }
+
+    /** Node types accepted with an explicit catalog. Built-ins stay valid. */
+    public static Set<String> validNodeTypes(NodeTypeCatalog catalog) {
+        if (catalog == null) return BUILT_IN_NODE_TYPES;
         Set<String> types = new LinkedHashSet<>(BUILT_IN_NODE_TYPES);
-        types.addAll(registry.ids());
-        types.addAll(registry.aliases().keySet());
+        types.addAll(catalog.ids());
+        types.addAll(catalog.aliases());
         return Collections.unmodifiableSet(types);
     }
 
@@ -116,16 +159,21 @@ public class GraphCompiler {
      * is returned unchanged.
      */
     public static String resolveNodeType(String type) {
-        NodeRegistry registry = nodeRegistry;
-        return registry == null || type == null ? type : registry.resolve(type);
+        NodeTypeCatalog catalog = nodeTypeCatalog();
+        return catalog == null || type == null ? type : catalog.resolve(type);
     }
 
     public static ValidationResult validateSemantics(WorkflowDefinition def) {
+        return validateSemantics(def, nodeTypeCatalog());
+    }
+
+    public static ValidationResult validateSemantics(WorkflowDefinition def, NodeTypeCatalog catalog) {
         List<String> errors = new ArrayList<>();
         if (def == null) {
             return new ValidationResult(false, List.of("Definition is null"), null);
         }
-        for (String finding : GraphSemanticsValidator.validate(def, nodeRegistry())) {
+        for (String finding : GraphSemanticsValidator.validate(def,
+                catalog == null ? null : catalog.registry())) {
             if (!finding.startsWith("WARN:")) {
                 errors.add(finding);
             }
@@ -136,13 +184,20 @@ public class GraphCompiler {
         return new ValidationResult(errors.isEmpty(), errors, summary);
     }
 
+
     /**
      * Validates a definition and additionally accepts agents that live outside
      * the definition (global agent store, Option B). {@code externalAgentIds}
      * may be empty for self-contained definitions.
      */
     public static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds) {
-        return validate(def, externalAgentIds, true);
+        return validate(def, externalAgentIds, true, nodeTypeCatalog());
+    }
+
+    /** Validation with an explicit catalog snapshot. */
+    public static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds,
+                                            NodeTypeCatalog catalog) {
+        return validate(def, externalAgentIds, true, catalog);
     }
 
     /**
@@ -156,21 +211,28 @@ public class GraphCompiler {
      */
     public static ValidationResult validateForExecution(WorkflowDefinition def,
                                                         Set<String> externalAgentIds) {
-        return validate(def, externalAgentIds, false);
+        return validate(def, externalAgentIds, false, nodeTypeCatalog());
+    }
+
+    /** Execution validation with an explicit catalog snapshot. */
+    public static ValidationResult validateForExecution(WorkflowDefinition def,
+                                                        Set<String> externalAgentIds,
+                                                        NodeTypeCatalog catalog) {
+        return validate(def, externalAgentIds, false, catalog);
     }
 
     /** Strict validation with no external agents. */
     public static ValidationResult validate(WorkflowDefinition def) {
-        return validate(def, Set.of(), true);
+        return validate(def, Set.of(), true, nodeTypeCatalog());
     }
 
     /** Execution validation with no external agents. */
     public static ValidationResult validateForExecution(WorkflowDefinition def) {
-        return validate(def, Set.of(), false);
+        return validate(def, Set.of(), false, nodeTypeCatalog());
     }
 
     private static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds,
-                                             boolean enforceCycleBudgets) {
+                                             boolean enforceCycleBudgets, NodeTypeCatalog catalog) {
         List<String> errors = new ArrayList<>();
         if (def == null) {
             return new ValidationResult(false, List.of("Definition is null"), null);
@@ -182,6 +244,8 @@ public class GraphCompiler {
             errors.add("Workflow must have at least one node");
         }
 
+        Set<String> validTypes = validNodeTypes(catalog);
+
         // Check node types
         Map<String, WorkflowDefinition.Node> nodeById = new LinkedHashMap<>();
         for (WorkflowDefinition.Node n : def.nodes()) {
@@ -192,8 +256,10 @@ public class GraphCompiler {
                 errors.add("Duplicate node ID: " + n.id());
             }
             nodeById.put(n.id(), n);
-            if (!validNodeTypes().contains(n.type())) {
+            if (!validTypes.contains(n.type())) {
                 errors.add("Invalid node type '" + n.type() + "' for node " + n.id());
+            } else {
+                validateNodeArgs(n, catalog, errors);
             }
             // Agent nodes must have agentRef
             if (AGENT_NODE_TYPES.contains(n.type())) {
@@ -322,6 +388,47 @@ public class GraphCompiler {
                 ? def.name() + " (" + def.nodes().size() + " nodes, templates ok)"
                 : null;
         return new ValidationResult(errors.isEmpty(), errors, summary);
+    }
+
+    /**
+     * Validates the effective node arguments against the descriptor input
+     * schema. Values that contain a template placeholder are skipped because
+     * they are only known at run time; all static values are checked.
+     */
+    private static void validateNodeArgs(WorkflowDefinition.Node node,
+                                         NodeTypeCatalog catalog,
+                                         List<String> errors) {
+        if (catalog == null || node == null) return;
+        NodeDescriptor descriptor = catalog.descriptor(node.type());
+        if (descriptor == null || descriptor.inputSchema() == null
+                || descriptor.inputSchema().isNull() || descriptor.inputSchema().isEmpty()) {
+            return;
+        }
+        Map<String, Object> args = NodeConfigMerger.effectiveArgs(node, descriptor);
+        if (containsTemplate(args)) return;
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> schema = SCHEMA_MAPPER.convertValue(
+                    descriptor.inputSchema(), Map.class);
+            NodeContractValidator.validate(schema, args);
+        } catch (ContractViolationException e) {
+            errors.add("Node " + node.id() + " (args): " + e.path() + " " + e.getMessage());
+        } catch (RuntimeException e) {
+            errors.add("Node " + node.id() + " has an invalid inputSchema: " + e.getMessage());
+        }
+    }
+
+    private static boolean containsTemplate(Object value) {
+        if (value instanceof String s) return s.contains("${");
+        if (value instanceof Map<?, ?> map) {
+            for (Object v : map.values()) if (containsTemplate(v)) return true;
+            return false;
+        }
+        if (value instanceof Collection<?> collection) {
+            for (Object v : collection) if (containsTemplate(v)) return true;
+            return false;
+        }
+        return false;
     }
 
     /**

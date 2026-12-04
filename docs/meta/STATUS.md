@@ -50,6 +50,7 @@
 | Webhook Guardrail | [`guides/04-security.md`](../guides/04-security.md) | `partial` | Specification + service |
 | SDLC-Workflow-Graph | [`engineering/Workflow-SDLC.md`](../engineering/Workflow-SDLC.md) | `working` | Complete definition (Nodes/Edges/Agents); migration plan Phase 1 (ConditionEvaluator) done 2026-11-14 |
 | Workflow engine | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | `workflow-runner`: graph compiler, executor, stores (memory/SQLite/Postgres), sub-workflows, context agents, node contracts, structured output, `verifyOnStop`, workflow generator |
+| Configurable nodes | [`guides/20-configurable-nodes.md`](../guides/20-configurable-nodes.md) | `implemented` | YAML descriptors, handler presets, `node_types/*.yaml`, per-run catalog snapshot, `/api/node-types/reload`; no external node JARs |
 | Workflow UI | [`engineering/engineering/workflow.md`](../engineering/workflow.md) | `implemented` | ReactFlow editor under `/workflow/`: workflows, runs, agents, MCP servers, settings, i18n, mobile |
 | RBAC & security | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) | `partial` | Principal propagation, HMAC tool tokens, `SecureRest`, A2A OIDC, system-token, `ownerId`/`rolesAllowed`, execution/session guards; local Keycloak. Auth0 mapping and full OIDC phases remain spec-only |
 | Structured output | [`engineering/engineering/core.md`](../engineering/core.md) | `implemented` | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit |

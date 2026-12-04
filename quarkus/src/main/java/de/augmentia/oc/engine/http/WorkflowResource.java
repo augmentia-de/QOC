@@ -47,6 +47,9 @@ public class WorkflowResource {
     SessionAccessGuard accessGuard;
 
     @Inject
+    NodeTypeCatalogService nodeTypeCatalogService;
+
+    @Inject
     DurableQuestionSource questionSource;
 
     @Inject
@@ -227,9 +230,10 @@ public class WorkflowResource {
     @POST
     @Path("/workflows/validate")
     public Response validate(WorkflowDefinition def) {
-        var result = GraphCompiler.validateForExecution(def, knownAgentIds());
+        var catalog = nodeTypeCatalogService.current();
+        var result = GraphCompiler.validateForExecution(def, knownAgentIds(), catalog);
         // P7.4: Include semantic findings (reachability, dead ends, decision branches, etc.)
-        java.util.List<String> semanticFindings = GraphSemanticsValidator.validate(def, GraphCompiler.nodeRegistry());
+        java.util.List<String> semanticFindings = GraphSemanticsValidator.validate(def, catalog.registry());
         java.util.List<String> semanticErrors = new java.util.ArrayList<>();
         java.util.List<String> semanticWarnings = new java.util.ArrayList<>();
         for (String f : semanticFindings) {
@@ -296,7 +300,8 @@ public class WorkflowResource {
             return Response.status(Response.Status.SERVICE_UNAVAILABLE)
                     .entity(Map.of("error", "sub_workflow_authoring is not available")).build();
         }
-        var validation = GraphCompiler.validateForExecution(authoring, knownAgentIds());
+        var validation = GraphCompiler.validateForExecution(authoring, knownAgentIds(),
+                nodeTypeCatalogService.current());
         if (!validation.valid()) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(Map.of("error", "sub_workflow_authoring is invalid: " + validation.errors())).build();
@@ -382,7 +387,7 @@ public class WorkflowResource {
                     input = String.valueOf(rawInput);
                 }
             }
-            var validation = GraphCompiler.validateForExecution(def, knownAgentIds());
+            var validation = GraphCompiler.validateForExecution(def, knownAgentIds(), nodeTypeCatalogService.current());
             if (!validation.valid()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(Map.of("valid", false, "errors", validation.errors())).build();
@@ -431,7 +436,7 @@ public class WorkflowResource {
                     input = String.valueOf(rawInput);
                 }
             }
-            var validation = GraphCompiler.validateForExecution(def, knownAgentIds());
+            var validation = GraphCompiler.validateForExecution(def, knownAgentIds(), nodeTypeCatalogService.current());
             if (!validation.valid()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(Map.of("valid", false, "errors", validation.errors())).build();
@@ -782,7 +787,8 @@ public class WorkflowResource {
 
     private WorkflowExecutor executor() {
         return new WorkflowExecutor(engine.qocEngine(), store, engine.mcp().manager(), agentStore,
-                engine.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask);
+                engine.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask,
+                null, null, nodeTypeCatalogService.current());
     }
 
     /** Global agents may be referenced from workflow nodes (Option B). */
