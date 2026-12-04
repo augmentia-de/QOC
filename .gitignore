@@ -38,6 +38,10 @@ deploy/docker-*/workspace/**
 # maven-shade-plugin output (generated)
 dependency-reduced-pom.xml
 /workflow-runner/workflow-runner.log
+
+# Runtime artifacts from tool output and local start-script backups
+/quarkus/tool-output/
+/start-host.sh.bak.*
 /docs/sdlc/
 /docs/temp/
 /docs/factory/
