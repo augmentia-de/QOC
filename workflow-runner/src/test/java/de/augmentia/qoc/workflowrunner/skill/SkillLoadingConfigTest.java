@@ -43,7 +43,7 @@ class SkillLoadingConfigTest {
         WorkflowDefinition.Agent agent = WorkflowJson.mapper()
                 .readValue(agentFile.toFile(), WorkflowDefinition.Agent.class);
         assertNotNull(agent);
-        assertTrue(agent.skills().contains("skill-loading-proof"),
+        assertTrue(agent.skills().fixed().contains("skill-loading-proof"),
                 "agent must select the skill: " + agent.skills());
         assertTrue(agent.tools().stream().anyMatch("skill"::equalsIgnoreCase),
                 "agent must be allowed to call the skill tool: " + agent.tools());
@@ -63,7 +63,7 @@ class SkillLoadingConfigTest {
         assertTrue(validation.valid(), "workflow must be executable: " + validation.errors());
 
         SkillCatalog catalog = SkillCatalog.of(List.of(skill));
-        String skillBlock = catalog.instructions(List.of(), SkillSelection.core(agent.skills(), 0));
+        String skillBlock = catalog.instructions(List.of(), SkillSelection.core(agent.skills().fixed(), 0));
         assertTrue(skillBlock.contains("<id>skill-loading-proof</id>"),
                 "agent selection must render the skill in the system prompt: " + skillBlock);
         assertTrue(catalog.content(skill).contains(PROOF),

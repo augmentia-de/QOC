@@ -139,13 +139,38 @@ public final class SkillCatalog {
             case NONE -> List.of();
             case ALL -> listed(rules);
             case CORE -> core(rules, selection.ids());
-            case TOP_K -> relevant(rules, selection.query(), selection.options());
+            case TOP_K -> topK(rules, selection.ids(), selection.query(),
+                    selection.options(), selection.max());
         };
         int max = selection.max();
-        if (max > 0 && selected.size() > max) {
+        // TOP_K applies its own cap after merging fixed and dynamic skills so
+        // that fixed entries have priority.
+        if (selection.mode() != SkillSelection.Mode.TOP_K
+                && max > 0 && selected.size() > max) {
             selected = List.copyOf(selected.subList(0, max));
         }
         return List.copyOf(selected);
+    }
+
+    /**
+     * Hybrid selection: fixed patterns always win, BM25 adds relevant skills
+     * until the cap is reached. The fixed entries may exceed {@code max}; that
+     * is intentional so a mandatory skill is never silently dropped.
+     */
+    private List<Skill> topK(List<Rule> rules, List<String> fixedPatterns,
+                             String query, SkillFilterOptions options, int max) {
+        List<Skill> fixed = core(rules, fixedPatterns);
+        List<Skill> dynamic = relevant(rules, query, options, true);
+        Map<String, Skill> merged = new LinkedHashMap<>();
+        for (Skill skill : fixed) merged.put(skill.id().value(), skill);
+        int limit = max > 0 ? Math.max(max, fixed.size()) : Integer.MAX_VALUE;
+        for (Skill skill : dynamic) {
+            if (merged.size() >= limit) break;
+            merged.putIfAbsent(skill.id().value(), skill);
+        }
+        return merged.values().stream()
+                .sorted(Comparator.comparing(skill -> skill.id().value()))
+                .toList();
     }
 
     private List<Skill> core(List<Rule> rules, List<String> patterns) {
@@ -158,14 +183,26 @@ public final class SkillCatalog {
 
     /** Visible skills selected for the query, with fallback to the full listed set. */
     public List<Skill> relevant(List<Rule> rules, String query, SkillFilterOptions options) {
+        return relevant(rules, query, options, false);
+    }
+
+    /**
+     * @param force when true, the threshold-count optimisation is skipped and
+     *              no "all candidates" fallback is used. Explicit per-agent
+     *              top-k policies use this so small catalogs are still ranked.
+     */
+    private List<Skill> relevant(List<Rule> rules, String query,
+                                 SkillFilterOptions options, boolean force) {
         List<Skill> candidates = listed(rules);
         SkillFilterOptions safeOptions = options == null ? SkillFilterOptions.defaults() : options;
-        if (!safeOptions.enabled() || query == null || query.isBlank()
-                || candidates.size() <= safeOptions.thresholdCount()) {
+        if (!safeOptions.enabled() || query == null || query.isBlank()) {
+            return force ? List.of() : candidates;
+        }
+        if (!force && candidates.size() <= safeOptions.thresholdCount()) {
             return candidates;
         }
         List<SkillRanker.RankedSkill> ranked = ranker.rank(candidates, query, safeOptions);
-        if (ranked == null || ranked.isEmpty()) return candidates;
+        if (ranked == null || ranked.isEmpty()) return force ? List.of() : candidates;
 
         java.util.Set<String> selectedIds = new java.util.LinkedHashSet<>();
         java.util.List<Skill> selected = new java.util.ArrayList<>();
@@ -187,7 +224,7 @@ public final class SkillCatalog {
             }
         }
 
-        if (selected.isEmpty()) return candidates;
+        if (selected.isEmpty()) return force ? List.of() : candidates;
         selected.sort(java.util.Comparator.comparing(skill -> skill.id().value()));
         return List.copyOf(selected);
     }

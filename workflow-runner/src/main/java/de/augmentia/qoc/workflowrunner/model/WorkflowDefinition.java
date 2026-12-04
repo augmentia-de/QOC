@@ -6,6 +6,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import de.augmentia.oc.engine.runtime.skill.AgentSkillPolicy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -255,7 +257,8 @@ public record WorkflowDefinition(
             String ownerId,
             List<String> rolesAllowed,
             String mode,
-            List<String> skills,
+            @JsonDeserialize(using = AgentSkillPolicyDeserializer.class)
+            AgentSkillPolicy skills,
             int maxTurns,
             double maxCost,
             boolean requiresHITL,
@@ -280,12 +283,31 @@ public record WorkflowDefinition(
             // rolesAllowed: null/empty => nobody (not all). "*" => all.
             if (mode == null || mode.isBlank()) mode = "all";
             if (dataPolicyRules == null) dataPolicyRules = "";
-            if (skills == null) skills = List.of();
-            else skills = List.copyOf(skills);
             if (maxTurns < 0) maxTurns = 10;
             if (maxCost <= 0) maxCost = 1.0;
             if (permissions == null) permissions = List.of();
             else permissions = List.copyOf(permissions);
+        }
+
+        /**
+         * Backwards-compatible constructor for the old workflow-agent shape
+         * {@code "skills": ["a", "b"]}. An empty/absent list keeps the global
+         * skill behaviour.
+         */
+        public Agent(String id, String name, String version, String category, String model,
+                     double temperature, int maxTokens, double topP, List<String> tools,
+                     List<String> guardrailsInput, List<String> guardrailsOutput, List<String> hooks,
+                     boolean jsonOutput, boolean active, String systemPrompt,
+                     Map<String, Object> responseSchema, String ownerId, List<String> rolesAllowed,
+                     String mode, List<String> skills, int maxTurns, double maxCost,
+                     boolean requiresHITL,
+                     List<de.augmentia.oc.engine.core.model.Rule> permissions,
+                     String dataPolicyRules) {
+            this(id, name, version, category, model, temperature, maxTokens, topP, tools,
+                    guardrailsInput, guardrailsOutput, hooks, jsonOutput, active, systemPrompt,
+                    responseSchema, ownerId, rolesAllowed, mode,
+                    AgentSkillPolicy.legacyFixed(skills), maxTurns, maxCost, requiresHITL,
+                    permissions, dataPolicyRules);
         }
     }
 }

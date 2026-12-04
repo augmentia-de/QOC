@@ -77,7 +77,8 @@ class AgentConfigRoundTripTest {
             assertThat(response.jsonPath().getMap("responseSchema"))
                     .containsEntry("type", "object");
             assertThat(response.jsonPath().getList("hooks")).containsExactly("audit-log");
-            assertThat(response.jsonPath().getList("skills")).containsExactly("code-review");
+            assertThat(response.jsonPath().getList("skills.fixed")).containsExactly("code-review");
+            assertThat(response.jsonPath().getString("skills.mode")).isEqualTo("FIXED");
             assertThat(response.jsonPath().getString("dataPolicyRules")).isEqualTo("no-customer-data");
 
             List<Map<String, Object>> all = given().get("/api/agents")

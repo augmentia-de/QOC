@@ -293,8 +293,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         nodeInput = TemplateResolver.resolveStrict(nodeInput, ctx, nodeIds(def));
 
         de.augmentia.oc.engine.runtime.skill.SkillSelection skillSel = null;
-        if (agentDef != null && agentDef.skills() != null && !agentDef.skills().isEmpty()) {
-            skillSel = de.augmentia.oc.engine.runtime.skill.SkillSelection.core(agentDef.skills(), 0);
+        if (agentDef != null && agentDef.skills() != null) {
+            skillSel = agentDef.skills().selection(nodeInput);
         }
         QocEngine.ExecutionOverrides agentOverrides = new QocEngine.ExecutionOverrides(
                 null, null, null, null, engine.contextBuilder(), skillSel, false,
@@ -2101,6 +2101,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             return new QocEngine.AgentConfig(prefixedName, null, 0.3, 4096, 1.0, null,
                     List.of(), List.of(), List.of(), List.of(), false, schemaOpt, java.util.List.of(), "", java.util.List.of());
         }
+        java.util.List<de.augmentia.oc.engine.core.model.Rule> permissions =
+                new java.util.ArrayList<>(a.permissions() == null
+                        ? java.util.List.of() : a.permissions());
+        if (a.skills() != null) {
+            permissions.addAll(a.skills().permissionRules());
+        }
         return new QocEngine.AgentConfig(
             prefixedName,
             a.model(),
@@ -2116,7 +2122,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             schemaOpt,
             java.util.List.of(),
             a.dataPolicyRules() == null ? "" : a.dataPolicyRules(),
-            a.permissions() == null ? java.util.List.of() : a.permissions()
+            java.util.List.copyOf(permissions)
         );
     }
 

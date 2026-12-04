@@ -48,43 +48,8 @@ public class SessionResource {
         boolean retain = request != null && Boolean.TRUE.equals(request.retain());
         String agent = request == null ? null : request.agent();
         if (agent != null && agent.startsWith("wf:")) {
-            String lookup = agent.substring(3);
-            try {
-                de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent a =
-                        agentStore == null ? null : agentStore.get(lookup);
-                if (a == null && agentStore != null) {
-                    for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand : agentStore.listAll()) {
-                        if (cand != null && (lookup.equalsIgnoreCase(cand.id())
-                                || lookup.equalsIgnoreCase(cand.name()))) { a = cand; break; }
-                    }
-                }
-                if (a != null && agentCatalogue != null) {
-                    // Register the workflow agent in the QOC catalogue (if not already)
-                    // so the engine can resolve it by name/ID.
-                    if (agentCatalogue.config(a.name()) == null
-                            && agentCatalogue.config(lookup) == null) {
-                        java.util.List<String> tools = a.tools() == null ? java.util.List.of() : a.tools();
-                        de.augmentia.oc.engine.http.EngineConfig.AgentConfig cfg =
-                                new de.augmentia.oc.engine.http.EngineConfig.AgentConfig(
-                                        a.name(),
-                                        a.systemPrompt() == null || a.systemPrompt().isBlank() ? null : a.systemPrompt(),
-                                        !a.active(),
-                                        a.mode() == null ? "all" : a.mode(),
-                                        a.model() == null || a.model().isBlank() ? null : a.model(),
-                                        0,
-                                        a.tools() == null ? java.util.List.of("*") : a.tools(),
-                                        java.util.List.of(),
-                                        java.util.List.of(),
-                                        java.util.List.of("*"),
-                                        a.rolesAllowed() == null || a.rolesAllowed().isEmpty() ? java.util.List.of("*") : a.rolesAllowed());
-                        agentCatalogue.define(a.name(), cfg, null);
-                    }
-                    de.augmentia.oc.engine.core.model.AgentId resolvedId = agentCatalogue.resolve(a.name());
-                    if (resolvedId != null) {
-                        agent = resolvedId.value();
-                    }
-                }
-            } catch (RuntimeException ignored) {}
+            String resolved = resolveWorkflowAgent(agent);
+            if (resolved != null) agent = resolved;
         }
         if (agent != null && !agent.isBlank()) {
             Response agentDenied = accessGuard.requireAgent(agent);
@@ -107,10 +72,15 @@ public class SessionResource {
         if (request == null || request.agent() == null || request.agent().isBlank()) {
             return badRequest("agent must not be blank");
         }
-        Response agentDenied = accessGuard.requireAgent(request.agent());
+        String selector = request.agent();
+        if (selector.startsWith("wf:")) {
+            String resolved = resolveWorkflowAgent(selector);
+            if (resolved != null) selector = resolved;
+        }
+        Response agentDenied = accessGuard.requireAgent(selector);
         if (agentDenied != null) return agentDenied;
         try {
-            var selected = engine.switchAgent(SessionId.parse(id), request.agent());
+            var selected = engine.switchAgent(SessionId.parse(id), selector);
             if (selected.isEmpty()) {
                 return Response.status(Response.Status.NOT_FOUND).build();
             }
@@ -394,8 +364,13 @@ public class SessionResource {
             return badRequest("boundary must not be blank");
         }
         try {
+            String forkAgent = request.agent();
+            if (forkAgent != null && forkAgent.startsWith("wf:")) {
+                String resolved = resolveWorkflowAgent(forkAgent);
+                if (resolved != null) forkAgent = resolved;
+            }
             SessionId child = engine.fork(SessionId.parse(id), request.boundary(),
-                    request.directory(), request.agent());
+                    request.directory(), forkAgent);
             return Response.ok(Map.of("id", child.value())).build();
         } catch (IllegalStateException e) {
             return Response.status(Response.Status.CONFLICT)
@@ -444,6 +419,56 @@ public class SessionResource {
                 .build();
     }
 
+
+    /**
+     * Resolves {@code wf:<store-id>} through the unified agent store and
+     * registers it in the engine catalogue. Both the initial session creation
+     * and a later agent switch use this path, so store agents behave the same
+     * in chat and in workflows.
+     */
+    private String resolveWorkflowAgent(String selector) {
+        if (selector == null || !selector.startsWith("wf:")) return null;
+        String lookup = selector.substring(3);
+        try {
+            de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent a =
+                    agentStore == null ? null : agentStore.get(lookup);
+            if (a == null && agentStore != null) {
+                for (de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent cand
+                        : agentStore.listAll()) {
+                    if (cand != null && (lookup.equalsIgnoreCase(cand.id())
+                            || lookup.equalsIgnoreCase(cand.name()))) {
+                        a = cand;
+                        break;
+                    }
+                }
+            }
+            if (a == null || agentCatalogue == null) return null;
+            if (agentCatalogue.config(a.name()) == null
+                    && agentCatalogue.config(lookup) == null) {
+                EngineConfig.AgentConfig cfg = new EngineConfig.AgentConfig(
+                        a.name(),
+                        a.systemPrompt() == null || a.systemPrompt().isBlank()
+                                ? null : a.systemPrompt(),
+                        !a.active(),
+                        a.mode() == null ? "all" : a.mode(),
+                        a.model() == null || a.model().isBlank() ? null : a.model(),
+                        0,
+                        a.tools() == null ? java.util.List.of("*") : a.tools(),
+                        java.util.List.of(),
+                        a.permissions() == null ? java.util.List.of() : a.permissions(),
+                        java.util.List.of("*"),
+                        a.rolesAllowed() == null || a.rolesAllowed().isEmpty()
+                                ? java.util.List.of("*") : a.rolesAllowed());
+                agentCatalogue.define(a.name(), cfg,
+                        EngineConfig.AgentSkillsConfig.fromPolicy(a.skills()));
+            }
+            de.augmentia.oc.engine.core.model.AgentId resolved =
+                    agentCatalogue.resolve(a.name());
+            return resolved == null ? null : resolved.value();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
 
     @GET
     @Path("/session/{id}/provenance")

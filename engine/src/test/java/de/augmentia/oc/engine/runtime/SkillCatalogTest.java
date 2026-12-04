@@ -252,6 +252,49 @@ class SkillCatalogTest {
         assertThat(selected).extracting(skill -> skill.id().value()).containsExactly("commit");
     }
 
+    @Test
+    void topKAddsFixedSkillsAndRanksTheRest() {
+        SkillCatalog catalog = SkillCatalog.of(List.of(
+                skill("fixed", "Mandatory workflow skill", "body", true),
+                skill("commit", "Use when committing changes", "body", true),
+                skill("review", "Review pull requests", "body", true)));
+
+        List<Skill> selected = catalog.select(List.of(),
+                SkillSelection.topK("commit changes",
+                        List.of("fixed"),
+                        new SkillFilterOptions(true, "bm25", 10, 0.0, 20, List.of()), 2));
+
+        assertThat(selected).extracting(skill -> skill.id().value())
+                .containsExactly("commit", "fixed");
+    }
+
+    @Test
+    void explicitTopKAlsoFiltersSmallCatalogs() {
+        SkillCatalog catalog = SkillCatalog.of(List.of(
+                skill("commit", "Use when committing changes", "body", true),
+                skill("review", "Review pull requests", "body", true)));
+
+        List<Skill> selected = catalog.select(List.of(),
+                SkillSelection.topK("commit changes",
+                        List.of(),
+                        new SkillFilterOptions(true, "bm25", 1, 0.0, 20, List.of()), 0));
+
+        assertThat(selected).extracting(skill -> skill.id().value()).containsExactly("commit");
+    }
+
+    @Test
+    void topKWithoutQueryKeepsOnlyFixedSkills() {
+        SkillCatalog catalog = SkillCatalog.of(List.of(
+                skill("fixed", "fixed", "body", true),
+                skill("commit", "commit", "body", true)));
+
+        List<Skill> selected = catalog.select(List.of(),
+                SkillSelection.topK("", List.of("fixed"),
+                        new SkillFilterOptions(true, "bm25", 5, 0.0, 0, List.of()), 0));
+
+        assertThat(selected).extracting(skill -> skill.id().value()).containsExactly("fixed");
+    }
+
     private static Skill skill(String id, String description, String body, boolean autoinvoke) {
         return new Skill(SkillId.parse(id), id, description, body, Path.of("/skills", id),
                 List.of(), autoinvoke);

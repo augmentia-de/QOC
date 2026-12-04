@@ -11,7 +11,9 @@ import java.util.List;
  * a selection can only narrow what the permission rules already allow.</p>
  *
  * @param mode    how the selection is built
- * @param ids     patterns for {@link Mode#CORE}; ignored otherwise
+ * @param ids     patterns for {@link Mode#CORE}; for {@link Mode#TOP_K} these
+ *                are fixed skills that are always included in addition to the
+ *                dynamically ranked skills
  * @param query   user prompt for {@link Mode#TOP_K}
  * @param options BM25 options for {@link Mode#TOP_K}
  * @param max     hard cap after selection, {@code 0} means no cap
@@ -48,6 +50,15 @@ public record SkillSelection(Mode mode, List<String> ids, String query,
 
     public static SkillSelection topK(String query, SkillFilterOptions options, int max) {
         return new SkillSelection(Mode.TOP_K, List.of(), query, options, max);
+    }
+
+    /**
+     * Hybrid top-K selection: the fixed patterns are always rendered, and the
+     * ranker adds skills relevant to {@code query}.
+     */
+    public static SkillSelection topK(String query, List<String> fixed,
+                                      SkillFilterOptions options, int max) {
+        return new SkillSelection(Mode.TOP_K, fixed, query, options, max);
     }
 
     public static SkillSelection all(int max) {

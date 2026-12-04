@@ -105,7 +105,7 @@ public abstract class AbstractJdbcAgentStore implements AgentStorePort {
                     agent.jsonOutput(), agent.active(), agent.systemPrompt(), agent.responseSchema(),
                     agent.ownerId(), agent.rolesAllowed(),
                     agent.mode() == null ? "all" : agent.mode(),
-                    agent.skills() == null ? java.util.List.of() : agent.skills(),
+                    agent.skills(),
                     agent.maxTurns(), agent.maxCost(), agent.requiresHITL(),
                     agent.permissions() == null ? java.util.List.of() : agent.permissions(),
                     agent.dataPolicyRules() == null ? "" : agent.dataPolicyRules());

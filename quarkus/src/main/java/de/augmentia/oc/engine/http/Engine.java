@@ -474,6 +474,10 @@ public class Engine {
     boolean skillsLoadQocConfig;
 
     @Inject
+    @ConfigProperty(name = "engine.skills.workspace-only", defaultValue = "false")
+    boolean skillsWorkspaceOnly;
+
+    @Inject
     @ConfigProperty(name = "engine.skills.roots", defaultValue = "")
     java.util.Optional<String> skillsRootsProperty;
 
@@ -1174,48 +1178,22 @@ commandLoader = new CommandLoader(workspacePath,
                             Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_GLOBAL", "false")),
                             Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_ANCESTORS", "true")),
                             32768);
-            boolean skillsEnabled = Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_ENABLED", "false"));
             de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =
                     de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
-            if (skillsEnabled) {
-                java.util.List<java.nio.file.Path> skillRoots = new java.util.ArrayList<>();
-                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_WORKSPACE", "true"))) {
-                    skillRoots.add(ws.resolve("skill"));
-                    skillRoots.add(ws.resolve("skills"));
-                    skillRoots.add(ws.resolve(".opencode").resolve("skills"));
-                }
-                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_GLOBAL", "false"))) {
-                    skillRoots.add(java.nio.file.Path.of(System.getProperty("user.home", "."),
-                            ".config", "opencode", "skills"));
-                }
-                if (Boolean.parseBoolean(System.getProperty("ENGINE_SKILLS_LOAD_QOC_CONFIG", "false"))) {
-                    String qocDir = System.getProperty("ENGINE_QOC_CONFIG_DIR", "").trim();
-                    if (qocDir.isBlank()) {
-                        java.nio.file.Path candidate = ws.resolveSibling("qoc-config");
-                        if (java.nio.file.Files.isDirectory(candidate)) qocDir = candidate.toString();
-                    }
-                    if (!qocDir.isBlank()) {
-                        java.nio.file.Path root = java.nio.file.Path.of(qocDir).toAbsolutePath().normalize();
-                        skillRoots.add(root.resolve("skills"));
-                        skillRoots.add(root.resolve(".opencode").resolve("skills"));
-                    }
-                }
-                String extra = System.getProperty("ENGINE_SKILLS_ROOTS", "").trim();
-                if (!extra.isBlank()) {
-                    for (String r : extra.split(",")) {
-                        String t = r.trim();
-                        if (t.isBlank()) continue;
-                        java.nio.file.Path pth = java.nio.file.Path.of(t);
-                        skillRoots.add(pth.isAbsolute() ? pth : ws.resolve(pth));
-                    }
-                }
+            if (skillsEnabledProperty) {
+                java.util.List<java.nio.file.Path> skillRoots =
+                        de.augmentia.oc.engine.runtime.skill.SkillRoots.resolve(
+                                ws, skillsWorkspaceOnly, skillsLoadWorkspace,
+                                skillsLoadGlobal, skillsLoadQocConfig,
+                                qocConfigDirProperty.orElse(""), config.skillPaths(),
+                                skillsRootsProperty.orElse(""));
                 if (!skillRoots.isEmpty()) {
                     try {
                         skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.of(
                                 new de.augmentia.oc.engine.runtime.skill.SkillScanner(
                                         new de.augmentia.oc.engine.adapter.fs.NioFileSystem(ws))
                                         .loadRoots(skillRoots, new de.augmentia.oc.engine.runtime.skill.SkillParser()),
-                                java.util.List.of(), java.util.List.of(), 0);
+                                config.skillAllow(), config.skillDeny(), config.skillMax());
                     } catch (RuntimeException ignored) {
                         skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
                     }
@@ -2715,15 +2693,11 @@ commandLoader = new CommandLoader(workspacePath,
         EngineConfig.AgentSkillsConfig skills = agentCatalogue == null
                 ? (config == null ? null : config.agentSkills(agentName))
                 : agentCatalogue.agentSkills(agentName);
-        if (skills == null || !skills.enabled()) return null;
-        int max = skills.max();
-        return switch (skills.prompt()) {
-            case "none" -> SkillSelection.none();
-            case "core" -> SkillSelection.core(skills.core(), max);
-            case "all" -> SkillSelection.all(max);
-            default -> SkillSelection.topK(query,
-                    skills.filter() != null ? skills.filter() : config.skillFilter(), max);
-        };
+        if (skills == null) return null;
+        // An explicitly configured but disabled skill block must not fall back
+        // to the global block. It means "no skills in this prompt", while the
+        // skill tool remains separately controlled by filterToolSnapshot().
+        return skills.toPolicy().selection(query);
     }
 
     /**
@@ -2969,46 +2943,13 @@ commandLoader = new CommandLoader(workspacePath,
         config.reload();
         agentCatalogue.reload();
         Path workspacePath = Path.of(config.workspace()).toAbsolutePath().normalize();
-        List<Path> skillRoots = new ArrayList<>();
-        if (skillsEnabledProperty && skillsLoadWorkspace) {
-            skillRoots.add(workspacePath.resolve("skill"));
-            skillRoots.add(workspacePath.resolve("skills"));
-            skillRoots.add(workspacePath.resolve(".opencode").resolve("skills"));
-        }
-        if (skillsEnabledProperty && skillsLoadGlobal) {
-            Path globalSkillRoot = Path.of(System.getProperty("user.home", "."),
-                    ".config", "opencode", "skills");
-            skillRoots.add(globalSkillRoot);
-        }
-        if (skillsEnabledProperty && skillsLoadQocConfig) {
-            String qocDir = qocConfigDirProperty.orElse("").trim();
-            if (qocDir.isBlank()) {
-                // Fallback: qoc-config next to the workspace.
-                Path candidate = workspacePath.resolveSibling("qoc-config");
-                if (java.nio.file.Files.isDirectory(candidate)) qocDir = candidate.toString();
-            }
-            if (!qocDir.isBlank()) {
-                Path root = Path.of(qocDir).toAbsolutePath().normalize();
-                skillRoots.add(root.resolve("skills"));
-                skillRoots.add(root.resolve(".opencode").resolve("skills"));
-            }
-        }
-        if (skillsEnabledProperty) {
-            for (String configured : config.skillPaths()) {
-                if (configured == null || configured.isBlank()) continue;
-                Path path = Path.of(configured.trim());
-                skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
-            }
-            String extra = skillsRootsProperty.orElse("").trim();
-            if (!extra.isBlank()) {
-                for (String r : extra.split(",")) {
-                    String t = r.trim();
-                    if (t.isBlank()) continue;
-                    Path path = Path.of(t);
-                    skillRoots.add(path.isAbsolute() ? path : workspacePath.resolve(path));
-                }
-            }
-        }
+        List<Path> skillRoots = skillsEnabledProperty
+                ? de.augmentia.oc.engine.runtime.skill.SkillRoots.resolve(
+                        workspacePath, skillsWorkspaceOnly, skillsLoadWorkspace,
+                        skillsLoadGlobal, skillsLoadQocConfig,
+                        qocConfigDirProperty.orElse(""), config.skillPaths(),
+                        skillsRootsProperty.orElse(""))
+                : List.of();
         SkillCatalog newSkillCatalog = skillsEnabledProperty
                 ? SkillCatalog.of(new SkillScanner(fileSystem).loadRoots(skillRoots, new SkillParser()),
                         config.skillAllow(), config.skillDeny(), config.skillMax())

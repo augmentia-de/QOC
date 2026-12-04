@@ -536,8 +536,9 @@ public String workspace() { return workspace; }
         List<String> allow = patterns(obj, "allow");
         List<String> deny = patterns(obj, "deny");
         int max = (int) Math.max(0, number(obj, "max", 0));
-        String prompt = string(obj, "prompt", "top-k");
-        List<String> core = patterns(obj, "core");
+        String prompt = string(obj, "mode", string(obj, "prompt", "top-k"));
+        List<String> core = patterns(obj, "fixed");
+        if (core.isEmpty()) core = patterns(obj, "core");
         SkillFilterOptions filter = null;
         if (obj.values().get("filter") instanceof JsonValue.Obj filterObject) {
             boolean filterEnabled = !Boolean.FALSE.equals(bool(filterObject, "enabled"));
@@ -956,11 +957,27 @@ public String workspace() { return workspace; }
             return new AgentSkillsConfig(false, List.of(), List.of(), 0, "top-k", List.of(), null);
         }
 
+        /** Convert to the shared policy used by both chat and workflow agents. */
+        public de.augmentia.oc.engine.runtime.skill.AgentSkillPolicy toPolicy() {
+            return new de.augmentia.oc.engine.runtime.skill.AgentSkillPolicy(
+                    enabled,
+                    de.augmentia.oc.engine.runtime.skill.AgentSkillPolicy.modeFrom(prompt),
+                    core, allow, deny, max, filter);
+        }
+
+        /** Build the settings-compatible view from a shared workflow policy. */
+        public static AgentSkillsConfig fromPolicy(
+                de.augmentia.oc.engine.runtime.skill.AgentSkillPolicy policy) {
+            if (policy == null) return null;
+            return new AgentSkillsConfig(policy.enabled(), policy.allow(), policy.deny(),
+                    policy.max(), policy.promptName(), policy.fixed(), policy.filter());
+        }
+
         private static String normalizePrompt(String value) {
             if (value == null || value.isBlank()) return "top-k";
             return switch (value.trim().toLowerCase(java.util.Locale.ROOT)) {
                 case "none", "off" -> "none";
-                case "core" -> "core";
+                case "core", "fixed", "only" -> "core";
                 case "all" -> "all";
                 default -> "top-k";
             };
