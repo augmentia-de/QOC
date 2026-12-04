@@ -8,8 +8,8 @@
 > acceptance criteria.
 >
 > **Implementation snapshot:** QP-01, QP-02, QP-03, QP-04 and QP-10 are
-> implemented; QP-05, QP-08, QP-09 and QP-12 are partially implemented; the
-> remaining work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
+> implemented; QP-05, QP-06, QP-08, QP-09 and QP-12 are partially implemented;
+> the remaining work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
 >
 > **Non-goals:**
 > - no UI redesign,
@@ -805,7 +805,7 @@ ein Sicherheitsnetz.**
 | QP-03 | **done** | Ports `PendingApprovalStore`/`QuestionStore`, `ToolResultCache.deleteCreatedBefore`, `RetentionService`, ArchUnit `javaSqlOnlyInSqlAdapter` bereits vorhanden und verifiziert |
 | QP-04 | **done (Basis)** | `FileAccessSecurityTest` (Traversal/Symlink), `WebFetchToolTest` (IPv6/Private/Metadata, inkl. Fix für `[::1]`), `SecureRestToolTest` (SSRF/Non-HTTP), `UrlSafety` als gemeinsamer Guard |
 | QP-05 | **partial** | `EngineHook`/`HookContexts`/`HookResult`, `HookRegistry`, `Step`-Integration für `beforeModelCall`/`afterModelCall`; Guardrail-Modelladapter, Agent-Hooks und per-Agent-Wiring offen |
-| QP-06 | **open** | – |
+| QP-06 | **partial** | `parentRunId`/`parentNodeId` werden im Kind-Run persistiert; ein bereits abgeschlossenes Kind wird beim Parent-Resume wiederverwendet; `terminateTree` existiert. Expliziter `WAITING_CHILD`-Status und asynchrones Parent-Warten offen |
 | QP-07 | **open** | baut auf `active/hitl-implementation.md` auf; Deadline/Assignee/Kanal/durable `human_task` fehlen |
 | QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
 | QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
