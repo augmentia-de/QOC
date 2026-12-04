@@ -7,9 +7,9 @@
 <!-- test-inventory:start -->
 | Module | Test files | Tests | Disabled |
 |---|---:|---:|---:|
-| `engine` | 208 | 1310 | 0 |
+| `engine` | 208 | 1311 | 0 |
 | `workflow-runner` | 81 | 437 | 0 |
 | `quarkus` | 49 | 167 | 0 |
 | `cli` | 1 | 5 | 0 |
-| **Total** | **339** | **1919** | **0** |
+| **Total** | **339** | **1920** | **0** |
 <!-- test-inventory:end -->

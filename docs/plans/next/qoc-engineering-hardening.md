@@ -8,8 +8,9 @@
 > acceptance criteria.
 >
 > **Implementation snapshot:** QP-01, QP-02, QP-03, QP-04 and QP-10 are
-> implemented; QP-05, QP-06, QP-08, QP-09 and QP-12 are partially implemented;
-> the remaining work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
+> implemented; QP-05, QP-06, QP-08, QP-09, QP-12 and QP-13 are partially
+> implemented; the remaining work packages are open.
+> See [§13](#13-umsetzungsstand-2026-12-04).
 >
 > **Non-goals:**
 > - no UI redesign,
@@ -812,7 +813,7 @@ ein Sicherheitsnetz.**
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
 | QP-11 | **open** | – |
 | QP-12 | **partial** | `PiiRedactionHook` (E-Mail/Telefon/Kreditkarte) für Modell-Input und gestreamte Text-Events, Tests; GDPR-Export/Delete, Audit-Chain und Host-Wiring offen |
-| QP-13 | **open** | – |
+| QP-13 | **partial** | `ExecutionControlPort` (`wake`/`interrupt`/`active`/`shutdown`) und `Coordinator`-Implementierung; `QocEngine.executionControl()` als Host-Seam. Vollständige Claim/Step/Checkpoint/Complete-SPI und externe Contract-Tests offen |
 | QP-14 | **open** | – |
 
 ### 13.1 Tests, die den aktuellen Stand absichern
