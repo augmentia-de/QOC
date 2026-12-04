@@ -807,7 +807,7 @@ ein Sicherheitsnetz.**
 | QP-04 | **done (Basis)** | `FileAccessSecurityTest` (Traversal/Symlink), `WebFetchToolTest` (IPv6/Private/Metadata, inkl. Fix für `[::1]`), `SecureRestToolTest` (SSRF/Non-HTTP), `UrlSafety` als gemeinsamer Guard |
 | QP-05 | **partial** | `EngineHook`/`HookContexts`/`HookResult`, `HookRegistry`, `Step`-Integration für `beforeModelCall`/`afterModelCall`; Guardrail-Modelladapter, Agent-Hooks und per-Agent-Wiring offen |
 | QP-06 | **partial** | `parentRunId`/`parentNodeId` werden im Kind-Run persistiert; ein bereits abgeschlossenes Kind wird beim Parent-Resume wiederverwendet; `terminateTree` existiert. Expliziter `WAITING_CHILD`-Status und asynchrones Parent-Warten offen |
-| QP-07 | **partial** | `HitlDeadline` parst ISO/Duration/Sekunden, HITL-Pause trägt `deadline`/`assignee`, abgelaufene Gates enden fail-closed mit `HITL_TIMEOUT`. Durable `human_task`-Tabelle, Kanal-Registry, Email und Assignee-Enforcement offen |
+| QP-07 | **partial** | `HitlDeadline` parst ISO/Duration/Sekunden, HITL-Pause trägt `deadline`/`assignee`, abgelaufene Gates enden fail-closed mit `HITL_TIMEOUT`. `HitlAssignee` erzwingt `user:`/`role:`-Zuordnung beim Decision-Endpoint. Durable `human_task`-Tabelle, Kanal-Registry und Email offen |
 | QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
 | QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
