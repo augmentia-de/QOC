@@ -8,8 +8,8 @@
 | Module | Test files | Tests | Disabled |
 |---|---:|---:|---:|
 | `engine` | 211 | 1315 | 0 |
-| `workflow-runner` | 83 | 441 | 0 |
-| `quarkus` | 50 | 169 | 0 |
+| `workflow-runner` | 84 | 443 | 0 |
+| `quarkus` | 50 | 170 | 0 |
 | `cli` | 1 | 5 | 0 |
-| **Total** | **345** | **1930** | **0** |
+| **Total** | **346** | **1933** | **0** |
 <!-- test-inventory:end -->
