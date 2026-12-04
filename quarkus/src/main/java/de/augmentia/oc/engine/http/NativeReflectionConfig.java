@@ -361,7 +361,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
             "de.augmentia.oc.engine.http.Engine",
             "de.augmentia.oc.engine.http.Engine$1",
             "de.augmentia.oc.engine.http.Engine$ConfigDto",
-            "de.augmentia.oc.engine.http.Engine$FileEntry",
+            "de.augmentia.oc.engine.http.WorkspaceFileService$FileEntry",
             "de.augmentia.oc.engine.http.Engine$LocationDto",
             "de.augmentia.oc.engine.http.Engine$ModelDto",
             "de.augmentia.oc.engine.http.Engine$ProjectDto",

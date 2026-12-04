@@ -606,6 +606,7 @@ public String generateText(String prompt) {
     private FileSystem fileSystem;
     private Path workspacePath;
     private Path workspaceBase;
+    private WorkspaceFileService workspaceFileService;
 
     private CredentialStore credentialStore;
     private InstructionStore instructions;
@@ -919,6 +920,7 @@ public String generateText(String prompt) {
         }
         workspaceBase = workspacePath;
         buildWorkspaceRuntime();
+        workspaceFileService = new WorkspaceFileService(workspaceBase, this::workspaceRoot, fileSystem);
     }
 
 
@@ -3387,189 +3389,56 @@ commandLoader = new CommandLoader(workspacePath,
         journal.history(id.value(), Seq.of(Math.max(0, before))).forEach(eventBus::publish);
     }
 
-    private Path allowedBaseFor(String user, boolean isAdmin) {
-        Path root = workspaceRoot();
-        Path allowedBase = root;
-        if (user != null && !user.isBlank() && !"opencode".equalsIgnoreCase(user)
-                && !"anonymous".equalsIgnoreCase(user) && !"local".equalsIgnoreCase(user)
-                && !"admin".equalsIgnoreCase(user)) {
-            if (!isAdmin) {
-                Path userBase = workspaceBase.resolve("user-ws").resolve(user).normalize();
-                if (userBase.startsWith(workspaceBase)) {
-                    allowedBase = userBase;
-                }
-            } else {
-                allowedBase = workspaceBase;
-            }
-        }
-        return allowedBase;
+    public java.util.List<WorkspaceFileService.FileEntry> listFiles(String path) {
+        return workspaceFileService.listFiles(path);
     }
 
-    public List<FileEntry> listFiles(String path) {
-        return listFiles(path, null, false);
-    }
-
-    public List<FileEntry> listFiles(String path, String user, boolean isAdmin) {
-        String target = (path == null || path.isBlank()) ? "." : path;
-        Path root = workspaceRoot();
-        Path allowedBase = allowedBaseFor(user, isAdmin);
-        // If current workspace is outside user's allowed base, use allowed base
-        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) {
-            root = allowedBase;
-        }
-        Path resolved = root.resolve(target).normalize();
-        if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
-            throw new IllegalArgumentException("path escapes workspace: " + path);
-        }
-        resolved = fileSystem.realPath(resolved);
-        List<FileEntry> entries = new ArrayList<>();
-        for (Path child : fileSystem.list(resolved)) {
-            try {
-                FileSystem.FileStat stat = fileSystem.stat(child);
-                entries.add(new FileEntry(child.getFileName().toString(), child.toString(),
-                        root.relativize(child).toString().replace('\\', '/'),
-                        stat.directory(), stat.size()));
-            } catch (Exception e) { LOG.debugf("ignored: %s", e.getMessage()); }
-        }
-        return entries;
+    public java.util.List<WorkspaceFileService.FileEntry> listFiles(String path, String user, boolean isAdmin) {
+        return workspaceFileService.listFiles(path, user, isAdmin);
     }
 
     public String readFile(String path) {
-        return readFile(path, null, false);
+        return workspaceFileService.readFile(path);
     }
 
     public String readFile(String path, String user, boolean isAdmin) {
-        Path root = workspaceRoot();
-        Path allowedBase = allowedBaseFor(user, isAdmin);
-        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) {
-            root = allowedBase;
-        }
-        Path resolved = root.resolve(path == null ? "" : path).normalize();
-        if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
-            throw new IllegalArgumentException("path escapes workspace: " + path);
-        }
-        resolved = fileSystem.realPath(resolved);
-        if (java.nio.file.Files.isDirectory(resolved)) {
-            throw new IllegalArgumentException("path is a directory: " + path);
-        }
-        return fileSystem.readText(resolved);
+        return workspaceFileService.readFile(path, user, isAdmin);
     }
 
     public byte[] readFileBytes(String path) {
-        return readFileBytes(path, null, false);
+        return workspaceFileService.readFileBytes(path);
     }
 
     public byte[] readFileBytes(String path, String user, boolean isAdmin) {
-        Path root = workspaceRoot();
-        Path allowedBase = allowedBaseFor(user, isAdmin);
-        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) {
-            root = allowedBase;
-        }
-        Path resolved = root.resolve(path == null ? "" : path).normalize();
-        if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
-            throw new IllegalArgumentException("path escapes workspace: " + path);
-        }
-        resolved = fileSystem.realPath(resolved);
-        if (java.nio.file.Files.isDirectory(resolved)) {
-            throw new IllegalArgumentException("path is a directory: " + path);
-        }
-        return fileSystem.read(resolved);
+        return workspaceFileService.readFileBytes(path, user, isAdmin);
     }
 
     public void writeFile(String path, byte[] content) {
-        writeFile(path, content, null, false);
+        workspaceFileService.writeFile(path, content);
     }
 
     public void writeFile(String path, byte[] content, String user, boolean isAdmin) {
-        Path root = workspaceRoot();
-        Path allowedBase = allowedBaseFor(user, isAdmin);
-        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) {
-            root = allowedBase;
-        }
-        Path resolved = root.resolve(path == null ? "" : path).normalize();
-        if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
-            throw new IllegalArgumentException("path escapes workspace: " + path);
-        }
-        fileSystem.write(resolved, content == null ? new byte[0] : content);
+        workspaceFileService.writeFile(path, content, user, isAdmin);
     }
 
     public void createFile(String path, String content) {
-        createFile(path, content, null, false);
+        workspaceFileService.createFile(path, content);
     }
 
     public void createFile(String path, String content, String user, boolean isAdmin) {
-        writeFile(path, (content == null ? "" : content).getBytes(java.nio.charset.StandardCharsets.UTF_8), user, isAdmin);
+        workspaceFileService.createFile(path, content, user, isAdmin);
     }
 
     public void deletePath(String path) {
-        deletePath(path, null, false);
+        workspaceFileService.deletePath(path);
     }
 
     public void deletePath(String path, String user, boolean isAdmin) {
-        Path root = workspaceRoot();
-        Path allowedBase = allowedBaseFor(user, isAdmin);
-        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) {
-            root = allowedBase;
-        }
-        Path resolved = root.resolve(path == null ? "" : path).normalize();
-        if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
-            throw new IllegalArgumentException("path escapes workspace: " + path);
-        }
-        if (resolved.equals(allowedBase) || resolved.equals(root)) {
-            throw new IllegalArgumentException("cannot delete the workspace root");
-        }
-        if (!java.nio.file.Files.exists(resolved)) {
-            throw new IllegalArgumentException("path does not exist: " + path);
-        }
-        try {
-            java.nio.file.Files.walkFileTree(resolved, new java.nio.file.SimpleFileVisitor<>() {
-                @Override
-                public java.nio.file.FileVisitResult visitFile(Path file,
-                        java.nio.file.attribute.BasicFileAttributes attrs) throws java.io.IOException {
-                    java.nio.file.Files.delete(file);
-                    return java.nio.file.FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public java.nio.file.FileVisitResult postVisitDirectory(Path dir,
-                        java.io.IOException exc) throws java.io.IOException {
-                    if (exc != null) throw exc;
-                    java.nio.file.Files.delete(dir);
-                    return java.nio.file.FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("cannot delete: " + path, e);
-        }
+        workspaceFileService.deletePath(path, user, isAdmin);
     }
 
     public byte[] zipDirectory(String path) {
-        Path dir = fileSystem.realPath(resolvePath(path));
-        if (!java.nio.file.Files.isDirectory(dir)) {
-            throw new IllegalArgumentException("path is not a directory: " + path);
-        }
-        String prefix = dir.getFileName() == null ? "download" : dir.getFileName().toString();
-        try (java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-             java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
-            try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(dir)) {
-                for (Path entry : walk.sorted().toList()) {
-                    if (entry.equals(dir)) continue;
-                    String name = prefix + "/" + dir.relativize(entry).toString().replace('\\', '/');
-                    if (java.nio.file.Files.isDirectory(entry)) {
-                        zip.putNextEntry(new java.util.zip.ZipEntry(name + "/"));
-                        zip.closeEntry();
-                    } else {
-                        zip.putNextEntry(new java.util.zip.ZipEntry(name));
-                        java.nio.file.Files.copy(entry, zip);
-                        zip.closeEntry();
-                    }
-                }
-            }
-            zip.finish();
-            return out.toByteArray();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("cannot zip: " + path, e);
-        }
+        return workspaceFileService.zipDirectory(path);
     }
 
     private Path workspaceRoot() {
@@ -4013,8 +3882,6 @@ commandLoader = new CommandLoader(workspacePath,
             return outcome instanceof TurnOutcome.Completed;
         }
     }
-
-    public record FileEntry(String name, String path, String relative, boolean directory, long size) {}
 
     public record ConfigDto(String provider, String model, String workspace) {}
 
