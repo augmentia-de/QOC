@@ -53,6 +53,10 @@ public class EmailToolContributor implements QuarkusToolContributor {
                 Object read = emailToolClass.getMethod("readDefinition", emailClientClass, emailLimitsClass).invoke(null, emailClient, emailLimits);
                 registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) fetch);
                 registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) read);
+                if (engine.emailMoveEnabled) {
+                    Object move = emailToolClass.getMethod("moveDefinition", emailClientClass).invoke(null, emailClient);
+                    registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) move);
+                }
             }
             if (!smtpHost.isBlank()) {
                 Object send = emailToolClass.getMethod("sendDefinition", emailClientClass, emailLimitsClass, java.nio.file.Path.class)

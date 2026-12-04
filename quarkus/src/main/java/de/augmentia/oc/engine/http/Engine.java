@@ -259,6 +259,10 @@ public class Engine {
     boolean emailReadEnabled;
 
     @Inject
+    @ConfigProperty(name = "engine.email.move-enabled", defaultValue = "true")
+    boolean emailMoveEnabled;
+
+    @Inject
     @ConfigProperty(name = "engine.email.attachments-enabled", defaultValue = "false")
     boolean emailAttachmentsEnabled;
 

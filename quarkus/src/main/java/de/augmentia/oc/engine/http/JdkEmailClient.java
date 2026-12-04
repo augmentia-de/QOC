@@ -94,7 +94,7 @@ public final class JdkEmailClient implements EmailClient {
             for (int i = msgs.length - 1; i >= 0; i--) {
                 Message m = msgs[i];
                 if (unreadOnly && m.isSet(Flags.Flag.SEEN)) continue;
-                String uid = String.valueOf(m.getMessageNumber());
+                String uid = uidOf(f, m);
                 String from = m.getFrom() != null && m.getFrom().length > 0 ? m.getFrom()[0].toString() : "";
                 String subject = m.getSubject();
                 String date = m.getSentDate() != null ? m.getSentDate().toString() : "";
@@ -120,12 +120,19 @@ public final class JdkEmailClient implements EmailClient {
 
     @Override
     public MessageDetail readMessage(String folder, String uid) {
+        return readMessage(folder, uid, false);
+    }
+
+    @Override
+    public MessageDetail readMessage(String folder, String uid, boolean markRead) {
         try (Store store = connectImap()) {
             Folder f = store.getFolder(folder == null || folder.isBlank() ? "INBOX" : folder);
-            f.open(Folder.READ_ONLY);
-            int num = Integer.parseInt(uid);
-            Message m = f.getMessage(num);
-            m.setFlag(Flags.Flag.SEEN, true);
+            f.open(markRead ? Folder.READ_WRITE : Folder.READ_ONLY);
+            Message m = messageByUid(f, uid);
+            if (m == null) throw new MessagingException("message not found: " + uid);
+            if (markRead) {
+                m.setFlag(Flags.Flag.SEEN, true);
+            }
             String from = m.getFrom() != null && m.getFrom().length > 0 ? m.getFrom()[0].toString() : "";
             List<String> to = addresses(m.getRecipients(Message.RecipientType.TO));
             List<String> cc = addresses(m.getRecipients(Message.RecipientType.CC));
@@ -166,6 +173,123 @@ public final class JdkEmailClient implements EmailClient {
             return new MessageDetail(uid, from, to, cc, subject, date, textBody, htmlBody, attachments);
         } catch (Exception e) {
             throw new RuntimeException("IMAP readMessage failed: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<MoveResult> moveMessages(List<MoveRequest> requests) {
+        if (requests == null || requests.isEmpty()) return List.of();
+        List<MoveResult> results = new ArrayList<>();
+        int completed = 0;
+        try (Store store = connectImap()) {
+            for (int i = 0; i < requests.size(); i++) {
+                MoveRequest request = requests.get(i);
+                if (request == null) {
+                    results.add(MoveResult.failed("", "", "move request is null"));
+                    completed = i + 1;
+                    continue;
+                }
+                String sourceName = request.folder();
+                String targetName = request.targetFolder();
+                if (targetName.isBlank()) {
+                    results.add(MoveResult.failed(request.uid(), targetName, "targetFolder is required"));
+                    completed = i + 1;
+                    continue;
+                }
+                if (sourceName.equalsIgnoreCase(targetName)) {
+                    results.add(MoveResult.ok(request.uid(), targetName));
+                    completed = i + 1;
+                    continue;
+                }
+
+                Folder source = null;
+                Folder target = null;
+                try {
+                    source = store.getFolder(sourceName);
+                    source.open(Folder.READ_WRITE);
+                    target = store.getFolder(targetName);
+                    if (!target.exists()) {
+                        if (!request.createTargetFolder()) {
+                            results.add(MoveResult.failed(request.uid(), targetName,
+                                    "target folder does not exist"));
+                            completed = i + 1;
+                            continue;
+                        }
+                        target.create(Folder.HOLDS_MESSAGES);
+                    }
+                    target.open(Folder.READ_WRITE);
+
+                    Message message = messageByUid(source, request.uid());
+                    if (message == null) {
+                        results.add(MoveResult.failed(request.uid(), targetName, "message not found"));
+                        completed = i + 1;
+                        continue;
+                    }
+                    if (request.keepUnread()) {
+                        message.setFlag(Flags.Flag.SEEN, false);
+                    }
+                    moveMessage(source, message, target);
+                    results.add(MoveResult.ok(request.uid(), targetName));
+                } catch (Exception e) {
+                    results.add(MoveResult.failed(request.uid(), targetName,
+                            e.getMessage() == null ? e.toString() : e.getMessage()));
+                } finally {
+                    closeQuietly(target);
+                    closeQuietly(source);
+                }
+                completed = i + 1;
+            }
+        } catch (Exception e) {
+            String reason = e.getMessage() == null ? e.toString() : e.getMessage();
+            for (int i = completed; i < requests.size(); i++) {
+                MoveRequest request = requests.get(i);
+                results.add(MoveResult.failed(
+                        request == null ? "" : request.uid(),
+                        request == null ? "" : request.targetFolder(),
+                        "IMAP move failed: " + reason));
+            }
+        }
+        return List.copyOf(results);
+    }
+
+    private static String uidOf(Folder folder, Message message) throws MessagingException {
+        if (folder instanceof UIDFolder uidFolder) {
+            return String.valueOf(uidFolder.getUID(message));
+        }
+        return String.valueOf(message.getMessageNumber());
+    }
+
+    private static Message messageByUid(Folder folder, String uid) throws MessagingException {
+        String value = uid == null ? "" : uid.trim();
+        if (value.isBlank()) throw new MessagingException("uid is required");
+        if (folder instanceof UIDFolder uidFolder) {
+            try {
+                return uidFolder.getMessageByUID(Long.parseLong(value));
+            } catch (NumberFormatException e) {
+                throw new MessagingException("Invalid UID: " + value, e);
+            }
+        }
+        try {
+            return folder.getMessage(Integer.parseInt(value));
+        } catch (NumberFormatException e) {
+            throw new MessagingException("Invalid UID: " + value, e);
+        }
+    }
+
+    private static void moveMessage(Folder source, Message message, Folder target) throws MessagingException {
+        // Jakarta Mail's portable API has no Folder.moveMessages; copy + delete
+        // is the IMAP move idiom and works across providers.
+        source.copyMessages(new Message[]{message}, target);
+        message.setFlag(Flags.Flag.DELETED, true);
+        source.expunge();
+    }
+
+    private static void closeQuietly(Folder folder) {
+        if (folder == null) return;
+        try {
+            if (folder.isOpen()) folder.close(false);
+        } catch (MessagingException ignored) {
+            // Best effort; the next operation opens its own connection.
         }
     }
 

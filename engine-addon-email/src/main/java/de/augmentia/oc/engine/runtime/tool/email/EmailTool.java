@@ -16,6 +16,7 @@ import de.augmentia.oc.engine.runtime.tool.fs.ReadTool;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,9 +49,10 @@ public final class EmailTool {
         EmailLimits effective = limits == null ? EmailLimits.defaults() : limits;
         Schema input = Schema.obj(Map.of(
                 "folder", Schema.opt(Schema.str()),
-                "uid", Schema.str()));
+                "uid", Schema.str(),
+                "markRead", Schema.opt(Schema.bool())));
         return new ToolDefinition(new ToolName("email_read"),
-                "Read a single email by UID (IMAP)",
+                "Read a single email by UID (IMAP). markRead defaults to false.",
                 input, Option.none(),
                 (value, context) -> read(client, value, effective), null);
     }
@@ -82,6 +84,79 @@ public final class EmailTool {
                             return "Send email to " + (to == null ? "?" : to)
                                     + (subject == null || subject.isBlank() ? "" : " — Subject: " + subject);
                         }));
+    }
+
+    public static ToolDefinition moveDefinition(EmailClient client) {
+        if (client == null) throw new IllegalArgumentException("client must not be null");
+        Schema move = Schema.obj(Map.of(
+                "uid", Schema.str(),
+                "targetFolder", Schema.str(),
+                "keepUnread", Schema.opt(Schema.bool())));
+        Schema input = Schema.obj(Map.of(
+                "folder", Schema.opt(Schema.str()),
+                "createTargetFolder", Schema.opt(Schema.bool()),
+                "moves", Schema.arr(move)));
+        return new ToolDefinition(new ToolName("email_move"),
+                "Move emails to IMAP folders. Optionally creates missing folders and keeps messages unread.",
+                input, Option.none(),
+                (value, context) -> move(client, value),
+                new ToolOptions(Option.none(), Option.of("email_move"), false, false, false));
+    }
+
+    private static ToolOutcome move(EmailClient client, JsonValue value) {
+        try {
+            String folder = JsonArgs.string(value, "folder");
+            if (folder == null || folder.isBlank()) folder = "INBOX";
+            boolean createTargetFolder = JsonArgs.boolOr(value, "createTargetFolder", false);
+            JsonValue rawMoves = JsonArgs.field(value, "moves");
+            if (!(rawMoves instanceof JsonValue.Arr moves) || moves.values().isEmpty()) {
+                return ReadTool.failure("email_move", "moves must be a non-empty array");
+            }
+            if (moves.values().size() > 100) {
+                return ReadTool.failure("email_move", "moves must not contain more than 100 entries");
+            }
+
+            List<EmailClient.MoveRequest> requests = new ArrayList<>();
+            for (JsonValue item : moves.values()) {
+                if (!(item instanceof JsonValue.Obj obj)) {
+                    return ReadTool.failure("email_move", "each move must be an object");
+                }
+                String uid = JsonArgs.string(obj, "uid");
+                String targetFolder = JsonArgs.string(obj, "targetFolder");
+                if (uid == null || uid.isBlank()) {
+                    return ReadTool.failure("email_move", "uid is required for every move");
+                }
+                if (targetFolder == null || targetFolder.isBlank()) {
+                    return ReadTool.failure("email_move", "targetFolder is required for every move");
+                }
+                boolean keepUnread = JsonArgs.boolOr(obj, "keepUnread", true);
+                requests.add(new EmailClient.MoveRequest(folder, uid.trim(), targetFolder.trim(),
+                        createTargetFolder, keepUnread));
+            }
+
+            List<EmailClient.MoveResult> results = client.moveMessages(requests);
+            long moved = results.stream().filter(EmailClient.MoveResult::moved).count();
+            long failed = results.size() - moved;
+            StringBuilder summary = new StringBuilder("Moved ")
+                    .append(moved).append(" of ").append(results.size()).append(" messages");
+            List<Map<String, Object>> details = new ArrayList<>();
+            for (EmailClient.MoveResult result : results) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("uid", result.uid());
+                row.put("targetFolder", result.targetFolder());
+                row.put("moved", result.moved());
+                if (!result.moved() && !result.error().isBlank()) {
+                    row.put("error", result.error());
+                    summary.append("\n- ").append(result.uid()).append(": ").append(result.error());
+                }
+                details.add(row);
+            }
+            return new ToolOutcome.Ok(new ToolResult(Option.none(),
+                    List.of(new ToolContent.TextItem(summary.toString())),
+                    Map.of("moved", moved, "failed", failed, "results", details)));
+        } catch (Exception e) {
+            return ReadTool.failure("email_move", e.getMessage());
+        }
     }
 
     private static ToolOutcome fetch(EmailClient client, JsonValue value) {
@@ -120,8 +195,9 @@ public final class EmailTool {
             String folder = JsonArgs.string(value, "folder");
             if (folder == null || folder.isBlank()) folder = "INBOX";
             String uid = JsonArgs.requiredString(value, "uid");
+            boolean markRead = JsonArgs.boolOr(value, "markRead", false);
 
-            EmailClient.MessageDetail m = client.readMessage(folder, uid);
+            EmailClient.MessageDetail m = client.readMessage(folder, uid, markRead);
             StringBuilder sb = new StringBuilder();
             sb.append("UID: ").append(m.uid()).append("\n");
             sb.append("From: ").append(m.from()).append("\n");
