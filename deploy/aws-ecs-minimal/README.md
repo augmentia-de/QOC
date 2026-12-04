@@ -1,61 +1,61 @@
-# AWS ECS Fargate – Minimaler Test-Stack (Native, Memory-Modus)
+# AWS ECS Fargate – Minimal Test Stack (Native, Memory Mode)
 
-Betrieb analog zur GCP-VM im Memory-Modus: **native Binary**, **keine
-Datenbank**, Workflow-Definitionen als Dateien auf EFS, Engine-Sessions im Heap.
+Operation analogous to the GCP VM in memory mode: **native binary**, **no
+database**, workflow definitions as files on EFS, engine sessions in the heap.
 
-| Eigenschaft | Wert |
+| Property | Value |
 |---|---|
 | Region | `us-east-1` |
 | Cluster | `qoc-test-cluster` |
 | Service | `qoc-test-service` |
-| Task-Definition | `qoc-test-task` |
+| Task definition | `qoc-test-task` |
 | ECR | `336129193871.dkr.ecr.us-east-1.amazonaws.com/qoc-test-native` |
-| EFS | `fs-007960e4d7fc061bf`, Access Point `fsap-0223840081a0b6485` |
+| EFS | `fs-007960e4d7fc061bf`, access point `fsap-0223840081a0b6485` |
 | Workspace | `/mnt/workspace` (EFS) |
-| Workflow-Dateien | `/mnt/workspace/wf` (EFS) |
-| Task-Größe | 0.5 vCPU / 1 GB |
+| Workflow files | `/mnt/workspace/wf` (EFS) |
+| Task size | 0.5 vCPU / 1 GB |
 | Auth | HTTP Basic (`opencode` / `OPENCODE_SERVER_PASSWORD`) |
-| Secret | `qoc-test-secrets` (Key `OPENCODE_SERVER_PASSWORD`) |
+| Secret | `qoc-test-secrets` (key `OPENCODE_SERVER_PASSWORD`) |
 
-## Native Image bauen und deployen
+## Build and Deploy the Native Image
 
 ```bash
 cd qoc
 
-# 1. Native Binary im Memory-Modus bauen (GraalVM/Mandrel erforderlich)
+# 1. Build the native binary in memory mode (GraalVM/Mandrel required)
 ./deploy/gcp-native-memory/build-memory.sh
 
-# 2. Image bauen, nach ECR pushen, Task-Definition + Service rollen
+# 2. Build the image, push to ECR, roll out task definition + service
 ./deploy/aws-ecs-minimal/deploy-native.sh
 ```
 
-Das Skript liest die LLM-Werte aus `deploy/.env` (gitignored) und behält die
-Secrets `OPENAI_API_KEY` und `OPENCODE_SERVER_PASSWORD` aus der bestehenden
-Task-Definition bei. Es benötigt keinen Terraform-State.
+The script reads the LLM values from `deploy/.env` (gitignored) and keeps the
+secrets `OPENAI_API_KEY` and `OPENCODE_SERVER_PASSWORD` from the existing
+task definition. It does not require Terraform state.
 
-Nach dem Rollout zeigt das Skript die öffentliche Task-IP an:
+After rollout, the script shows the public task IP:
 
 ```bash
 curl -u "opencode:$PASS" http://<IP>:8080/api/health
 curl -sS http://<IP>:8080/config.js
 ```
 
-Die Security Group erlaubt Port 8080 nur aus dem konfigurierten CIDR
-(`my_ip_cidr`, Default `0.0.0.0/0`). Für einen Test von einem anderen Host
-dessen `/32` temporär eintragen.
+The security group allows port 8080 only from the configured CIDR
+(`my_ip_cidr`, default `0.0.0.0/0`). To test from another host,
+temporarily add its `/32`.
 
-## Warum Basic Auth und kein Auth0?
+## Why Basic Auth and Not Auth0?
 
-Der Minimal-Stack hat keinen ALB, keine Domain und kein TLS. Die öffentliche
-Task-IP ist ephemer; Auth0-Callback-URLs benötigen eine stabile HTTPS-URL.
-OIDC läuft deshalb auf der GCP-VM hinter nginx/TLS. Für OIDC auf ECS zuerst
-einen ALB + ACM-Zertifikat (oder eine Domain mit TLS) ergänzen und die Binary
-mit `QUARKUS_OIDC_ENABLED=true` bauen.
+The minimal stack has no ALB, no domain, and no TLS. The public
+task IP is ephemeral; Auth0 callback URLs require a stable HTTPS URL.
+OIDC therefore runs on the GCP VM behind nginx/TLS. For OIDC on ECS, first
+add an ALB + ACM certificate (or a domain with TLS) and build the binary
+with `QUARKUS_OIDC_ENABLED=true`.
 
-## URL, Passwort und Task-IP ermitteln
+## Determine URL, Password, and Task IP
 
-Die Task-IP ist ephemer und ändert sich bei jedem Task-Neustart. URL,
-Passwort und IP daher immer frisch aus AWS lesen:
+The task IP is ephemeral and changes on every task restart. Therefore always
+read URL, password, and IP fresh from AWS:
 
 ```bash
 CLUSTER=qoc-test-cluster
@@ -75,61 +75,61 @@ PASS=$(aws secretsmanager get-secret-value --secret-id "$SECRET" \
   --region "$REGION" --query SecretString --output text | jq -r .OPENCODE_SERVER_PASSWORD)
 
 echo "URL:      http://$IP:8080/"
-echo "Benutzer: opencode"
-echo "Passwort: $PASS"
+echo "User:     opencode"
+echo "Password: $PASS"
 ```
 
-Für die Passwort-Extraktion wird `jq` benötigt. Die Testbefehle im selben
-Shell-Kontext ausführen:
+`jq` is required for password extraction. Run the test commands in the same
+shell context:
 
 ```bash
 curl -u "opencode:$PASS" "http://$IP:8080/api/health"
 curl -sS "http://$IP:8080/config.js"
 ```
 
-`/` und `/api/health` benötigen Basic Auth; `/config.js` ist öffentlich.
-Falls `curl` timeoutet, die eigene IP in der Security Group für Port 8080
-freigeben. Das Passwort ist sensibel und gehört nicht ins Repository.
+`/` and `/api/health` require Basic Auth; `/config.js` is public.
+If `curl` times out, allow your own IP in the security group for port 8080.
+The password is sensitive and does not belong in the repository.
 
-## Betrieb
+## Operations
 
 ```bash
 # Logs
 aws logs tail /ecs/qoc-test --follow --region us-east-1
 
-# Rollback auf eine frühere native Revision (z. B. :4)
+# Roll back to an earlier native revision (e.g. :4)
 aws ecs update-service --cluster qoc-test-cluster --service qoc-test-service \
   --task-definition qoc-test-task:<revision> --force-new-deployment --region us-east-1
 
-# Hinweis: Revision :3 referenzierte :latest; dieser Tag zeigt inzwischen auf
-# das Native-Image. Das alte Image ist als pre-native-memory getaggt. Für einen
-# echten Rollback darauf eine Task-Definition mit diesem Tag registrieren.
+# Note: revision :3 referenced :latest; that tag now points to
+# the native image. The old image is tagged as pre-native-memory. For a
+# real rollback, register a task definition with that tag.
 
-# Kosten stoppen
+# Stop costs
 aws ecs update-service --cluster qoc-test-cluster --service qoc-test-service \
   --desired-count 0 --region us-east-1
 ```
 
-## Lokale Emulation (JVM/Postgres, optional)
+## Local Emulation (JVM/Postgres, Optional)
 
 ```bash
 cd deploy/aws-ecs-minimal
 cp .env.example .env
-# .env anpassen (DB, Auth, Provider)
+# adjust .env (DB, auth, provider)
 docker compose up -d --build
 curl -sS http://localhost:8080/api/health
 ```
 
-Die lokale Compose-Datei nutzt weiterhin `Dockerfile.jvm` und PostgreSQL. Sie
-ist unabhängig vom nativen ECS-Betrieb.
+The local compose file still uses `Dockerfile.jvm` and PostgreSQL. It
+is independent of native ECS operation.
 
-## Hinweise
+## Notes
 
-- `deploy-native.sh` ist die Quelle der Wahrheit für die laufende Task-Definition.
-  `main.tf` beschreibt denselben Native-Memory-Zielzustand; ohne Terraform-State
-  muss der bestehende Stack importiert oder neu aufgebaut werden.
-- Die native Binary wird auf dem Build-Host erzeugt. Das Runtime-Image nutzt
-  `ubuntu:24.04`, damit die glibc-Version zum Build-Host passt.
-- Shell-Sandbox ist auf Fargate deaktiviert (`ENGINE_SHELL_SANDBOX_ENABLED=false`).
-- EFS-Workspace und Workflow-Dateien überleben Task-Neustarts; Sessions und
-  Runs nicht (Memory-Modus by design).
+- `deploy-native.sh` is the source of truth for the running task definition.
+  `main.tf` describes the same native memory target state; without Terraform state,
+  the existing stack must be imported or rebuilt.
+- The native binary is produced on the build host. The runtime image uses
+  `ubuntu:24.04` so that the glibc version matches the build host.
+- Shell sandbox is disabled on Fargate (`ENGINE_SHELL_SANDBOX_ENABLED=false`).
+- EFS workspace and workflow files survive task restarts; sessions and
+  runs do not (memory mode by design).

@@ -1,212 +1,211 @@
-# Plan 7 — Workflow-Runner ohne Factory (Modularisierung)
+# Plan 7 — Workflow Runner Without Factory (Modularization)
 
-**Ziel:** workflow-runner zu einem reinen Workflow-Engine-Kern machen, der ohne Factory-Module lauffähig ist. Factory wird ein optionales Addon (wie engine-addon-*).
+**Goal:** Make workflow-runner a pure workflow engine core that can run without factory modules. Factory becomes an optional addon (like engine-addon-*).
 
-**Bezug:** `docs/factory/factory-modularization.md`, `docs/plans/done/modularization-existing.md`, `docs/temp/addon-architecture-analysis.md`
+**Reference:** `docs/factory/factory-modularization.md`, `docs/plans/done/modularization-existing.md`, `docs/temp/addon-architecture-analysis.md`
 
 ---
 
-## 1. Ist-Zustand: Was ist "Factory" im workflow-runner?
+## 1. Current State: What Is "Factory" in workflow-runner?
 
-### Factory-spezifische Packages in workflow-runner
+### Factory-Specific Packages in workflow-runner
 
-| Package | Inhalt | Heavy Deps? |
+| Package | Content | Heavy Deps? |
 |---|---|---|
-| `factory/gate/` | 6 Gate-Nodes + CloneDetector, SqlQueryCounter, SurefireReportParser, CompilerLogParser, JacocoCoverage, GateSupport, GateOptions | Testcontainers, externe CLIs |
+| `factory/gate/` | 6 gate nodes + CloneDetector, SqlQueryCounter, SurefireReportParser, CompilerLogParser, JacocoCoverage, GateSupport, GateOptions | Testcontainers, external CLIs |
 | `factory/delivery/` | AuditLogger, PrCreator, TelemetryCollector, AuditRecord, AuditLoggerAndPrCreator | GitHub REST API |
-| `factory/governance/` | PolicyRiskClassifier, FactoryPolicy, GovernanceDeliveryNodeContributor | keine (reine Logik) |
-| `factory/patch/` | PatchApplier | keine (NIO + git CLI) |
-| `factory/scaffold/` | Scaffolder | keine (Template-Rendering) |
-| `factory/security/` | SecretScanner | keine (Regex + Entropy) |
-| `factory/testintegrity/` | TestIntegritySnapshot | keine (Datei-Hashing) |
+| `factory/governance/` | PolicyRiskClassifier, FactoryPolicy, GovernanceDeliveryNodeContributor | none (pure logic) |
+| `factory/patch/` | PatchApplier | none (NIO + git CLI) |
+| `factory/scaffold/` | Scaffolder | none (template rendering) |
+| `factory/security/` | SecretScanner | none (regex + entropy) |
+| `factory/testintegrity/` | TestIntegritySnapshot | none (file hashing) |
 
-### Factory-Infrastruktur in workflow-runner (bleibt im Kern)
+### Factory Infrastructure in workflow-runner (Stays in the Core)
 
-| Package | Inhalt | Warum im Kern |
+| Package | Content | Why It Stays in the Core |
 |---|---|---|
-| `model/` | `GlobalStatus`, `ErrorCode`, `ErrorFingerprint` | Allgemeine Status-/Fehlermodelle |
-| `config/` | `FactoryData` | Config-Loader (generisch) |
-| `policy/` | `ExecutionPolicy`, `ExecutionPolicyLoader`, `BudgetGuard` | Budget-Management (nicht factory-spezifisch) |
-| `registry/` | `NodeRegistry`, `NodeRegistryLoader`, `NodeContributor` | Dispatch-Infrastruktur |
-| `validation/` | `WorkflowEnvelopeValidator`, `GraphCompiler` | Validierung |
-| `runner/` | `WorkflowPolicyGate`, `DefaultNodeDispatcher`, `BuiltInNodeContributor` | Run-Loop |
-| `model/` (Records) | `AuditRecord`, `TelemetryEvent` | Daten-Records |
+| `model/` | `GlobalStatus`, `ErrorCode`, `ErrorFingerprint` | General status/error models |
+| `config/` | `FactoryData` | Config loader (generic) |
+| `policy/` | `ExecutionPolicy`, `ExecutionPolicyLoader`, `BudgetGuard` | Budget management (not factory-specific) |
+| `registry/` | `NodeRegistry`, `NodeRegistryLoader`, `NodeContributor` | Dispatch infrastructure |
+| `validation/` | `WorkflowEnvelopeValidator`, `GraphCompiler` | Validation |
+| `runner/` | `WorkflowPolicyGate`, `DefaultNodeDispatcher`, `BuiltInNodeContributor` | Run loop |
+| `model/` (records) | `AuditRecord`, `TelemetryEvent` | Data records |
 
-### Node-Typen in DefaultNodeDispatcher
+### Node Types in DefaultNodeDispatcher
 
-Built-in (bleiben im Kern): `agent`, `start`, `end`, `decision`, `loop`, `fork`, `join`, `hitl`, `subworkflow`, `mcp_call`, `rest_call`, `context_agent_executor`, `compact`, `guard`, `inject`, `classify`
+Built-in (stay in the core): `agent`, `start`, `end`, `decision`, `loop`, `fork`, `join`, `hitl`, `subworkflow`, `mcp_call`, `rest_call`, `context_agent_executor`, `compact`, `guard`, `inject`, `classify`
 
-Factory (müssen extrahiert werden): `node_*`, `gate_*`, `patch_applier`, `deterministic_scaffolder`, `test_integrity_snapshot`, `policy_risk_classifier`, `audit_logger_and_pr_creator`, `telemetry_collector`
+Factory (must be extracted): `node_*`, `gate_*`, `patch_applier`, `deterministic_scaffolder`, `test_integrity_snapshot`, `policy_risk_classifier`, `audit_logger_and_pr_creator`, `telemetry_collector`
 
 ---
 
-## 2. Ziel-Architektur: workflow-runner ohne Factory
+## 2. Target Architecture: workflow-runner Without Factory
 
 ```
-engine (core: Session, ToolRuntime, Ports, Model, Storage)
+engine (core: session, tool runtime, ports, model, storage)
   │
   ├── workflow-runner (core workflow engine)
   │     ├── model/          GlobalStatus, ErrorCode, ErrorFingerprint
-  │     ├── config/         FactoryData (generischer Config-Loader)
+  │     ├── config/         FactoryData (generic config loader)
   │     ├── policy/         ExecutionPolicy, BudgetGuard, WorkflowPolicyGate
   │     ├── registry/       NodeRegistry, NodeContributor (SPI), NodeHandler
   │     ├── validation/     WorkflowEnvelopeValidator, GraphCompiler
   │     ├── runner/         DefaultNodeDispatcher, WorkflowExecutor, WorkflowStepProviderImpl
-  │     ├── runner/         BuiltInNodeContributor (nur Built-in Node-Typen)
-  │     └── (keine factory/-Packages mehr!)
+  │     ├── runner/         BuiltInNodeContributor (built-in node types only)
+  │     └── (no factory/ packages anymore!)
   │
   ├── factory (optional addon, depends on workflow-runner)
-  │     ├── factory/gate/           6 Gate-Nodes + Helpers
+  │     ├── factory/gate/           6 gate nodes + helpers
   │     ├── factory/delivery/       AuditLogger, PrCreator, TelemetryCollector
   │     ├── factory/governance/     PolicyRiskClassifier, FactoryPolicy
   │     ├── factory/patch/          PatchApplier
   │     ├── factory/scaffold/       Scaffolder
   │     ├── factory/security/       SecretScanner
   │     ├── factory/testintegrity/  TestIntegritySnapshot
-  │     ├── BuiltInNodeContributor  (registriert alle factory Node-Typen)
-  │     ├── factory-policy.yaml     (in resources oder qoc-config)
-  │     └── error_catalog.yaml     (in resources oder qoc-config)
+  │     ├── BuiltInNodeContributor  (registers all factory node types)
+  │     ├── factory-policy.yaml     (in resources or qoc-config)
+  │     └── error_catalog.yaml     (in resources or qoc-config)
   │
   └── quarkus (host: CDI, HTTP, UI)
         ├── WorkflowRecovery (installNodeRegistry, importFileWorkflows, importQocAgents)
-        └── (factory-Modul optional auf Classpath)
+        └── (factory module optional on the classpath)
 ```
 
-### Was sich ändert
+### What Changes
 
-| Aspekt | Vorher | Nachher |
+| Aspect | Before | After |
 |---|---|---|
-| workflow-runner enthält | Kern + Factory-Code | Nur Kern |
-| Factory-Node-Typen | Hardcoded in DefaultNodeDispatcher | Via NodeContributor-SPI (ServiceLoader) |
-| Factory-Policies | In workflow-runner/resources | In factory-Modul/resources |
-| Factory-Agents/Workflows | In qoc-config/ | In factory-Modul/resources + qoc-config/ (Override) |
-| Native-Build `core` | Enthält Factory-Code | Ohne Factory-Code (kleiner) |
-| Native-Build `full` | Enthält alles | Enthält alles |
+| workflow-runner contains | Core + factory code | Core only |
+| Factory node types | Hardcoded in DefaultNodeDispatcher | Via NodeContributor SPI (ServiceLoader) |
+| Factory policies | In workflow-runner/resources | In factory module resources |
+| Factory agents/workflows | In qoc-config/ | In factory module resources + qoc-config/ (override) |
+| Native build `core` | Contains factory code | Without factory code (smaller) |
+| Native build `full` | Contains everything | Contains everything |
 
 ---
 
-## 3. Was muss aus workflow-runner herausgelöst werden
+## 3. What Must Be Extracted from workflow-runner
 
-### 3.1 Code (Move nach factory-Modul)
+### 3.1 Code (Move to factory Module)
 
-| Quelle | Ziel | Heavy Deps? |
+| Source | Target | Heavy Deps? |
 |---|---|---|
-| `factory/gate/` (gesamtes Package) | `factory/factory/gate/` | Testcontainers, externe CLIs |
-| `factory/delivery/` (gesamtes Package) | `factory/factory/delivery/` | GitHub REST API |
-| `factory/governance/` (gesamtes Package) | `factory/factory/governance/` | keine |
-| `factory/patch/` (PatchApplier) | `factory/factory/patch/` | keine |
-| `factory/scaffold/` (Scaffolder) | `factory/factory/scaffold/` | keine |
-| `factory/security/` (SecretScanner) | `factory/factory/security/` | keine |
-| `factory/testintegrity/` (TestIntegritySnapshot) | `factory/factory/testintegrity/` | keine |
+| `factory/gate/` (entire package) | `factory/factory/gate/` | Testcontainers, external CLIs |
+| `factory/delivery/` (entire package) | `factory/factory/delivery/` | GitHub REST API |
+| `factory/governance/` (entire package) | `factory/factory/governance/` | none |
+| `factory/patch/` (PatchApplier) | `factory/factory/patch/` | none |
+| `factory/scaffold/` (Scaffolder) | `factory/factory/scaffold/` | none |
+| `factory/security/` (SecretScanner) | `factory/factory/security/` | none |
+| `factory/testintegrity/` (TestIntegritySnapshot) | `factory/factory/testintegrity/` | none |
 
-### 3.2 Daten (Move nach factory-Modul/resources + qoc-config)
+### 3.2 Data (Move to factory Module resources + qoc-config)
 
-| Daten | Quelle | Ziel |
+| Data | Source | Target |
 |---|---|---|
-| Factory-Agents (9 Profile) | `qoc-config/agents/agent_*.json` | `factory/src/main/resources/agents/` + Override in qoc-config |
-| Factory-Workflows (wf_*, sub_*) | `qoc-config/workflows/` | `factory/src/main/resources/workflows/` + Override |
-| factory-policy.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + Override |
-| error_catalog.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + Override |
-| Handoff-Schemas (14) | Spec (docs/temp/factory/) | `factory/src/main/resources/schemas/` |
+| Factory agents (9 profiles) | `qoc-config/agents/agent_*.json` | `factory/src/main/resources/agents/` + override in qoc-config |
+| Factory workflows (wf_*, sub_*) | `qoc-config/workflows/` | `factory/src/main/resources/workflows/` + override |
+| factory-policy.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + override |
+| error_catalog.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + override |
+| Handoff schemas (14) | Spec (docs/temp/factory/) | `factory/src/main/resources/schemas/` |
 
-### 3.3 Infrastruktur (bleibt in workflow-runner, aber anpassen)
+### 3.3 Infrastructure (Stays in workflow-runner, but Adjust)
 
-| Datei | Änderung |
+| File | Change |
 |---|---|
-| `DefaultNodeDispatcher` | Entferne factory Node-Typen aus switch. Nur Built-in Typen. Factory-Typen via NodeContributor-SPI (ServiceLoader). |
-| `BuiltInNodeContributor` | Entferne factory Node-Registrierungen. Nur Built-in Typen. |
-| `GraphCompiler` | `BUILT_IN_NODE_TYPES` bleibt (nur Built-ins). Registry-Integration bleibt (additiv). |
-| `WorkflowRecovery` | `installNodeRegistry()` bleibt. Factory-Registries werden vom factory-Modul geladen (via ServiceLoader oder Resource-Scan). |
+| `DefaultNodeDispatcher` | Remove factory node types from the switch. Built-in types only. Factory types via NodeContributor SPI (ServiceLoader). |
+| `BuiltInNodeContributor` | Remove factory node registrations. Built-in types only. |
+| `GraphCompiler` | `BUILT_IN_NODE_TYPES` remains (built-ins only). Registry integration remains (additive). |
+| `WorkflowRecovery` | `installNodeRegistry()` remains. Factory registries are loaded by the factory module (via ServiceLoader or resource scan). |
 
 ---
 
-## 4. Voraussetzung: NodeContributor-SPI (Prompt 3)
+## 4. Prerequisite: NodeContributor SPI (Prompt 3)
 
-Die NodeContributor-SPI ist die zentrale Voraussetzung. Ohne sie können factory-Node-Typen nicht dynamisch registriert werden.
+The NodeContributor SPI is the central prerequisite. Without it, factory node types cannot be registered dynamically.
 
 ```
 workflow-runner (core)
   └── registry/NodeContributor.java (SPI)
-        └── factory (addon) implementiert NodeContributor
-              └── ServiceLoader entdeckt factory's Contributor
-                    └── DefaultNodeDispatcher registriert factory Node-Typen
+        └── factory (addon) implements NodeContributor
+              └── ServiceLoader discovers factory's contributor
+                    └── DefaultNodeDispatcher registers factory node types
 ```
 
 ---
 
-## 5. Was "noch mehr sinnvoll" ist
+## 5. What Else Makes Sense
 
-### 5.1 `workflow-runner` als reines Core-Modul
+### 5.1 `workflow-runner` as a Pure Core Module
 
-Nach der Extraktion enthält `workflow-runner` nur:
-- DAG-Execution (TopologicalSort, WorkflowExecutor, WorkflowStepProviderImpl)
-- Node-Dispatch (DefaultNodeDispatcher, NodeContributor-SPI)
-- State-Management (WorkflowContext, WorkflowRunSnapshot, WorkflowRunJournal)
-- Context-Assembly (ContextAssembler, ContextBuilder-Integration)
-- Policy-Enforcement (WorkflowPolicyGate, BudgetGuard, ExecutionPolicy)
-- Store-Interfaces (WorkflowStore, AgentStore, CheckpointStore)
-- Validierung (GraphCompiler, WorkflowEnvelopeValidator, NodeContractValidator)
+After extraction, `workflow-runner` contains only:
+- DAG execution (TopologicalSort, WorkflowExecutor, WorkflowStepProviderImpl)
+- Node dispatch (DefaultNodeDispatcher, NodeContributor SPI)
+- State management (WorkflowContext, WorkflowRunSnapshot, WorkflowRunJournal)
+- Context assembly (ContextAssembler, ContextBuilder integration)
+- Policy enforcement (WorkflowPolicyGate, BudgetGuard, ExecutionPolicy)
+- Store interfaces (WorkflowStore, AgentStore, CheckpointStore)
+- Validation (GraphCompiler, WorkflowEnvelopeValidator, NodeContractValidator)
 
-Keine factory-spezifischen Node-Implementierungen, keine factory-Policies, keine factory-Agents.
+No factory-specific node implementations, no factory policies, no factory agents.
 
-### 5.2 Factory als optionales Maven-Modul
+### 5.2 Factory as an Optional Maven Module
 
 ```
-factory/ (neues Modul, depends on workflow-runner)
-  ├── factory/gate/          (6 Gates)
-  ├── factory/delivery/      (Audit, PR, Telemetry)
-  ├── factory/governance/    (Risk-Classifier, FactoryPolicy)
+factory/ (new module, depends on workflow-runner)
+  ├── factory/gate/          (6 gates)
+  ├── factory/delivery/      (audit, PR, telemetry)
+  ├── factory/governance/    (risk classifier, FactoryPolicy)
   ├── factory/patch/         (PatchApplier)
   ├── factory/scaffold/      (Scaffolder)
   ├── factory/security/      (SecretScanner)
   ├── factory/testintegrity/ (TestIntegritySnapshot)
-  ├── BuiltInNodeContributor (registriert alle factory Node-Typen)
+  ├── BuiltInNodeContributor (registers all factory node types)
   ├── resources/             (agents, workflows, registries, policies, schemas)
   └── META-INF/services/     (NodeContributor)
 ```
 
-Ohne `factory` auf dem Classpath: workflow-runner läuft mit Built-in Node-Typen only. Mit `factory`: alle factory Node-Typen verfügbar.
+Without `factory` on the classpath: workflow-runner runs with built-in node types only. With `factory`: all factory node types are available.
 
-### 5.3 Native-Profile
+### 5.3 Native Profiles
 
 ```
 quarkus/pom.xml:
-  native-core:     engine + workflow-runner (kein factory, kein web, kein worktree)
+  native-core:     engine + workflow-runner (no factory, no web, no worktree)
   native-standard: engine + workflow-runner + factory + web + worktree + memory
-  native-full:     alles
+  native-full:     everything
 ```
 
-### 5.4 Factory-Agents/Workflows als Modul-Resources
+### 5.4 Factory Agents/Workflows as Module Resources
 
-Factory-Agents und -Workflows leben als JSON-Dateien in `factory/src/main/resources/`. Sie werden beim Start via ServiceLoader oder Resource-Scan geladen. Override durch externe Dateien in `qoc-config/` (FactoryData-Fallback).
+Factory agents and workflows live as JSON files in `factory/src/main/resources/`. They are loaded at startup via ServiceLoader or resource scan. Override via external files in `qoc-config/` (FactoryData fallback).
 
-### 5.5 Was NICHT extrahiert werden sollte
+### 5.5 What Should NOT Be Extracted
 
-| Baustein | Warum hier bleiben |
+| Component | Why It Stays Here |
 |---|---|
-| `GlobalStatus`, `ErrorCode`, `ErrorFingerprint` | Allgemeine Status-/Fehlermodelle, von factory und core genutzt |
-| `ExecutionPolicy`, `BudgetGuard`, `WorkflowPolicyGate` | Budget-Management ist core, nicht factory-spezifisch |
-| `NodeRegistry`, `NodeContributor` (SPI) | Dispatch-Infrastruktur |
-| `FactoryData` | Generischer Config-Loader |
-| `WorkflowEnvelopeValidator` | Envelope-Validierung ist core |
-| `GraphCompiler` | Validierung ist core (nutzt Registry additiv) |
+| `GlobalStatus`, `ErrorCode`, `ErrorFingerprint` | General status/error models, used by factory and core |
+| `ExecutionPolicy`, `BudgetGuard`, `WorkflowPolicyGate` | Budget management is core, not factory-specific |
+| `NodeRegistry`, `NodeContributor` (SPI) | Dispatch infrastructure |
+| `FactoryData` | Generic config loader |
+| `WorkflowEnvelopeValidator` | Envelope validation is core |
+| `GraphCompiler` | Validation is core (uses registry additively) |
 
 ---
 
-## 6. Empfohlene Reihenfolge
+## 6. Recommended Order
 
 ```
-1. NodeContributor-SPI implementieren (Prompt 3) ← Voraussetzung
-2. factory-Modul anlegen (Move aller factory/-Packages aus workflow-runner)
-3. BuiltInNodeContributor in factory anpassen (nur factory Node-Typen)
-4. DefaultNodeDispatcher in workflow-runner anpassen (nur Built-in Typen)
-5. Factory-Agents/Workflows als Modul-Resources
-6. Native-Profile in quarkus/pom.xml
-7. Tests: workflow-runner ohne factory (nur Built-ins)
-8. Tests: workflow-runner + factory (alle Node-Typen)
+1. Implement NodeContributor SPI (Prompt 3) ← prerequisite
+2. Create factory module (move all factory/ packages out of workflow-runner)
+3. Adjust BuiltInNodeContributor in factory (factory node types only)
+4. Adjust DefaultNodeDispatcher in workflow-runner (built-in types only)
+5. Factory agents/workflows as module resources
+6. Native profiles in quarkus/pom.xml
+7. Tests: workflow-runner without factory (built-ins only)
+8. Tests: workflow-runner + factory (all node types)
 ```
 
-**Aufwand:** ~2-3 Wochen.
+**Effort:** ~2-3 weeks.
 
-**Nächster Schritt:** NodeContributor-SPI implementieren (Prompt 3), dann factory-Modul anlegen.
-```
+**Next step:** Implement the NodeContributor SPI (Prompt 3), then create the factory module.

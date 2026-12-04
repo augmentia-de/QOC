@@ -1,20 +1,20 @@
 # AGENTS.md – Native Runtime
 
-Du läufst als native Quarkus-Binary.
+You are running as a native Quarkus binary.
 
-## Einschränkungen
+## Limitations
 
-Kein JDK, kein Maven/Gradle, kein Compiler, **kein Git**.
+No JDK, no Maven/Gradle, no compiler, **no Git**.
 
-- Keine Builds, Compilation oder Tool-Installation.
-- Keine `mvn`/`gradle`/`javac`-Aufrufe.
-- Keine Git- oder Worktree-Operationen (`git_worktree_create` etc. sind nicht verfügbar).
-- Builds nur extern oder in der JVM-Build-Variante.
+- No builds, compilation, or tool installation.
+- No `mvn`/`gradle`/`javac` calls.
+- No Git or worktree operations (`git_worktree_create` etc. are not available).
+- Builds only externally or in the JVM build variant.
 
-## Erlaubt
+## Allowed
 
-Dateien lesen/schreiben, Analyse, Web-Recherche, Prompts, Sessions, Config.
+Read/write files, analysis, web research, prompts, sessions, config.
 
-## Diese Datei
+## This File
 
-Read-only als `/data/workspace/AGENTS.md` gemountet. Änderungen auf dem Host in `deploy/AGENTS.native.md` vornehmen.
+Mounted read-only as `/data/workspace/AGENTS.md`. Make changes on the host in `deploy/AGENTS.native.md`.

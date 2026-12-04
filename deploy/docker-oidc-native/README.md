@@ -1,57 +1,56 @@
-# Docker Native + OIDC (lokales Keycloak) — QOC
+# Docker Native + OIDC (Local Keycloak) — QOC
 
-Diese Variante startet die QOC-Engine als **Native**-Container hinter einem
-lokalen **Keycloak** (Port 8180). Login läuft über Authorization Code + PKCE;
-der Login-Button erscheint automatisch, weil `/config.js` `oidcEnabled:true`
-liefert.
+This variant starts the QOC engine as a **native** container behind a
+local **Keycloak** (port 8180). Login uses Authorization Code + PKCE;
+the login button appears automatically because `/config.js` returns `oidcEnabled:true`.
 
-## 1. Keycloak starten (einmalig)
+## 1. Start Keycloak (One-Time)
 
 ```bash
 cd deploy/keycloak
-docker compose up -d            # Keycloak auf http://localhost:8180 (Container keycloak-local)
+docker compose up -d            # Keycloak on http://localhost:8180 (container keycloak-local)
 ```
 
-## 2. Realm/Clients/User anlegen (einmalig, idempotent)
+## 2. Create Realm/Clients/Users (One-Time, Idempotent)
 
 ```bash
 cd /home/torsten/dev/my-projects/2oc/qoc
 KEYCLOAK_URL=http://localhost:8180 ./deploy/keycloak/setup-keycloak.sh
 ```
 
-Erzeugt: Realm `qoc`, Clients `qoc-engine` (confidential), `qoc-ui` (public PKCE),
-`qoc-cli` (Direct-Grant; nur für curl-Tests), User:
+Creates: realm `qoc`, clients `qoc-engine` (confidential), `qoc-ui` (public PKCE),
+`qoc-cli` (direct grant; for curl tests only), users:
 
-| User  | Passwort        | Rolle          |
+| User  | Password        | Role           |
 |-------|-----------------|----------------|
 | alice | `alice-password`| normal         |
 | bob   | `bob-password`  | admin          |
 
-## 3. QOC native starten
+## 3. Start QOC Native
 
 ```bash
 cd deploy/docker-oidc-native
 docker compose up -d
 ```
 
-Wichtig: `qoc-oidc-native` muss im Keycloak-Netzwerk hängen (im Compose bereits
-als externes Netzwerk `qoc-keycloak_default` eingetragen).
+Important: `qoc-oidc-native` must be attached to the Keycloak network (already
+registered in the compose file as the external network `qoc-keycloak_default`).
 
-Aufruf: **http://localhost:8081** → „Login" → `alice` / `alice-password`.
+Access: **http://localhost:8081** → "Login" → `alice` / `alice-password`.
 
-## Konfiguration (bereits gesetzt)
+## Configuration (Already Set)
 
-Backend (Token-Validierung):
+Backend (token validation):
 ```
 ENGINE_SECURITY_MODE=oidc
 QUARKUS_OIDC_ENABLED=true
 QUARKUS_OIDC_AUTH_SERVER_URL=http://keycloak:8080/realms/qoc
-QUARKUS_OIDC_TOKEN_ISSUER=http://localhost:8180/realms/qoc   # Browser-Issuer
+QUARKUS_OIDC_TOKEN_ISSUER=http://localhost:8180/realms/qoc   # browser issuer
 QUARKUS_OIDC_JWKS_PATH=http://keycloak:8080/realms/qoc/protocol/openid-connect/certs
 QUARKUS_OIDC_TOKEN_AUDIENCE=qoc-engine
 ```
 
-UI (`/config.js`, vom Browser gelesen):
+UI (`/config.js`, read by the browser):
 ```
 ENGINE_UI_OIDC_ENABLED=true
 ENGINE_UI_OIDC_ISSUER=http://localhost:8180/realms/qoc
@@ -59,28 +58,28 @@ ENGINE_UI_OIDC_CLIENT_ID=qoc-ui
 ENGINE_UI_OIDC_AUDIENCE=qoc-engine
 ```
 
-### Warum die JWKS-URL explizit gesetzt ist
+### Why the JWKS URL Is Set Explicitly
 
-Keycloak läuft mit `KC_HOSTNAME=http://localhost:8180`. Dadurch enthält das
-Discovery-Dokument `jwks_uri=http://localhost:8180/...` — im Container zeigt
-`localhost` aber auf den Container selbst (nicht auf den Host). Deshalb lädt das
-Backend die JWKS über den internen Namen `keycloak:8080`. Browser und Backend
-sehen denselben Issuer (`localhost:8180`), holen die Schlüssel aber intern.
+Keycloak runs with `KC_HOSTNAME=http://localhost:8180`. As a result, the
+discovery document contains `jwks_uri=http://localhost:8180/...` — but inside the container,
+`localhost` points to the container itself (not the host). Therefore the
+backend loads the JWKS via the internal name `keycloak:8080`. Browser and backend
+see the same issuer (`localhost:8180`) but fetch the keys internally.
 
-## Native-Build
+## Native Build
 
-Das Native-Binary **muss im Container** gebaut werden (der Host hat eine neuere
-glibc als das Container-Image). `DEV_NATIVE_REBUILD=never` sorgt dafür, dass
-Container-Restarts sofort sind und nicht jedes Mal neu bauen.
+The native binary **must be built inside the container** (the host has a newer
+glibc than the container image). `DEV_NATIVE_REBUILD=never` ensures that
+container restarts are immediate and do not rebuild every time.
 
-Wenn sich Quellcode/UI geändert hat, einmal neu bauen (speicherbegrenzt, sonst
-killt der Host-OOM-Killer den Build mit Exit 137):
+If source code/UI has changed, rebuild once (memory-limited, otherwise
+the host OOM killer kills the build with exit 137):
 
 ```bash
 cd /home/torsten/dev/my-projects/2oc/qoc
-# UI (falls geändert):
+# UI (if changed):
 (cd reactflow && npm run build:qoc)
-# Native-Binary im Container:
+# Native binary in the container:
 docker run --rm \
   -v "$PWD":/app -v "$HOME/.m2:/home/qoc/.m2" \
   -e HOME=/tmp -e MAVEN_CONFIG=/home/qoc/.m2 \
@@ -93,24 +92,24 @@ docker run --rm \
         -Dquarkus.package.type=native -Dquarkus.native.container-build=false \
         -Dquarkus.native.native-image-xmx=8g \
         -Dquarkus.arc.exclude-types=org.a2aproject.sdk.**'
-# danach:
+# afterwards:
 cd deploy/docker-oidc-native && docker compose restart
 ```
 
-## Schnelltest (ohne Browser)
+## Quick Test (Without Browser)
 
 ```bash
-# Token über den Test-Client holen (aud enthält qoc-engine)
+# Get a token via the test client (aud contains qoc-engine)
 curl -s -X POST http://localhost:8180/realms/qoc/protocol/openid-connect/token \
   -d grant_type=password -d client_id=qoc-cli \
   -d username=alice -d password=alice-password \
   | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])'
-# -> als Bearer gegen http://localhost:8081/api/health verwenden (200)
+# -> use as Bearer against http://localhost:8081/api/health (200)
 ```
 
-## Aufräumen
+## Cleanup
 
-Keycloak samt Daten entfernen:
+Remove Keycloak including data:
 ```bash
-cd deploy/keycloak && docker compose down -v   # -v löscht das Realm-Volume
+cd deploy/keycloak && docker compose down -v   # -v deletes the realm volume
 ```

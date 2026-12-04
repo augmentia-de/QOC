@@ -1,136 +1,136 @@
-# Plan: Hintergrundprozesse ohne Blockade des Nutzerflows (SSE)
+# Plan: Background Processes Without Blocking the User Flow (SSE)
 
 > **Status:** Implemented (backend) (2026-11-23)
 > **Date:** 2026-11-23  
-> **Projekt:** `qoc`  
-> **Bezug:** `docs/plans/active/parallel-tool-und-subagent-implementierung.md`,
+> **Project:** `qoc`  
+> **Reference:** `docs/plans/active/parallel-tool-und-subagent-implementierung.md`,
 > `engine/.../runtime/tool/shell/ShellTool.java`,
 > `engine/.../runtime/tool/shell/ProcessTool.java`,
 > `engine/.../runtime/tool/subagent/BackgroundTasks.java`,
 > `quarkus/.../http/HttpApi.java`,
 > `quarkus/.../http/Engine.java`  
-> **Ziel:** Eine Tool-Message „Hintergrundprozess gestartet“ darf den
-> Nutzerfluss nicht abbrechen. Die Session/SSE-Verbindung bleibt offen, der
-> Prozess wird über Events und Status-Endpunkte weiterverfolgt.
+> **Goal:** A tool message "background process started" must not interrupt the
+> user flow. The session/SSE connection stays open, and the process continues
+> to be tracked via events and status endpoints.
 
 ---
 
 ## 1. Problem
 
-Bei langen Kommandos kommt im UI/Agent-Loop die Meldung:
+For long-running commands, the UI/agent loop shows the message:
 
 ```text
 Command moved to the background. Shell ID: sh_...
 Use process(action=status|output|wait|kill, id=sh_...) to inspect it.
 ```
 
-Diese Meldung ist korrekt, kann aber fälschlich wie ein Abbruch wirken, wenn:
+This message is correct, but can falsely appear like an abort when:
 
-1. der Agent danach implizit auf das Ende wartet,
-2. die SSE-Verbindung durch den Turn-Abschluss geschlossen wird,
-3. das UI keinen Status für den Hintergrundprozess kennt,
-4. ein `process(action=wait)` mit langem Timeout den Turn blockiert.
+1. the agent afterwards implicitly waits for completion,
+2. the SSE connection is closed by the end of the turn,
+3. the UI does not know any status for the background process,
+4. a `process(action=wait)` with a long timeout blocks the turn.
 
-Das Ziel ist nicht „kein Hintergrund“, sondern **Hintergrund ohne Blockade**.
+The goal is not "no background", but **background without blocking**.
 
 ---
 
-## 2. Ist-Zustand (verifiziert im Code)
+## 2. Current State (Verified in Code)
 
-### 2.1 Shell-Hintergrund
+### 2.1 Shell Background
 
-| Aspekt | Ort | Verhalten |
+| Aspect | Location | Behavior |
 |---|---|---|
-| Tool-Schema | `engine/.../tool/shell/ShellTool.java:55-59` | `background` als optionales Boolean |
+| Tool schema | `engine/.../tool/shell/ShellTool.java:55-59` | `background` as optional boolean |
 | Start | `ShellTool.java:120-127` | `processes.start(spec)` + `registry.register(...)` |
-| Antwort | `ShellTool.java:123-127` | sofort `ToolOutcome.Ok` mit `shellId`, `status=running` |
-| Prozess-Registry | `engine/.../tool/shell/ProcessRegistry.java` | in-memory, session-scoped, stabiler `sh_`-ID |
-| Status/Wait/Kill | `ProcessTool.java` | `status`, `output`, `wait`, `kill` |
-| Wait-Cap | `ProcessTool.java:20-21` | Default 30 s, Max 300 s |
+| Response | `ShellTool.java:123-127` | immediate `ToolOutcome.Ok` with `shellId`, `status=running` |
+| Process registry | `engine/.../tool/shell/ProcessRegistry.java` | in-memory, session-scoped, stable `sh_` ID |
+| Status/wait/kill | `ProcessTool.java` | `status`, `output`, `wait`, `kill` |
+| Wait cap | `ProcessTool.java:20-21` | default 30 s, max 300 s |
 
-**Wichtig:** `ShellTool(background=true)` blockiert bereits nicht. Es gibt
-sofort ein Ergebnis zurück.
+**Important:** `ShellTool(background=true)` already does not block. It returns
+a result immediately.
 
-### 2.2 Subagent-Hintergrund
+### 2.2 Subagent Background
 
-| Aspekt | Ort | Verhalten |
+| Aspect | Location | Behavior |
 |---|---|---|
-| Registry | `BackgroundTasks.java` | in-memory, session-scoped, `task_`-ID |
-| Start | `SubagentTool.executeBackground` | sofortige Rückgabe mit `taskId` |
-| Status/Wait | `TaskTool.java` | `list`, `status`, `wait`, `cancel` |
-| Events | `Engine.java:2655-2697` | `SubagentStarted`, `SubagentFinished`, `SubagentCancelled` auf `EventBus` |
+| Registry | `BackgroundTasks.java` | in-memory, session-scoped, `task_` ID |
+| Start | `SubagentTool.executeBackground` | immediate return with `taskId` |
+| Status/wait | `TaskTool.java` | `list`, `status`, `wait`, `cancel` |
+| Events | `Engine.java:2655-2697` | `SubagentStarted`, `SubagentFinished`, `SubagentCancelled` on the `EventBus` |
 
 ### 2.3 SSE
 
-| Aspekt | Ort | Verhalten |
+| Aspect | Location | Behavior |
 |---|---|---|
-| Endpoint | `HttpApi.java:31-53` | `@GET /api/event` als `SERVER_SENT_EVENTS` |
-| Replay | `HttpApi.java:45-52` | erst EventBus subscriben, dann Historie replayen |
-| Live-Feed | `EventBus.java` | in-process, `subscribeLive`/`publishLive` |
-| Session bleibt offen | `Multi.createFrom().emitter(...)` | bleibt bis Client-Disconnect oder Termination |
+| Endpoint | `HttpApi.java:31-53` | `@GET /api/event` as `SERVER_SENT_EVENTS` |
+| Replay | `HttpApi.java:45-52` | subscribe to EventBus first, then replay history |
+| Live feed | `EventBus.java` | in-process, `subscribeLive`/`publishLive` |
+| Session stays open | `Multi.createFrom().emitter(...)` | stays open until client disconnect or termination |
 
-### 2.4 Lücken
+### 2.4 Gaps
 
-1. **Keine Shell-Lifecycle-Events im SSE-Feed.**  
-   `ProcessRegistry` hat einen optionalen Listener, wird aber ohne Listener
-   erzeugt (`CoreToolContributor`, `Engine.buildWorkspaceRuntime`).
+1. **No shell lifecycle events in the SSE feed.**  
+   `ProcessRegistry` has an optional listener, but is created without a
+   listener (`CoreToolContributor`, `Engine.buildWorkspaceRuntime`).
 
-2. **SSE kennt keine Hintergrund-Shells.**  
-   Das UI sieht nur das initiale Tool-Result, keine späteren
-   `ShellEnded`-Events.
+2. **SSE does not know about background shells.**  
+   The UI sees only the initial tool result, not later
+   `ShellEnded` events.
 
-3. **Wait kann den Turn blockieren.**  
-   `process(action=wait)` und `task(action=wait)` erlauben bis zu 300 s. Wenn
-   der Agent das automatisch aufruft, bleibt der Turn offen.
+3. **Wait can block the turn.**  
+   `process(action=wait)` and `task(action=wait)` allow up to 300 s. If
+   the agent calls this automatically, the turn stays open.
 
-4. **Keine explizite UI-Semantik für „läuft im Hintergrund“.**  
-   Das Tool-Result ist ein normales `Ok`, wird aber nicht als eigener
-   UI-Zustand („Background Task“) dargestellt.
+4. **No explicit UI semantics for "running in the background".**  
+   The tool result is a normal `Ok`, but is not shown as its own
+   UI state ("Background Task").
 
-5. **Keine Trennung zwischen Harness- und QOC-Hintergrund.**  
-   Das OpenCode-Harness kann Vordergrundbefehle automatisch in den Hintergrund
-   verschieben. Das ist unabhängig von `ShellTool(background=true)` und muss
-   auf Harness-Ebene gelöst werden.
+5. **No separation between harness and QOC background.**  
+   The OpenCode harness can automatically move foreground commands to the
+   background. This is independent of `ShellTool(background=true)` and must
+   be solved at the harness level.
 
 ---
 
-## 3. Zielbild
+## 3. Target State
 
-### 3.1 Leitentscheidungen
+### 3.1 Guiding Decisions
 
-| ID | Entscheidung | Begründung |
+| ID | Decision | Rationale |
 |---|---|---|
-| B1 | `shell(background=true)` bleibt sofort erfolgreich | kein Blockieren des Modell-Turns |
-| B2 | Jeder Hintergrundprozess hat eine stabile ID | Status/Kill/Output ohne Kontextverlust |
-| B3 | SSE bleibt offen, solange der Client verbunden ist | Nutzer kann weiterarbeiten |
-| B4 | Lifecycle-Events für Shells werden live publiziert | UI und Agent sehen Start/Ende |
-| B5 | `wait` ist explizit und gecappt | kein implizites Warten im Standardfluss |
-| B6 | Ein fehlgeschlagener/abgebrochener Hintergrundprozess beendet nicht die Session | Fehler bleiben sichtbar, Session bleibt nutzbar |
-| B7 | Harness-Auto-Background ist kein QOC-Feature | klare Abgrenzung und Dokumentation |
+| B1 | `shell(background=true)` remains immediately successful | no blocking of the model turn |
+| B2 | Every background process has a stable ID | status/kill/output without losing context |
+| B3 | SSE stays open as long as the client is connected | user can continue working |
+| B4 | Lifecycle events for shells are published live | UI and agent see start/end |
+| B5 | `wait` is explicit and capped | no implicit waiting in the standard flow |
+| B6 | A failed/cancelled background process does not terminate the session | errors remain visible, session remains usable |
+| B7 | Harness auto-background is not a QOC feature | clear separation and documentation |
 
-### 3.2 Soll-Verhalten
+### 3.2 Intended Behavior
 
 ```text
 User prompt
-  -> Agent ruft shell(background=true) auf
+  -> Agent calls shell(background=true)
   -> ToolResult: "Command moved to the background. Shell ID: sh_..."
   -> SSE: ShellStarted { id, command, state: running }
-  -> Agent fährt fort oder antwortet
-  -> Prozess endet
+  -> Agent continues or responds
+  -> Process ends
   -> SSE: ShellEnded { id, exit, output }
-  -> Optional: process(action=status|output) liefert Details
+  -> Optional: process(action=status|output) returns details
 ```
 
-Die Session bleibt währenddessen offen. Der Client entscheidet, ob er die
-SSE-Verbindung schließt.
+The session stays open during this time. The client decides whether to close
+the SSE connection.
 
 ---
 
-## 4. Architektur
+## 4. Architecture
 
-### 4.1 Prozess-Lifecycle-Events
+### 4.1 Process Lifecycle Events
 
-`ProcessRegistry` erhält einen Lifecycle-Listener:
+`ProcessRegistry` gets a lifecycle listener:
 
 ```java
 public interface Listener {
@@ -139,27 +139,27 @@ public interface Listener {
 }
 ```
 
-oder einen einzelnen `Consumer<Snapshot>`, der bei `register(...)` und bei
-Terminalzustand aufgerufen wird.
+or a single `Consumer<Snapshot>` that is called on `register(...)` and on a
+terminal state.
 
-**Quarkus-Wiring:**
+**Quarkus wiring:**
 
 ```java
 ProcessRegistry registry = new ProcessRegistry(snapshot -> {
     String type = snapshot.running() ? "ShellStarted" : "ShellEnded";
-    String json = ...; // ContractCodec-kompatibel
+    String json = ...; // ContractCodec-compatible
     eventBus.publishLive(snapshot.session().value(), json);
 });
 ```
 
-**Engine-Wiring (core):** `CoreToolContributor` erzeugt derzeit
-`new ProcessRegistry()`. Dort kann ein optionaler Publisher aus
-`ToolContributorContext` genutzt werden. Für den ersten Schritt reicht das
-Quarkus-Wiring, da SSE ein Quarkus-Feature ist.
+**Engine wiring (core):** `CoreToolContributor` currently creates
+`new ProcessRegistry()`. An optional publisher from
+`ToolContributorContext` can be used there. For the first step, the
+Quarkus wiring is sufficient because SSE is a Quarkus feature.
 
-### 4.2 SSE-Event-Schema
+### 4.2 SSE Event Schema
 
-Neue Live-Events (nicht zwingend durable):
+New live events (not necessarily durable):
 
 ```json
 {
@@ -181,162 +181,161 @@ Neue Live-Events (nicht zwingend durable):
 }
 ```
 
-Optional durable über `SessionEvent.ShellStarted`/`ShellEnded` (existieren
-bereits in `SessionEvent.java:73-75`), damit Replay nach Reconnect funktioniert.
+Optionally durable via `SessionEvent.ShellStarted`/`ShellEnded` (already
+exist in `SessionEvent.java:73-75`), so replay after reconnect works.
 
-### 4.3 Status-Endpunkte
+### 4.3 Status Endpoints
 
-Bereits vorhanden:
+Already available:
 
 - `GET /api/session/{id}/processes`
 - `POST /api/session/{id}/processes/{processId}/kill`
 - `GET /api/session/{id}/tasks`
 - `POST /api/session/{id}/tasks/{taskId}/cancel`
 
-Ergänzend sinnvoll:
+Useful additions:
 
-- `GET /api/session/{id}/processes/{processId}` (einzelner Status)
-- `GET /api/session/{id}/tasks/{taskId}` (einzelner Status)
-- `GET /api/session/{id}/background` (kombinierte Liste)
+- `GET /api/session/{id}/processes/{processId}` (single status)
+- `GET /api/session/{id}/tasks/{taskId}` (single status)
+- `GET /api/session/{id}/background` (combined list)
 
-### 4.4 Agent-Loop
+### 4.4 Agent Loop
 
-Der Agent-Loop darf nach einem `background=true`-Result **nicht automatisch**
-`process(action=wait)` aufrufen. Das ist eine Prompt-/Tool-Policy-Frage:
+After a `background=true` result, the agent loop **must not automatically**
+call `process(action=wait)`. This is a prompt/tool policy question:
 
-- Tool-Beschreibung: „Returns immediately; use status/output to poll.“
-- Kein automatisches Wait im Engine-Code.
-- `wait` bleibt ein explizites Modell-Tool.
+- Tool description: "Returns immediately; use status/output to poll."
+- No automatic wait in engine code.
+- `wait` remains an explicit model tool.
 
-Zusätzlich: `process.wait`/`task.wait` Max-Timeout auf einen konfigurierbaren
-Wert begrenzen, z. B. `engine.background.wait-max-seconds` (Default 120 s).
+Additionally: cap `process.wait`/`task.wait` max timeout at a configurable
+value, e.g. `engine.background.wait-max-seconds` (default 120 s).
 
 ---
 
-## 5. Arbeitspakete
+## 5. Work Packages
 
-### WP1 – Vertrag und Doku
+### WP1 — Contract and Docs
 
-- Tool-Beschreibungen für `shell(background=true)`, `process`, `task` schärfen.
-- Dokumentieren: „Background startet sofort; Session bleibt offen.“
-- Harness-Auto-Background vs. QOC-Hintergrund erklären.
+- Sharpen tool descriptions for `shell(background=true)`, `process`, `task`.
+- Document: "Background starts immediately; session stays open."
+- Explain harness auto-background vs. QOC background.
 
-**Akzeptanz:** Doku beschreibt das Verhalten und die Grenzen.
+**Acceptance:** Docs describe the behavior and limits.
 
-### WP2 – ProcessRegistry-Lifecycle
+### WP2 — ProcessRegistry Lifecycle
 
-- Listener in `ProcessRegistry` bei `register(...)` und Terminalzustand aufrufen.
-- Listener darf Fehler nicht den Prozess/Engine-Start abbrechen lassen.
-- Tests: Start- und End-Event genau einmal.
+- Call listener in `ProcessRegistry` on `register(...)` and terminal state.
+- A listener must not let errors abort the process/engine start.
+- Tests: start and end events exactly once.
 
-**Akzeptanz:** Unit-Tests für `started`, `completed`, `failed`, `killed`.
+**Acceptance:** Unit tests for `started`, `completed`, `failed`, `killed`.
 
-### WP3 – Quarkus-Wiring und SSE
+### WP3 — Quarkus Wiring and SSE
 
-- `ProcessRegistry` in `Engine.buildWorkspaceRuntime` mit `EventBus`-Listener
-  erzeugen.
-- `ShellStarted`/`ShellEnded` als Live-JSON publizieren.
-- Optional: durable Events über Journal append.
+- Create `ProcessRegistry` in `Engine.buildWorkspaceRuntime` with an `EventBus` listener.
+- Publish `ShellStarted`/`ShellEnded` as live JSON.
+- Optional: append durable events via journal.
 
-**Akzeptanz:** SSE-Client empfängt Start- und End-Event für `shell(background=true)`.
+**Acceptance:** SSE client receives start and end event for `shell(background=true)`.
 
-### WP4 – Warte-Grenzen
+### WP4 — Wait Limits
 
-- `process.wait`/`task.wait` Max-Timeout konfigurierbar machen.
-- Default 30 s, Max 120 s (oder konfiguriert).
-- Kein implizites Wait im Agent-Loop.
+- Make `process.wait`/`task.wait` max timeout configurable.
+- Default 30 s, max 120 s (or configured).
+- No implicit wait in the agent loop.
 
-**Akzeptanz:** Wait blockiert nie länger als der Cap; Tests für Default/Max.
+**Acceptance:** Wait never blocks longer than the cap; tests for default/max.
 
-### WP5 – UI
+### WP5 — UI
 
-- Background-Prozess als eigener UI-Zustand (Card/Badge).
-- SSE-Events `ShellStarted`/`ShellEnded` verarbeiten.
-- Session-Ansicht bleibt offen; „Running“-Indikator.
-- Fehler/Exit-Code sichtbar, aber Session bleibt nutzbar.
+- Background process as its own UI state (card/badge).
+- Handle SSE events `ShellStarted`/`ShellEnded`.
+- Session view stays open; "Running" indicator.
+- Error/exit code visible, but session remains usable.
 
-**Akzeptanz:** E2E: Start → Event sichtbar → Ende → Event sichtbar.
+**Acceptance:** E2E: start → event visible → end → event visible.
 
-### WP6 – Tests
+### WP6 — Tests
 
-- Unit: `ProcessRegistry` Listener, Event-Serialisierung.
+- Unit: `ProcessRegistry` listener, event serialization.
 - Integration: `ShellTool(background=true)` + `ProcessTool(status/output)`.
-- SSE: `HttpApi.events` liefert `ShellStarted`/`ShellEnded`.
-- E2E: Session bleibt nach Background-Start offen; neuer Prompt funktioniert.
-- Negativ: Prozess-Fehler beendet Session nicht.
+- SSE: `HttpApi.events` returns `ShellStarted`/`ShellEnded`.
+- E2E: session stays open after background start; new prompt works.
+- Negative: process failure does not terminate the session.
 
-**Akzeptanz:** Alle Tests grün, inkl. Native-Smoke.
+**Acceptance:** All tests green, including native smoke.
 
 ---
 
-## 6. Testmatrix
+## 6. Test Matrix
 
-| Szenario | Erwartung |
+| Scenario | Expectation |
 |---|---|
-| `shell(background=true)` | sofort `Ok`, `shellId`, `background=true` |
-| SSE nach Start | `ShellStarted` |
-| Prozess endet | `ShellEnded` mit Exit/Output |
-| Prozess schlägt fehl | `ShellEnded` mit Fehler; Session bleibt offen |
-| `process(status)` | aktueller Zustand, kein Blockieren |
-| `process(wait)` | max. Cap, danach „still running“ |
-| `process(kill)` | `ShellEnded`/`killed`; Session bleibt offen |
-| Client disconnect/reconnect | Replay der durable Events (falls implementiert) |
-| Subagent background | `SubagentStarted`/`Finished` wie heute |
+| `shell(background=true)` | immediate `Ok`, `shellId`, `background=true` |
+| SSE after start | `ShellStarted` |
+| Process ends | `ShellEnded` with exit/output |
+| Process fails | `ShellEnded` with error; session stays open |
+| `process(status)` | current state, no blocking |
+| `process(wait)` | max cap, then "still running" |
+| `process(kill)` | `ShellEnded`/`killed`; session stays open |
+| Client disconnect/reconnect | replay of durable events (if implemented) |
+| Subagent background | `SubagentStarted`/`Finished` as today |
 
 ---
 
-## 7. Akzeptanzkriterien
+## 7. Acceptance Criteria
 
-- [ ] `shell(background=true)` blockiert den Turn nicht.
-- [ ] SSE bleibt offen; Client kann weiter Prompts senden.
-- [ ] `ShellStarted`/`ShellEnded` werden live publiziert.
-- [ ] `process.wait`/`task.wait` sind gecappt und explizit.
-- [ ] Ein Hintergrundfehler beendet nicht die Session.
-- [ ] UI zeigt laufende Background-Prozesse.
-- [ ] Tests und Native-Smoke sind grün.
-- [ ] Harness-Auto-Background ist dokumentiert und abgegrenzt.
-
----
-
-## 8. Nicht-Ziele
-
-- Kein Ersatz für das OpenCode-Harness-Backgrounding.
-- Keine Persistenz von Hintergrundprozessen über Engine-Restarts.
-- Kein generisches Job-System für alle Tools (nur Shell/Subagent).
-- Keine Änderung der bestehenden Subagent-Semantik.
+- [ ] `shell(background=true)` does not block the turn.
+- [ ] SSE stays open; client can continue sending prompts.
+- [ ] `ShellStarted`/`ShellEnded` are published live.
+- [ ] `process.wait`/`task.wait` are capped and explicit.
+- [ ] A background error does not terminate the session.
+- [ ] UI shows running background processes.
+- [ ] Tests and native smoke are green.
+- [ ] Harness auto-background is documented and separated.
 
 ---
 
-## 9. Risiken und Gegenmaßnahmen
+## 8. Non-Goals
 
-| Risiko | Gegenmaßnahme |
+- No replacement for OpenCode harness backgrounding.
+- No persistence of background processes across engine restarts.
+- No generic job system for all tools (shell/subagent only).
+- No change to existing subagent semantics.
+
+---
+
+## 9. Risks and Mitigations
+
+| Risk | Mitigation |
 |---|---|
-| SSE-Listener-Leak | `onTermination`/Unsubscribe testen |
-| Event-Duplikate | Listener genau einmal pro Zustandswechsel |
-| UI bekommt Events nach Session-Löschung | Session-ID prüfen, Events verwerfen |
-| Wait blockiert trotzdem | Max-Cap + Prompt-Policy |
-| Native-Image-Reflection für neue Event-Typen | `NativeReflectionConfig` ergänzen |
-| Bestehende Clients brechen | neue `_type`-Events additiv, keine Breaking Changes |
+| SSE listener leak | Test `onTermination`/unsubscribe |
+| Event duplicates | Listener exactly once per state change |
+| UI receives events after session deletion | Check session ID, discard events |
+| Wait still blocks | Max cap + prompt policy |
+| Native image reflection for new event types | Extend `NativeReflectionConfig` |
+| Existing clients break | New `_type` events are additive, no breaking changes |
 
 ---
 
 ## 10. Rollout
 
-1. WP1 + WP2 + WP3 (Backend-Events) implementieren.
-2. WP4 (Wait-Caps) und WP5 (UI) nachziehen.
-3. WP6 Tests + Native-Smoke.
-4. Feature-Flag `engine.background.events.enabled` (Default `true`) einführen,
-   falls Clients zunächst stabil bleiben sollen.
-5. Doku und Release Notes aktualisieren.
+1. Implement WP1 + WP2 + WP3 (backend events).
+2. Follow up with WP4 (wait caps) and WP5 (UI).
+3. WP6 tests + native smoke.
+4. Introduce feature flag `engine.background.events.enabled` (default `true`)
+   if clients should initially remain stable.
+5. Update docs and release notes.
 
 ---
 
-## 11. Offene Fragen
+## 11. Open Questions
 
-1. Sollen `ShellStarted`/`ShellEnded` durable im Journal landen (Replay) oder
-   nur live?
-2. Soll die kombinierte Background-API unter `/api/session/{id}/background`
-   oder getrennt bleiben?
-3. Welcher Default-Cap für `wait` ist sinnvoll: 30 s, 60 s oder 120 s?
-4. Soll der Agent bei laufenden Background-Tasks automatisch weiterarbeiten
-   oder nur auf Nachfrage?
+1. Should `ShellStarted`/`ShellEnded` be stored durably in the journal (replay) or
+   live only?
+2. Should the combined background API live under `/api/session/{id}/background`
+   or remain separate?
+3. Which default cap for `wait` makes sense: 30 s, 60 s, or 120 s?
+4. Should the agent automatically continue working while background tasks are
+   running, or only on request?

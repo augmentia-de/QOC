@@ -1,88 +1,88 @@
-# Plan: QOC App & Plugin Platform — unabhängige Apps auf nativer QOC-Binary
+# Plan: QOC App & Plugin Platform — Independent Apps on a Native QOC Binary
 
-**Status:** Entwurf (Plan-Phase)  
-**Datum:** 2026-12-01  
-**Bezug:** `docs/factory/factory-p7-guidance-and-validation.md` (P7), `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`
-
----
-
-## 1. Ziel
-
-Eine unabhängige Applikation (z. B. die **Idea-Loop-App**) soll auf einer **vorgebauten nativen QOC-Binary** laufen, ohne dass QOC neu kompiliert werden muss. Workflows, Agents, Prompts, Policies, Registries, Skills und die UI werden als **App-Bundle** mitgeliefert. QOC selbst wird zur Runtime (Engine + Workflow-Runner + HTTP-API).
-
-Zusätzlich soll es möglich sein, zukünftige **Nodes mit eigener UI** um einen nativen Build zu bauen — entweder ohne Rebuild (generische Nodes + Sidecar) oder mit einem Build-Time-Plugin (native-kompatibel).
+**Status:** Draft (planning phase)  
+**Date:** 2026-12-01  
+**Reference:** `docs/factory/factory-p7-guidance-and-validation.md` (P7), `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`
 
 ---
 
-## 2. Motivierender Use Case: Idea-Loop-App
+## 1. Goal
 
-Iterativer Ideen-Loop: **Human → Researcher → Validator → Kritiker → Human**, bis Freigabe oder Stopp. Nur Markdown + Mermaid, keine Implementation.
+An independent application (e.g. the **Idea Loop app**) should run on a **prebuilt native QOC binary** without having to recompile QOC. Workflows, agents, prompts, policies, registries, skills, and the UI are shipped as an **app bundle**. QOC itself becomes the runtime (engine + workflow runner + HTTP API).
 
-- Rollen: Human (Seed/Gatekeeper), Researcher (Evidenz/Markt), Validator (Wert/MVP), Kritiker (Stresstest).
-- Artefakte: `idea-state.md`, `round-NN.md`, `round-NN-research.md`, `round-NN-validation.md`, `round-NN-critique.md`, `idea-brief.md`, `kill-log.md`.
-- Human-Gate über HITL-Node; Anweisung wird als Datei (`human-gate.json`) übergeben, weil HITL keinen Freitext-Input annimmt.
-
-Siehe Abschnitt 8 (Workflow-Skelett) und `docs/plans/next/ideen2.md`.
+In addition, it should be possible to build future **nodes with their own UI** around a native build — either without a rebuild (generic nodes + sidecar) or with a build-time plugin (native-compatible).
 
 ---
 
-## 3. Die drei (bzw. vier) Wurzeln
+## 2. Motivating Use Case: Idea Loop App
 
-| Variable | Property | Default | Rolle |
+Iterative idea loop: **Human → Researcher → Validator → Critic → Human**, until approval or stop. Markdown + Mermaid only, no implementation.
+
+- Roles: Human (seed/gatekeeper), Researcher (evidence/market), Validator (value/MVP), Critic (stress test).
+- Artifacts: `idea-state.md`, `round-NN.md`, `round-NN-research.md`, `round-NN-validation.md`, `round-NN-critique.md`, `idea-brief.md`, `kill-log.md`.
+- Human gate via HITL node; the instruction is passed as a file (`human-gate.json`) because HITL does not accept free-text input.
+
+See section 8 (workflow skeleton) and `docs/plans/next/ideen2.md`.
+
+---
+
+## 3. The Three (or Four) Roots
+
+| Variable | Property | Default | Role |
 |---|---|---|---|
-| `ENGINE_FACTORY_DATA_DIR` | `engine.factory.data-dir` | `./qoc-config` | **Konfigurationsartefakte** (read-only): `agents/*.json`, `workflows/*.json`, `policies/*.yaml`, `registries/*.yaml`, `schemas/*` |
-| `ENGINE_WORKSPACE` | `engine.workspace` | `.` | **Arbeitswurzel** (read/write): Datei-API, Default-Agent-Tool-Root, AGENTS.md, Skills, User-Isolation (`user-ws/<user>`) |
-| `ENGINE_QOC_CONFIG_DIR` | `engine.qoc-config.dir` | `` | **Skills-Root** (`skills/`, `.opencode/skills`) — separat von Factory-Data-Dir, oft identisch |
-| `ENGINE_UI_DIR` | `engine.ui.dir` | **existiert nicht** | **UI-Wurzel** (read-only, neu) |
+| `ENGINE_FACTORY_DATA_DIR` | `engine.factory.data-dir` | `./qoc-config` | **Configuration artifacts** (read-only): `agents/*.json`, `workflows/*.json`, `policies/*.yaml`, `registries/*.yaml`, `schemas/*` |
+| `ENGINE_WORKSPACE` | `engine.workspace` | `.` | **Working root** (read/write): file API, default agent tool root, AGENTS.md, skills, user isolation (`user-ws/<user>`) |
+| `ENGINE_QOC_CONFIG_DIR` | `engine.qoc-config.dir` | `` | **Skills root** (`skills/`, `.opencode/skills`) — separate from the factory data dir, often identical |
+| `ENGINE_UI_DIR` | `engine.ui.dir` | **does not exist** | **UI root** (read-only, new) |
 
-**Nuance Run-Workspace:** Ein Workflow-Run kann über `workspace_path` im Run-Input einen eigenen Root setzen (`WorkflowExecutor.resolveRunWorkspace`). Dann nutzen die Agenten diesen Root; sonst `ENGINE_WORKSPACE`.
+**Nuance: run workspace:** A workflow run can set its own root via `workspace_path` in the run input (`WorkflowExecutor.resolveRunWorkspace`). Agents then use this root; otherwise `ENGINE_WORKSPACE`.
 
-**Problem heute:** Config und Daten liegen im selben Ordner (`WorkflowStore`/`AgentStore` schreiben nach `engine.factory.data-dir`). `ENGINE_WORKFLOW_STORAGE_DIR` existiert nur in Deploy-Skripten, ist aber **nicht verdrahtet**.
+**Problem today:** Config and data live in the same folder (`WorkflowStore`/`AgentStore` write to `engine.factory.data-dir`). `ENGINE_WORKFLOW_STORAGE_DIR` exists only in deploy scripts but is **not wired**.
 
 ---
 
-## 4. Generelle Lösung: QOC App & Plugin Platform
+## 4. General Solution: QOC App & Plugin Platform
 
-### 4.1 Vier getrennte Wurzeln
+### 4.1 Four Separate Roots
 
 ```
 APP_DIR/
-├── app.yaml            # Manifest
+├── app.yaml            # manifest
 ├── config/             # READ-ONLY: workflows, agents, prompts, policies, registries, schemas, skills
 ├── data/               # READ-WRITE: wf/, agents/, db, versions, journal
-├── workspace/          # READ-WRITE: Projektdateien, ideas/, AGENTS.md
-└── ui/                 # READ-ONLY: index.html, assets/, nodes/ (UI-Plugins)
+├── workspace/          # READ-WRITE: project files, ideas/, AGENTS.md
+└── ui/                 # READ-ONLY: index.html, assets/, nodes/ (UI plugins)
 ```
 
 ```bash
 ENGINE_APP_DIR=$APP_DIR
-ENGINE_CONFIG_DIR=$APP_DIR/config        # neu, Alias für ENGINE_FACTORY_DATA_DIR
-ENGINE_DATA_DIR=$APP_DIR/data            # neu
+ENGINE_CONFIG_DIR=$APP_DIR/config        # new, alias for ENGINE_FACTORY_DATA_DIR
+ENGINE_DATA_DIR=$APP_DIR/data            # new
 ENGINE_WORKSPACE=$APP_DIR/workspace
-ENGINE_UI_DIR=$APP_DIR/ui               # neu
+ENGINE_UI_DIR=$APP_DIR/ui               # new
 ENGINE_FACTORY_DATA_DIR=$APP_DIR/config
 ENGINE_QOC_CONFIG_DIR=$APP_DIR/config
 ```
 
-### 4.2 Drei Erweiterungsstufen
+### 4.2 Three Extension Tiers
 
-| Stufe | Was | Native-Rebuild? | Für |
+| Tier | What | Native Rebuild? | For |
 |---|---|---|---|
-| **Tier 0 — Config-only** | Workflows/Agents/Prompts/Policies/Registries + externe UI; nur Built-in-Nodes | **Nein** | Die meisten Apps (Idea-Loop) |
-| **Tier 1 — Descriptor-Nodes + generische UI** | Node-Descriptor mit `inputSchema`/`outputSchema`/`ui.fields`; generische Built-in-Nodes oder Sidecar | **Nein** | App-spezifische deterministische Gates |
-| **Tier 2 — Build-Time-Plugin** | Java-`NodeHandler` + `NodeContributor` + React-UI-Contribution, einkompiliert | **Ja** | Komplexe Nodes, In-Process-Integration |
+| **Tier 0 — Config-only** | Workflows/agents/prompts/policies/registries + external UI; built-in nodes only | **No** | Most apps (Idea Loop) |
+| **Tier 1 — Descriptor nodes + generic UI** | Node descriptor with `inputSchema`/`outputSchema`/`ui.fields`; generic built-in nodes or sidecar | **No** | App-specific deterministic gates |
+| **Tier 2 — Build-time plugin** | Java `NodeHandler` + `NodeContributor` + React UI contribution, compiled in | **Yes** | Complex nodes, in-process integration |
 
-**Native-Einschränkung:** `DynamicNodeLoader` nutzt `URLClassLoader`/`ServiceLoader` — im GraalVM-Native-Image nicht nutzbar. Tier 2 erfordert Build-Time-Registrierung.
+**Native limitation:** `DynamicNodeLoader` uses `URLClassLoader`/`ServiceLoader` — not usable in a GraalVM native image. Tier 2 requires build-time registration.
 
-### 4.3 Tier 1: Node-Descriptor + generische UI
+### 4.3 Tier 1: Node Descriptor + Generic UI
 
-Registry-Descriptor (YAML) wird um `ui` erweitert:
+The registry descriptor (YAML) is extended with `ui`:
 
 ```yaml
 - id: node_human_gate_reader
   type: deterministic
   displayName: Human Gate Reader
-  description: Liest human-gate.json und liefert action/instruction.
+  description: Reads human-gate.json and returns action/instruction.
   allowedStatuses: [SUCCESS, INVALID]
   inputSchema:
     type: object
@@ -103,14 +103,14 @@ Registry-Descriptor (YAML) wird um `ui` erweitert:
       - { name: maxRounds, label: Max Rounds, type: number, min: 1 }
 ```
 
-- `GET /api/node-types` liefert alle Descriptors.
-- `NodeConfigPanel`: hardcodierte Felder gewinnen, sonst `ui.fields`, sonst JSON-Args-Editor.
-- `GenericNode` für unbekannte Typen mit Icon/Ports aus Descriptor.
-- Optional: `ui/nodes/<type>.js` als ES-Modul, das der Editor zur Laufzeit lädt.
+- `GET /api/node-types` returns all descriptors.
+- `NodeConfigPanel`: hardcoded fields win, otherwise `ui.fields`, otherwise the JSON args editor.
+- `GenericNode` for unknown types with icon/ports from the descriptor.
+- Optional: `ui/nodes/<type>.js` as an ES module that the editor loads at runtime.
 
-Implementierungsseite: generische Built-in-Nodes (`node_json_extract`, `node_file_json`, `node_http_json`) oder Sidecar.
+Implementation side: generic built-in nodes (`node_json_extract`, `node_file_json`, `node_http_json`) or a sidecar.
 
-### 4.4 Tier 2: Build-Time-Plugin
+### 4.4 Tier 2: Build-Time Plugin
 
 ```java
 public interface QocPlugin {
@@ -121,58 +121,58 @@ public interface QocPlugin {
 }
 ```
 
-- `META-INF/qoc/plugins` oder `@QocPlugin` + Annotation-Processor → `PluginIndex`.
-- Quarkus-Build-Step (`QocPluginProcessor`) sammelt Plugins vor Native-Image-Erzeugung.
-- `qoc-app-bom` + `qoc-app-archetype` für App-Skelett.
-- App-Build: `mvn -Pnative package` → `target/<app>-runner`.
+- `META-INF/qoc/plugins` or `@QocPlugin` + annotation processor → `PluginIndex`.
+- Quarkus build step (`QocPluginProcessor`) collects plugins before native image creation.
+- `qoc-app-bom` + `qoc-app-archetype` for the app skeleton.
+- App build: `mvn -Pnative package` → `target/<app>-runner`.
 
-### 4.5 Versionierung
+### 4.5 Versioning
 
-| Vertrag | Version | Prüfung |
+| Contract | Version | Check |
 |---|---|---|
-| Engine ↔ App | `app.yaml: engine: ">=1.0 <2.0"` | Startup-Fail-fast |
-| Plugin ↔ QOC | `qoc.plugin/v1` | Build-Step + Startup |
-| UI ↔ QOC | `qoc.ui/v1` | `/api/node-types` + UI-Manifest |
-| Node-Descriptor | `apiVersion: qoc.node/v1` | Registry-Loader |
+| Engine ↔ App | `app.yaml: engine: ">=1.0 <2.0"` | startup fail-fast |
+| Plugin ↔ QOC | `qoc.plugin/v1` | build step + startup |
+| UI ↔ QOC | `qoc.ui/v1` | `/api/node-types` + UI manifest |
+| Node descriptor | `apiVersion: qoc.node/v1` | registry loader |
 
 ---
 
-## 5. Konkrete QOC-Erweiterungen (priorisiert)
+## 5. Concrete QOC Extensions (Prioritized)
 
-### P0 — Fundament
+### P0 — Foundation
 
-| # | Erweiterung | Dateien |
+| # | Extension | Files |
 |---|---|---|
-| 1 | **Config/Data trennen**: `ENGINE_APP_DIR`, `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`; `ENGINE_WORKFLOW_STORAGE_DIR`/`ENGINE_AGENT_STORAGE_DIR` verdrahten | `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `application.properties` |
-| 2 | **`ENGINE_UI_DIR`**: externes Static-UI mit SPA-Fallback | `RootSpaFallbackResource.java`, neuer `ExternalUiResource.java` |
-| 3 | **Node-Descriptor + `/api/node-types`**; `inputSchema`/`outputSchema`/`ui` nutzen; generischer Config-Panel | `NodeDescriptor.java`, `NodeRegistry.java`, `NodeTypesResource.java`, `NodeConfigPanel.tsx`, `nodeTypes.tsx` |
-| 4 | **Generische JSON-Nodes**: `node_json_extract`, `node_file_json`, `node_http_json` (Response parsen + JSONPath) | `workflow-runner-utils/...`, `UtilsNodeContributor.java`, Registry-YAML |
-| 5 | **Plugin-API + Build-Step + `qoc-app-bom`/Archetype** | neues Modul `qoc-plugin-api`, `quarkus/.../plugin/QocPluginProcessor.java`, `pom.xml` |
+| 1 | **Separate config/data**: `ENGINE_APP_DIR`, `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`; wire `ENGINE_WORKFLOW_STORAGE_DIR`/`ENGINE_AGENT_STORAGE_DIR` | `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `application.properties` |
+| 2 | **`ENGINE_UI_DIR`**: external static UI with SPA fallback | `RootSpaFallbackResource.java`, new `ExternalUiResource.java` |
+| 3 | **Node descriptor + `/api/node-types`**; use `inputSchema`/`outputSchema`/`ui`; generic config panel | `NodeDescriptor.java`, `NodeRegistry.java`, `NodeTypesResource.java`, `NodeConfigPanel.tsx`, `nodeTypes.tsx` |
+| 4 | **Generic JSON nodes**: `node_json_extract`, `node_file_json`, `node_http_json` (parse response + JSONPath) | `workflow-runner-utils/...`, `UtilsNodeContributor.java`, registry YAML |
+| 5 | **Plugin API + build step + `qoc-app-bom`/archetype** | new module `qoc-plugin-api`, `quarkus/.../plugin/QocPluginProcessor.java`, `pom.xml` |
 
-### P1 — Betrieb
+### P1 — Operations
 
-| # | Erweiterung | Nutzen |
+| # | Extension | Benefit |
 |---|---|---|
-| 6 | Hot-Reload für Workflows/Registry/Policies; `ENGINE_CONFIG_PRECEDENCE=file\|db` | App-Bundle-Updates ohne Restart |
-| 7 | `app.yaml`-Loader + `/api/app` + Versionsprüfung | Reproduzierbare App-Identität |
-| 8 | Release-Artefakt `qoc-runner` + `qoc app run` | Deployment ohne Maven/GraalVM |
-| 9 | CORS oder Single-Origin-UI; App-Rollen → QOC-`Principal` | Eigene App-Auth |
-| 10 | Per-Workflow-Limits + Cancel/Archive-API | Endlose HITL-Loops sauber betreiben |
+| 6 | Hot reload for workflows/registry/policies; `ENGINE_CONFIG_PRECEDENCE=file\|db` | App bundle updates without restart |
+| 7 | `app.yaml` loader + `/api/app` + version check | Reproducible app identity |
+| 8 | Release artifact `qoc-runner` + `qoc app run` | Deployment without Maven/GraalVM |
+| 9 | CORS or single-origin UI; app roles → QOC `Principal` | Own app auth |
+| 10 | Per-workflow limits + cancel/archive API | Operate endless HITL loops cleanly |
 
-### P2 — Komfort
+### P2 — Convenience
 
-| # | Erweiterung |
+| # | Extension |
 |---|---|
-| 11 | UI-ES-Modul-Plugins + Micro-Frontend-Host |
-| 12 | `node_artifact_guard` (nur `.md`/`.json`) |
-| 13 | Run-History-File-Sink |
-| 14 | Multi-App-Bundles (mehrere Apps in einer Binary) |
+| 11 | UI ES module plugins + micro-frontend host |
+| 12 | `node_artifact_guard` (`.md`/`.json` only) |
+| 13 | Run history file sink |
+| 14 | Multi-app bundles (multiple apps in one binary) |
 
 ---
 
-## 6. Idea-Loop-App (konkreter Use Case)
+## 6. Idea Loop App (Concrete Use Case)
 
-### 6.1 Workflow-Skelett
+### 6.1 Workflow Skeleton
 
 ```json
 {
@@ -227,29 +227,29 @@ public interface QocPlugin {
 }
 ```
 
-### 6.2 Human-Gate-Mechanik
+### 6.2 Human Gate Mechanics
 
-- `hitl` pausiert den Run; die spezielle UI übernimmt.
-- UI schreibt vor Resume `human-gate.json`:
+- `hitl` pauses the run; the special UI takes over.
+- Before resuming, the UI writes `human-gate.json`:
   ```json
-  { "action": "NEXT", "round": 2, "instruction": "Prüfe, ob Teams < 10 Personen für X zahlen.", "notes": "..." }
+  { "action": "NEXT", "round": 2, "instruction": "Check whether teams of fewer than 10 people would pay for X.", "notes": "..." }
   ```
-- `node_human_gate_reader` liest/validiert, schreibt `round-NN.md` (Abschnitt 1) deterministisch, setzt State.
-- Fail-closed bei ungültigem JSON/Action.
+- `node_human_gate_reader` reads/validates, writes `round-NN.md` (section 1) deterministically, and sets state.
+- Fail-closed on invalid JSON/action.
 
-### 6.3 Spezielle UI (Human-Interface)
+### 6.3 Special UI (Human Interface)
 
-1. Run-Liste: `GET /api/workflows/runs?limit=100`, filtern auf `wf_idea_loop` + `PAUSED`.
-2. Lagebild: `GET /api/workflows/runs/{runId}` → `nodeOutputs` (`state_updater`, `critic`, `human_gate_reader`).
-3. Dateien: `GET /api/files?path=ideas/active/<slug>` + `GET /api/file?path=…`; Markdown rendern, Mermaid (MVP: Codeblock + Link; P1: `mermaid`-Paket).
-4. Formular: Textarea „Direkte Anweisung an den Researcher“ + Buttons **Nächste Runde / Freigeben / Stoppen**.
-5. Submit: `POST /api/file` mit `human-gate.json`, dann `POST /api/workflows/runs/{runId}/resume`.
-6. Neue Idee: `GET /api/workspace` → `idea-state.md` + `human-gate.json` anlegen; `POST /api/workflows/wf_idea_loop/run` mit `{ "input": "{\"idea_slug\":\"…\",\"workspace_path\":\"<workspace>/ideas/active/<slug>\"}" }`.
-7. Archiv: bei APPROVE/STOP schreibt der Workflow `idea-brief.md`/`kill-log.md`; UI kann optional nach `ideas/approved/` bzw. `ideas/killed/` kopieren.
+1. Run list: `GET /api/workflows/runs?limit=100`, filter by `wf_idea_loop` + `PAUSED`.
+2. Situation view: `GET /api/workflows/runs/{runId}` → `nodeOutputs` (`state_updater`, `critic`, `human_gate_reader`).
+3. Files: `GET /api/files?path=ideas/active/<slug>` + `GET /api/file?path=…`; render Markdown, Mermaid (MVP: code block + link; P1: `mermaid` package).
+4. Form: textarea "Direct instruction to the researcher" + buttons **Next Round / Approve / Stop**.
+5. Submit: `POST /api/file` with `human-gate.json`, then `POST /api/workflows/runs/{runId}/resume`.
+6. New idea: `GET /api/workspace` → create `idea-state.md` + `human-gate.json`; `POST /api/workflows/wf_idea_loop/run` with `{ "input": "{\"idea_slug\":\"…\",\"workspace_path\":\"<workspace>/ideas/active/<slug>\"}" }`.
+7. Archive: on APPROVE/STOP the workflow writes `idea-brief.md`/`kill-log.md`; the UI can optionally copy to `ideas/approved/` or `ideas/killed/`.
 
-### 6.4 Agenten & Prompts
+### 6.4 Agents & Prompts
 
-| Agent | Tools (nur Dateien, **kein shell**) | Output |
+| Agent | Tools (files only, **no shell**) | Output |
 |---|---|---|
 | `agent_idea_researcher` | `read`, `glob`, `grep`, `write` | `round-NN-research.md` |
 | `agent_idea_validator` | `read`, `glob`, `grep`, `write` | `round-NN-validation.md` |
@@ -258,9 +258,9 @@ public interface QocPlugin {
 | `agent_idea_finalizer` | `read`, `glob`, `write` | `idea-brief.md` |
 | `agent_idea_killer` | `read`, `glob`, `write` | `kill-log.md` |
 
-Prompts (unter `qoc-config/prompts/idea/*.md` und als `systemPrompt` in Agent-JSON) = Gemini-Rollen, ergänzt um: „Lies `round-NN.md` und **alle** bisherigen Runden“, „Schreibe ausschließlich Markdown; keine Code-/Build-Dateien“, „Researcher: Fakten vs. `[ANNAHME]` strikt trennen“, „Critic: prüfe, ob frühere Kritikpunkte gelöst oder nur umformuliert wurden“.
+Prompts (under `qoc-config/prompts/idea/*.md` and as `systemPrompt` in agent JSON) = Gemini roles, extended with: "Read `round-NN.md` and **all** previous rounds", "Write Markdown only; no code/build files", "Researcher: strictly separate facts from `[ANNAHME]`", "Critic: check whether earlier criticisms were resolved or merely rephrased".
 
-### 6.5 Datei-Konventionen
+### 6.5 File Conventions
 
 ```
 <ENGINE_WORKSPACE>/ideas/
@@ -276,64 +276,64 @@ Prompts (unter `qoc-config/prompts/idea/*.md` und als `systemPrompt` in Agent-JS
     …
     idea-brief.md   (APPROVE)
     kill-log.md     (STOP)
-  approved/         (optional per UI-Kopie)
-  killed/           (optional per UI-Kopie)
+  approved/         (optional via UI copy)
+  killed/           (optional via UI copy)
 ```
 
-### 6.6 Loop-Grenzen
+### 6.6 Loop Limits
 
-| Limit | Default | Wirkung |
+| Limit | Default | Effect |
 |---|---|---|
-| `engine.workflow.node-max-repetitions` | **13** | Circuit-Breaker pro Node |
-| `engine.workflow.max-steps` | **100** | Run endet nach 100 Steps (~14 Runden) |
-| `policies/execution_policy.yaml` | 100 Iterationen, 2400 s, 450k Tokens, $15 | Policy-Gate bricht Run ab |
+| `engine.workflow.node-max-repetitions` | **13** | circuit breaker per node |
+| `engine.workflow.max-steps` | **100** | run ends after 100 steps (~14 rounds) |
+| `policies/execution_policy.yaml` | 100 iterations, 2400 s, 450k tokens, $15 | policy gate aborts the run |
 
-**Empfehlung:** Für den Idea-Loop globale Werte anheben (z. B. 400 Iterationen, 8 h, 2M Tokens, $40) und `node-max-repetitions=60`, `max-steps=1000`. Der Reader erzwingt zusätzlich `max_rounds` (Default 30).
+**Recommendation:** For the Idea Loop, raise the global values (e.g. 400 iterations, 8 h, 2M tokens, $40) and set `node-max-repetitions=60`, `max-steps=1000`. The reader additionally enforces `max_rounds` (default 30).
 
-### 6.7 Validierung/Tests
+### 6.7 Validation/Tests
 
-- `AllWorkflowsStructuralValidationTest` + `GraphSemanticsValidator` (L1–L7) automatisch.
-- Unit-Tests für `HumanGateReaderNode`: NEXT/APPROVE/STOP, fehlende Datei, ungültiges JSON, `MAX_ROUNDS`, Path-Traversal, Round-File-Materialisierung.
-- E2E: simulierter Human (schreibt `human-gate.json`, resumiert).
+- `AllWorkflowsStructuralValidationTest` + `GraphSemanticsValidator` (L1–L7) automatically.
+- Unit tests for `HumanGateReaderNode`: NEXT/APPROVE/STOP, missing file, invalid JSON, `MAX_ROUNDS`, path traversal, round file materialization.
+- E2E: simulated human (writes `human-gate.json`, resumes).
 
 ---
 
 ## 7. MVP vs. Full
 
-| | **MVP (0 QOC-Änderungen)** | **Full (P0)** |
+| | **MVP (0 QOC changes)** | **Full (P0)** |
 |---|---|---|
-| Loop-Modell | Ein Run **pro Runde**; UI startet neu | Ein Run, HITL-Resume mit Input |
-| Menschliche Anweisung | Run-Input-JSON (`contextRefs: ["start"]`) | Resume-Payload |
-| Aktion NEXT/APPROVE/STOP | UI entscheidet, welchen Run sie startet | Decision-Node im Workflow |
-| UI | Extern via nginx/CORS | `ENGINE_UI_DIR` |
-| Deterministische Gates | Agent oder `node_json_validator` | `node_json_extract` |
-| Hot-Reload | Restart | `/api/config/reload` inkl. Workflows |
-| Limits | Global anpassen | Per-Workflow |
-| Cancel | Run bleibt `PAUSED` | Cancel-API |
+| Loop model | One run **per round**; UI starts a new run | One run, HITL resume with input |
+| Human instruction | run input JSON (`contextRefs: ["start"]`) | resume payload |
+| Action NEXT/APPROVE/STOP | UI decides which run to start | decision node in the workflow |
+| UI | external via nginx/CORS | `ENGINE_UI_DIR` |
+| Deterministic gates | agent or `node_json_validator` | `node_json_extract` |
+| Hot reload | restart | `/api/config/reload` incl. workflows |
+| Limits | adjust globally | per workflow |
+| Cancel | run stays `PAUSED` | cancel API |
 
-**Empfehlung:** MVP zuerst (beweist die App-Idee), dann P0.1 + P0.2 + P0.4 für den Single-Run-Loop, dann P1.1/P1.2/P1.4 für Betrieb.
-
----
-
-## 8. Offene Entscheidungen
-
-1. **UI:** Neue Seite `/ideas` oder bestehende `/hitl`-Seite erweitern? *(Empfehlung: neue Seite, `/hitl` bleibt für Tool-Permissions.)*
-2. **Loop-Modell:** MVP mit Run-pro-Runde oder direkt Single-Run-Loop (P0.1 + P0.4)?
-3. **`human-gate.json` + Reader-Node** akzeptabel, oder soll stattdessen das Resume-API um ein Input-Payload erweitert werden? *(Empfehlung: Reader-Node, klein und deterministisch.)*
-4. **Mermaid** in v1 wirklich rendern oder zunächst als Codeblock + Link? *(Empfehlung: MVP Codeblock, P1 Rendering.)*
-5. **Wo liegen die Ideen?** Unter `ENGINE_WORKSPACE/ideas/` oder in einem separaten konfigurierbaren Ideen-Root? *(Empfehlung: unter `ENGINE_WORKSPACE/ideas/`.)*
-6. **Storage:** `memory` (stateless, einfach) oder `sqlite`/`postgres` (durable Run-Historie)?
-7. **Custom-Logik:** Sidecar (HTTP, kein Rebuild) oder QOC-Built-in-Nodes (Rebuild)?
+**Recommendation:** MVP first (proves the app idea), then P0.1 + P0.2 + P0.4 for the single-run loop, then P1.1/P1.2/P1.4 for operations.
 
 ---
 
-## 9. Reihenfolge (empfohlen)
+## 8. Open Decisions
 
-1. P0.1 + P0.2 (Roots + externe UI) → App ohne QOC-Rebuild updatebar.
-2. P0.3 + P0.4 (Descriptor + generische JSON-Nodes) → zukünftige Nodes mit UI ohne Java.
-3. P0.5 (Plugin-API) → nur für Nodes, die zwingend in-process/native laufen müssen.
-4. P1.6–P1.10 → Betriebsreife.
+1. **UI:** New `/ideas` page or extend the existing `/hitl` page? *(Recommendation: new page, `/hitl` remains for tool permissions.)*
+2. **Loop model:** MVP with run-per-round or directly single-run loop (P0.1 + P0.4)?
+3. **`human-gate.json` + reader node** acceptable, or should the resume API instead be extended with an input payload? *(Recommendation: reader node, small and deterministic.)*
+4. **Mermaid** really render in v1 or initially as code block + link? *(Recommendation: MVP code block, P1 rendering.)*
+5. **Where do the ideas live?** Under `ENGINE_WORKSPACE/ideas/` or in a separate configurable ideas root? *(Recommendation: under `ENGINE_WORKSPACE/ideas/`.)*
+6. **Storage:** `memory` (stateless, simple) or `sqlite`/`postgres` (durable run history)?
+7. **Custom logic:** sidecar (HTTP, no rebuild) or QOC built-in nodes (rebuild)?
 
 ---
 
-*Quellen: `qoc/docs/plans/next/ideen2.md`, `docs/factory/factory-p7-guidance-and-validation.md`, `deploy/gcp-native-memory/*`, `start-host.sh`, `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `RootSpaFallbackResource.java`, `NodeRegistry.java`, `NodeDescriptor.java`.*
+## 9. Order (Recommended)
+
+1. P0.1 + P0.2 (roots + external UI) → app updatable without a QOC rebuild.
+2. P0.3 + P0.4 (descriptor + generic JSON nodes) → future nodes with UI without Java.
+3. P0.5 (plugin API) → only for nodes that must run in-process/native.
+4. P1.6–P1.10 → production readiness.
+
+---
+
+*Sources: `qoc/docs/plans/next/ideen2.md`, `docs/factory/factory-p7-guidance-and-validation.md`, `deploy/gcp-native-memory/*`, `start-host.sh`, `WorkflowBeans.java`, `WorkflowStore.java`, `AgentStore.java`, `RootSpaFallbackResource.java`, `NodeRegistry.java`, `NodeDescriptor.java`.*

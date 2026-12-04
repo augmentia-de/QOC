@@ -1,69 +1,79 @@
-# 16 — Idea-Loop App Guide
+# 16 — Idea Loop App Guide
 
 > **Status:** Implemented app bundle (`idea-loop-app/`); verify the workflow and agent files before production use.
 
-Die Idea-Loop-App ist eine unabhängige QOC-Anwendung für iterative Ideenentwicklung
-(Human → Researcher → Validator → Critic → Human) mit Markdown/Mermaid-Artefakten.
+The Idea Loop app is an independent QOC application for iterative idea development
+(Human → Researcher → Validator → Critic → Human) with Markdown/Mermaid artifacts.
 
-## Artefakte
+## Artifacts
 
-Unter `<ENGINE_WORKSPACE>/ideas/active/<slug>/`:
+Under `<ENGINE_WORKSPACE>/ideas/active/<slug>/`:
 
-- `idea-state.md` — lebender Stand (Rahmenbedingungen, Arbeitsmodell, Runden-Historie)
-- `human-gate.json` — Human-Entscheidung (action: NEXT/APPROVE/STOP, round, instruction, notes)
-- `round-NN.md` — Runde mit Human-Anweisung (Abschnitt 1) + Platzhalter für 2–4
-- `round-NN-research.md` — Researcher-Ergebnis
-- `round-NN-validation.md` — Validator-Ergebnis
-- `round-NN-critique.md` — Kritiker-Ergebnis
-- `idea-brief.md` (bei APPROVE) / `kill-log.md` (bei STOP)
+- `idea-state.md` — living state (constraints, working model, round history)
+- `human-gate.json` — human decision (action: NEXT/APPROVE/STOP, round, instruction, notes)
+- `round-NN.md` — round with human instruction (section 1) + placeholders for 2–4
+- `round-NN-research.md` — researcher result
+- `round-NN-validation.md` — validator result
+- `round-NN-critique.md` — critic result
+- `idea-brief.md` (on APPROVE) / `kill-log.md` (on STOP)
 
-## Starten
+## Starting
 
 ```bash
 cd qoc
+cp idea-loop-app/.env.example idea-loop-app/.env
+# enter OPENAI_API_KEY in idea-loop-app/.env
 ./idea-loop-app/run.sh up
-# oder
-ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
 ```
 
-UI: `http://localhost:<PORT>/app/` (Standard-Port aus `.env.example`: 8080).
+`run.sh` prefers `idea-loop-app/.env`; without this file it falls back to
+`.env.example` and warns. Alternatively:
 
-## Konfiguration
+```bash
+ENV_FILE=idea-loop-app/.env ./start-host.sh up
+```
 
-Siehe `idea-loop-app/.env.example`. Wichtige Variablen:
+UI: `http://localhost:<PORT>/app/` (default port from `.env.example`: 8080).
 
-- `ENGINE_FACTORY_DATA_DIR` / `ENGINE_CONFIG_DIR` → `idea-loop-app/config`
+## Configuration
+
+See `idea-loop-app/.env.example`. Important variables currently in effect:
+
+- `ENGINE_FACTORY_DATA_DIR` / `ENGINE_QOC_CONFIG_DIR` → `idea-loop-app/config`
+- `ENGINE_DATA_DIR` → `idea-loop-app/data` (writable store)
 - `ENGINE_WORKSPACE` → `idea-loop-app/workspace`
 - `ENGINE_UI_DIR` → `idea-loop-app/ui`
-- `ENGINE_STORAGE=memory` (dev, kein DB)
+- `ENGINE_STORAGE=memory` (dev, no DB)
 - `ENGINE_WORKFLOW_MAX_STEPS=1000`, `ENGINE_WORKFLOW_NODE_MAX_REPETITIONS=60`
 
-## Ablauf
+`app.yaml`, `ENGINE_APP_DIR`, and `ENGINE_CONFIG_DIR` belong to the planned
+app manifest loader (P1) and are not yet read by the current engine start. Until then,
+the app runs via the explicit roots above.
 
-1. „Neue Idee" → Slug, Titel, erste Anweisung → legt `idea-state.md` + `human-gate.json` an, startet `wf_idea_loop`.
-2. Run pausiert am `hitl`-Node → UI zeigt alle Dateien + Lagebild + Gate-Formular.
-3. Human schreibt Anweisung und wählt **Nächste Runde / Freigeben / Stoppen**.
-4. UI schreibt `human-gate.json` und sendet `decision: "continue"` an `POST /api/hitl/tasks/{runId}/decision`.
-5. Researcher → Validator → Critic → State Updater → zurück zum Human-Gate.
-6. Bei **Freigeben** schreibt der Finalizer `idea-brief.md`; bei **Stoppen** der Killer `kill-log.md`.
+## Flow
 
-## Rollen (Agenten)
+1. "New idea" → slug, title, first instruction → creates `idea-state.md` + `human-gate.json`, starts `wf_idea_loop`.
+2. Run pauses at the `hitl` node → UI shows all files + situation overview + gate form.
+3. Human writes an instruction and selects **Next Round / Approve / Stop**.
+4. UI writes `human-gate.json` and sends `decision: "continue"` to `POST /api/hitl/tasks/{runId}/decision`.
+5. Researcher → Validator → Critic → State Updater → back to the human gate.
+6. On **Approve**, the finalizer writes `idea-brief.md`; on **Stop**, the killer writes `kill-log.md`.
 
-- `agent_idea_researcher` — Markt, Wettbewerber, Belege, `[ANNAHME]`
-- `agent_idea_validator` — Problem-Fit, ICP, MVP, Zahlungslogik
-- `agent_idea_critic` — Top-3-Scheiternsgründe, ungelöste Kritik, Empfehlung
-- `agent_idea_state_updater` — pflegt `idea-state.md` + Lagebild
+## Roles (Agents)
+
+- `agent_idea_researcher` — market, competitors, evidence, `[ANNAHME]`
+- `agent_idea_validator` — problem fit, ICP, MVP, payment logic
+- `agent_idea_critic` — top 3 reasons for failure, unresolved criticism, recommendation
+- `agent_idea_state_updater` — maintains `idea-state.md` + situation overview
 - `agent_idea_finalizer` — `idea-brief.md`
 - `agent_idea_killer` — `kill-log.md`
 
 ## Limits
 
-- `max_rounds` Default 30 (im Workflow-Input / `human-gate.json`).
-- Policy: 500 Iterationen, 8 h, 2M Tokens, $40, 600 Tool-Calls.
+- `max_rounds` default 30 (in workflow input / `human-gate.json`).
+- Policy: 500 iterations, 8 h, 2M tokens, $40, 600 tool calls.
 
-## Mehr
+## More
 
 - Plan: `docs/plans/active/qoc-app-plugin-platform.md`
-- Ideen-Loop-Plan: `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`
-EOF
-echo done
+- Idea loop plan: `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`

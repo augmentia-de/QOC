@@ -1,99 +1,99 @@
 # Prompt Library – `promptlib.md`
 
-> **Zweck:** Alle Texte, die das Modell erreichen oder sein Verhalten steuern,
-> an einer Stelle dokumentieren: Quelle, Trigger, Einfluss. Die Texte liegen
-> als Ressourcen unter `engine/src/main/resources/prompts/` und werden über
-> `PromptLoader` geladen (PR-1: Engine-Prompts als Ressourcen, keine losen
-> String-Literale; Tool-Beschreibungen sind davon ausgenommen, siehe §3).
+> **Purpose:** Document all texts that reach the model or control its behavior
+> in one place: source, trigger, influence. The texts are stored
+> as resources under `engine/src/main/resources/prompts/` and loaded via
+> `PromptLoader` (PR-1: engine prompts as resources, no loose
+> string literals; tool descriptions are exempt, see §3).
 >
-> **Stand:** 2026-10-25. Die Angaben sind gegen den Code geprüft. Build und
-> Tests bleiben maßgeblich.
+> **As of:** 2026-10-25. The information has been checked against the code. Build and
+> tests remain authoritative.
 
-## 0. Lademechanismus
+## 0. Loading Mechanism
 
-- `PromptLoader.get(id)` lädt `/prompts/<id>.txt` vom Classpath, cached das
-  Ergebnis und wirft bei fehlendem Prompt eine `IllegalArgumentException`
-  (Defect, kein Fallback).
-- `PromptLoader.render(id, vars)` ersetzt `{key}`-Platzhalter.
-- Beim Laden wird `stripTrailing()` angewendet.
-- **Es gibt kein `manifest.json`, keine Version und keine Checksumme.**
-  PR-1 ist damit nur teilweise erfüllt: der Identifier ist der Dateiname.
-  Golden-Tests (PR-10) sichern die Texte ab.
+- `PromptLoader.get(id)` loads `/prompts/<id>.txt` from the classpath, caches the
+  result, and throws an `IllegalArgumentException` if the prompt is missing
+  (defect, no fallback).
+- `PromptLoader.render(id, vars)` replaces `{key}` placeholders.
+- `stripTrailing()` is applied during loading.
+- **There is no `manifest.json`, no version, and no checksum.**
+  PR-1 is therefore only partially fulfilled: the identifier is the filename.
+  Golden tests (PR-10) protect the texts.
 
-## 1. System-Part (Level 1)
+## 1. System Part (Level 1)
 
-| ID | Ressource | Trigger | Einfluss |
+| ID | Resource | Trigger | Influence |
 |---|---|---|---|
-| `SYS-BASE` | `base-prompt.txt` | Jeder Request ohne `agent.system` | Rolle, Regeln, Tool-Liste (`${tools}`). Definiert das Basisverhalten. |
-| `SYS-GUIDE` | `sys-guide.txt` | Mindestens eines von `shell`, `write`, `edit` im Snapshot | Tool-Hinweise. **Offene Lücke:** aktuell wird die ganze Datei angehängt; die Abschnitte werden nicht pro Tool gefiltert. |
-| `SYS-PROVIDER-*` | – | – | Entfallen (PRM-A/PRM-B). Es gilt `agent.system` oder `SYS-BASE`. |
+| `SYS-BASE` | `base-prompt.txt` | every request without `agent.system` | role, rules, tool list (`${tools}`). Defines the base behavior. |
+| `SYS-GUIDE` | `sys-guide.txt` | at least one of `shell`, `write`, `edit` in the snapshot | tool hints. **Open gap:** currently the entire file is appended; the sections are not filtered per tool. |
+| `SYS-PROVIDER-*` | – | – | removed (PRM-A/PRM-B). `agent.system` or `SYS-BASE` applies. |
 
-## 2. Nachrichten (Level 2)
+## 2. Messages (Level 2)
 
-| ID | Ressource | Trigger | Einfluss |
+| ID | Resource | Trigger | Influence |
 |---|---|---|---|
-| `CTX-MAX-STEPS` | `step-limit.txt` | Letzter erlaubter Schritt | Wird als **Assistant-Message** eingefügt; Tools sind für diesen Schritt gesperrt (PR-13). |
-| `MODE-PLAN-ENTER` / `MODE-PLAN-LEAVE` | `mode-plan-enter.txt` / `mode-plan-leave.txt` | Agent-Modus wechselt zu/von `plan` | Transiente `ModelMessage.User` in `ContextBuilder.history`. **Nicht persistiert**, kein `SyntheticRaised`-Event. |
-| `SERVER-RESTARTED` | `server-restarted.txt` | Recovery nach Prozess-Abbruch | Informiert das Modell über den Neustart (`Recovery`). |
-| `TTL-MESSAGE` / `TTL-CONVERSATION` | `ttl-message.txt` / `ttl-conversation.txt` | Neue Session / Regeneration | Titel aus erster Nachricht bzw. Historie. 8000 Zeichen Kontext, 2000 erste Nachricht, 100 Zeichen Output (PR-9). |
+| `CTX-MAX-STEPS` | `step-limit.txt` | last allowed step | inserted as an **assistant message**; tools are locked for this step (PR-13). |
+| `MODE-PLAN-ENTER` / `MODE-PLAN-LEAVE` | `mode-plan-enter.txt` / `mode-plan-leave.txt` | agent mode changes to/from `plan` | transient `ModelMessage.User` in `ContextBuilder.history`. **Not persisted**, no `SyntheticRaised` event. |
+| `SERVER-RESTARTED` | `server-restarted.txt` | recovery after process termination | informs the model about the restart (`Recovery`). |
+| `TTL-MESSAGE` / `TTL-CONVERSATION` | `ttl-message.txt` / `ttl-conversation.txt` | new session / regeneration | title from the first message or history. 8000 characters of context, 2000 first message, 100 characters output (PR-9). |
 
-## 3. Tool- und Struktur-Hinweise (Level 3)
+## 3. Tool and Structure Hints (Level 3)
 
-| ID | Ressource / Ort | Trigger | Einfluss |
+| ID | Resource / Location | Trigger | Influence |
 |---|---|---|---|
-| `SKILL-GUIDANCE` | `skill-guidance.txt` (`SkillCatalog`) | Sichtbare Skills | `<available_skills>`-Block im Instruction-Teil. |
-| `NO-SKILLS` | `no-skills.txt` (`SkillCatalog`) | Keine sichtbaren Skills | `No skills are currently available.` |
-| `UNABLE-TO-LOAD-SKILL` | `unable-to-load-skill.txt` (`SkillTool`) | Unbekannte Skill-ID | Fehlertext für den Tool-Aufruf. |
-| `BOUNDING-HINT` | `bounding-hint.txt` (`OutputBounding`) | Output > 2000 Zeilen oder > 50 KiB | `[showing lines 1-n of total; full output saved to path]`. |
-| `MCP-INSTRUCTIONS` | `mcp-instructions.txt` (`McpInstructions`) | MCP-Server mit nicht vollständig verweigerten Tools | `<mcp_instructions>`-Block; blockierte Server fehlen vollständig. |
-| `TOOL-*` | Java-Literale in `ToolDefinition` | Tool-Registrierung | **22 statische Tool-Namen** plus dynamische MCP-Tools. Teil des Modell-Contracts (PR-10). Nicht als Ressource ausgelagert. |
+| `SKILL-GUIDANCE` | `skill-guidance.txt` (`SkillCatalog`) | visible skills | `<available_skills>` block in the instruction part. |
+| `NO-SKILLS` | `no-skills.txt` (`SkillCatalog`) | no visible skills | `No skills are currently available.` |
+| `UNABLE-TO-LOAD-SKILL` | `unable-to-load-skill.txt` (`SkillTool`) | unknown skill ID | error text for the tool call. |
+| `BOUNDING-HINT` | `bounding-hint.txt` (`OutputBounding`) | output > 2000 lines or > 50 KiB | `[showing lines 1-n of total; full output saved to path]`. |
+| `MCP-INSTRUCTIONS` | `mcp-instructions.txt` (`McpInstructions`) | MCP server with not fully denied tools | `<mcp_instructions>` block; blocked servers are omitted entirely. |
+| `TOOL-*` | Java literals in `ToolDefinition` | tool registration | **22 static tool names** plus dynamic MCP tools. Part of the model contract (PR-10). Not extracted as a resource. |
 
 ## 4. Compaction (Level 4)
 
-| ID | Ressource | Trigger | Einfluss |
+| ID | Resource | Trigger | Influence |
 |---|---|---|---|
-| `CTX-SUMMARY` | `ctx-summary.txt` | Compaction ohne Vorgänger | Strukturierte Zusammenfassung. |
-| `CTX-SUMMARY-UPDATE` | `ctx-summary-update.txt` | Compaction mit Vorgänger (`hasPredecessor`) | Konsolidiert die bestehende Zusammenfassung; neuere Historie gewinnt (PR-8). |
-| `CTX-NUDGE` | `ctx-nudge.txt` (`CtxNudge`) | Antwort verletzt das Summary-Template | Einmaliger Re-Prompt; erfordert einen Provider. |
-| `CTX-CHECKPOINT` | `ctx-checkpoint.txt` (`ConversationFolding`) | Jede `CompactionMessage` | Wrapper `<conversation-checkpoint>` um Summary + Recent-Context. **Offene Lücke:** `recent` wird aktuell immer als leer übergeben. |
+| `CTX-SUMMARY` | `ctx-summary.txt` | compaction without predecessor | structured summary. |
+| `CTX-SUMMARY-UPDATE` | `ctx-summary-update.txt` | compaction with predecessor (`hasPredecessor`) | consolidates the existing summary; newer history wins (PR-8). |
+| `CTX-NUDGE` | `ctx-nudge.txt` (`CtxNudge`) | response violates the summary template | one-time re-prompt; requires a provider. |
+| `CTX-CHECKPOINT` | `ctx-checkpoint.txt` (`ConversationFolding`) | every `CompactionMessage` | wrapper `<conversation-checkpoint>` around summary + recent context. **Open gap:** `recent` is currently always passed as empty. |
 
-## 5. Regeln (PR-1…PR-13)
+## 5. Rules (PR-1…PR-13)
 
-| # | Regel |
+| # | Rule |
 |---|---|
-| PR-1 | Jeder Engine-Prompt ist eine Ressource mit Identifier (Dateiname). Version/Checksumme sind **nicht** implementiert. Tool-Beschreibungen sind davon ausgenommen (siehe PR-10). |
-| PR-2 | System-Part: höchstens zwei Blöcke (Basis + Instruction). Leere werden entfernt. |
-| PR-3 | `agent.system` ersetzt die Basis **vollständig**. |
-| PR-4 | Precedence: Agent → Basis. Provider-Templates sind entfallen (PRM-A/PRM-B). |
-| PR-5 | Tool-Hinweise kommen aus dem **Snapshot**, nicht aus der Registry. |
-| PR-6 | Der Instruction-Block ist der einzige mutable System-Teil (cache-relevant). |
-| PR-7 | Mode-Reminder sind Nachrichten, keine System-Teile. |
-| PR-8 | Compaction: erst produzieren, dann aktualisieren; neuere Historie gewinnt; der Prozess wird nie erwähnt. |
-| PR-9 | Titel: nur Titel, keine Tools, 8000 Zeichen Kontext, 2000 erste Nachricht, 100 Zeichen Output, Sprache der Nachricht. |
-| PR-10 | Tool-Beschreibung ist Teil des Modell-Contracts; Änderungen sind bewusst und golden-getestet. |
-| PR-11 | Kein Prompt enthält Secrets, Keys oder unnötige Werte. |
-| PR-12 | Produkttexte (Commands, Skills) sind erweiterbar; die Engine kennt nur IDs und lädt aus dem Katalog. |
-| PR-13 | Step-Limit-Prompt ist eine Assistant-Message, kein System-Part; Tools sind für diesen Schritt gesperrt. |
+| PR-1 | Every engine prompt is a resource with an identifier (filename). Version/checksum are **not** implemented. Tool descriptions are exempt (see PR-10). |
+| PR-2 | System part: at most two blocks (base + instruction). Empty ones are removed. |
+| PR-3 | `agent.system` replaces the base **completely**. |
+| PR-4 | Precedence: agent → base. Provider templates have been removed (PRM-A/PRM-B). |
+| PR-5 | Tool hints come from the **snapshot**, not from the registry. |
+| PR-6 | The instruction block is the only mutable system part (cache-relevant). |
+| PR-7 | Mode reminders are messages, not system parts. |
+| PR-8 | Compaction: produce first, then update; newer history wins; the process is never mentioned. |
+| PR-9 | Title: title only, no tools, 8000 characters of context, 2000 first message, 100 characters output, language of the message. |
+| PR-10 | Tool description is part of the model contract; changes are intentional and golden-tested. |
+| PR-11 | No prompt contains secrets, keys, or unnecessary values. |
+| PR-12 | Product texts (commands, skills) are extensible; the engine only knows IDs and loads from the catalog. |
+| PR-13 | Step-limit prompt is an assistant message, not a system part; tools are locked for this step. |
 
-## 6. Code-Stellen (Ist-Stand)
+## 6. Code Locations (Current State)
 
-| Klasse | Prompt | Status |
+| Class | Prompt | Status |
 |---|---|---|
-| `ContextBuilder` | `base-prompt`, `sys-guide`, `step-limit`, `mode-plan-*` | ✅ aus Ressourcen geladen |
-| `ConversationFolding` | `ctx-checkpoint` | ✅ aus Ressource geladen; `recent` leer |
-| `CompactionService` | `ctx-summary`, `ctx-summary-update` | ✅ aus Ressourcen geladen |
-| `CtxNudge` | `ctx-nudge` | ✅ aus Ressource geladen |
-| `SkillCatalog` | `skill-guidance`, `no-skills` | ✅ aus Ressourcen geladen |
-| `SkillTool` | `unable-to-load-skill` | ✅ aus Ressource geladen |
-| `OutputBounding` | `bounding-hint` | ✅ aus Ressource geladen |
-| `McpInstructions` | `mcp-instructions` | ✅ aus Ressource geladen |
-| `Recovery` | `server-restarted` | ✅ aus Ressource geladen |
-| `TitleGenerator` | `ttl-message`, `ttl-conversation` | ✅ aus Ressourcen geladen |
-| `ToolDefinition` (alle Tools) | Tool-Beschreibungen | ⚠️ Java-Literale, nicht ausgelagert |
+| `ContextBuilder` | `base-prompt`, `sys-guide`, `step-limit`, `mode-plan-*` | ✅ loaded from resources |
+| `ConversationFolding` | `ctx-checkpoint` | ✅ loaded from resource; `recent` empty |
+| `CompactionService` | `ctx-summary`, `ctx-summary-update` | ✅ loaded from resources |
+| `CtxNudge` | `ctx-nudge` | ✅ loaded from resource |
+| `SkillCatalog` | `skill-guidance`, `no-skills` | ✅ loaded from resources |
+| `SkillTool` | `unable-to-load-skill` | ✅ loaded from resource |
+| `OutputBounding` | `bounding-hint` | ✅ loaded from resource |
+| `McpInstructions` | `mcp-instructions` | ✅ loaded from resource |
+| `Recovery` | `server-restarted` | ✅ loaded from resource |
+| `TitleGenerator` | `ttl-message`, `ttl-conversation` | ✅ loaded from resources |
+| `ToolDefinition` (all tools) | tool descriptions | ⚠️ Java literals, not extracted |
 
-## 7. Implementierungsstatus
+## 7. Implementation Status
 
-### Verdrahtet
+### Wired
 
 - `SYS-BASE`, `SYS-GUIDE`, `CTX-MAX-STEPS`, `MODE-PLAN-ENTER/LEAVE`
 - `CTX-SUMMARY`, `CTX-SUMMARY-UPDATE`, `CTX-NUDGE`, `CTX-CHECKPOINT`
@@ -101,30 +101,29 @@
 - `SKILL-GUIDANCE`, `NO-SKILLS`, `UNABLE-TO-LOAD-SKILL`
 - `BOUNDING-HINT`, `MCP-INSTRUCTIONS`, `SERVER-RESTARTED`
 
-### Bekannte Lücken
+### Known Gaps
 
-| Lücke | Detail |
+| Gap | Detail |
 |---|---|
-| `SYS-GUIDE`-Filterung | Die ganze Datei wird angehängt, sobald eines von `shell`/`write`/`edit` vorhanden ist. |
-| `CTX-CHECKPOINT`-Recent | `ConversationFolding` übergibt `recent=""`; der Block bleibt leer. |
-| `MODE-PLAN`-Persistenz | Reminder sind transient und werden nicht als `SyntheticRaised` geloggt. |
-| `TTL`-Modell | `Engine.java` erzeugt `new ModelRef(ProviderId.create(), ModelId.create())` mit zufälligen IDs; mit echtem Provider problematisch. |
-| `CTX-SUMMARY-UPDATE` | Verdrahtet und golden-getestet, aber kein End-to-End-Test des Vorgängerpfads. |
-| Manifest/Checksumme | Nicht implementiert (siehe §0). |
-| Tool-Beschreibungen | 22 statische Tools, davon 9 golden-getestet; keine Ressourcen. |
+| `SYS-GUIDE` filtering | The entire file is appended as soon as one of `shell`/`write`/`edit` is present. |
+| `CTX-CHECKPOINT` recent | `ConversationFolding` passes `recent=""`; the block remains empty. |
+| `MODE-PLAN` persistence | Reminders are transient and are not logged as `SyntheticRaised`. |
+| `TTL` model | `Engine.java` creates `new ModelRef(ProviderId.create(), ModelId.create())` with random IDs; problematic with a real provider. |
+| `CTX-SUMMARY-UPDATE` | Wired and golden-tested, but no end-to-end test of the predecessor path. |
+| Manifest/checksum | Not implemented (see §0). |
+| Tool descriptions | 22 static tools, of which 9 are golden-tested; no resources. |
 
-## 8. Gold-Tests (PR-10)
+## 8. Golden Tests (PR-10)
 
-- `PromptGoldenTest` (14 Tests) pinnt die zentralen Prompt-Texte.
-- `ToolDescriptionGoldenTest` (9 Tests) pinnt die Beschreibungen von `read`,
-  `write`, `edit`, `patch`, `glob`, `grep`, `shell`, `skill` und `websearch`.
-- Noch nicht golden-getestet: die übrigen statischen Tools und dynamische
-  MCP-Tools.
+- `PromptGoldenTest` (14 tests) pins the central prompt texts.
+- `ToolDescriptionGoldenTest` (9 tests) pins the descriptions of `read`,
+  `write`, `edit`, `patch`, `glob`, `grep`, `shell`, `skill`, and `websearch`.
+- Not yet golden-tested: the remaining static tools and dynamic
+  MCP tools.
 
-## 9. Pflege-Regeln
+## 9. Maintenance Rules
 
-1. Neuer Prompt → Ressource unter `prompts/`, Loader-Key, Golden-Test.
-2. Keine Provider-Kontrolltoken (z. B. `<|end|>`) in Prompt-Dateien.
-3. Textänderungen sind Verhaltensänderungen und müssen im Golden-Test sichtbar
-   werden.
-4. Keine Secrets, Keys oder lokalen Pfade in Prompts.
+1. New prompt → resource under `prompts/`, loader key, golden test.
+2. No provider control tokens (e.g. `<|end|>`) in prompt files.
+3. Text changes are behavior changes and must become visible in the golden test.
+4. No secrets, keys, or local paths in prompts.

@@ -1,148 +1,146 @@
-# Plan: Frontend-Ausgabelimit und konsistentes Tool-Checkbox-Verhalten
+# Plan: Frontend Output Limit and Consistent Tool Checkbox Behavior
 
-> **Status:** Entwurf (2026-11-23)  
-> **Projekt:** `qoc`  
-> **Bereich:** `reactflow` Frontend, optional Backend `SessionDtos`/`SessionMessageResource`
-
----
-
-## 1. Ziel
-
-1. Die Frontend-Ausgabe begrenzen (z. B. 100 Ausgaben oder 1000 Zeilen), aber
-   ältere Nachrichten weiterhin erreichbar machen.
-2. Die Tool-Checkbox (`showDetails`) so reparieren, dass:
-   - bei ausgeschalteter Checkbox keine Tool-Calls angezeigt werden, auch nach
-     Reload/Session-Wechsel;
-   - bei eingeschalteter Checkbox historische und live Tool-Calls angezeigt
-     werden.
+> **Status:** Draft (2026-11-23)  
+> **Project:** `qoc`  
+> **Area:** `reactflow` frontend, optional backend `SessionDtos`/`SessionMessageResource`
 
 ---
 
-## 2. Ausgangslage
+## 1. Goal
+
+1. Limit frontend output (e.g. 100 outputs or 1000 lines), but keep older
+   messages accessible.
+2. Fix the tool checkbox (`showDetails`) so that:
+   - with the checkbox disabled, no tool calls are shown, including after
+     reload/session switch;
+   - with the checkbox enabled, historical and live tool calls are shown.
+
+---
+
+## 2. Current State
 
 ### 2.1 Frontend
 
-- `events` ist bereits auf 10 Einträge begrenzt:
+- `events` is already limited to 10 entries:
   `setEvents((prev) => [text, ...prev].slice(0, 10))`.
-- `messages` wird in `loadMessages` vollständig geladen und komplett gerendert.
-- Tool-Ergebnisse werden im Backend auf 800 Zeichen gekürzt.
-- Tool-Call/Input werden im Frontend auf 1500/4000 Zeichen gekürzt.
-- `showDetails` startet als `false` und wird nicht persistiert.
-- `loadMessages` rendert Tool-Zeilen immer, unabhängig von `showDetails`.
-- Live-SSE blendet `ToolCallRequested`/`ToolResultProvided` aus, wenn
+- `messages` is loaded completely in `loadMessages` and rendered in full.
+- Tool results are truncated to 800 characters in the backend.
+- Tool call/input are truncated to 1500/4000 characters in the frontend.
+- `showDetails` starts as `false` and is not persisted.
+- `loadMessages` always renders tool rows, regardless of `showDetails`.
+- Live SSE hides `ToolCallRequested`/`ToolResultProvided` when
   `showDetails === false`.
 
 ### 2.2 Backend
 
-- `GET /session/{id}/messages` liefert alle Nachrichten.
-- `GET /session/{id}/message?limit=...&cursor=...` liefert paginierte
-  Nachrichten.
-- `SessionDtos.message(...)` enthält immer `tools`, unabhängig von einer
-  Details-Einstellung.
+- `GET /session/{id}/messages` returns all messages.
+- `GET /session/{id}/message?limit=...&cursor=...` returns paginated
+  messages.
+- `SessionDtos.message(...)` always includes `tools`, regardless of any
+  details setting.
 
 ---
 
-## 3. Problem 1: Unbegrenzte Frontend-Ausgabe
+## 3. Problem 1: Unbounded Frontend Output
 
-### Symptome
-- Lange Sessions können sehr viele Nachrichten rendern.
-- Tool-Ausgaben und Events können die UI verlangsamen.
-- Nach Reload werden alle historischen Nachrichten erneut gerendert.
+### Symptoms
+- Long sessions can render a very large number of messages.
+- Tool outputs and events can slow down the UI.
+- After a reload, all historical messages are rendered again.
 
 ### Plan
 
-#### 3.1 Frontend-Windowing
-- `messages` vollständig im State behalten.
-- Nur die letzten `N` Nachrichten rendern, z. B. 200.
-- Button „Ältere Nachrichten anzeigen“ erhöht das Fenster.
-- Optional: virtuelle Liste für sehr lange Verläufe.
+#### 3.1 Frontend Windowing
+- Keep `messages` fully in state.
+- Render only the last `N` messages, e.g. 200.
+- A "Show older messages" button increases the window.
+- Optional: virtual list for very long histories.
 
-#### 3.2 Tool-Ausgaben begrenzen
-- Tool-Call/Input bereits auf 1500 Zeichen begrenzt.
-- Tool-Result bereits auf 4000/800 Zeichen begrenzt.
-- Optional konfigurierbare Limits.
+#### 3.2 Limit Tool Outputs
+- Tool call/input is already limited to 1500 characters.
+- Tool result is already limited to 4000/800 characters.
+- Optional configurable limits.
 
-#### 3.3 Backend-Paging nutzen
-- Frontend nutzt `/session/{id}/message?limit=...` statt `/messages`.
-- Cursor/`after` für inkrementelles Nachladen.
+#### 3.3 Use Backend Paging
+- Frontend uses `/session/{id}/message?limit=...` instead of `/messages`.
+- Cursor/`after` for incremental loading.
 
-#### 3.4 SSE-Events begrenzen
-- `events` auf 10 behalten oder konfigurierbar machen.
-- Ältere Events optional über „Show all events“.
+#### 3.4 Limit SSE Events
+- Keep `events` at 10 or make it configurable.
+- Older events optionally via "Show all events".
 
-### Akzeptanz
-- Keine unbounded Render-Liste.
-- Nutzer kann ältere Nachrichten nachladen.
-- Tool-Ausgaben bleiben lesbar.
-- Kein Datenverlust.
+### Acceptance
+- No unbounded render list.
+- User can load older messages.
+- Tool outputs remain readable.
+- No data loss.
 
 ---
 
-## 4. Problem 2: Tool-Checkbox-Verhalten
+## 4. Problem 2: Tool Checkbox Behavior
 
-### Symptome
-- Bei ausgeschalteter Checkbox erscheinen nach Reload trotzdem Tool-Calls.
-- Bei bestehender Session können Tools fehlen oder inkonsistent sein.
-- Live- und historische Darstellung folgen unterschiedlichen Regeln.
+### Symptoms
+- With the checkbox disabled, tool calls still appear after a reload.
+- Tools can be missing or inconsistent in an existing session.
+- Live and historical rendering follow different rules.
 
 ### Plan
 
-#### 4.1 Persistenz
-- `showDetails` und `showLlm` in `localStorage` speichern.
-- Beim App-Start aus `localStorage` laden.
+#### 4.1 Persistence
+- Store `showDetails` and `showLlm` in `localStorage`.
+- Load them from `localStorage` on app start.
 
-#### 4.2 Historische Darstellung konsistent machen
-- In `loadMessages` Tool-Zeilen nur dann ergänzen, wenn `showDetails === true`.
-- Wenn Checkbox aus ist, keine Tool-Zeilen rendern, auch nach Reload.
+#### 4.2 Make Historical Rendering Consistent
+- In `loadMessages`, add tool rows only when `showDetails === true`.
+- When the checkbox is off, render no tool rows, including after a reload.
 
-#### 4.3 Live- und historische Darstellung vereinheitlichen
-- Eine zentrale Funktion `renderMessageWithTools(message, showDetails)` verwenden.
-- SSE und Initial-Load nutzen dieselbe Regel.
+#### 4.3 Unify Live and Historical Rendering
+- Use a central function `renderMessageWithTools(message, showDetails)`.
+- SSE and initial load use the same rule.
 
-#### 4.4 Optionales Backend-Filtering
-- `/session/{id}/messages?details=true|false` einführen oder
-  `SessionDtos.message(..., includeTools)` nutzen.
-- Wenn `details=false`, Backend sendet keine `tools`.
-- Reduziert Payload und verhindert clientseitige Inkonsistenz.
+#### 4.4 Optional Backend Filtering
+- Introduce `/session/{id}/messages?details=true|false` or
+  use `SessionDtos.message(..., includeTools)`.
+- When `details=false`, the backend sends no `tools`.
+- Reduces payload and prevents client-side inconsistency.
 
-#### 4.5 UX-Verbesserung
-- Checkbox-Label: „Show tool details“.
-- Hinweis: „Tool details are hidden; enable to see tool calls.“
-- Optional: separater Toggle für „Show tool output“.
+#### 4.5 UX Improvement
+- Checkbox label: "Show tool details".
+- Hint: "Tool details are hidden; enable to see tool calls."
+- Optional: separate toggle for "Show tool output".
 
-### Akzeptanz
-- Bei ausgeschalteter Checkbox werden keine Tool-Calls angezeigt, auch nach
-  Reload.
-- Bei eingeschalteter Checkbox werden historische und live Tool-Calls
-  angezeigt.
-- Einstellung überlebt Page Reload und Session-Wechsel.
+### Acceptance
+- With the checkbox disabled, no tool calls are shown, including after a
+  reload.
+- With the checkbox enabled, historical and live tool calls are shown.
+- The setting survives page reload and session switch.
 
 ---
 
-## 5. Priorisierte Umsetzung
+## 5. Prioritized Implementation
 
-1. Frontend-Persistenz von `showDetails`/`showLlm`.
-2. `loadMessages` respektiert `showDetails`.
-3. Optionales Backend-`details`-Flag.
-4. Output-Windowing für `messages`.
+1. Frontend persistence of `showDetails`/`showLlm`.
+2. `loadMessages` respects `showDetails`.
+3. Optional backend `details` flag.
+4. Output windowing for `messages`.
 5. Tests:
-   - Unit: `loadMessages` mit/ohne Details.
-   - E2E: Checkbox aus → Reload → keine Tools.
-   - E2E: Checkbox an → Reload → Tools sichtbar.
+   - Unit: `loadMessages` with/without details.
+   - E2E: checkbox off → reload → no tools.
+   - E2E: checkbox on → reload → tools visible.
 
 ---
 
-## 6. Nicht-Ziele
+## 6. Non-Goals
 
-- Keine Änderung der Backend-Tool-Ausführung.
-- Keine Änderung der SSE-Protokollstruktur.
-- Keine komplette UI-Neugestaltung.
+- No change to backend tool execution.
+- No change to the SSE protocol structure.
+- No complete UI redesign.
 
 ---
 
-## 7. Offene Entscheidungen
+## 7. Open Decisions
 
-1. Soll `showDetails` global oder pro Session gespeichert werden?
-2. Soll das Output-Window standardmäßig 100, 200 oder 500 Nachrichten betragen?
-3. Soll das Backend bei `details=false` Tool-Daten gar nicht senden oder nur
-   das Frontend ausblenden?
+1. Should `showDetails` be stored globally or per session?
+2. Should the output window default to 100, 200, or 500 messages?
+3. When `details=false`, should the backend omit tool data entirely or only
+   hide it in the frontend?

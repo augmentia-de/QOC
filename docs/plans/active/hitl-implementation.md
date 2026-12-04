@@ -1,89 +1,89 @@
 # Plan: HITL (Human-in-the-Loop)
 
 > **Status:** In Progress — 2026-12-02
-> **Scope:** Workflow-HITL, Pause/Resume, In-App-Postfach, HTTP-API
-> **Nicht enthalten:** E-Mail-/Discord-/Slack-Kanäle, separate `human_task`-Tabelle, Deadlines
-> **Verwandt:** [`async-approval.md`](async-approval.md), [`qoc-app-plugin-platform.md`](qoc-app-plugin-platform.md)
+> **Scope:** Workflow HITL, pause/resume, in-app inbox, HTTP API
+> **Not included:** Email/Discord/Slack channels, separate `human_task` table, deadlines
+> **Related:** [`async-approval.md`](async-approval.md), [`qoc-app-plugin-platform.md`](qoc-app-plugin-platform.md)
 
 ---
 
-## 1. Ziel
+## 1. Goal
 
-Ein Workflow soll an einem `hitl`-Node durabel pausieren und erst nach einer
-menschlichen Entscheidung weiterlaufen. Die Entscheidung muss:
+A workflow should pause durably at a `hitl` node and continue only after a
+human decision. The decision must:
 
-- den laufenden Workflow nicht blockieren,
-- über HTTP/UI und später über externe Kanäle möglich sein,
-- idempotent und nachvollziehbar sein,
-- den Graphen korrekt routen (`approve`, `continue`, `rework`, `reject`),
-- einen Prozess-Restart überleben.
+- not block the running workflow,
+- be possible via HTTP/UI and later via external channels,
+- be idempotent and traceable,
+- route the graph correctly (`approve`, `continue`, `rework`, `reject`),
+- survive a process restart.
 
 ---
 
-## 2. Aktueller Stand
+## 2. Current State
 
-| Bereich | Status | Anmerkung |
+| Area | Status | Note |
 |---|---|---|
-| HITL-Pause im Workflow | ✅ umgesetzt | `NodeResult.PAUSED`, `StepResult.Paused` |
-| Resume re-entert HITL-Node | ✅ umgesetzt | `pausedNodeId`, `currentNodeId` bleibt beim Vorgänger |
-| Entscheidungen | ✅ umgesetzt | `approve`, `continue`, `rework`, `reject`/`stop` |
-| Non-retryable Reject | ✅ umgesetzt | `FailureKind.InvalidRequest` |
-| HITL-HTTP-API | ✅ umgesetzt | `GET/POST /api/hitl/tasks...` |
-| React-HITL-Postfach | ✅ umgesetzt | Workflow-Tasks + Tool-Permissions-Tab |
-| Idea-Loop-Anbindung | ✅ umgesetzt | `human-gate.json` + `decision: "continue"` |
-| Tool-Permissions | ✅ unverändert | eigener Pfad über `pending_approval` |
-| E-Mail-Benachrichtigung | ⏳ offen | bestehende `EmailNotificationChannel` noch nicht angebunden |
-| Discord/Webhook/Slack | ⏳ offen | Kanal-Registry noch nicht implementiert |
-| Durable `human_task`-Tabelle | ⏳ offen | Task wird aktuell aus dem Run-Journal abgeleitet |
-| Deadline/Assignee-Enforcement | ⏳ offen | `assignee` ist aktuell nur Metadatum |
-| Multi-Channel „erste Entscheidung gewinnt“ | ⏳ offen | noch kein Fan-out |
+| HITL pause in workflow | ✅ implemented | `NodeResult.PAUSED`, `StepResult.Paused` |
+| Resume re-enters HITL node | ✅ implemented | `pausedNodeId`, `currentNodeId` stays at the predecessor |
+| Decisions | ✅ implemented | `approve`, `continue`, `rework`, `reject`/`stop` |
+| Non-retryable reject | ✅ implemented | `FailureKind.InvalidRequest` |
+| HITL HTTP API | ✅ implemented | `GET/POST /api/hitl/tasks...` |
+| React HITL inbox | ✅ implemented | workflow tasks + tool permissions tab |
+| Idea loop integration | ✅ implemented | `human-gate.json` + `decision: "continue"` |
+| Tool permissions | ✅ unchanged | separate path via `pending_approval` |
+| Email notification | ⏳ open | existing `EmailNotificationChannel` not yet connected |
+| Discord/webhook/Slack | ⏳ open | channel registry not yet implemented |
+| Durable `human_task` table | ⏳ open | task is currently derived from the run journal |
+| Deadline/assignee enforcement | ⏳ open | `assignee` is currently only metadata |
+| Multi-channel "first decision wins" | ⏳ open | no fan-out yet |
 
 ---
 
-## 3. Umgesetzte Semantik
+## 3. Implemented Semantics
 
-### 3.1 Journal und Resume
+### 3.1 Journal and Resume
 
-- `WorkflowNodeCompleted("PAUSED")` ist **kein** abgeschlossener Graph-Schritt.
-- `WorkflowRunJournal` führt `pausedNodeId` separat und lässt `currentNodeId`
-  beim Vorgänger.
-- `WorkflowRunResumed` setzt den Status auf `RUNNING`; ein Crash während des
-  Resume wird dadurch von `WorkflowRecovery` als unterbrochener Run erkannt.
-- `WorkflowRecovery` resumiert nur noch `RUNNING`-Runs. Pausierte HITL-Gates
-  warten auf einen Menschen und werden nicht automatisch fortgesetzt.
+- `WorkflowNodeCompleted("PAUSED")` is **not** a completed graph step.
+- `WorkflowRunJournal` tracks `pausedNodeId` separately and leaves `currentNodeId`
+  at the predecessor.
+- `WorkflowRunResumed` sets the status to `RUNNING`; a crash during
+  resume is therefore detected by `WorkflowRecovery` as an interrupted run.
+- `WorkflowRecovery` now resumes only `RUNNING` runs. Paused HITL gates
+  wait for a human and are not continued automatically.
 
-Dateien:
+Files:
 
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowRunJournal.java`
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowRunSnapshot.java`
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowExecutor.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/WorkflowRecovery.java`
 
-### 3.2 Entscheidungen
+### 3.2 Decisions
 
-`DefaultNodeDispatcher.handleHitl()` verarbeitet:
+`DefaultNodeDispatcher.handleHitl()` handles:
 
-| Decision | Ergebnis | Routing |
+| Decision | Result | Routing |
 |---|---|---|
-| `approve` / `approved` | `APPROVED` | über ausgehende Edges |
-| `continue` / `next` / `resume` / `ack` | `CONTINUED` | über ausgehende Edges |
-| `rework` | `REWORK` | über `status == 'REWORK'`; `rework_count` wird erhöht |
-| `reject` / `rejected` / `deny` / `denied` / `stop` | `REJECTED` | Run endet mit `HITL_REJECTED` |
+| `approve` / `approved` | `APPROVED` | via outgoing edges |
+| `continue` / `next` / `resume` / `ack` | `CONTINUED` | via outgoing edges |
+| `rework` | `REWORK` | via `status == 'REWORK'`; `rework_count` is incremented |
+| `reject` / `rejected` / `deny` / `denied` / `stop` | `REJECTED` | run ends with `HITL_REJECTED` |
 
-Zusätzlich:
+Additionally:
 
-- `reworkTarget` wird aus `NodeData.extraFields()` gelesen.
-- `maxIterations` begrenzt Reworks; bei Überschreitung wird zwangs-approved.
-- Decisions werden nach der Verarbeitung aus dem Context gelöscht.
-- Ein Pause-/Resume-Zyklus zählt circuit-breaker-technisch als **eine** Visite.
+- `reworkTarget` is read from `NodeData.extraFields()`.
+- `maxIterations` limits reworks; when exceeded, the result is force-approved.
+- Decisions are removed from the context after processing.
+- A pause/resume cycle counts as **one** visit for circuit-breaker purposes.
 
-Dateien:
+Files:
 
 - `workflow-runner/.../DefaultNodeDispatcher.java`
 - `workflow-runner/.../WorkflowStepProviderImpl.java`
 - `workflow-runner/.../WorkflowContext.java`
 
-### 3.3 HTTP-API
+### 3.3 HTTP API
 
 ```http
 GET  /api/hitl/tasks?limit=100&assignee=human
@@ -91,119 +91,119 @@ GET  /api/hitl/tasks/{runId}
 POST /api/hitl/tasks/{runId}/decision
 ```
 
-Decision-Body:
+Decision body:
 
 ```json
 {
   "decision": "approve",
-  "feedback": "Sieht gut aus."
+  "feedback": "Looks good."
 }
 ```
 
-Antwort enthält u. a. `runId`, `paused`, `finish`, `failed`, `error`.
+The response includes, among other things, `runId`, `paused`, `finish`, `failed`, `error`.
 
-**Wichtig:** Die Task-ID ist aktuell die Run-ID. Ein Run kann nacheinander
-mehrere HITL-Nodes durchlaufen; es gibt noch keine stabile Per-Node-Task-ID.
+**Important:** The task ID is currently the run ID. A run can pass through
+multiple HITL nodes in sequence; there is no stable per-node task ID yet.
 
-Datei:
+File:
 
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/WorkflowResource.java`
 
 ### 3.4 UI
 
 - `reactflow/src/pages/HITL.tsx`
-  - Workflow-Tasks aus `GET /api/hitl/tasks`
-  - Detailansicht mit Titel, Workflow, Node, Assignee, Run-ID, Feedback
-  - Buttons: Approve, Continue, Rework, Reject
-  - Tool-Permissions bleiben als zweiter Tab erhalten
+  - workflow tasks from `GET /api/hitl/tasks`
+  - detail view with title, workflow, node, assignee, run ID, feedback
+  - buttons: Approve, Continue, Rework, Reject
+  - tool permissions remain as a second tab
 - `reactflow/src/pages/Runs.tsx`
-  - PAUSED-Runs leiten ins HITL-Postfach statt blind zu resumen
+  - PAUSED runs redirect to the HITL inbox instead of blindly resuming
 
-### 3.5 Idea-Loop
+### 3.5 Idea Loop
 
-- `idea-loop-app/ui/app.js` schreibt weiterhin `human-gate.json`.
-- Zusätzlich wird `POST /api/hitl/tasks/{runId}/decision` mit
-  `{"decision":"continue","feedback":"<instruction>"}` gesendet.
-- `human_gate_reader` liest die Datei und routet NEXT/APPROVE/STOP.
+- `idea-loop-app/ui/app.js` still writes `human-gate.json`.
+- Additionally, `POST /api/hitl/tasks/{runId}/decision` is sent with
+  `{"decision":"continue","feedback":"<instruction>"}`.
+- `human_gate_reader` reads the file and routes NEXT/APPROVE/STOP.
 
-Damit ist die Idea-Loop wieder kompatibel mit der korrigierten
-HITL-Resume-Semantik.
+This makes the idea loop compatible with the corrected
+HITL resume semantics again.
 
 ---
 
 ## 4. Tests
 
-| Test | Umfang |
+| Test | Scope |
 |---|---|
-| `WorkflowApiTest` | 8 Tests: approve, no-decision, continue, reject, rework, terminate |
-| `WorkflowStepProviderImplTest` | 11 Tests, inkl. Pause/Re-Entry und Circuit-Breaker-Rollback |
-| `WorkflowRunJournalTest` | 7 Tests, inkl. `pausedNodeId` |
-| React | `npm run typecheck`, `npm test` (9 Tests), `npm run build:qoc` |
+| `WorkflowApiTest` | 8 tests: approve, no-decision, continue, reject, rework, terminate |
+| `WorkflowStepProviderImplTest` | 11 tests, incl. pause/re-entry and circuit-breaker rollback |
+| `WorkflowRunJournalTest` | 7 tests, incl. `pausedNodeId` |
+| React | `npm run typecheck`, `npm test` (9 tests), `npm run build:qoc` |
 
-Verifikation:
+Verification:
 
 ```bash
 mvn test
 ```
 
-Vollständiger Maven-Reactor: **grün** (2026-12-02).
+Full Maven reactor: **green** (2026-12-02).
 
 ---
 
-## 5. Offene Punkte / nächste Schritte
+## 5. Open Points / Next Steps
 
 ### P1 — Durable HumanTask
 
-- Neue Tabelle `human_task` (oder Erweiterung von `pending_approval` mit
+- New table `human_task` (or extension of `pending_approval` with
   `kind`, `run_id`, `node_id`, `title`, `assignee`, `metadata`).
-- Stabile `taskId` pro Pause, nicht pro Run.
-- State Machine: `PENDING -> APPROVED | REWORK | REJECTED | EXPIRED | CANCELLED`.
-- Idempotentes `decide`: erster Gewinner, spätere Antworten → `409`.
-- Deadline und `onTimeout`-Policy.
+- Stable `taskId` per pause, not per run.
+- State machine: `PENDING -> APPROVED | REWORK | REJECTED | EXPIRED | CANCELLED`.
+- Idempotent `decide`: first winner, later responses → `409`.
+- Deadline and `onTimeout` policy.
 
-### P2 — Kanäle
+### P2 — Channels
 
-- `HumanTaskChannel`-Port mit Implementierungen:
-  - UI (Inbox/SSE)
-  - E-Mail (bestehende SMTP-Konfiguration)
-  - generischer Webhook
-  - Discord-Webhook (MVP: Nachricht + Link)
-  - später Discord-Bot/Buttons, Slack, Telegram
-- Konfiguration pro Node/Workflow/App:
+- `HumanTaskChannel` port with implementations:
+  - UI (inbox/SSE)
+  - email (existing SMTP configuration)
+  - generic webhook
+  - Discord webhook (MVP: message + link)
+  - later Discord bot/buttons, Slack, Telegram
+- Configuration per node/workflow/app:
   ```json
   "channels": ["ui", "email", "discord"]
   ```
-- Fan-out parallel; ein Task, viele Zustellungen; erste Entscheidung gewinnt.
+- Fan-out in parallel; one task, many deliveries; first decision wins.
 
-### P3 — Sicherheit und Betrieb
+### P3 — Security and Operations
 
-- Single-use-Token, gehasht, mit TTL.
-- Kein GET, das direkt approved (E-Mail-Scanner).
-- Audit: `decidedBy`, `decidedChannel`, Zeit.
-- Multi-Instance: DB + Claim, Resume genau einmal.
-- Metriken: offene Tasks, Alter, Expired, Zustellfehler.
-
----
-
-## 6. Risiken / Hinweise
-
-- Der HITL-Task ist aktuell nur aus dem Journal rekonstruierbar. Wird die
-  Workflow-Definition gelöscht, bleiben Run und Task sichtbar, aber Titel/
-  Assignee können auf die Node-ID zurückfallen.
-- `requiresHumanApproval`, `assignee` und Approval-Message werden noch nicht
-  erzwungen; sie sind Metadaten.
-- Tool-Permissions (`pending_approval`) und Workflow-HITL sind getrennte
-  Pfade. Eine spätere `human_task`-Tabelle kann beide zusammenführen, muss
-  aber die Permission-Semantik erhalten.
-- `WorkflowNodeCompleted("PAUSED")` ist historisch ein Completion-Event. Die
-  Sonderbehandlung im Journal ist bewusst und muss bei künftigen Event-
-  Erweiterungen erhalten bleiben.
+- Single-use token, hashed, with TTL.
+- No GET that approves directly (email scanners).
+- Audit: `decidedBy`, `decidedChannel`, time.
+- Multi-instance: DB + claim, resume exactly once.
+- Metrics: open tasks, age, expired, delivery failures.
 
 ---
 
-## 7. Nächster konkreter Schritt
+## 6. Risks / Notes
 
-1. `human_task`-Tabelle + `HumanTaskService` einführen.
-2. `WorkflowResource`/`WorkflowExecutor` auf `taskId` statt `runId` umstellen.
-3. E-Mail-Kanal anbinden (bestehende `EmailNotificationChannel` erweitern).
-4. Danach Discord-Webhook als generischen Webhook-Kanal.
+- The HITL task is currently only reconstructable from the journal. If the
+  workflow definition is deleted, run and task remain visible, but title/
+  assignee can fall back to the node ID.
+- `requiresHumanApproval`, `assignee`, and approval message are not yet
+  enforced; they are metadata.
+- Tool permissions (`pending_approval`) and workflow HITL are separate
+  paths. A later `human_task` table can merge both, but must
+  preserve permission semantics.
+- `WorkflowNodeCompleted("PAUSED")` is historically a completion event. The
+  special handling in the journal is intentional and must be preserved in
+  future event extensions.
+
+---
+
+## 7. Next Concrete Step
+
+1. Introduce `human_task` table + `HumanTaskService`.
+2. Switch `WorkflowResource`/`WorkflowExecutor` from `runId` to `taskId`.
+3. Connect email channel (extend existing `EmailNotificationChannel`).
+4. Then Discord webhook as a generic webhook channel.

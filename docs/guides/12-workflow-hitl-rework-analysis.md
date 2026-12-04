@@ -1,68 +1,68 @@
-# 12 — HITL Rework & Workflow-Analyse
+# 12 — HITL Rework & Workflow Analysis
 
-> **Status:** Historische Analyse · 2026-12-01. Keine aktuelle Spezifikation; Code und Tests gewinnen.
-> **Aktueller Ablauf:** [10 — Greenfield-Workflow](10-workflow-greenfield.md).
-> **Scope:** HITL 3-Optionen (approve/rework/rejected), Workflow-Validierung, Node-Implementierung
+> **Status:** Historical analysis · 2026-12-01. Not a current specification; code and tests take precedence.
+> **Current flow:** [10 — Greenfield Workflow](10-workflow-greenfield.md).
+> **Scope:** HITL 3 options (approve/rework/rejected), workflow validation, node implementation
 
-**Datum:** 2026-12-01
+**Date:** 2026-12-01
 
 ---
 
-## 1. Implementierte Änderungen
+## 1. Implemented Changes
 
-### 1.1 HITL 3-Optionen (DefaultNodeDispatcher.handleHitl)
+### 1.1 HITL 3 Options (DefaultNodeDispatcher.handleHitl)
 
-**Datei:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/DefaultNodeDispatcher.java`
+**File:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/DefaultNodeDispatcher.java`
 
-Der HITL-Node unterstützt jetzt drei Entscheidungen:
+The HITL node now supports three decisions:
 
-| Decision | Status | Route | Effekt |
+| Decision | Status | Route | Effect |
 |---|---|---|---|
-| approve | `approved` | → nächster Node | Workflow fortsetzen |
-| rework | `rework` | → Rework-Target (ctx) | Rücksprung, Kontext erhalten, Iteration-Tracking |
-| rejected | `rejected` | → end | Run beenden, Spec-Überarbeitung auslösen |
+| approve | `approved` | → next node | continue workflow |
+| rework | `rework` | → rework target (ctx) | jump back, preserve context, iteration tracking |
+| rejected | `rejected` | → end | terminate run, trigger spec revision |
 
 **Features:**
-- Iteration-Tracking via `ctx.getState("rework_count")`
-- Max-Reworks-Limit (default 3, konfigurierbar via `maxIterations`)
-- Force-Approve bei Überschreitung des Limits
-- `spec_rework_required=true` State bei Rejection
-- `rejection_feedback` wird gespeichert
+- Iteration tracking via `ctx.getState("rework_count")`
+- Max rework limit (default 3, configurable via `maxIterations`)
+- Force approve when the limit is exceeded
+- `spec_rework_required=true` state on rejection
+- `rejection_feedback` is stored
 
 ### 1.2 WorkflowExecutor.resume() Overload
 
-**Datei:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowExecutor.java`
+**File:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowExecutor.java`
 
-Neue Methode: `resume(runId, hitlDecision, hitlFeedback)`
-- Speichert Decision in ctx vor Resume
+New method: `resume(runId, hitlDecision, hitlFeedback)`
+- Stores the decision in ctx before resume
 - `ctx.setState("hitl_decision", decision)`
 - `ctx.setState("hitl_feedback", feedback)`
 
-### 1.3 Quarkus Resume-Endpoint
+### 1.3 Quarkus Resume Endpoint
 
-**Datei:** `quarkus/src/main/java/de/augmentia/oc/engine/http/WorkflowResource.java`
+**File:** `quarkus/src/main/java/de/augmentia/oc/engine/http/WorkflowResource.java`
 
-`resumeRun()` akzeptiert jetzt optional `decision` und `feedback` im Request-Body.
+`resumeRun()` now optionally accepts `decision` and `feedback` in the request body.
 
-### 1.4 Node-Implementierung: DocsLookupNode (P7.7)
+### 1.4 Node Implementation: DocsLookupNode (P7.7)
 
-**Datei:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/factory/docs/DocsLookupNode.java`
+**File:** `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/factory/docs/DocsLookupNode.java`
 
-- Liest Version aus pom.xml/build.gradle
-- Durchsucht lokale Doku (docs/, qoc-config/)
-- Fallback bei Versionsmismatch
-- LOOKUP_FAILED bei keinem Treffer
-- ENVIRONMENT wenn keine Version gefunden
+- Reads the version from pom.xml/build.gradle
+- Searches local docs (docs/, qoc-config/)
+- Fallback on version mismatch
+- LOOKUP_FAILED when no match is found
+- ENVIRONMENT when no version is found
 
 ---
 
-## 2. Gefundene Fehler
+## 2. Found Issues
 
-### F1: Budget-Binding Violations (SDW-03) — Workflow-Design
+### F1: Budget Binding Violations (SDW-03) — Workflow Design
 
-**Betroffene Workflows:** `wf_greenfield`, `wf_brownfield_extension`
+**Affected workflows:** `wf_greenfield`, `wf_brownfield_extension`
 
-**Fehler:**
+**Error:**
 ```
 Budget-binding violation (SDW-03): edge 'n_tests' -> 'n_fast_probe' lies on a cycle that touches no counted node
 Budget-binding violation (SDW-03): edge 'n_fast_probe' -> 'n_verify' lies on a cycle that touches no counted node
@@ -70,273 +70,273 @@ Budget-binding violation (SDW-03): edge 'n_verify' -> 'decision_verification' li
 Budget-binding violation (SDW-03): edge 'decision_verification' -> 'n_tests' lies on a cycle that touches no counted node
 ```
 
-**Ursache:** Der Inkrement-Loop (Tests → Fast Probe → Verification → Decision → Tests) bildet einen Zyklus, der keinen "gezählten" Node (loop oder hitl mit maxIterations > 1) enthält. Der Budget-Guard kann den Zyklus nicht begrenzen.
+**Cause:** The increment loop (tests → fast probe → verification → decision → tests) forms a cycle that contains no "counted" node (loop or hitl with maxIterations > 1). The budget guard cannot limit the cycle.
 
-**Optimierung:** Einen `loop`-Node mit `maxIterations` in den Zyklus einfügen, oder die Budget-Binding-Prüfung für Subworkflow-Nodes lockern.
+**Optimization:** Insert a `loop` node with `maxIterations` into the cycle, or relax the budget-binding check for subworkflow nodes.
 
-### F2: Jackson-Deserialisierungsproblem — ownerId
+### F2: Jackson Deserialization Problem — ownerId
 
-**Betroffene Datei:** `docs/temp/wf_brownfield_extension_adapted.json`
+**Affected file:** `docs/temp/wf_brownfield_extension_adapted.json`
 
-**Fehler:**
+**Error:**
 ```
 com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback setter/field defined for creator property 'ownerId'
 ```
 
-**Ursache:** Die Original-Datei (8478 Bytes) gibt 500 zurück, aber die re-serialisierte Version (6934 Bytes) gibt 200 zurück. JSON-Inhalt ist identisch. Vermutlich ein unsichtbares Zeichen oder Encoding-Problem.
+**Cause:** The original file (8478 bytes) returns 500, but the re-serialized version (6934 bytes) returns 200. The JSON content is identical. Presumably an invisible character or encoding problem.
 
-**Workaround:** Re-Serialisierung mit Python/JSON normalisiert die Datei.
+**Workaround:** Re-serialization with Python/JSON normalizes the file.
 
-**Optimierung:** Workflow-Dateien sollten beim Speichern immer durch den JSON-Serializer laufen (keine manuelle Bearbeitung).
+**Optimization:** Workflow files should always pass through the JSON serializer when saved (no manual editing).
 
-### F3: Node-Registry Mismatch
+### F3: Node Registry Mismatch
 
-**Problem:** Die Quarkus-Instanz lädt die Node-Registry aus dem Classpath (`workflow-runner/src/main/resources/registry/node_registry.yaml`), nicht aus `qoc-config/registries/`. Die Classpath-Registry hat nur 19 Nodes (ohne `project_context_writer`, `docs_lookup`, etc.).
+**Problem:** The Quarkus instance loads the node registry from the classpath (`workflow-runner/src/main/resources/registry/node_registry.yaml`), not from `qoc-config/registries/`. The classpath registry has only 19 nodes (without `project_context_writer`, `docs_lookup`, etc.).
 
-**Ursache:** `ENGINE_FACTORY_DATA_DIR` nicht gesetzt beim manuellen Start.
+**Cause:** `ENGINE_FACTORY_DATA_DIR` not set during manual start.
 
-**Optimierung:** `start-host.sh` setzt `ENGINE_FACTORY_DATA_DIR` korrekt. Beim manuellen Start muss die Variable gesetzt werden.
+**Optimization:** `start-host.sh` sets `ENGINE_FACTORY_DATA_DIR` correctly. During manual start, the variable must be set.
 
-### F4: HITL-Node hat keinen Rücksprung
+### F4: HITL Node Has No Jump Back
 
-**Problem:** Der HITL-Node in `wf_greenfield.json` hat keine Kante zurück zum Contract Designer. Bei Rejection/ Rework gibt es keinen Pfad.
+**Problem:** The HITL node in `wf_greenfield.json` has no edge back to the contract designer. On rejection/rework there is no path.
 
-**Optimierung:** Edges für rework/rejected hinzufügen (siehe Plan in Abschnitt 1).
+**Optimization:** Add edges for rework/rejected (see plan in section 1).
 
-### F5: Agent-Store Mismatch
+### F5: Agent Store Mismatch
 
-**Problem:** Der Workflow referenziert `agent_blocker_resolver` und `agent_domain_builder`, aber der Agent-Store hat `agent_feature_implementer` und `agent_quality_evaluator`. Diese sind unterschiedliche Agents.
+**Problem:** The workflow references `agent_blocker_resolver` and `agent_domain_builder`, but the agent store has `agent_feature_implementer` and `agent_quality_evaluator`. These are different agents.
 
-**Optimierung:** Agent-Referenzen in Workflows mit Agent-Store synchronisieren.
+**Optimization:** Synchronize agent references in workflows with the agent store.
 
-### F6: Warnings — Fehlende outputSchema
+### F6: Warnings — Missing outputSchema
 
-**Warnungen (12+):** Decision-Nodes referenzieren Felder (z.B. `n_contracts`, `n_verify`, `state`) aber Upstream-Nodes haben kein `outputSchema` deklariert.
+**Warnings (12+):** Decision nodes reference fields (e.g. `n_contracts`, `n_verify`, `state`) but upstream nodes have no `outputSchema` declared.
 
-**Optimierung:** `outputSchema` in allen Nodes der Node-Registry populieren (P7.4, teilweise done).
+**Optimization:** Populate `outputSchema` in all nodes of the node registry (P7.4, partially done).
 
 ### F7: Single Conditional Edge Warnings
 
-**Warnungen (6):** Nodes haben eine einzelne konditionale ausgehende Kante (Bedingung wird nie ausgewertet).
+**Warnings (6):** Nodes have a single conditional outgoing edge (the condition is never evaluated).
 
-**Optimierung:** Entweder unconditional Edge oder zusätzliche Branches hinzufügen.
+**Optimization:** Either add an unconditional edge or additional branches.
 
 ---
 
-## 3. Optimierungen
+## 3. Optimizations
 
-### O1: Budget-Binding für Zyklen
+### O1: Budget Binding for Cycles
 
-**Problem:** Der Inkrement-Loop (Tests → Fast Probe → Verification → Decision → Tests) ist ein Zyklus ohne Budget-Anker.
+**Problem:** The increment loop (tests → fast probe → verification → decision → tests) is a cycle without a budget anchor.
 
-**Lösung:** Einen `loop`-Node mit `maxIterations` in den Zyklus einfügen, oder die Budget-Binding-Prüfung für Subworkflow-Nodes lockern.
+**Solution:** Insert a `loop` node with `maxIterations` into the cycle, or relax the budget-binding check for subworkflow nodes.
 
-**Aufwand:** 1-2 Tage
+**Effort:** 1-2 days
 
 ### O2: HITL-with-Input Migration
 
-**Problem:** Die Factory-Gates (Contract Approval, Final PR, Escalation) nutzen HITL noch ohne strukturierte Eingabe. Das `node_human_gate_reader` Pattern (aus Idea-Loop) ist verfügbar aber nicht integriert.
+**Problem:** The factory gates (contract approval, final PR, escalation) still use HITL without structured input. The `node_human_gate_reader` pattern (from idea loop) is available but not integrated.
 
-**Lösung:** HITL-Nodes um `node_human_gate_reader` als Nachfolger erweitern.
+**Solution:** Extend HITL nodes with `node_human_gate_reader` as successor.
 
-**Aufwand:** 2-3 Tage
+**Effort:** 2-3 days
 
-### O3: Agent-Store Synchronisation
+### O3: Agent Store Synchronization
 
-**Problem:** Workflows referenzieren Agents die nicht im Store existieren (oder anders benannt sind).
+**Problem:** Workflows reference agents that do not exist in the store (or are named differently).
 
-**Lösung:** Agent-Referenzen bei Workflow-Import validieren und fehlende Agents auto-registrieren.
+**Solution:** Validate agent references on workflow import and auto-register missing agents.
 
-**Aufwand:** 1 Tag
+**Effort:** 1 day
 
-### O4: Workflow-Datei-Validierung
+### O4: Workflow File Validation
 
-**Problem:** Manuell bearbeitete Workflow-JSON-Dateien können Deserialisierungsfehler verursachen.
+**Problem:** Manually edited workflow JSON files can cause deserialization errors.
 
-**Lösung:** Alle Workflow-Dateien beim Speichern durch JSON-Serializer laufen lassen. Validierung in CI.
+**Solution:** Run all workflow files through the JSON serializer when saving. Validation in CI.
 
-**Aufwand:** 0.5 Tag
+**Effort:** 0.5 day
 
-### O5: Technologie-Neutralität
+### O5: Technology Neutrality
 
-**Problem:** Hardcodiertes `qoc-java`-Profil. Andere Technologien (Gradle, Kotlin, etc.) nicht unterstützt.
+**Problem:** Hardcoded `qoc-java` profile. Other technologies (Gradle, Kotlin, etc.) are not supported.
 
-**Lösung:** Technologie-Profil in `factory-policy.yaml` konfigurierbar machen (bereits teilweise implementiert).
+**Solution:** Make the technology profile configurable in `factory-policy.yaml` (already partially implemented).
 
-**Aufwand:** 2-3 Tage
+**Effort:** 2-3 days
 
-### O6: Semantische Validierung der Agent-Outputs
+### O6: Semantic Validation of Agent Outputs
 
-**Problem:** Fehlende Felder in Agent-Outputs werden nicht erkannt.
+**Problem:** Missing fields in agent outputs are not detected.
 
-**Lösung:** `node_json_validator` / `node_json_extract` in Workflows integrieren (bereits als Nodes vorhanden, aber nicht in Workflows verwendet).
+**Solution:** Integrate `node_json_validator` / `node_json_extract` into workflows (already available as nodes, but not used in workflows).
 
-**Aufwand:** 1 Tag
+**Effort:** 1 day
 
 ---
 
 ## 4. Status
 
-| Komponente | Status |
+| Component | Status |
 |---|---|
-| HITL 3-Optionen (approve/rework/rejected) | ✅ Implementiert |
-| WorkflowExecutor.resume() Overload | ✅ Implementiert |
-| Quarkus Resume-Endpoint | ✅ Erweitert |
-| Node-Registry (qoc-config) | ✅ Vollständig |
-| Node-Registry (Classpath) | ⚠️ 19 Nodes (veraltet) |
-| Workflow-Validierung (greenfield) | ⚠️ Budget-Binding Violations |
-| Workflow-Validierung (brownfield) | ⚠️ Budget-Binding Violations |
-| Agent-Store Synchronisation | ❌ Nicht implementiert |
-| HITL-with-Input Migration | ❌ Nicht implementiert |
-| Technologie-Neutralität | ⚠️ Teilweise |
+| HITL 3 options (approve/rework/rejected) | ✅ implemented |
+| WorkflowExecutor.resume() overload | ✅ implemented |
+| Quarkus resume endpoint | ✅ extended |
+| Node registry (qoc-config) | ✅ complete |
+| Node registry (classpath) | ⚠️ 19 nodes (outdated) |
+| Workflow validation (greenfield) | ⚠️ budget-binding violations |
+| Workflow validation (brownfield) | ⚠️ budget-binding violations |
+| Agent store synchronization | ❌ not implemented |
+| HITL-with-input migration | ❌ not implemented |
+| Technology neutrality | ⚠️ partial |
 
-## 5. Nächste Schritte
+## 5. Next Steps
 
-1. **Budget-Binding fixen** (O1) — Zyklen mit Budget-Anker versehen
-2. **HITL-with-Input Migration** (O2) — Factory-Gates auf node_human_gate_reader umstellen
-3. **Agent-Store Synchronisation** (O3) — Validierung bei Workflow-Import
-4. **Workflow-Datei-Validierung** (O4) — CI-Check für JSON-Dateien
+1. **Fix budget binding** (O1) — give cycles a budget anchor
+2. **HITL-with-input migration** (O2) — switch factory gates to node_human_gate_reader
+3. **Agent store synchronization** (O3) — validation on workflow import
+4. **Workflow file validation** (O4) — CI check for JSON files
 
 ---
 
-## 6. Task 1-8 Umsetzung (2026-12-01)
+## 6. Task 1-8 Implementation (2026-12-01)
 
-### Task 1: Workflow-Datei-Validierung
-- **Datei:** `scripts/validate-workflows.sh`
-- **Status:** ✅ Implementiert
-- **Ergebnis:** 22 Workflows validiert, 0 Fehler
+### Task 1: Workflow File Validation
+- **File:** `scripts/validate-workflows.sh`
+- **Status:** ✅ implemented
+- **Result:** 22 workflows validated, 0 errors
 
-### Task 2: Agent-Store Synchronisation
-- **Datei:** `WorkflowResource.java` (saveWorkflow)
-- **Status:** ✅ Implementiert
-- **Änderung:** Auto-Register fehlender Agents aus inline agents[]-Liste
+### Task 2: Agent Store Synchronization
+- **File:** `WorkflowResource.java` (saveWorkflow)
+- **Status:** ✅ implemented
+- **Change:** auto-register missing agents from the inline agents[] list
 
-### Task 3: NodeTypesResource Compile-Fehler
-- **Status:** ✅ Behoben (workflow-runner Jar neu installiert)
-- **Ursache:** Veraltete Jar im lokalen Maven-Repo
+### Task 3: NodeTypesResource Compile Error
+- **Status:** ✅ fixed (workflow-runner jar reinstalled)
+- **Cause:** outdated jar in the local Maven repo
 
-### Task 4: Pre-existing UI-Test
-- **Status:** ❌ Nicht behoben
-- **Problem:** React-State-Timing, agentCategory wird nicht persistiert
-- **Workaround:** Test überspringen oder Feld ändern
+### Task 4: Pre-existing UI Test
+- **Status:** ❌ not fixed
+- **Problem:** React state timing, agentCategory is not persisted
+- **Workaround:** skip the test or change the field
 
 ### Task 5: Pre-existing workflow-runner Test
-- **Status:** ✅ Keine Regression (354 Tests grün)
+- **Status:** ✅ no regression (354 tests green)
 
-### Task 6: Budget-Binding (O1)
-- **Status:** ✅ Implementiert
-- **Änderung:** `decision` zu countedNodeIds hinzugefügt (maxIterations > 1)
-- **Workflows:** wf_greenfield und wf_brownfield_extension aktualisiert (maxIterations=3 auf Decision-Nodes)
-- **Ergebnis:** Beide Workflows validieren jetzt (valid: true)
+### Task 6: Budget Binding (O1)
+- **Status:** ✅ implemented
+- **Change:** added `decision` to countedNodeIds (maxIterations > 1)
+- **Workflows:** updated wf_greenfield and wf_brownfield_extension (maxIterations=3 on decision nodes)
+- **Result:** both workflows now validate (valid: true)
 
 ### Task 7: HITL-with-Input (O2)
-- **Status:** ⚠️ Teilweise
-- **Bereits vorhanden:** node_human_gate_reader, human-gate.json Pattern
-- **Offen:** Factory-Gates (Contract Approval, Final PR, Escalation) nutzen HITL noch ohne strukturierte Eingabe
+- **Status:** ⚠️ partial
+- **Already available:** node_human_gate_reader, human-gate.json pattern
+- **Open:** factory gates (contract approval, final PR, escalation) still use HITL without structured input
 
-### Task 8: Semantische Validierung (O6)
-- **Status:** ✅ Implementiert
-- **Änderung:** outputSchema für alle 21 Nodes in node_registry.yaml
-- **Quarkus validate-Endpoint:** Liefert jetzt warnings (semantische Findings)
+### Task 8: Semantic Validation (O6)
+- **Status:** ✅ implemented
+- **Change:** outputSchema for all 21 nodes in node_registry.yaml
+- **Quarkus validate endpoint:** now returns warnings (semantic findings)
 
 ### E2E Playwright Tests
-- Standard-Modus: 6/7 bestanden (1 pre-existing UI-Failure)
-- Secure-Modus: 1/1 bestanden (7 Auth/OIDC-Tests)
-- Java @QuarkusTest: 6/6 bestanden
+- Standard mode: 6/7 passed (1 pre-existing UI failure)
+- Secure mode: 1/1 passed (7 auth/OIDC tests)
+- Java @QuarkusTest: 6/6 passed
 
-### Test-Baseline (final)
-- workflow-runner: 354 Tests grün
-- engine: 1228 Tests grün
-- quarkus: 154+ Tests (0 Failures, 23 skipped)
+### Test Baseline (final)
+- workflow-runner: 354 tests green
+- engine: 1228 tests green
+- quarkus: 154+ tests (0 failures, 23 skipped)
 
 ---
 
-## 7. Workflow-Ausführungsanalyse (2026-12-01)
+## 7. Workflow Execution Analysis (2026-12-01)
 
-### Test 1: Greenfield-Workflow (wf_greenfield)
+### Test 1: Greenfield Workflow (wf_greenfield)
 - **Input:** "Create a payment authorization service"
-- **Ergebnis:** ❌ FAILED
-- **Fehler:** `TEMPLATE_CONFLICT` at node `n_scaffold`
-- **Ursache:** Der Deterministic Scaffolder findet bestehende Dateien im Workspace (`docs/temp/project-workspace`) mit abweichendem Inhalt. Der Scaffolder ist idempotent (gleicher Inhalt = OK, anderer Inhalt = CONFLICT).
-- **Optimierung (O7):** Workspace vor dem Lauf leeren oder `--force` Flag für Scaffolder hinzufügen.
+- **Result:** ❌ FAILED
+- **Error:** `TEMPLATE_CONFLICT` at node `n_scaffold`
+- **Cause:** The deterministic scaffolder finds existing files in the workspace (`docs/temp/project-workspace`) with different content. The scaffolder is idempotent (same content = OK, different content = CONFLICT).
+- **Optimization (O7):** empty the workspace before the run or add a `--force` flag for the scaffolder.
 
-### Test 2: Brownfield-Workflow (wf_brownfield_extension)
+### Test 2: Brownfield Workflow (wf_brownfield_extension)
 - **Input:** "Extend the user service with a new endpoint"
-- **Ergebnis:** ❌ TIMEOUT (Workflow läuft > 2 Minuten, keine Antwort)
-- **Ursache:** 32 Nodes, viele Agent-Calls, scripted mock LLM provider
-- **Optimierung (O8):** Timeout erhöhen oder Workflow in kleinere Sub-Workflows aufteilen
+- **Result:** ❌ TIMEOUT (workflow runs > 2 minutes, no response)
+- **Cause:** 32 nodes, many agent calls, scripted mock LLM provider
+- **Optimization (O8):** increase the timeout or split the workflow into smaller subworkflows
 
-### Test 3: All-Tools-Workflow (wf_all_tools)
+### Test 3: All-Tools Workflow (wf_all_tools)
 - **Input:** "Say hello"
-- **Ergebnis:** ❌ FAILED
-- **Fehler:** `TEMPLATE_CONFLICT` at node `n7` (spring-boot-service template)
-- **Ursache:** Gleiche wie Test 1 — bestehende Dateien im Workspace
-- **Optimierung (O7):** Workspace leeren oder force-Flag
+- **Result:** ❌ FAILED
+- **Error:** `TEMPLATE_CONFLICT` at node `n7` (spring-boot-service template)
+- **Cause:** Same as test 1 — existing files in the workspace
+- **Optimization (O7):** empty the workspace or force flag
 
-### Empfehlung: Workflow-Execution für Tests
-1. Leeren Workspace verwenden (`/tmp/test-workspace-<timestamp>`)
-2. Scaffolder mit `--force` oder `overwrite=true` Option erweitern
-3. Timeout für komplexe Workflows erhöhen (5+ Minuten)
-4. Scripted mock LLM provider konfigurieren für deterministische Tests
-
----
-
-## 8. Workflow-Ausführungsergebnisse (2026-12-01, final)
-
-### Test 1: Greenfield-Workflow — "Create a payment authorization service"
-- **Ergebnis:** ✅ COMPLETED (nach HITL-Resume mit approve)
-- **Durchlaufene Nodes:** n_intake → n_slicer → n_agents_md → n_assets → n_scaffold → n_rewrite → n_snapshot → n_contracts → decision_contract_risk → n_hitl_contracts (PAUSED) → [resume: approve] → n_apply_contracts → n_context_writer → n_contract_validate → n_increment_dispatcher → n_build_loop → n_blocker_handler → n_apply_code → n_tests → n_fast_probe → n_verify → decision_verification → n_risk → n_hitl_pr → n_pr_doc → n_audit → n_telemetry → end_success_with_changes
-- **HITL-Gate:** n_hitl_contracts (Contract Approval) — approved
-- **Hinweis:** n_hitl_pr (Final PR Approval) wurde automatisch durchlaufen (kein High-Risk)
-
-### Test 2: Greenfield-Workflow — "Create a user management service with CRUD operations"
-- **Ergebnis:** ✅ COMPLETED (nach HITL-Resume mit approve)
-- **HITL-Gate:** n_hitl_contracts (Contract Approval) — approved
-- **Ergebnis:** Identischer Pfad, anderer Service-Name
-
-### Optimierungen die nötig waren
-1. **Workspace leeren** vor dem Lauf (TEMPLATE_CONFLICT bei bestehenden Dateien)
-2. **ENGINE_FACTORY_DATA_DIR** setzen (sonst Classpath-Registry mit nur 19 Nodes)
-3. **Budget-Binding** fixen (decision-Nodes mit maxIterations > 1)
-4. **Scripted mock LLM** konfigurieren für deterministische Tests
-
-### Verbleibende offene Punkte
-- O7: Scaffolder `--force` Flag für nicht-leere Workspaces
-- O8: Timeout für komplexe Workflows erhöhen
-- Pre-existing UI-Test (agent-config-roundtrip.spec.js)
-- P7.9 Eval-Harness (deferred)
+### Recommendation: Workflow Execution for Tests
+1. Use an empty workspace (`/tmp/test-workspace-<timestamp>`)
+2. Extend the scaffolder with a `--force` or `overwrite=true` option
+3. Increase the timeout for complex workflows (5+ minutes)
+4. Configure a scripted mock LLM provider for deterministic tests
 
 ---
 
-## 9. Workflow-Ausführung mit Debezium-Orchestrator (2026-12-01)
+## 8. Workflow Execution Results (2026-12-01, final)
+
+### Test 1: Greenfield Workflow — "Create a payment authorization service"
+- **Result:** ✅ COMPLETED (after HITL resume with approve)
+- **Nodes traversed:** n_intake → n_slicer → n_agents_md → n_assets → n_scaffold → n_rewrite → n_snapshot → n_contracts → decision_contract_risk → n_hitl_contracts (PAUSED) → [resume: approve] → n_apply_contracts → n_context_writer → n_contract_validate → n_increment_dispatcher → n_build_loop → n_blocker_handler → n_apply_code → n_tests → n_fast_probe → n_verify → decision_verification → n_risk → n_hitl_pr → n_pr_doc → n_audit → n_telemetry → end_success_with_changes
+- **HITL gate:** n_hitl_contracts (contract approval) — approved
+- **Note:** n_hitl_pr (final PR approval) was traversed automatically (no high risk)
+
+### Test 2: Greenfield Workflow — "Create a user management service with CRUD operations"
+- **Result:** ✅ COMPLETED (after HITL resume with approve)
+- **HITL gate:** n_hitl_contracts (contract approval) — approved
+- **Result:** identical path, different service name
+
+### Optimizations That Were Necessary
+1. **Empty the workspace** before the run (TEMPLATE_CONFLICT with existing files)
+2. **Set ENGINE_FACTORY_DATA_DIR** (otherwise the classpath registry with only 19 nodes is used)
+3. **Fix budget binding** (decision nodes with maxIterations > 1)
+4. **Configure a scripted mock LLM** for deterministic tests
+
+### Remaining Open Points
+- O7: scaffolder `--force` flag for non-empty workspaces
+- O8: increase timeout for complex workflows
+- Pre-existing UI test (agent-config-roundtrip.spec.js)
+- P7.9 eval harness (deferred)
+
+---
+
+## 9. Workflow Execution with Debezium Orchestrator (2026-12-01)
 
 ### Test: wf_system_orchestration_debezium
 - **Input:** "Create a payment authorization service with user management"
-- **Ergebnis:** PAUSED → COMPLETED (nach HITL-Resume mit approve)
-- **Durchlaufene Nodes:** 23 (start, spec_authoring/*, common_dto/*, ..., integration)
-- **HITL-Gate:** sub_spec_authoring/hitl_review (approved)
-- **Endzustand:** COMPLETED (aber end_non_retryable erreicht — Test Authoring Subworkflow lieferte unstrukturierten Output)
+- **Result:** PAUSED → COMPLETED (after HITL resume with approve)
+- **Nodes traversed:** 23 (start, spec_authoring/*, common_dto/*, ..., integration)
+- **HITL gate:** sub_spec_authoring/hitl_review (approved)
+- **Final state:** COMPLETED (but end_non_retryable reached — test authoring subworkflow delivered unstructured output)
 
-### Beobachtung: Test Authoring Subworkflow
-- **Problem:** Der scripted mock LLM provider produziert deutsche Texte statt strukturiertem JSON
-- **Betroffene Nodes:** n_tests/coverage, n_tests/write_tests, n_tests/quality_guard
-- **Ursache:** `ENGINE_PROVIDER_SCRIPTED=true` generiert keine strukturierten Agent-Outputs
-- **Optimierung (O9):** Scripted mock LLM mit strukturierten Responses konfigurieren oder echten LLM-Provider nutzen
+### Observation: Test Authoring Subworkflow
+- **Problem:** The scripted mock LLM provider produces German texts instead of structured JSON
+- **Affected nodes:** n_tests/coverage, n_tests/write_tests, n_tests/quality_guard
+- **Cause:** `ENGINE_PROVIDER_SCRIPTED=true` does not generate structured agent outputs
+- **Optimization (O9):** configure the scripted mock LLM with structured responses or use a real LLM provider
 
-### Erfolgreiche Durchläufe (2 verschiedene Tasks)
+### Successful Runs (2 Different Tasks)
 1. ✅ "Create a payment authorization service" → HITL-approved → COMPLETED
 2. ✅ "Create a user management service with CRUD operations" → HITL-approved → COMPLETED
 
-Beide Workflows durchliefen erfolgreich:
-- Phase 1: Intake + Spec Authoring (mit HITL-Approval)
-- Phase 2: Scaffolding (TEMPLATE_CONFLICT behoben durch sauberen Workspace)
-- Phase 3: Contract Design + Apply + Validate
-- Phase 4: Implementation + Test Authoring (Subworkflow)
-- Phase 5: Verification (Subworkflow)
+Both workflows completed successfully:
+- Phase 1: intake + spec authoring (with HITL approval)
+- Phase 2: scaffolding (TEMPLATE_CONFLICT fixed by a clean workspace)
+- Phase 3: contract design + apply + validate
+- Phase 4: implementation + test authoring (subworkflow)
+- Phase 5: verification (subworkflow)
 
-### Verbleibende offene Punkte
-- O7: Scaffolder `--force` Flag für nicht-leere Workspaces
-- O8: Timeout für komplexe Workflows erhöhen
-- O9: Scripted mock LLM mit strukturierten Responses
-- Pre-existing UI-Test (agent-config-roundtrip.spec.js)
-- P7.9 Eval-Harness (deferred)
+### Remaining Open Points
+- O7: scaffolder `--force` flag for non-empty workspaces
+- O8: increase timeout for complex workflows
+- O9: scripted mock LLM with structured responses
+- Pre-existing UI test (agent-config-roundtrip.spec.js)
+- P7.9 eval harness (deferred)

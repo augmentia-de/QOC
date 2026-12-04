@@ -1,7 +1,7 @@
-# Idea-Loop Prompts
+# Idea Loop Prompts
 
-Rollen-Prompts für die Idea-Loop-App. Die Agent-Definitionen in `../agents/` enthalten
-die vollständigen System-Prompts; diese Dateien sind die menschenlesbare Fassung.
+Role prompts for the Idea Loop app. The agent definitions in `../agents/` contain
+the full system prompts; these files are the human-readable version.
 
 - 01-researcher.md
 - 02-validator.md
