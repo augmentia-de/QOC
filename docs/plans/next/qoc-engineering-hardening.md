@@ -807,7 +807,7 @@ ein Sicherheitsnetz.**
 | QP-04 | **done (Basis)** | `FileAccessSecurityTest` (Traversal/Symlink), `WebFetchToolTest` (IPv6/Private/Metadata, inkl. Fix für `[::1]`), `SecureRestToolTest` (SSRF/Non-HTTP), `UrlSafety` als gemeinsamer Guard |
 | QP-05 | **partial** | `EngineHook`/`HookContexts`/`HookResult`, `HookRegistry`, `Step`-Integration für `beforeModelCall`/`afterModelCall`; Guardrail-Modelladapter, Agent-Hooks und per-Agent-Wiring offen |
 | QP-06 | **partial** | `parentRunId`/`parentNodeId` werden im Kind-Run persistiert; ein bereits abgeschlossenes Kind wird beim Parent-Resume wiederverwendet; `terminateTree` existiert. Expliziter `WAITING_CHILD`-Status und asynchrones Parent-Warten offen |
-| QP-07 | **partial** | `HumanTask`/`HumanTaskStore` mit V15-Migration, In-Memory/PostgreSQL/SQLite-Adaptern; Dispatcher legt Tasks an, entscheidet und expired sie; `HitlDeadline`/`HitlAssignee` sind aktiv. Kanal-Registry und Email-Anbindung offen |
+| QP-07 | **partial** | `HumanTask`/`HumanTaskStore` mit V15-Migration, In-Memory/PostgreSQL/SQLite-Adaptern; Dispatcher legt Tasks an, entscheidet und expired sie; `HitlDeadline`/`HitlAssignee` sind aktiv. `HitlChannel`/`HitlChannels` mit Logging-Kanal und Fehlerisolation; Email-Anbindung offen |
 | QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
 | QP-09 | **partial** | `RetentionService` und `WorkspaceFileService` sind extrahiert; `quarkus.Engine` ist von 4.021 auf 3.889 Zeilen gefallen, weitere Splits offen |
 | QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
