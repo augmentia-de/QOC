@@ -125,6 +125,18 @@ nodes:
     description: Deterministische Auswahl des nächsten PLANNED-Inkrements basierend auf depends_on.
     allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
 
+  - id: node_plan_validator
+    type: deterministic
+    displayName: Plan Validator
+    description: Semantische Prüfung eines Increment-Plans (eindeutige IDs, lückenlose Sequenz, aufgelöste und azyklische depends_on, gültige target_packages).
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+
+  - id: node_change_surface_validator
+    type: deterministic
+    displayName: Change Surface Validator
+    description: Prüft den tatsächlichen Git-Diff eines direkt schreibenden Agenten gegen Pfad-Policy, Allowlist/target_packages und die gemeldeten Dateien/Symbole.
+    allowedStatuses: [SUCCESS, RETRYABLE_FAILURE]
+
 
   # --- General-Purpose Utility Nodes (workflow-runner-utils) ---
   - id: node_json_validator
@@ -251,6 +263,8 @@ aliases:
   openrewrite_executor: node_openrewrite_executor
   contract_validator: node_contract_validator
   increment_dispatcher: node_increment_dispatcher
+  plan_validator: node_plan_validator
+  change_surface_validator: node_change_surface_validator
   deterministic_scaffolder: node_deterministic_scaffolder
   patch_applier: node_patch_applier
   gate_test_integrity: node_gate_test_integrity

@@ -33,6 +33,10 @@
       "type": "start",
       "data": {
         "title": "Start"
+      },
+      "position": {
+        "x": 630,
+        "y": 297
       }
     },
     {
@@ -42,6 +46,10 @@
         "title": "Human Gate — Idea Round",
         "assignee": "human",
         "maxIterations": 30
+      },
+      "position": {
+        "x": 930,
+        "y": 170
       }
     },
     {
@@ -53,6 +61,10 @@
           "file": "human-gate.json",
           "maxRounds": 30
         }
+      },
+      "position": {
+        "x": 1230,
+        "y": 170
       }
     },
     {
@@ -78,6 +90,10 @@
           }
         ],
         "defaultTarget": "researcher"
+      },
+      "position": {
+        "x": 1530,
+        "y": 170
       }
     },
     {
@@ -90,6 +106,10 @@
           "human_gate_reader",
           "state_updater"
         ]
+      },
+      "position": {
+        "x": 1830,
+        "y": 334
       }
     },
     {
@@ -103,6 +123,10 @@
           "state_updater",
           "researcher"
         ]
+      },
+      "position": {
+        "x": 30,
+        "y": 170
       }
     },
     {
@@ -117,6 +141,10 @@
           "researcher",
           "validator"
         ]
+      },
+      "position": {
+        "x": 330,
+        "y": 157
       }
     },
     {
@@ -131,6 +159,10 @@
           "validator",
           "critic"
         ]
+      },
+      "position": {
+        "x": 630,
+        "y": 157
       }
     },
     {
@@ -146,6 +178,10 @@
           "validator",
           "critic"
         ]
+      },
+      "position": {
+        "x": 1830,
+        "y": 170
       }
     },
     {
@@ -161,6 +197,10 @@
           "validator",
           "critic"
         ]
+      },
+      "position": {
+        "x": 1830,
+        "y": 30
       }
     },
     {
@@ -168,6 +208,10 @@
       "type": "end",
       "data": {
         "title": "Approved"
+      },
+      "position": {
+        "x": 2130,
+        "y": 170
       }
     },
     {
@@ -175,58 +219,74 @@
       "type": "end",
       "data": {
         "title": "Stopped"
+      },
+      "position": {
+        "x": 2130,
+        "y": 30
       }
     }
   ],
   "edges": [
     {
+      "id": "e-start-human_gate-1",
       "source": "start",
       "target": "human_gate"
     },
     {
+      "id": "e-human_gate-human_gate_reader-2",
       "source": "human_gate",
       "target": "human_gate_reader"
     },
     {
+      "id": "e-human_gate_reader-decision_action-3",
       "source": "human_gate_reader",
       "target": "decision_action"
     },
     {
+      "id": "e-decision_action-researcher-4",
       "source": "decision_action",
       "target": "researcher",
       "condition": "human_gate_reader.output.action == 'NEXT'"
     },
     {
+      "id": "e-decision_action-finalizer-5",
       "source": "decision_action",
       "target": "finalizer",
       "condition": "human_gate_reader.output.action == 'APPROVE'"
     },
     {
+      "id": "e-decision_action-killer-6",
       "source": "decision_action",
       "target": "killer",
       "condition": "human_gate_reader.output.action == 'STOP'"
     },
     {
+      "id": "e-researcher-validator-7",
       "source": "researcher",
       "target": "validator"
     },
     {
+      "id": "e-validator-critic-8",
       "source": "validator",
       "target": "critic"
     },
     {
+      "id": "e-critic-state_updater-9",
       "source": "critic",
       "target": "state_updater"
     },
     {
+      "id": "e-state_updater-human_gate-10",
       "source": "state_updater",
       "target": "human_gate"
     },
     {
+      "id": "e-finalizer-end_approved-11",
       "source": "finalizer",
       "target": "end_approved"
     },
     {
+      "id": "e-killer-end_stopped-12",
       "source": "killer",
       "target": "end_stopped"
     }

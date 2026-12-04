@@ -1,3 +1,5 @@
+# Draft manifest. The current engine does not load app.yaml yet; runtime
+# configuration comes from .env (see .env.example and run.sh).
 apiVersion: qoc.app/v1
 id: idea-loop
 version: 1.0.0

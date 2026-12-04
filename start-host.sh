@@ -80,6 +80,16 @@ export ENGINE_WORKTREE_ENABLED="${ENGINE_WORKTREE_ENABLED:-true}"
 export ENGINE_MEMORY_ENABLED="${ENGINE_MEMORY_ENABLED:-true}"
 export ENGINE_EMAIL_ENABLED="${ENGINE_EMAIL_ENABLED:-true}"
 export ENGINE_ADDON_SKILLS_ENABLED="${ENGINE_ADDON_SKILLS_ENABLED:-true}"
+# Runtime skill discovery: qoc-config/skills is the shared catalog for chat
+# agents and workflow agents. Workspace-only would hide it, so it stays off.
+# Per-agent tool allowlists still decide whether an agent can call
+# skill/skill_list; the catalog itself is global.
+export ENGINE_SKILLS_ENABLED="${ENGINE_SKILLS_ENABLED:-true}"
+export ENGINE_SKILLS_WORKSPACE_ONLY="${ENGINE_SKILLS_WORKSPACE_ONLY:-false}"
+export ENGINE_SKILLS_LOAD_WORKSPACE="${ENGINE_SKILLS_LOAD_WORKSPACE:-true}"
+export ENGINE_SKILLS_LOAD_GLOBAL="${ENGINE_SKILLS_LOAD_GLOBAL:-false}"
+export ENGINE_SKILLS_LOAD_QOC_CONFIG="${ENGINE_SKILLS_LOAD_QOC_CONFIG:-true}"
+export ENGINE_QOC_CONFIG_DIR="${ENGINE_QOC_CONFIG_DIR:-${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}}"
 export ENGINE_ADDON_AGENT_AUTHORING_ENABLED="${ENGINE_ADDON_AGENT_AUTHORING_ENABLED:-true}"
 export ENGINE_ADDON_QUESTION_ENABLED="${ENGINE_ADDON_QUESTION_ENABLED:-true}"
 export ENGINE_ADDON_MCP_ENABLED="${ENGINE_ADDON_MCP_ENABLED:-true}"
