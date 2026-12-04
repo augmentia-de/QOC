@@ -58,6 +58,7 @@ public final class WorkflowRunJournal {
         String workflowName = null;
         String definitionVersion = "";
         String contentHash = "";
+        String agentConfigHash = "";
         String input = "";
         String status = null;
         String currentNodeId = null;
@@ -87,6 +88,7 @@ public final class WorkflowRunJournal {
                 }
                 definitionVersion = started.definitionVersion();
                 contentHash = started.contentHash();
+                agentConfigHash = started.agentConfigHash() == null ? "" : started.agentConfigHash();
                 input = started.input();
                 workflowState.put("lastResult", started.input());
                 if (started.time() != null) startedAt = started.time();
@@ -171,7 +173,8 @@ public final class WorkflowRunJournal {
                 List.copyOf(completedNodes),
                 resumeCount, error, active, resumable,
                 startedAt == null ? Instant.EPOCH : startedAt,
-                updatedAt == null ? Instant.EPOCH : updatedAt));
+                updatedAt == null ? Instant.EPOCH : updatedAt,
+                agentConfigHash));
     }
 
     /** Lists workflow runs, newest first. */

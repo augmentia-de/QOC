@@ -161,7 +161,7 @@ public sealed interface SessionEvent extends Payload {
     record WorkflowRunStarted(SessionId sessionId, String runId, String workflowId,
                               String definitionVersion, String contentHash, String input,
                               String ownerId, Instant time, String workflowName,
-                              String parentRunId) implements SessionEvent {
+                              String parentRunId, String agentConfigHash) implements SessionEvent {
         public WorkflowRunStarted {
             if (runId == null || runId.isBlank()) throw new IllegalArgumentException("runId must not be blank");
             if (workflowId == null || workflowId.isBlank()) throw new IllegalArgumentException("workflowId must not be blank");
@@ -172,6 +172,7 @@ public sealed interface SessionEvent extends Payload {
             if (time == null) time = Instant.EPOCH;
             if (workflowName == null) workflowName = "";
             if (parentRunId == null) parentRunId = "";
+            if (agentConfigHash == null) agentConfigHash = "";
         }
 
         /** Backward-compatible constructor for root runs and older call sites. */
@@ -179,7 +180,16 @@ public sealed interface SessionEvent extends Payload {
                                   String definitionVersion, String contentHash, String input,
                                   String ownerId, Instant time, String workflowName) {
             this(sessionId, runId, workflowId, definitionVersion, contentHash, input,
-                    ownerId, time, workflowName, "");
+                    ownerId, time, workflowName, "", "");
+        }
+
+        /** Backward-compatible constructor with a parent link but no agent hash. */
+        public WorkflowRunStarted(SessionId sessionId, String runId, String workflowId,
+                                  String definitionVersion, String contentHash, String input,
+                                  String ownerId, Instant time, String workflowName,
+                                  String parentRunId) {
+            this(sessionId, runId, workflowId, definitionVersion, contentHash, input,
+                    ownerId, time, workflowName, parentRunId, "");
         }
     }
 

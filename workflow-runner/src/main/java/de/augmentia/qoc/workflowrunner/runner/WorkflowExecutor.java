@@ -290,7 +290,8 @@ public class WorkflowExecutor {
             // Register before the durable RunStarted event becomes visible, so a
             // terminate request cannot miss the live run.
             runControl.register(runId, parentRunId, session.value());
-            sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId);
+            sink.runStarted(workflowId, definitionVersion, contentHash, context, def.name(), parentRunId,
+                    WorkflowJson.agentConfigHash(expanded));
 
             return run(session, runId, expanded, ctx, context, sink, true, principal, parentRunId);
         } finally {
@@ -351,6 +352,11 @@ public class WorkflowExecutor {
         WorkflowDefinition definition = loadDefinition(snapshot);
         if (definition == null) {
             throw new IllegalStateException("Workflow definition not found for run: " + runId);
+        }
+        String currentAgentHash = WorkflowJson.agentConfigHash(definition);
+        if (!snapshot.agentConfigHash().isBlank()
+                && !snapshot.agentConfigHash().equals(currentAgentHash)) {
+            throw new IllegalStateException("Agent configuration changed since run start: " + runId);
         }
 
         WorkflowContext ctx = new WorkflowContext();

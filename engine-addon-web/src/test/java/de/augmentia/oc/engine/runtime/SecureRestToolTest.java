@@ -74,6 +74,17 @@ class SecureRestToolTest {
     }
 
     @Test
+    void rejectsNonHttpAndPrivateDestinations() {
+        for (String url : List.of("file:///etc/passwd", "http://127.0.0.1/",
+                "http://169.254.169.254/latest/meta-data/", "http://[::1]/",
+                "http://192.168.1.1/")) {
+            ToolOutcome outcome = execute(new FakeTransport(200, "application/json", "{}"),
+                    Map.of("url", JsonValue.of(url)), Principal.anonymous(), ToolTokenService.disabled());
+            assertThat(outcome).isInstanceOf(ToolOutcome.Failed.class);
+        }
+    }
+
+    @Test
     void reportsHttpErrors() {
         FakeTransport transport = new FakeTransport(403, "application/json", "{\"error\":\"forbidden\"}");
         Principal p = new Principal("bob", "Bob", List.of(), List.of(), Map.of(), "tok");

@@ -1,8 +1,11 @@
 package de.augmentia.oc.engine.runtime.step;
 
+import de.augmentia.oc.engine.core.contract.hook.HookContexts;
 import de.augmentia.oc.engine.core.contract.provider.Choice;
 import de.augmentia.oc.engine.core.contract.provider.FailureKind;
+import de.augmentia.oc.engine.core.contract.provider.InvalidRequestClassification;
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
+import de.augmentia.oc.engine.core.contract.provider.ModelRequest;
 import de.augmentia.oc.engine.core.contract.provider.ProviderAdapter;
 import de.augmentia.oc.engine.core.contract.tool.ToolCall;
 import de.augmentia.oc.engine.core.contract.tool.ToolContext;
@@ -11,9 +14,11 @@ import de.augmentia.oc.engine.core.eval.OverflowCompaction;
 import de.augmentia.oc.engine.core.eval.ProviderClassifier;
 import de.augmentia.oc.engine.core.eval.ToolCallLeak;
 import de.augmentia.oc.engine.core.model.FinishReason;
+import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionError;
 import de.augmentia.oc.engine.core.model.TokenCount;
 import de.augmentia.oc.engine.runtime.context.Prepared;
+import de.augmentia.oc.engine.runtime.hook.HookRegistry;
 import de.augmentia.oc.engine.runtime.tool.runtime.ToolRuntime;
 
 import java.util.ArrayList;
@@ -39,18 +44,24 @@ public final class Step {
     private final ToolRuntime tools;
     private final OverflowCompaction overflow = new OverflowCompaction();
     private final Consumer<ModelEvent> liveSink;
+    private final HookRegistry hooks;
 
     public Step(ProviderAdapter provider, ToolRuntime tools) {
-        this(provider, tools, null);
+        this(provider, tools, null, null);
     }
 
     public Step(ProviderAdapter provider, ToolRuntime tools, Consumer<ModelEvent> liveSink) {
+        this(provider, tools, liveSink, null);
+    }
+
+    public Step(ProviderAdapter provider, ToolRuntime tools, Consumer<ModelEvent> liveSink, HookRegistry hooks) {
         if (provider == null || tools == null) {
             throw new IllegalArgumentException("provider and tools must not be null");
         }
         this.provider = provider;
         this.tools = tools;
         this.liveSink = liveSink;
+        this.hooks = hooks == null ? HookRegistry.empty() : hooks;
     }
 
     public StepResult run(Prepared prepared, ToolContext context) {
@@ -78,7 +89,26 @@ public final class Step {
         LOG.fine("step run start");
         final boolean[] finishLogged = {false};
         try {
-        List<ModelEvent> events = provider.stream(prepared.toRequest(), sink, callIndex, summary).toList();
+        ModelRequest request = prepared.toRequest();
+        HookRegistry.BeforeModelOutcome before = hooks.beforeModelCall(
+                new HookContexts.BeforeModelCall(context.sessionId(), context.agentId(), request));
+        if (before.rejection().isPresent()) {
+            finishLogged[0] = true;
+            LOG.fine("step run finish tools=0 (rejected before model call)");
+            return new StepResult.Failed(new FailureKind.InvalidRequest(InvalidRequestClassification.OTHER),
+                    before.rejection().orElse("rejected by hook"));
+        }
+        request = before.request();
+        List<ModelEvent> events = provider.stream(request, sink, callIndex, summary).toList();
+        HookRegistry.AfterModelOutcome after = hooks.afterModelCall(
+                new HookContexts.AfterModelCall(context.sessionId(), context.agentId(), request, events));
+        if (after.rejection().isPresent()) {
+            finishLogged[0] = true;
+            LOG.fine("step run finish tools=0 (rejected after model call)");
+            return new StepResult.Failed(new FailureKind.InvalidRequest(InvalidRequestClassification.OTHER),
+                    after.rejection().orElse("rejected by hook"));
+        }
+        events = after.events();
         LOG.fine("provider stream events=" + events.size());
         // A provider that catches InterruptedException and emits ProviderFailed
         // would otherwise be retried. The restored interrupt flag is the

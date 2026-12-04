@@ -109,6 +109,15 @@ public final class WorkflowJson {
         return hash(write(definition));
     }
 
+    /** Stable hash of the resolved agent definitions embedded in a workflow. */
+    public static String agentConfigHash(WorkflowDefinition definition) {
+        try {
+            return hash(MAPPER.writeValueAsString(definition.agents()));
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Cannot serialize workflow agents", e);
+        }
+    }
+
     /**
      * Generates a sortable, collision-resistant version ID. The monotonic
      * sequence keeps snapshots created within the same millisecond in creation

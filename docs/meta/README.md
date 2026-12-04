@@ -86,7 +86,6 @@ implementation specification:
 | Tool | Purpose |
 |---|---|
 | [`tools/check-docs.mjs`](../tools/check-docs.mjs) | Link, table, marker and index check |
-| [`tools/coupling-analysis.mjs`](../tools/coupling-analysis.mjs) | Coupling and hub analysis |
 | [`diagrams/README.md`](../diagrams/README.md) | Diagram index and deterministic legend |
 
 ## Four analysis workflows (reference)

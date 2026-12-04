@@ -54,6 +54,7 @@ public final class SecureRestTool {
         try {
             raw = JsonArgs.requiredString(value, "url");
             URI uri = URI.create(raw);
+            UrlSafety.validateHttpUrl(uri);
             boolean useIssued = JsonArgs.boolOr(value, "useIssuedToken", false);
 
             String token = null;

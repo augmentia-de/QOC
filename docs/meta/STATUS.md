@@ -1,6 +1,6 @@
 # Documentation Status
 
-> **Status:** 2026-11-22
+> **Status:** 2026-12-04 (docs check + generated test inventory)
 > **Reference:** QOC Java engine under `qoc/`.
 > **Purpose:** Quick overview of which documents are specification, implementation
 > or working material. The status is a documentation statement, not a substitute
@@ -28,7 +28,7 @@
 | Provider | [`spec/provider/`](../spec/provider/README.md) | `implemented` | Classification, budget, cache, event stream |
 | Persistence | [`spec/persistence/`](../spec/persistence/README.md) | `implemented` | SQLite/PostgreSQL adapter |
 | Operations | [`spec/betrieb/`](../spec/betrieb/README.md) | `implemented` | HTTP/SSE, skills, credentials |
-| Quality | [`spec/qualitaet/`](../spec/qualitaet/README.md) | `partial` | Engine + Quarkus ArchUnit green, including the dedicated `core.wiring` rule (A2, 2026-11-22); coverage 80.26% (2026-11-22); POM gate not enforced |
+| Quality | [`spec/qualitaet/`](../spec/qualitaet/README.md) | `partial` | Engine + Quarkus ArchUnit green, including the dedicated `core.wiring` rule (A2, 2026-11-22); coverage 80.26% (2026-11-22); JaCoCo 0.80 check is bound to `mvn verify` and enforced by CI (2026-12-04) |
 | Agents | [`spec/agents/`](../spec/agents/README.md) | `implemented` | Catalog, tool restrictions, MCP scoping |
 | Agents – SDLC workflow | [`spec/agents/05-aisdlc-workflow.md`](../spec/agents/05-aisdlc-workflow.md) | `partial` | SDLC process as a deterministic workflow graph (SDW-01…08); ConditionEvaluator implemented (Phase 1), graph compiler checks outstanding |
 | OIDC/Auth0 | [`spec/betrieb/04-oidc-auth0.md`](../spec/betrieb/04-oidc-auth0.md) | `spec-only` | Auth0 as OIDC provider (planned) |
@@ -62,7 +62,7 @@
 | Resilience & retry | [`engineering/resilience.md`](../engineering/resilience.md) | `partial` | Error classification, retry policy, loop detector, webhook alerter, optional LLM triage; `SessionWake` is an intentional no-op |
 | In-memory runtime | [`engineering/engineering/storage.md`](../engineering/storage.md) | `implemented` | All storage/coordination ports replaceable by in-memory adapters (no restart recovery) |
 | Memory/storage analysis | [`guides/14-memory-and-storage.md`](../guides/14-memory-and-storage.md) | `reference` | Memory and DB/file storage during a task |
-| Saga / Undo (M1–M4) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; 1191 engine / 143 Quarkus tests green (2026-11-22) |
+| Saga / Undo (M1–M4) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) | `implemented` | Contract, registry, generated `undo_<tool>`, Engine wiring; reference pairs `write → delete` and `git_worktree_create → git_worktree_remove`; test counts in [`TEST-INVENTORY.md`](./TEST-INVENTORY.md) |
 | Saga orchestration (M5–M10) | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) | `spec-only` | Complete saga: scope, durable compensation state machine, recovery, backup/restore, REST/UI; opt-in via `SagaPolicy` (`off/manual/observe/best-effort/strict`) |
 
 ## Cross-cutting
@@ -484,7 +484,7 @@ Generated: 2026-11-22
 | File | Status |
 |---|---|
 | `plans/active/saga-orchestration.md` | Draft — M5-M10 not implemented (depends on saga-undo-tools M1-M4) |
-| `plans/next/qoc-engineering-hardening.md` | Proposed — QP-01…QP-14: CI, docs truth, persistence boundary, security tests, hooks, subworkflows, HITL, metrics, engine split, workflow IR, PII/GDPR, execution SPI, dead-code cleanup |
+| `plans/next/qoc-engineering-hardening.md` | In progress — P0/QP-01…QP-04 done; QP-05/QP-08 partial; QP-06/QP-07/QP-09/QP-11…QP-14 open |
 | `plans/next/ui-improvements.md` | Backlog — Collection of UI improvement items; some partially addressed in reactflow |
 | `plans/active/e2e-security-test.md` | Test plan — E2E verification scenarios for security paths |
 | `plans/next/ideen2.md` | Structuring document — Bundles existing state, benefit, priorities |

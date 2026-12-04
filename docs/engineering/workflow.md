@@ -10,7 +10,7 @@
 > Java library (in-memory variant), analogous to `quad-core`. Contains
 > the implementation of the [`engineering/storage.md`](./storage.md) phases 0, 1, and B.
 >
-> **Status:** 2026-11-10 (implemented in QOC, integration into AgentFlow pending)
+> **Status:** 2026-12-04 (QOC-side addons/memory/provenance updated; AgentFlow integration remains external)
 >
 > **References:** [`engineering/storage.md`](./storage.md), [`engineering/storage.md`](./storage.md),
 > [`engineering/core.md`](./core.md), [`engineering/storage.md`](./storage.md),
@@ -166,14 +166,14 @@ engine.storage.default=memory
 | PII/GDPR | ❌ | ✅ |
 | Audit | ✅ Journal (event sourcing) | ✅ AuditTrailHook |
 | Saga/compensation | ✅ Revert/snapshot | ✅ SagaAgentInterceptor |
-| Structured output | ⚠️ | ✅ |
-| Memory (long-term) | ❌ | ✅ PersistentMemoryStore |
-| Provenance | ❌ | ✅ ProvenanceTracker |
+| Structured output | ✅ Java/YAML/OpenAPI schemas, `strict` flag | ✅ |
+| Memory (long-term) | ✅ `engine-addon-memory` (`MemoryQueryTool`/`MemoryWriteTool`) | ✅ PersistentMemoryStore |
+| Provenance | ✅ `engine-addon-provenance` | ✅ ProvenanceTracker |
 | Capability search/RAG | ❌ | ✅ HNSW/PgVector |
 | Orchestration | ✅ Coordinator/ExecutionRunner | ❌ (Temporal in AgentFlow) |
 
 **Conclusion:** Complementary, not interchangeable. QOC for sessions/permissions/compaction,
-quad-core for capabilities/skills/PII/audit/memory/RAG.
+quad-core for capabilities/skills/PII/RAG.
 
 ## 5. Dependency in AgentFlow
 

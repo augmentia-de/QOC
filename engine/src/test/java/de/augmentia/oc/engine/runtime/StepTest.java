@@ -1,10 +1,14 @@
 package de.augmentia.oc.engine.runtime;
 
+import de.augmentia.oc.engine.core.contract.hook.EngineHook;
+import de.augmentia.oc.engine.core.contract.hook.HookContexts;
+import de.augmentia.oc.engine.core.contract.hook.HookResult;
 import de.augmentia.oc.engine.core.contract.permission.PermissionDenied;
 import de.augmentia.oc.engine.core.contract.provider.Choice;
 import de.augmentia.oc.engine.core.contract.provider.FailureKind;
 import de.augmentia.oc.engine.core.contract.provider.InvalidRequestClassification;
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
+import de.augmentia.oc.engine.core.contract.provider.ModelRequest;
 import de.augmentia.oc.engine.core.contract.provider.ProviderAdapter;
 import de.augmentia.oc.engine.core.contract.tool.Hooks;
 import de.augmentia.oc.engine.core.contract.tool.ToolCall;
@@ -18,6 +22,7 @@ import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.model.*;
 import de.augmentia.oc.engine.core.model.FinishReason;
 import de.augmentia.oc.engine.runtime.context.Prepared;
+import de.augmentia.oc.engine.runtime.hook.HookRegistry;
 import de.augmentia.oc.engine.runtime.step.Step;
 import de.augmentia.oc.engine.runtime.step.StepResult;
 import de.augmentia.oc.engine.runtime.tool.runtime.ToolAuthorizer;
@@ -37,6 +42,47 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StepTest {
 
     private static final ToolName ECHO = new ToolName("echo");
+
+    @Test
+    void beforeModelHookCanReplaceTheRequest() {
+        java.util.concurrent.atomic.AtomicReference<ModelRequest> seen = new java.util.concurrent.atomic.AtomicReference<>();
+        EngineHook hook = new EngineHook() {
+            @Override
+            public HookResult beforeModelCall(HookContexts.BeforeModelCall context) {
+                ModelRequest request = context.request();
+                return new HookResult.Replace<>(new ModelRequest(request.model(),
+                        List.of("hooked-system"), request.messages(), request.tools(),
+                        request.toolChoice(), request.generation(), request.providerOptions(),
+                        request.headers(), request.cacheKey()));
+            }
+        };
+        Step step = new Step(request -> {
+            seen.set(request);
+            return List.<ModelEvent>of(new ModelEvent.Finished(FinishReason.NORMAL, TokenCount.zero(), JsonValue.ofNull()))
+                    .stream();
+        }, runtime(ToolAuthorizer.defaultAuthorizer()), null, new HookRegistry(List.of(hook)));
+
+        assertThat(step.run(emptyPrepared(), context())).isInstanceOf(StepResult.Finished.class);
+        assertThat(seen.get().system()).containsExactly("hooked-system");
+    }
+
+    @Test
+    void beforeModelHookCanRejectTheCall() {
+        EngineHook hook = new EngineHook() {
+            @Override
+            public HookResult beforeModelCall(HookContexts.BeforeModelCall context) {
+                return new HookResult.Reject("blocked by policy");
+            }
+        };
+        Step step = new Step(provider(List.of(
+                new ModelEvent.Finished(FinishReason.NORMAL, TokenCount.zero(), JsonValue.ofNull()))),
+                runtime(ToolAuthorizer.defaultAuthorizer()), null, new HookRegistry(List.of(hook)));
+
+        StepResult result = step.run(emptyPrepared(), context());
+
+        assertThat(result).isInstanceOf(StepResult.Failed.class);
+        assertThat(((StepResult.Failed) result).message()).contains("blocked by policy");
+    }
 
     @Test
     void finishedStreamIsReturned() {

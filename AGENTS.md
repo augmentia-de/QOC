@@ -17,8 +17,9 @@
 4. **Never overwrite history:** Always append to log, memory, and ADR files chronologically with timestamp (`YYYY-MM-DD HH:MM`).
 
 ## 2. Java / Maven / MCP Working Rules
-* **Build & Tests:** Every code change must compile and pass via Maven (`mvn test` or `./mvnw test`).
+* **Build & Tests:** Every code change must compile and pass via Maven. The fast loop is `mvn test`; the commit gate is `mvn verify` (runs JaCoCo 0.80 and ArchUnit). The full local gate is `./scripts/ci.sh` (Maven verify, docs check, test inventory, catch guardrail).
 * **Java Validation:** Use Java for application, artifact, and publication validation. Final examples and reader commands must run without Python. Use the existing Java verifier before creating new validation helpers. Keep temporary development helpers outside delivered artifacts.
+* **Docs & Test Inventory:** After changing docs/status, run `node docs/tools/check-docs.mjs`. After adding/removing tests, run `./scripts/count-tests.sh --write` and commit `docs/meta/TEST-INVENTORY.md` together with the tests.
 * **MCP Tool Hygiene:** Every MCP tool needs precise, unambiguous descriptions (per `VOICE.md`) and strict input validation.
 * **Skills & Roles:** Use the central roles and skills from `/home/torsten/dev/my-projects/company/fleet/roles/` and `/home/torsten/dev/my-projects/company/skills/`.
 
@@ -28,6 +29,7 @@
 
 ## 3. Mandatory Completion (close the loop)
 After every completed task in `qoc`:
+0. Run `./scripts/ci.sh` (or the affected module's `mvn verify` plus the docs/test-inventory checks). No commit without a green gate.
 1. Record new project facts or changed MCP tools in `.ai/FACTS.md` / `.ai/ARCHITECTURE.md`.
 2. Enter important Java/MCP insights in `.ai/memory/LESSONS_LEARNED.md` (and cross-project lessons in Company-OS).
 3. Log costs and results in the central ledger `/home/torsten/dev/my-projects/company/ops/cost_ledger.csv` (with project tag `qoc`).

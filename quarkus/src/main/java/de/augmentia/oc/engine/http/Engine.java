@@ -1167,6 +1167,7 @@ commandLoader = new CommandLoader(workspacePath,
         // workflow nodes must see exactly this snapshot and context builder.
         qocEngine.setGlobalToolSnapshot(toolSnapshot);
         qocEngine.setContextBuilder(contextBuilder);
+        qocEngine.setMetrics(metrics);
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
             de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =

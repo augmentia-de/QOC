@@ -1,11 +1,15 @@
 # Plan: QOC Engineering Hardening and Extensibility
 
-> **Status:** Proposed (not started)  
+> **Status:** In progress (2026-12-04) – P0 implemented; selected P1 started  
 > **Date:** 2026-12-04  
 > **Scope:** `qoc/` – `engine`, `workflow-runner`, `quarkus`, addons, docs, CI  
 > **Goal:** Close the correctness, security, extensibility and operational gaps that
 > currently slow down or endanger QOC – in a prioritized order with measurable
 > acceptance criteria.
+>
+> **Implementation snapshot:** QP-01, QP-02, QP-03, QP-04 and QP-10 are
+> implemented; QP-05 and QP-08 are partially implemented; the remaining
+> work packages are open. See [§13](#13-umsetzungsstand-2026-12-04).
 >
 > **Non-goals:**
 > - no UI redesign,
@@ -789,3 +793,50 @@ Ein Arbeitsblock ist nur „done“, wenn:
 Damit ist nach einer Woche der wichtigste Zustand erreicht: **Der Build sagt
 die Wahrheit, die Docs sagen die Wahrheit, und die nächsten Änderungen haben
 ein Sicherheitsnetz.**
+
+---
+
+## 13. Umsetzungsstand (2026-12-04)
+
+| ID | Status | Beleg |
+|---|---|---|
+| QP-01 | **done** | `.github/workflows/ci.yml`, `scripts/ci.sh`, `docs/tools/check-docs.mjs`, `scripts/count-tests.sh`, `docs/meta/TEST-INVENTORY.md` |
+| QP-02 | **done** | toten Docs-Link entfernt, `STATUS.md`/`workflow.md` konsistent, Docs-Check grün (243 Dateien) |
+| QP-03 | **done** | Ports `PendingApprovalStore`/`QuestionStore`, `ToolResultCache.deleteCreatedBefore`, `RetentionService`, ArchUnit `javaSqlOnlyInSqlAdapter` bereits vorhanden und verifiziert |
+| QP-04 | **done (Basis)** | `FileAccessSecurityTest` (Traversal/Symlink), `WebFetchToolTest` (IPv6/Private/Metadata, inkl. Fix für `[::1]`), `SecureRestToolTest` (SSRF/Non-HTTP), `UrlSafety` als gemeinsamer Guard |
+| QP-05 | **partial** | `EngineHook`/`HookContexts`/`HookResult`, `HookRegistry`, `Step`-Integration für `beforeModelCall`/`afterModelCall`; Guardrail-Modelladapter, Agent-Hooks und per-Agent-Wiring offen |
+| QP-06 | **open** | – |
+| QP-07 | **open** | baut auf `active/hitl-implementation.md` auf; Deadline/Assignee/Kanal/durable `human_task` fehlen |
+| QP-08 | **partial** | `MetricsPort`, `InMemoryMetrics`, `EngineMetrics`-Adapter, `QocEngine`-Instrumentierung; Micrometer/OTel-Export und Histogramme offen |
+| QP-09 | **open** | `RetentionService` ist bereits extrahiert; `quarkus.Engine` bleibt die große God-Class |
+| QP-10 | **done (Basis)** | `agentConfigHash` in `WorkflowRunStarted`/`WorkflowRunSnapshot`, Pinning beim Start, fail-closed Check beim Resume, `WorkflowJsonHashTest` |
+| QP-11 | **open** | – |
+| QP-12 | **open** | – |
+| QP-13 | **open** | – |
+| QP-14 | **open** | – |
+
+### 13.1 Tests, die den aktuellen Stand absichern
+
+- `engine`: `mvn -q -pl engine verify` grün, Instruction-Coverage **80,09 %**.
+- `workflow-runner`: `mvn -q -pl workflow-runner test` grün.
+- `engine-addon-web`: `mvn -q -pl engine-addon-web test` grün.
+- Docs: `node docs/tools/check-docs.mjs` grün.
+- Testinventar: `./scripts/count-tests.sh --check` grün.
+
+### 13.2 Bewusst noch nicht umgesetzt
+
+QP-06, QP-07, QP-09, QP-11, QP-12, QP-13 und QP-14 sind jeweils
+**eigenständige, mehrtägige Arbeitsblöcke** (5–10 PD). Sie werden nicht
+zusammen mit den P0-Gates „nebenbei“ umgesetzt, weil sie Schema-, Event-,
+HTTP- oder Modulgrenzen ändern. Der nächste sinnvolle Schnitt ist:
+
+1. **QP-09 Phase 1** (Engine-Split) – senkt das Risiko für alle folgenden
+   Änderungen.
+2. **QP-06** (Subworkflow-State-Machine) – baut auf dem dann kleineren
+   Engine-/Runner-Zuschnitt auf.
+3. **QP-07** (HITL Operator) – schließt den bereits laufenden HITL-Plan ab.
+4. **QP-11/QP-13** (Workflow-IR und Execution-SPI) – langfristige Plattform.
+5. **QP-12/QP-14** – Compliance und Aufräumen.
+
+Die P0-Gates sind die Voraussetzung dafür: Ohne CI, Docs-Check und
+Testinventar würden die großen Blöcke wieder unsichtbar driften.

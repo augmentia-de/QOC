@@ -88,6 +88,19 @@ class WebFetchToolTest {
     }
 
     @Test
+    void rejectsPrivateAndIpv6Destinations() {
+        for (String url : List.of("http://172.16.0.1/", "http://172.31.255.254/",
+                "http://192.168.1.1/", "http://0.0.0.0/", "http://[::1]/",
+                "http://metadata.google.internal/")) {
+            ToolOutcome outcome = execute(new FakeTransport(200, "text/plain", "x"),
+                    Map.of("url", JsonValue.of(url)));
+            assertThat(outcome).isInstanceOf(ToolOutcome.Failed.class);
+            assertThat(((ToolOutcome.Failed) outcome).error().message())
+                    .contains("destination is not allowed");
+        }
+    }
+
+    @Test
     void reportsHttpErrors() {
         ToolOutcome outcome = execute(new FakeTransport(404, "text/plain", "missing"),
                 Map.of("url", JsonValue.of("https://example.com/missing")));
