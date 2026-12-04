@@ -113,6 +113,34 @@ public class WorkflowResource {
         return Response.ok(de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.create(def)).build();
     }
 
+    @POST
+    @Path("/workflows/import-document")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response importWorkflowDocument(
+            de.augmentia.qoc.workflowrunner.model.WorkflowDocument document) {
+        java.util.List<String> errors =
+                de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.validate(document);
+        if (!errors.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("valid", false, "errors", errors)).build();
+        }
+        WorkflowDefinition def = document.workflow();
+        WorkflowDefinition existing = store.get(def.id());
+        if (existing != null) {
+            Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
+            if (denied != null) return denied;
+        }
+        String user = accessGuard == null ? null : accessGuard.currentUser();
+        if ((def.ownerId() == null || def.ownerId().isBlank()) && user != null && !user.isBlank()) {
+            def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
+                    def.nodes(), def.edges(), def.agents(), user, def.systemPrompt(), def.inputSchema());
+        }
+        WorkflowDefinition saved = store.save(def.id(), def);
+        return Response.status(existing == null ? Response.Status.CREATED : Response.Status.OK)
+                .entity(de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.create(saved))
+                .build();
+    }
+
     @PUT
     @Path("/workflows/{id}")
     public Response saveWorkflow(@PathParam("id") String id, WorkflowDefinition def) {

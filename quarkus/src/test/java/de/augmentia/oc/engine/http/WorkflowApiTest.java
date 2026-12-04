@@ -184,6 +184,33 @@ class WorkflowApiTest {
     }
 
     @Test
+    void importsPortableWorkflowDocument() {
+        Map<String, Object> workflow = workflow("wf-imported");
+        given().contentType(ContentType.JSON)
+                .body(workflow)
+                .put("/api/workflows/wf-imported")
+                .then().statusCode(200);
+
+        Map<String, Object> document = given()
+                .get("/api/workflows/wf-imported/document")
+                .then().statusCode(200)
+                .extract().as(Map.class);
+
+        given().delete("/api/workflows/wf-imported")
+                .then().statusCode(200);
+
+        given().contentType(ContentType.JSON)
+                .body(document)
+                .post("/api/workflows/import-document")
+                .then().statusCode(201)
+                .body("workflow.id", equalTo("wf-imported"));
+
+        given().get("/api/workflows/wf-imported")
+                .then().statusCode(200)
+                .body("id", equalTo("wf-imported"));
+    }
+
+    @Test
     void pausesAndResumesWorkflowHitlWithDecision() {
         Map<String, Object> workflow = hitlWorkflow("wf-hitl-approve");
         given().contentType(ContentType.JSON)
