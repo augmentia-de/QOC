@@ -74,6 +74,14 @@ export ENGINE_PERMISSION_ASK_MODE="${ENGINE_PERMISSION_ASK_MODE:-interactive}"
 # This host lacks unprivileged user namespaces, so bwrap cannot run.
 export ENGINE_SHELL_SANDBOX_ENABLED="${ENGINE_SHELL_SANDBOX_ENABLED:-false}"
 
+# Workflow HTTP egress guard (rest_call / node_http_request). Public HTTP(S)
+# stays allowed. Private/loopback targets need an explicit allowlist or the
+# opt-in below for a trusted network.
+export ENGINE_HTTP_EGRESS_ENABLED="${ENGINE_HTTP_EGRESS_ENABLED:-true}"
+export ENGINE_HTTP_EGRESS_ALLOW_PRIVATE="${ENGINE_HTTP_EGRESS_ALLOW_PRIVATE:-false}"
+export ENGINE_HTTP_EGRESS_ALLOWED_HOSTS="${ENGINE_HTTP_EGRESS_ALLOWED_HOSTS:-}"
+export ENGINE_HTTP_EGRESS_REQUIRE_TLS="${ENGINE_HTTP_EGRESS_REQUIRE_TLS:-false}"
+
 # Enable all optional addons/tools for host runs
 export ENGINE_ADDON_WEB_ENABLED="${ENGINE_ADDON_WEB_ENABLED:-true}"
 export ENGINE_WORKTREE_ENABLED="${ENGINE_WORKTREE_ENABLED:-true}"

@@ -176,14 +176,49 @@ Wenn neue fachliche Logik nötig ist, die kein vorhandener Handler abdeckt:
 `mcp_call`/`rest_call` an einen externen Dienst delegieren. Externe Node-JARs
 sind nicht Teil von Weg A.
 
-## 9. Native
+## 9. Egress- und SSRF-Schutz
+
+`rest_call` und `node_http_request` prüfen jede URL vor dem HTTP-Aufruf mit
+`HttpEgressPolicy`:
+
+- Nur `http` und `https` sind erlaubt.
+- Loopback, Link-Local, Site-Local und IPv6-Unique-Local sind standardmäßig
+  blockiert.
+- Die Cloud-Metadata-Adressen `169.254.169.254` und `fd00:ec2::254` sind auch
+  mit `allow-private` blockiert, außer sie stehen explizit in der Allowlist.
+- Ein blockierter Aufruf liefert `status: EGRESS_BLOCKED` und
+  `GlobalStatus.POLICY_REJECTED`; die Begründung steht in `reason`.
+
+Konfiguration über System-Property oder Umgebungsvariable:
+
+| Property | Env | Default |
+|---|---|---|
+| `engine.http.egress.enabled` | `ENGINE_HTTP_EGRESS_ENABLED` | `true` |
+| `engine.http.egress.allowed-hosts` | `ENGINE_HTTP_EGRESS_ALLOWED_HOSTS` | leer |
+| `engine.http.egress.allow-private` | `ENGINE_HTTP_EGRESS_ALLOW_PRIVATE` | `false` |
+| `engine.http.egress.require-tls` | `ENGINE_HTTP_EGRESS_REQUIRE_TLS` | `false` |
+
+`allowed-hosts` akzeptiert Hostnamen, exakte IPs und CIDRs, kommasepariert.
+`*` erlaubt jeden Host, hält aber die Scheme-/TLS-Prüfung aktiv.
+
+```bash
+# Interner Service im vertrauenswürdigen Netz
+export ENGINE_HTTP_EGRESS_ALLOWED_HOSTS="payments.internal,10.20.0.0/16"
+```
+
+Die Prüfung löst den Host auf und prüft alle zurückgegebenen Adressen. Ein
+DNS-Rebinding zwischen Prüfung und Verbindung ist damit nicht vollständig
+ausgeschlossen; für Hochsicherheits-Deployments gehört zusätzlich ein
+Netzwerk-Egress-Proxy dazu.
+
+## 10. Native
 
 Weg A ist native-kompatibel, solange keine Node-JARs geladen werden. YAML-
 Deskriptoren liegen als Resource oder im externen `qoc-config`-Verzeichnis.
 ServiceLoader wird nur für die vorhandenen Handler-Module genutzt, nicht für
 Node-Typen aus externen JARs.
 
-## 10. Referenzen
+## 11. Referenzen
 
 - [`docs/plans/done/weg-a-konfigurierbare-dynamische-nodes.md`](../plans/done/weg-a-konfigurierbare-dynamische-nodes.md)
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/registry/NodeTypeCatalogLoader.java`

@@ -27,6 +27,18 @@ public final class HttpRequestNode implements NodeHandler {
         int retries = Integer.parseInt(NodeDispatchHelper.str(NodeDispatchHelper.optAny(opts, "retries"), "0"));
 
         Map<String, Object> structured = new LinkedHashMap<>();
+        de.augmentia.qoc.workflowrunner.security.HttpEgressPolicy.Decision egress =
+                de.augmentia.qoc.workflowrunner.security.HttpEgressPolicy.fromConfig().check(url);
+        if (!egress.allowed()) {
+            structured.put("status", "EGRESS_BLOCKED");
+            structured.put("outcome", "EGRESS_BLOCKED");
+            structured.put("reason", egress.reason());
+            structured.put("url", url);
+            ctx.setNodeOutput(node.id(), structured);
+            return new NodeResult("EGRESS_BLOCKED", structured, null,
+                    NodeResult.Status.COMPLETED, null, null, TokenCount.zero(),
+                    GlobalStatus.POLICY_REJECTED, null, "egress:" + egress.reason());
+        }
         try {
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(timeout)).build();
             HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create(url)).timeout(Duration.ofSeconds(timeout));

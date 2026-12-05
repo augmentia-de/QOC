@@ -1239,6 +1239,21 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             ctx.setNodeOutput(node.id(), "rest_call: no url");
             return new NodeResult("rest_call: no url", null);
         }
+
+        de.augmentia.qoc.workflowrunner.security.HttpEgressPolicy.Decision egress =
+                de.augmentia.qoc.workflowrunner.security.HttpEgressPolicy.fromConfig().check(url);
+        if (!egress.allowed()) {
+            Map<String, Object> blocked = new LinkedHashMap<>();
+            blocked.put("status", "EGRESS_BLOCKED");
+            blocked.put("reason", egress.reason());
+            blocked.put("url", url);
+            ctx.setNodeOutput(node.id(), blocked);
+            return new NodeResult("rest_call blocked by egress policy: " + egress.reason(),
+                    blocked, null, NodeResult.Status.COMPLETED, null, null,
+                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                    null, "egress:" + egress.reason());
+        }
         try {
             java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
             java.net.http.HttpRequest.Builder rb = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url));

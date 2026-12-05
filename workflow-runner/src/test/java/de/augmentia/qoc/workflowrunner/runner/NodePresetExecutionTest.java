@@ -5,6 +5,8 @@ import de.augmentia.qoc.workflowrunner.config.FactoryData;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,6 +27,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code hash_checker}. No JAR, no new Java handler.
  */
 class NodePresetExecutionTest {
+
+    @BeforeEach
+    void allowPrivateTestEndpoints() {
+        System.setProperty("engine.http.egress.allow-private", "true");
+    }
+
+    @AfterEach
+    void clearEgressOverride() {
+        System.clearProperty("engine.http.egress.allow-private");
+    }
 
     private static WorkflowDefinition.Node node(String type, Map<String, Object> args) {
         WorkflowDefinition.NodeData data = new WorkflowDefinition.NodeData(
@@ -114,6 +126,46 @@ class NodePresetExecutionTest {
         assertEquals(NodeResult.Status.COMPLETED, result.status());
         assertEquals("STABLE", result.structured().get("status"));
         assertEquals(expected, result.structured().get("hash"));
+    }
+
+    @Test
+    void restPresetIsBlockedByDefault(@TempDir Path dir) throws Exception {
+        System.clearProperty("engine.http.egress.allow-private");
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/json", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/json";
+            Path registries = Files.createDirectories(dir.resolve("registries"));
+            Files.writeString(registries.resolve("node_registry.yaml"), """
+                    nodes:
+                      - id: node_rest_json_request
+                        handler: rest_call
+                        defaults:
+                          args:
+                            url: %s
+                            method: GET
+                    """.formatted(url), StandardCharsets.UTF_8);
+
+            NodeTypeCatalog catalog = NodeTypeCatalogLoader.load(FactoryData.of(dir), null);
+            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(
+                    null, null, null, null,
+                    de.augmentia.oc.engine.core.model.Principal.anonymous(),
+                    "test", "start", catalog);
+
+            WorkflowDefinition.Node n = node("node_rest_json_request", Map.of());
+            NodeResult result = dispatcher.dispatch(n, def(n), new WorkflowContext(), "input");
+
+            assertEquals(NodeResult.Status.COMPLETED, result.status());
+            assertEquals("EGRESS_BLOCKED", result.structured().get("status"));
+            assertEquals(de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                    result.globalStatus());
+        } finally {
+            server.stop(0);
+        }
     }
 
     private static String sha256(String content) throws Exception {
