@@ -1,6 +1,5 @@
 package de.augmentia.oc.engine.core.model;
 
-import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 
@@ -16,7 +15,7 @@ public final class InboxId {
 
     public static InboxId create() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        SecureIds.nextBytes(bytes);
         return new InboxId("inb_" + HexFormat.of().formatHex(bytes));
     }
 

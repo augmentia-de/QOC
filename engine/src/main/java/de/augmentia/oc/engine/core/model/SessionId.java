@@ -1,6 +1,5 @@
 package de.augmentia.oc.engine.core.model;
 
-import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 
@@ -26,7 +25,7 @@ public final class SessionId {
 
     public static SessionId create() {
         byte[] bytes = new byte[16];
-        new SecureRandom().nextBytes(bytes);
+        SecureIds.nextBytes(bytes);
         return new SessionId("ses_" + HexFormat.of().formatHex(bytes));
     }
 
@@ -35,7 +34,7 @@ public final class SessionId {
             return create();
         }
         byte[] bytes = new byte[8];
-        new SecureRandom().nextBytes(bytes);
+        SecureIds.nextBytes(bytes);
         return new SessionId("ses_" + parent.value + "_" + HexFormat.of().formatHex(bytes));
     }
 

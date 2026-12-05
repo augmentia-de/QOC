@@ -30,6 +30,8 @@ public final class ReadTool {
     public static final int MAX_LINES = 2_000;
     public static final int MAX_BYTES = 50 * 1024;
     public static final int MAX_LINE_LENGTH = 2_000;
+    /** Hard guard before a file is materialised in memory. */
+    public static final long MAX_INPUT_BYTES = 10L * 1024L * 1024L;
 
     private ReadTool() {}
 
@@ -94,6 +96,10 @@ public final class ReadTool {
             FileSystem.FileStat stat = fileSystem.stat(resolved.absolute());
             if (stat.directory()) {
                 return directory(fileSystem, resolved, offset, limit);
+            }
+            if (stat.size() > MAX_INPUT_BYTES) {
+                return failure("read", "file is too large to read in one call ("
+                        + stat.size() + " bytes; limit " + MAX_INPUT_BYTES + ")");
             }
             return text(fileSystem, resolved, offset, limit);
         } catch (IllegalArgumentException e) {

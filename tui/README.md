@@ -6,10 +6,20 @@ Minimal TypeScript client for the QOC engine REST API. Runs with Bun or Node.
 
 ```bash
 cd tui
-bun install   # optional, no runtime deps
+bun install   # installs the TypeScript dev dependency for typecheck
 QOC_URL=http://localhost:8080 bun run src/index.ts health
 QOC_URL=http://localhost:8080 bun run src/index.ts run "sage hallo"
 QOC_URL=http://localhost:8080 bun run src/index.ts chat
+```
+
+Set `QOC_TOKEN` for bearer-authenticated deployments.
+
+## Tests
+
+```bash
+cd tui
+bun test
+bun run typecheck
 ```
 
 ## Commands

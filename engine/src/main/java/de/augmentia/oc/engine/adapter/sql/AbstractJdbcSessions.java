@@ -40,6 +40,8 @@ public abstract class AbstractJdbcSessions implements SessionStore, de.augmentia
                             "time_suspended, resume_attempts, time_archived, owner_id) " +
                             "values (?, ?, ?, ?, ?, ?, " + dialect.jsonParameter() + ", " + dialect.jsonParameter() + ", ?, " + dialect.jsonParameter() + ", ?, ?, ?, ?, ?, ?, ?) " +
                             "on conflict (id) do update set title = excluded.title, " +
+                            "directory = excluded.directory, project_id = excluded.project_id, " +
+                            "workspace_id = excluded.workspace_id, " +
                             "agent_id = excluded.agent_id, " +
                             "model = excluded.model, permissions = excluded.permissions, " +
                             "cost = excluded.cost, tokens = excluded.tokens, " +

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer, Server } from "node:http";
-import { QocClient, EventStream } from "./client";
+import { QocClient, EventStream, normalizeEvent } from "./client";
 
 let server: Server;
 let baseUrl: string;
@@ -53,6 +53,25 @@ describe("QocClient", () => {
     expect(await c.health()).toEqual({ status: "ok" });
   });
 
+  test("health sends the bearer token", async () => {
+    let seen = "";
+    const authServer = createServer((req, res) => {
+      seen = req.headers.authorization ?? "";
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ status: "ok" }));
+    });
+    await new Promise<void>((resolve) => authServer.listen(0, "127.0.0.1", resolve));
+    const addr = authServer.address();
+    if (!addr || typeof addr === "string") throw new Error("no port");
+    try {
+      const c = new QocClient({ baseUrl: `http://127.0.0.1:${addr.port}`, token: "secret" });
+      await c.health();
+      expect(seen).toBe("Bearer secret");
+    } finally {
+      await new Promise<void>((resolve) => authServer.close(() => resolve()));
+    }
+  });
+
   test("session lifecycle", async () => {
     const c = new QocClient({ baseUrl });
     expect(await c.createSession()).toEqual({ id: "s1" });
@@ -77,6 +96,22 @@ describe("QocClient", () => {
     } finally {
       stream?.close();
     }
+  });
+
+  test("replay envelope is unwrapped", () => {
+    const event = normalizeEvent({
+      seq: 1,
+      type: "TextDelta",
+      version: 1,
+      data: { _type: "TextDelta", text: "hi" },
+    });
+    expect(event._type).toBe("TextDelta");
+    expect(event.text).toBe("hi");
+  });
+
+  test("live event shape stays unchanged", () => {
+    const live = { _type: "TextDelta", text: "hi" };
+    expect(normalizeEvent(live)).toBe(live);
   });
 
   test("HTTP errors are reported", async () => {

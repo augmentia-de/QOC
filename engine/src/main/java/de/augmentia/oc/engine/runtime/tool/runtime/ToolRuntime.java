@@ -102,7 +102,12 @@ public final class ToolRuntime {
             ToolDefinition definition = snapshot.require(call.name());
             JsonValue decodedInput = decode(call.input(), definition.inputSchema(), "input");
 
-            // Idempotency: return cached result if present.
+            PermissionRequest request = authorizer.request(context, definition, call);
+            permission.assertAllowed(request);
+
+            // Idempotency: return the cached result only after the current
+            // permission decision allowed this call. A replay must not bypass a
+            // policy change that now denies the tool.
             if (resultCache != null && context.idempotencyKey() != null) {
                 java.time.Instant cutoff = cacheTtlSeconds > 0
                         ? java.time.Instant.now().minusSeconds(cacheTtlSeconds) : null;
@@ -115,9 +120,6 @@ public final class ToolRuntime {
                     }
                 }
             }
-
-            PermissionRequest request = authorizer.request(context, definition, call);
-            permission.assertAllowed(request);
 
             ToolOutcome outcome;
             boolean longRunning = call.name().value().equals("subagent")

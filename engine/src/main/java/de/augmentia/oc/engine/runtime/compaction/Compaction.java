@@ -5,21 +5,24 @@ import de.augmentia.oc.engine.core.contract.provider.ProviderAdapter;
 import de.augmentia.oc.engine.core.model.EventDraft;
 import de.augmentia.oc.engine.core.model.SessionError;
 import de.augmentia.oc.engine.core.model.SessionEvent;
+import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.port.store.Journal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Exactly one compaction at a time; on success the epoch moves to the exact
- * sequence. The raw event log is never rewritten - compaction is a view.
+ * Exactly one compaction at a time per session; on success the epoch moves to
+ * the exact sequence. The raw event log is never rewritten - compaction is a
+ * view.
  */
 public final class Compaction {
 
     private final Journal journal;
     private final ProviderAdapter provider;
-    private final AtomicBoolean running = new AtomicBoolean();
+    private final ConcurrentHashMap<SessionId, AtomicBoolean> running = new ConcurrentHashMap<>();
 
     public Compaction(Journal journal, ProviderAdapter provider) {
         if (journal == null || provider == null) {
@@ -31,7 +34,8 @@ public final class Compaction {
 
     public CompactionResult compact(CompactionContext context) {
         if (context == null) throw new IllegalArgumentException("context must not be null");
-        if (!running.compareAndSet(false, true)) {
+        AtomicBoolean slot = running.computeIfAbsent(context.sessionId(), ignored -> new AtomicBoolean());
+        if (!slot.compareAndSet(false, true)) {
             return new CompactionResult.AlreadyInProgress();
         }
         try {
@@ -57,7 +61,8 @@ public final class Compaction {
                             context.request().model(), context.cost(), context.tokens())));
             return new CompactionResult.Compacted(summary, context.epochStart());
         } finally {
-            running.set(false);
+            slot.set(false);
+            running.remove(context.sessionId(), slot);
         }
     }
 

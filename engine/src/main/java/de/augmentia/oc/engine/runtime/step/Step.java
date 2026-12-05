@@ -99,7 +99,17 @@ public final class Step {
                     before.rejection().orElse("rejected by hook"));
         }
         request = before.request();
-        List<ModelEvent> events = provider.stream(request, sink, callIndex, summary).toList();
+        // Consume the provider stream eagerly for validation but publish each
+        // event immediately. This keeps the UI sink useful for providers that
+        // actually stream instead of buffering the whole response.
+        List<ModelEvent> streamed = new ArrayList<>();
+        try (var stream = provider.stream(request, sink, callIndex, summary)) {
+            stream.forEach(event -> {
+                streamed.add(event);
+                publish(event, sink);
+            });
+        }
+        List<ModelEvent> events = streamed;
         HookRegistry.AfterModelOutcome after = hooks.afterModelCall(
                 new HookContexts.AfterModelCall(context.sessionId(), context.agentId(), request, events));
         if (after.rejection().isPresent()) {
@@ -123,7 +133,6 @@ public final class Step {
         TokenCount usage = TokenCount.zero();
 
         for (ModelEvent event : events) {
-            publish(event, sink);
             switch (event) {
                 case ModelEvent.ToolCallRequested call -> toolCalls.add(call);
                 case ModelEvent.Finished finished -> {

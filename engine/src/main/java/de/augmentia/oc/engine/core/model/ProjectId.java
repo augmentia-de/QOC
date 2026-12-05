@@ -1,6 +1,5 @@
 package de.augmentia.oc.engine.core.model;
 
-import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 
@@ -16,7 +15,7 @@ public final class ProjectId {
 
     public static ProjectId create() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        SecureIds.nextBytes(bytes);
         return new ProjectId("prj_" + HexFormat.of().formatHex(bytes));
     }
 

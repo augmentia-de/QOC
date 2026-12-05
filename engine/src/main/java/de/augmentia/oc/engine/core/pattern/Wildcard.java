@@ -2,9 +2,14 @@ package de.augmentia.oc.engine.core.pattern;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 public final class Wildcard {
+
+    private static final Map<String, Pattern> CACHE = new ConcurrentHashMap<>();
+    private static final int MAX_CACHED_PATTERNS = 2_048;
 
     private Wildcard() {}
 
@@ -17,8 +22,17 @@ public final class Wildcard {
         String normalizedInput = input.replace('\\', '/');
         String normalizedPattern = pattern.replace('\\', '/');
 
-        boolean trailingSpaceStar = normalizedPattern.endsWith(" *");
+        Pattern compiled = CACHE.get(normalizedPattern);
+        if (compiled == null) {
+            compiled = compile(normalizedPattern);
+            if (CACHE.size() >= MAX_CACHED_PATTERNS) CACHE.clear();
+            CACHE.put(normalizedPattern, compiled);
+        }
+        return compiled.matcher(normalizedInput).matches();
+    }
 
+    private static Pattern compile(String normalizedPattern) {
+        boolean trailingSpaceStar = normalizedPattern.endsWith(" *");
         StringBuilder regex = new StringBuilder("^");
         List<String> literal = new ArrayList<>();
         for (int i = 0; i < normalizedPattern.length(); i++) {
@@ -42,14 +56,11 @@ public final class Wildcard {
             }
         }
         flush(literal, regex);
-
         regex.append('$');
 
         int flags = Pattern.DOTALL;
-        if (isWindows()) {
-            flags |= Pattern.CASE_INSENSITIVE;
-        }
-        return Pattern.compile(regex.toString(), flags).matcher(normalizedInput).matches();
+        if (isWindows()) flags |= Pattern.CASE_INSENSITIVE;
+        return Pattern.compile(regex.toString(), flags);
     }
 
     private static void flush(List<String> literal, StringBuilder regex) {

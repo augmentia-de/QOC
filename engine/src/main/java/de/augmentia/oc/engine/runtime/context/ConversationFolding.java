@@ -93,13 +93,13 @@ public final class ConversationFolding {
             StringBuilder sb = new StringBuilder();
             for (Object c : list) {
                 if (c instanceof ToolContent.TextItem t) {
-                    if (sb.length() > 0) sb.append("\\n");
+                    if (sb.length() > 0) sb.append('\n');
                     sb.append(t.text());
                 } else if (c instanceof ToolContent.FileItem f) {
-                    if (sb.length() > 0) sb.append("\\n");
+                    if (sb.length() > 0) sb.append('\n');
                     sb.append("[file: ").append(f.uri()).append("]");
                 } else {
-                    if (sb.length() > 0) sb.append("\\n");
+                    if (sb.length() > 0) sb.append('\n');
                     sb.append(String.valueOf(c));
                 }
             }

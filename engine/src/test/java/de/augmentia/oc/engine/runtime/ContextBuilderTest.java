@@ -206,6 +206,17 @@ class ContextBuilderTest {
         assertThat(request.headers()).isEqualTo(prepared.headers());
     }
 
+    @Test
+    void generationOptionsCarryAgentTemperatureAndTopP() {
+        AgentProfile profile = new AgentProfile(AgentId.create(), Option.none(), 0, List.of(),
+                false, null, List.of(), Option.some(0.2), Option.some(0.9));
+
+        Prepared prepared = builder().prepare(session, profile, model, tools, Seq.zero(), 0);
+
+        assertThat(prepared.generation().temperature().orElseThrow()).isEqualTo(0.2);
+        assertThat(prepared.generation().topP().orElseThrow()).isEqualTo(0.9);
+    }
+
     private ContextBuilder builder() {
         return new ContextBuilder(conversation, skills);
     }

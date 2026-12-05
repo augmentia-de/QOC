@@ -57,7 +57,7 @@ class QocEngineWorkflowModeTest {
 
         QocEngine engine = engineWithProvider(provider);
         SessionId id = engine.createSession("workflow:test", "alice", "workspace");
-        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext() {},
                 Principal.anonymous());
 
         assertThat(result.failed()).isFalse();
@@ -72,7 +72,7 @@ class QocEngineWorkflowModeTest {
 
         QocEngine engine = engineWithProvider(provider);
         SessionId id = engine.createSession("workflow:test", "alice", "workspace");
-        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext() {},
                 Principal.anonymous());
 
         assertThat(result.paused()).isTrue();
@@ -85,7 +85,7 @@ class QocEngineWorkflowModeTest {
 
         QocEngine engine = engineWithProvider(provider);
         SessionId id = engine.createSession("workflow:test", "alice", "workspace");
-        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext() {},
                 Principal.anonymous());
 
         assertThat(result.failed()).isTrue();
@@ -103,7 +103,7 @@ class QocEngineWorkflowModeTest {
         QocEngine engine = engineWithProvider(provider);
         engine.setWorkflowMaxSteps(2);
         SessionId id = engine.createSession("workflow:test", "alice", "workspace");
-        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+        var result = engine.runPrompt(id, "workflow:test", "input", null, true, provider, new de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext() {},
                 Principal.anonymous());
 
         assertThat(result.failed()).isTrue();
@@ -127,7 +127,7 @@ class QocEngineWorkflowModeTest {
         QocEngine engine = engineWithProvider(provider);
         SessionId id = engine.createSession("workflow:test", "alice", "workspace");
         Thread execution = Thread.ofVirtual().start(() ->
-                engine.runPrompt(id, "workflow:test", "input", null, true, provider, new Object(),
+                engine.runPrompt(id, "workflow:test", "input", null, true, provider, new de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext() {},
                         Principal.anonymous()));
 
         try {

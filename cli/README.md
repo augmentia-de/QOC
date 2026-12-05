@@ -85,7 +85,8 @@ Prints the raw JSON of the `/api/model` response.
 
 - The CLI default port is `8080`; deployments typically run on `8070`/`8071`/`8081`. Set `-u` accordingly.
 - `run` and `chat` stream live events via `GET /api/event` (SSE): text deltas are printed immediately, tool/subagent events go to stderr.
-- There are no tests in the `cli` module (as of 2026-11-09).
+- Live SSE events and replay envelopes (`{seq,type,data}`) are both normalized to the live shape before rendering.
+- Tests: `mvn -pl cli test` (7 client tests, no server required). Package with `mvn -pl cli package`.
 - TLS/custom CA and retry logic are not implemented.
 
 ## Related

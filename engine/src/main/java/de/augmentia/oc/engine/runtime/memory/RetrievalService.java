@@ -15,6 +15,7 @@ public final class RetrievalService {
 
     private static final double K1 = 1.5;
     private static final double B = 0.75;
+    private static final int MAX_CANDIDATES = 2_000;
 
     private RetrievalService() {}
 
@@ -23,11 +24,15 @@ public final class RetrievalService {
      */
     public static List<Fact> retrieve(MemoryStore store, String text, int topK) {
         if (store == null) return List.of();
+        if (topK <= 0) topK = 20;
         if (text == null || text.isBlank()) {
-            List<Fact> all = store.query(new MemoryQuery(null, null, null, null, topK > 0 ? topK : 20));
+            List<Fact> all = store.query(new MemoryQuery(null, null, null, null, topK));
             return new ArrayList<>(all);
         }
-        List<Fact> all = store.query(new MemoryQuery(null, null, null, null, 10000));
+        // Bound the BM25 corpus. A full memory scan on every prompt is both
+        // expensive and unnecessary when only the top-k facts are returned.
+        int candidateLimit = Math.min(MAX_CANDIDATES, Math.max(100, topK * 20));
+        List<Fact> all = store.query(new MemoryQuery(null, null, null, null, candidateLimit));
         if (all.isEmpty()) return List.of();
 
         String[] queryTerms = text.toLowerCase().split("\\W+");

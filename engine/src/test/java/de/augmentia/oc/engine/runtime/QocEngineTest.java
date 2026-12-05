@@ -324,7 +324,7 @@ class QocEngineTest {
     }
 
     @Test
-    void resolveAgentConfigStoresFirstConfigAndNeverOverwrites() {
+    void resolveAgentConfigReplacesStoredConfigForReloads() {
         QocEngine engine = engine(config(false));
         QocEngine.AgentConfig first = new QocEngine.AgentConfig(
                 "wf:reviewer:1.0.0", "gpt-4o", 0.2, 1024, 0.9, "review",
@@ -334,7 +334,8 @@ class QocEngineTest {
                 List.of(), List.of(), List.of(), List.of(), true, Option.none());
 
         assertThat(engine.resolveAgentConfig("wf:reviewer:1.0.0", first)).isSameAs(first);
-        assertThat(engine.resolveAgentConfig("wf:reviewer:1.0.0", second)).isSameAs(first);
+        assertThat(engine.resolveAgentConfig("wf:reviewer:1.0.0", second)).isSameAs(second);
+        assertThat(engine.resolveAgentConfig("wf:reviewer:1.0.0", null)).isSameAs(second);
     }
 
     @Test
@@ -363,6 +364,26 @@ class QocEngineTest {
         SessionId id = sessions.getFirst().id();
         assertThat(engine.stores().conversation().messages(id,
                 de.augmentia.oc.engine.core.model.Seq.zero())).hasSize(1);
+        assertThat(engine.stores().claims().open()).isEmpty();
+    }
+
+    @Test
+    void programmaticFailuresAreNotRetryable() {
+        FixedClock clock = new FixedClock(NOW);
+        Stores stores = stores(clock);
+        de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider =
+                request -> {
+                    throw new IllegalArgumentException("bad request shape");
+                };
+        QocEngine engine = QocEngine.create(stores, new StorageConfig(StorageKind.MEMORY),
+                clock, false, provider, config(false), EventPublisher.noop(),
+                AgentResolver.noop(), TracerProvider.noop());
+
+        var result = engine.runPrompt("build", "hello");
+
+        assertThat(result.failed()).isTrue();
+        assertThat(result.retryable()).isFalse();
+        assertThat(engine.stores().claims().open()).isEmpty();
     }
 
     @Test

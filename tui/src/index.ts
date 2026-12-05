@@ -57,6 +57,13 @@ function handleEvent(ev: any): void {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function waitForText(ms = 500): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!sawText && Date.now() < deadline) {
+    await delay(10);
+  }
+}
+
 async function main() {
   if (cmd === "health" || !cmd) {
     console.log(JSON.stringify(await client.health(), null, 2));
@@ -75,15 +82,15 @@ async function main() {
     if (!text) { console.error("usage: run <prompt>"); process.exit(1); }
     const s = await client.createSession("build");
     let stream: EventStream | null = null;
+    sawText = false;
     try {
       stream = await client.openEvents(s.id, handleEvent);
     } catch (e) {
       console.error("[sse]", (e as Error).message);
     }
     try {
-      sawText = false;
       const r = await client.runPrompt(s.id, text);
-      if (stream) await delay(150);
+      await waitForText();
       if (!sawText) console.log(r.text);
       console.error(`[finish=${r.finish} in=${r.inputTokens} out=${r.outputTokens} session=${s.id}]`);
     } finally {
@@ -108,7 +115,7 @@ async function main() {
       try {
         sawText = false;
         const r = await client.runPrompt(s.id, t);
-        if (stream) await delay(150);
+        await waitForText();
         if (!sawText) console.log(r.text);
         console.error(`[finish=${r.finish} in=${r.inputTokens} out=${r.outputTokens}]`);
       } catch (e) {

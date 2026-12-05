@@ -69,17 +69,31 @@ public interface WebhookAlerter {
 
         private String formatBody(Alert alert) {
             return switch (format) {
-                case "slack" -> String.format(
-                        "{\"text\":\"Task %s failed: %s\",\"attachments\":[{\"title\":\"%s\",\"text\":\"%s\"}]}",
-                        alert.taskId(), alert.errorType(), alert.errorType(), alert.message());
-                case "telegram" -> String.format(
-                        "{\"text\":\"Task %s failed: %s\\n%s\"}",
-                        alert.taskId(), alert.errorType(), alert.message());
-                default -> String.format(
-                        "{\"task_id\":\"%s\",\"error_type\":\"%s\",\"message\":\"%s\",\"last_state\":\"%s\",\"timestamp\":\"%s\"}",
-                        alert.taskId(), alert.errorType(), alert.message().replace("\"", "\\\\\""),
-                        alert.lastState() != null ? alert.lastState().replace("\"", "\\\\\"") : "",
-                        alert.timestamp());
+                case "slack" -> de.augmentia.oc.engine.core.json.Json.encode(
+                        de.augmentia.oc.engine.core.json.JsonValue.of(Map.of(
+                                "text", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        "Task " + alert.taskId() + " failed: " + alert.errorType()),
+                                "attachments", de.augmentia.oc.engine.core.json.JsonValue.of(List.of(
+                                        de.augmentia.oc.engine.core.json.JsonValue.of(Map.of(
+                                                "title", de.augmentia.oc.engine.core.json.JsonValue.of(alert.errorType()),
+                                                "text", de.augmentia.oc.engine.core.json.JsonValue.of(alert.message()))))))));
+                case "telegram" -> de.augmentia.oc.engine.core.json.Json.encode(
+                        de.augmentia.oc.engine.core.json.JsonValue.of(Map.of(
+                                "text", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        "Task " + alert.taskId() + " failed: " + alert.errorType()
+                                                + "\n" + alert.message()))));
+                default -> de.augmentia.oc.engine.core.json.Json.encode(
+                        de.augmentia.oc.engine.core.json.JsonValue.of(Map.of(
+                                "task_id", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        alert.taskId() == null ? "" : alert.taskId()),
+                                "error_type", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        alert.errorType() == null ? "" : alert.errorType()),
+                                "message", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        alert.message() == null ? "" : alert.message()),
+                                "last_state", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        alert.lastState() == null ? "" : alert.lastState()),
+                                "timestamp", de.augmentia.oc.engine.core.json.JsonValue.of(
+                                        String.valueOf(alert.timestamp())))));
             };
         }
     }

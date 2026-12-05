@@ -26,7 +26,11 @@ public final class McpJsonRpc {
     }
 
     public static String initialize() {
-        return request(0, "initialize", JsonValue.of(Map.of(
+        return initialize(0);
+    }
+
+    public static String initialize(int id) {
+        return request(id, "initialize", JsonValue.of(Map.of(
                 "protocolVersion", JsonValue.of("2025-11-25"),
                 "capabilities", JsonValue.of(Map.of()),
                 "clientInfo", JsonValue.of(Map.of(
@@ -35,7 +39,30 @@ public final class McpJsonRpc {
     }
 
     public static String toolsList() {
-        return request(1, "tools/list", JsonValue.of(Map.of()));
+        return toolsList(1);
+    }
+
+    public static String toolsList(int id) {
+        return request(id, "tools/list", JsonValue.of(Map.of()));
+    }
+
+    /** JSON-RPC request id of a wire message, or {@code -1} when absent. */
+    public static int requestId(String body) {
+        if (body == null || body.isBlank()) return -1;
+        return id(parse(body).valueOrNull());
+    }
+
+    /** JSON-RPC id of a parsed response, or {@code -1} for notifications. */
+    public static int id(JsonValue value) {
+        if (value instanceof JsonValue.Obj object
+                && object.values().get("id") instanceof JsonValue.Num num) {
+            try {
+                return num.value().intValueExact();
+            } catch (ArithmeticException ignored) {
+                return -1;
+            }
+        }
+        return -1;
     }
 
     public static Result<JsonValue> parse(String body) {

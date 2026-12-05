@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Reflection-based JSON codec for the closed contract types. It intentionally
@@ -25,6 +26,63 @@ import java.util.Map;
  * {@link Option}, collections, maps and the opaque value types.
  */
 public final class ContractCodec {
+
+    private record ComponentMeta(String name, java.lang.reflect.Method accessor, Type genericType) {}
+
+    private record RecordMeta(ComponentMeta[] components, Constructor<?> constructor) {}
+
+    private static final ClassValue<RecordMeta> RECORD_META = new ClassValue<>() {
+        @Override
+        protected RecordMeta computeValue(Class<?> type) {
+            RecordComponent[] components = type.getRecordComponents();
+            ComponentMeta[] meta = new ComponentMeta[components.length];
+            Class<?>[] parameterTypes = new Class<?>[components.length];
+            for (int i = 0; i < components.length; i++) {
+                RecordComponent component = components[i];
+                java.lang.reflect.Method accessor = component.getAccessor();
+                accessor.setAccessible(true);
+                meta[i] = new ComponentMeta(component.getName(), accessor, component.getGenericType());
+                parameterTypes[i] = component.getType();
+            }
+            try {
+                Constructor<?> constructor = type.getDeclaredConstructor(parameterTypes);
+                constructor.setAccessible(true);
+                return new RecordMeta(meta, constructor);
+            } catch (NoSuchMethodException e) {
+                throw new IllegalStateException("record constructor missing: " + type.getName(), e);
+            }
+        }
+    };
+
+    private static final ClassValue<java.lang.reflect.Method> OPAQUE_VALUE = new ClassValue<>() {
+        @Override
+        protected java.lang.reflect.Method computeValue(Class<?> type) {
+            try {
+                java.lang.reflect.Method method = type.getMethod("value");
+                if (method.getReturnType() == String.class) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            } catch (NoSuchMethodException ignored) {
+                // Not an opaque value type.
+            }
+            return null;
+        }
+    };
+
+    private static final ClassValue<Boolean> SEALED_SUBTYPE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            for (Class<?> iface : type.getInterfaces()) {
+                if (iface.isSealed() || Boolean.TRUE.equals(SEALED_SUBTYPE.get(iface))) return true;
+            }
+            Class<?> superclass = type.getSuperclass();
+            return superclass != null && superclass != Object.class
+                    && (superclass.isSealed() || Boolean.TRUE.equals(SEALED_SUBTYPE.get(superclass)));
+        }
+    };
+
+    private static final Map<String, Class<?>> SEALED_SUBTYPE_CACHE = new ConcurrentHashMap<>();
 
     private ContractCodec() {}
 
@@ -219,17 +277,13 @@ public final class ContractCodec {
      * {@code value()} string form.
      */
     private static String opaqueValue(Object value) {
+        java.lang.reflect.Method method = OPAQUE_VALUE.get(value.getClass());
+        if (method == null) return null;
         try {
-            java.lang.reflect.Method method = value.getClass().getMethod("value");
-            if (method.getReturnType() == String.class) {
-                return (String) method.invoke(value);
-            }
-        } catch (NoSuchMethodException ignored) {
-            return null;
+            return (String) method.invoke(value);
         } catch (IllegalAccessException | InvocationTargetException e) {
             return null;
         }
-        return null;
     }
 
     private static JsonValue encodeRecord(Object value, boolean includeType) {
@@ -237,44 +291,40 @@ public final class ContractCodec {
         if (includeType) {
             out.put("_type", JsonValue.of(value.getClass().getSimpleName()));
         }
-        for (RecordComponent component : value.getClass().getRecordComponents()) {
+        for (ComponentMeta component : RECORD_META.get(value.getClass()).components()) {
             try {
-                java.lang.reflect.Method accessor = component.getAccessor();
-                accessor.setAccessible(true);
-                out.put(component.getName(), encodeValue(accessor.invoke(value), component.getGenericType()));
+                out.put(component.name(), encodeValue(component.accessor().invoke(value),
+                        component.genericType()));
             } catch (IllegalAccessException | InvocationTargetException e) {
-                throw new IllegalArgumentException("cannot read " + component.getName(), e);
+                throw new IllegalArgumentException("cannot read " + component.name(), e);
             }
         }
         return JsonValue.of(out);
     }
 
     private static Object decodeRecord(Class<?> recordClass, JsonValue.Obj object) {
-        RecordComponent[] components = recordClass.getRecordComponents();
-        Class<?>[] parameterTypes = new Class<?>[components.length];
+        RecordMeta meta = RECORD_META.get(recordClass);
+        ComponentMeta[] components = meta.components();
         Object[] arguments = new Object[components.length];
         for (int i = 0; i < components.length; i++) {
-            RecordComponent component = components[i];
-            parameterTypes[i] = component.getType();
-            JsonValue field = object.values().get(component.getName());
+            ComponentMeta component = components[i];
+            JsonValue field = object.values().get(component.name());
             if (field == null) {
-                if (component.getGenericType() instanceof ParameterizedType p && p.getRawType() == Option.class) {
+                if (component.genericType() instanceof ParameterizedType p && p.getRawType() == Option.class) {
                     arguments[i] = Option.none();
                     continue;
                 }
-                if (component.getType().isPrimitive()) {
-                    throw new DecodeException("missing field: " + component.getName());
+                if (component.accessor().getReturnType().isPrimitive()) {
+                    throw new DecodeException("missing field: " + component.name());
                 }
                 arguments[i] = null;
                 continue;
             }
-            arguments[i] = decode(field, component.getGenericType());
+            arguments[i] = decode(field, component.genericType());
         }
         try {
-            Constructor<?> constructor = recordClass.getDeclaredConstructor(parameterTypes);
-            constructor.setAccessible(true);
-            return constructor.newInstance(arguments);
-        } catch (NoSuchMethodException | InstantiationException | IllegalAccessException | InvocationTargetException e) {
+            return meta.constructor().newInstance(arguments);
+        } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
             throw new DecodeException("cannot construct " + recordClass.getName() + ": " + e.getMessage());
         }
     }
@@ -327,16 +377,7 @@ public final class ContractCodec {
     }
 
     private static boolean hasSealedSupertype(Class<?> type) {
-        for (Class<?> iface : type.getInterfaces()) {
-            if (iface.isSealed()) {
-                return true;
-            }
-            if (hasSealedSupertype(iface)) {
-                return true;
-            }
-        }
-        Class<?> superclass = type.getSuperclass();
-        return superclass != null && superclass != Object.class && superclass.isSealed();
+        return Boolean.TRUE.equals(SEALED_SUBTYPE.get(type));
     }
 
     private static String typeName(JsonValue value) {
@@ -348,6 +389,15 @@ public final class ContractCodec {
     }
 
     private static Class<?> sealedSubtype(Class<?> type, String name) {
+        String key = type.getName() + "#" + name;
+        Class<?> cached = SEALED_SUBTYPE_CACHE.get(key);
+        if (cached != null) return cached;
+        Class<?> resolved = resolveSealedSubtype(type, name);
+        SEALED_SUBTYPE_CACHE.put(key, resolved);
+        return resolved;
+    }
+
+    private static Class<?> resolveSealedSubtype(Class<?> type, String name) {
         // Native images may not expose permitted subclasses without extra
         // reflection metadata. Try the conventional nested and top-level names
         // first; both are present in the registered reflection configuration.
@@ -369,7 +419,7 @@ public final class ContractCodec {
             }
             if (subtype.isSealed()) {
                 try {
-                    return sealedSubtype(subtype, name);
+                    return resolveSealedSubtype(subtype, name);
                 } catch (DecodeException ignored) {
                     // try the next permitted subtype
                 }

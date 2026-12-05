@@ -31,7 +31,7 @@
 | run QOC as an agent registry | `guides/06-agent-registry.md` |
 | design subagent delegation and worker pools | `guides/09-subagent-delegation-and-worker-pools.md` |
 | check quality and tests | `spec/qualitaet/README.md` -> `spec/qualitaet/01-tests.md` |
-| review architecture and code | `review.md` (§7: engine architecture 2026-11-22) |
+| review architecture and code | `review.md` (§7: engine architecture 2026-11-22) · `../review1204.md` (2026-12-04) |
 | prioritize optimizations | `engineering/optimization.md` |
 | see open decisions | `open-questions.md` |
 | see documentation status | `STATUS.md` |

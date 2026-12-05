@@ -18,7 +18,6 @@ import de.augmentia.oc.engine.core.port.world.FileSystem;
 import de.augmentia.oc.engine.runtime.execution.Coordinator;
 import de.augmentia.oc.engine.runtime.execution.ExecutionRunner;
 import de.augmentia.oc.engine.runtime.execution.ExecutionScope;
-import de.augmentia.oc.engine.runtime.execution.Recovery;
 import de.augmentia.oc.engine.runtime.session.core.SessionService;
 import de.augmentia.oc.engine.runtime.callback.EventPublisher;
 import de.augmentia.oc.engine.runtime.callback.AgentResolver;
@@ -38,6 +37,11 @@ import java.util.UUID;
  * <p>This is the entry point for embedding QOC as a library (e.g. in AgentFlow).</p>
  */
 public final class QocEngine {
+
+private static final java.util.logging.Logger LOG =
+        java.util.logging.Logger.getLogger(QocEngine.class.getName());
+
+private static final int MAX_RESUME_ATTEMPTS = 10;
 
 /**
  * Configuration for the QOC engine (resilience, turn policy, etc.).
@@ -123,6 +127,7 @@ public static record EngineConfig(
     public de.augmentia.oc.engine.core.port.world.ToolTokenService toolTokenService =
             de.augmentia.oc.engine.core.port.world.ToolTokenService.disabled();
     private final SessionService sessionService;
+    private final de.augmentia.oc.engine.runtime.execution.TurnPersistence turnPersistence;
     private final Coordinator coordinator;
     /**
      * Sessions executed through the direct claim-based {@link #runPrompt}
@@ -136,7 +141,6 @@ public static record EngineConfig(
     private final boolean recoveryEnabled;
     private final de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider;
     private final EngineConfig engineConfig;
-    private final de.augmentia.oc.engine.runtime.resilience.ErrorClassifier errorClassifier;
     private final de.augmentia.oc.engine.runtime.resilience.RetryPolicy retryPolicy;
     private final de.augmentia.oc.engine.runtime.resilience.LoopDetector loopDetector;
     private final de.augmentia.oc.engine.runtime.resilience.TriageService triageService;
@@ -160,8 +164,6 @@ public static record EngineConfig(
     private volatile de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot;
     private volatile java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.core.contract.tool.ToolSnapshot> toolSnapshotFactory;
     private volatile java.util.function.Function<java.nio.file.Path, de.augmentia.oc.engine.runtime.context.ContextBuilder> contextBuilderForWorkspaceFactory;
-    private final de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps;
-    private final java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> toolContributors;
     public de.augmentia.oc.engine.core.contract.tool.ToolSnapshot globalToolSnapshot() {
         return toolSnapshot;
     }
@@ -342,7 +344,6 @@ public static record EngineConfig(
                       boolean recoveryEnabled,
                       de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider,
                       EngineConfig engineConfig,
-                      de.augmentia.oc.engine.runtime.resilience.ErrorClassifier errorClassifier,
                       de.augmentia.oc.engine.runtime.resilience.RetryPolicy retryPolicy,
                       de.augmentia.oc.engine.runtime.resilience.LoopDetector loopDetector,
                       de.augmentia.oc.engine.runtime.resilience.TriageService triageService,
@@ -356,19 +357,18 @@ public static record EngineConfig(
                       de.augmentia.oc.engine.runtime.step.Step step,
                       de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider,
                       de.augmentia.oc.engine.core.contract.tool.ToolSnapshot toolSnapshot,
-                      de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo,
-                      de.augmentia.oc.engine.core.wiring.ToolDependencies toolDeps,
-                      java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> toolContributors) {
+                      de.augmentia.oc.engine.core.contract.provider.ModelInfo modelInfo) {
         this.stores = stores;
         this.extensionPorts = extensionPorts == null ? ExtensionPorts.defaults() : extensionPorts;
         this.storageConfig = storageConfig;
         this.clock = clock;
         this.sessionService = sessionService;
+        this.turnPersistence = new de.augmentia.oc.engine.runtime.execution.TurnPersistence(
+                stores.conversation(), clock);
         this.coordinator = coordinator;
         this.recoveryEnabled = recoveryEnabled;
         this.provider = provider;
         this.engineConfig = engineConfig == null ? EngineConfig.defaults() : engineConfig;
-        this.errorClassifier = errorClassifier == null ? new de.augmentia.oc.engine.runtime.resilience.DefaultErrorClassifier(this.engineConfig.loopDetectionThreshold()) : errorClassifier;
         this.retryPolicy = retryPolicy == null ? new de.augmentia.oc.engine.runtime.resilience.RetryPolicy.Default() : retryPolicy;
         this.loopDetector = loopDetector == null ? new de.augmentia.oc.engine.runtime.resilience.LoopDetector.Default() : loopDetector;
         this.triageService = triageService == null ? (this.engineConfig.triageEnabled() ? new de.augmentia.oc.engine.runtime.resilience.LlmTriageService(provider, new de.augmentia.oc.engine.core.model.ModelRef(de.augmentia.oc.engine.core.model.ProviderId.create(), de.augmentia.oc.engine.core.model.ModelId.create())) : new de.augmentia.oc.engine.runtime.resilience.NoOpTriageService()) : triageService;
@@ -383,8 +383,6 @@ public static record EngineConfig(
         this.workflowStepProvider = workflowStepProvider;
         this.toolSnapshot = toolSnapshot;
         this.modelInfo = modelInfo;
-        this.toolDeps = toolDeps == null ? de.augmentia.oc.engine.core.wiring.ToolDependencies.none() : toolDeps;
-        this.toolContributors = toolContributors == null ? java.util.List.of() : java.util.List.copyOf(toolContributors);
     }
 
     private static java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> defaultContributors() {
@@ -528,8 +526,6 @@ public static record EngineConfig(
         EngineConfig cfg2 = engineConfig == null ? EngineConfig.defaults() : engineConfig;
 
         // Resilience components
-        de.augmentia.oc.engine.runtime.resilience.ErrorClassifier errClassifier =
-                new de.augmentia.oc.engine.runtime.resilience.DefaultErrorClassifier(cfg2.loopDetectionThreshold());
         de.augmentia.oc.engine.runtime.resilience.RetryPolicy rPolicy =
                 new de.augmentia.oc.engine.runtime.resilience.RetryPolicy.Default();
         de.augmentia.oc.engine.runtime.resilience.LoopDetector lDetector =
@@ -669,9 +665,8 @@ public static record EngineConfig(
 
         de.augmentia.oc.engine.runtime.QocEngine result = new QocEngine(stores, extensionPorts, cfg, c, sessionService, coordinator, recoveryEnabled, provider,
                 cfg2,
-                errClassifier, rPolicy, lDetector, triageSvc, preflightChk, webhookAlt,
-                eventPublisher, agentResolver, tracerProvider, compService, cb, st, null, ts, mi,
-                safeToolDeps, activeContributors);
+                rPolicy, lDetector, triageSvc, preflightChk, webhookAlt,
+                eventPublisher, agentResolver, tracerProvider, compService, cb, st, null, ts, mi);
         if (toolSnapshotFactory != null) result.setToolSnapshotFactory(toolSnapshotFactory);
         return result;
     }
@@ -696,7 +691,7 @@ public static record EngineConfig(
 
     /** Configures the step budget for workflow-mode loops. */
     public void setWorkflowMaxSteps(int workflowMaxSteps) {
-        this.workflowMaxSteps = workflowMaxSteps;
+        this.workflowMaxSteps = Math.max(1, workflowMaxSteps);
     }
 
     public int workflowNodeMaxRepetitions() {
@@ -822,9 +817,9 @@ public static record EngineConfig(
                 if (info.orElseThrow().model().isPresent()) modelRef = info.orElseThrow().model().orElseThrow();
             }
         } catch (RuntimeException ignored) {}
-        if (agent == null) agent = de.augmentia.oc.engine.core.model.AgentId.parse("build");
+        if (agent == null) agent = de.augmentia.oc.engine.core.model.AgentId.create();
         if (modelRef == null) modelRef = new de.augmentia.oc.engine.core.model.ModelRef(
-                de.augmentia.oc.engine.core.model.ProviderId.parse("openai"),
+                de.augmentia.oc.engine.core.model.ProviderId.create(),
                 de.augmentia.oc.engine.core.model.ModelId.create());
         try {
             stores.conversation().deleteFrom(session, startSeq);
@@ -889,7 +884,7 @@ public static record EngineConfig(
         try {
             for (de.augmentia.oc.engine.core.model.Claim claim : stores.claims().open()) {
                 de.augmentia.oc.engine.core.model.SessionId sessionId = claim.sessionId();
-                if (coordinator.active(sessionId)) continue;
+                if (isActive(sessionId)) continue;
 
                 // Child sessions (subagent or workflow node) are owned by their
                 // parent. Resuming them as a generic "build" session would use
@@ -918,7 +913,7 @@ public static record EngineConfig(
                     log.fine("Skipping workflow session during generic recovery: " + sessionId.value());
                     continue;
                 }
-                if (claim.resumeAttempts() >= de.augmentia.oc.engine.runtime.execution.Recovery.MAX_RESUME_ATTEMPTS) {
+                if (claim.resumeAttempts() >= MAX_RESUME_ATTEMPTS) {
                     try {
                         stores.journal().append(new de.augmentia.oc.engine.core.model.EventDraft(
                                 sessionId.value(), 1,
@@ -974,7 +969,12 @@ public static record EngineConfig(
                             de.augmentia.oc.engine.core.model.Seq.zero())
                     .isEmpty();
         } catch (RuntimeException e) {
-            return false;
+            // A journal read failure must not turn a workflow session into a
+            // generic chat session; skip it and let the workflow recovery
+            // report the store problem.
+            LOG.warning("cannot determine workflow status for " + sessionId.value()
+                    + "; skipping generic recovery: " + e.getMessage());
+            return true;
         }
     }
 
@@ -1068,16 +1068,17 @@ public static record EngineConfig(
 
     /**
      * Looks up or stores an agent config by name.
-     * If the name already exists in the registry, the stored config is returned
-     * (never overwritten). Otherwise the provided config is stored and returned.
+     * A supplied config replaces the previous entry, so UI/reload changes take
+     * effect for the next turn. A missing config keeps the stored entry or
+     * creates a neutral default.
      */
     public AgentConfig resolveAgentConfig(String name, AgentConfig config) {
-        AgentConfig existing = agentRegistry.get(name);
-        if (existing != null) return existing;
         if (config != null) {
             agentRegistry.put(name, config);
             return config;
         }
+        AgentConfig existing = agentRegistry.get(name);
+        if (existing != null) return existing;
         AgentConfig defaultConfig = new AgentConfig(name, null, 0.3, 4096, 1.0, null,
                 java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(), false,
                 de.augmentia.oc.engine.core.model.Option.none());
@@ -1104,7 +1105,7 @@ public static record EngineConfig(
             String agentName, String prompt, AgentConfig config,
             boolean storePrompt,
             de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider,
-            Object workflowContext,
+            de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext workflowContext,
             de.augmentia.oc.engine.core.model.Principal principal) {
         return runPrompt(existingSession, agentName, prompt, config, storePrompt,
                 workflowStepProvider, workflowContext, principal, null);
@@ -1119,7 +1120,7 @@ public static record EngineConfig(
             String agentName, String prompt, AgentConfig config,
             boolean storePrompt,
             de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider,
-            Object workflowContext,
+            de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext workflowContext,
             de.augmentia.oc.engine.core.model.Principal principal,
             ExecutionOverrides overrides) {
         String name = (agentName == null || agentName.isBlank()) ? "build" : agentName;
@@ -1152,7 +1153,6 @@ public static record EngineConfig(
         directExecutions.add(session);
         try {
         if ((workflowStepProvider == null) != (workflowContext == null)) {
-            stores.claims().release(session);
             return de.augmentia.oc.engine.core.model.EngineResult.failed(
                     "workflowStepProvider and workflowContext must be provided together", false);
         }
@@ -1178,28 +1178,17 @@ public static record EngineConfig(
                             session.value(), "preflight", msg.toString(), null,
                             java.util.List.of(), java.time.Instant.now()));
                 }
-                stores.claims().release(session);
                 return de.augmentia.oc.engine.core.model.EngineResult.failed(msg.toString(), false);
             }
         }
 
         // Store the prompt in the conversation (skip if already stored by caller)
         if (storePrompt) {
-        try {
-            Seq seq = stores.conversation().nextSeq(session);
-            stores.conversation().insert(session, seq,
-                    new de.augmentia.oc.engine.core.model.Message.UserMessage(
-                            de.augmentia.oc.engine.core.model.MessageId.create(),
-                            normalizedPrompt, java.util.List.of(), java.util.List.of(),
-                            java.util.List.of(), java.util.Map.of(), clock.now()));
-        } catch (RuntimeException e) {
-            // Conversation store may not support insert — continue
-        }
+            turnPersistence.appendUser(session, normalizedPrompt);
         }
 
         // If no provider/step is wired AND not in workflow mode, return placeholder
         if (!workflowMode && (provider == null || step == null)) {
-            stores.claims().release(session);
             return de.augmentia.oc.engine.core.model.EngineResult.completed(
                     "Session " + session.value() + " created. Prompt queued (no provider wired): " + normalizedPrompt,
                     "COMPLETED", 0, 0);
@@ -1264,7 +1253,8 @@ public static record EngineConfig(
                                     // by reconnaissance alone; 40 still hit the
                                     // interactive soft boundary on larger specs.
                                     200, resolved.permissions() == null ? java.util.List.of() : resolved.permissions(), false, null,
-                                    resolved.verifyOnStop() == null ? java.util.List.of() : resolved.verifyOnStop());
+                                    resolved.verifyOnStop() == null ? java.util.List.of() : resolved.verifyOnStop(),
+                                    Option.some(resolved.temperature()), Option.some(resolved.topP()));
 
             de.augmentia.oc.engine.core.contract.provider.ModelInfo model =
                     overrides != null && overrides.modelInfo() != null
@@ -1368,17 +1358,9 @@ long totalOutputTokens = 0;
                 } else {
                     de.augmentia.oc.engine.runtime.skill.SkillSelection selection =
                             overrides == null ? null : overrides.skillSelection();
-                    de.augmentia.oc.engine.runtime.context.Prepared prepared = selection != null
-                            ? activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.none(),
-                                    de.augmentia.oc.engine.core.model.Option.none(), selection,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey())
-                            : activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.none(),
-                                    de.augmentia.oc.engine.core.model.Option.none(), null,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                    de.augmentia.oc.engine.runtime.context.Prepared prepared = prepareTurn(
+                            activeContextBuilder, info, agent, model, runSnapshot, stepNo,
+                            de.augmentia.oc.engine.core.model.Option.none(), selection, overrides);
 
                     if (leakRepairPending) {
                         prepared = prepared.withSystem(LEAK_REPAIR_HINT);
@@ -1394,28 +1376,22 @@ long totalOutputTokens = 0;
                             && compactionService != null
                             && proactiveCompactionDue(lastMeasuredTokens, compactionThreshold, contextWindow)) {
                         try {
-                            compactionService.compact(session,
+                            var compactionResult = compactionService.compact(session,
                                     de.augmentia.oc.engine.core.model.CompactionReason.OVERFLOW,
                                     new de.augmentia.oc.engine.core.model.ModelRef(model.providerId(), model.id()),
                                     contextWindow,
                                     de.augmentia.oc.engine.core.model.Option.none(),
                                     de.augmentia.oc.engine.core.model.Seq.of(stores.journal().lastSeq(session.value()).value()),
                                     clock.now());
+                            logCompactionResult(compactionResult, session);
                         } catch (RuntimeException e) {
                             // Compaction failed — send the (possibly too large) context
                             // anyway; the reactive overflow path can still recover.
+                            LOG.warning("proactive compaction failed for " + session.value()
+                                    + ": " + e.getMessage());
                         }
-                        prepared = selection != null
-                                ? activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                        de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                        de.augmentia.oc.engine.core.model.Option.none(),
-                                        de.augmentia.oc.engine.core.model.Option.none(), selection,
-                                        overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey())
-                                : activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                        de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                        de.augmentia.oc.engine.core.model.Option.none(),
-                                        de.augmentia.oc.engine.core.model.Option.none(), null,
-                                        overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                        prepared = prepareTurn(activeContextBuilder, info, agent, model, runSnapshot,
+                                stepNo, de.augmentia.oc.engine.core.model.Option.none(), selection, overrides);
                         lastMeasuredTokens = 0;
                     }
 
@@ -1434,27 +1410,22 @@ long totalOutputTokens = 0;
                         && result instanceof de.augmentia.oc.engine.runtime.step.StepResult.NeedsCompaction) {
                     // Compact and retry
                     if (compactionService != null) try {
-                        compactionService.compact(session, de.augmentia.oc.engine.core.model.CompactionReason.OVERFLOW,
+                        var compactionResult = compactionService.compact(session,
+                                de.augmentia.oc.engine.core.model.CompactionReason.OVERFLOW,
                                 new de.augmentia.oc.engine.core.model.ModelRef(model.providerId(), model.id()),
                                 de.augmentia.oc.engine.core.model.Option.none(),
                                 de.augmentia.oc.engine.core.model.Seq.of(stores.journal().lastSeq(session.value()).value()),
                                 clock.now());
+                        logCompactionResult(compactionResult, session);
                     } catch (RuntimeException e) {
-                        // Compaction failed — continue anyway
+                        LOG.warning("reactive compaction failed for " + session.value()
+                                + ": " + e.getMessage());
                     }
                     de.augmentia.oc.engine.runtime.skill.SkillSelection selection =
                             overrides == null ? null : overrides.skillSelection();
-                    de.augmentia.oc.engine.runtime.context.Prepared prepared = selection != null
-                            ? activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.none(),
-                                    de.augmentia.oc.engine.core.model.Option.none(), selection,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey())
-                            : activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.none(),
-                                    de.augmentia.oc.engine.core.model.Option.none(), null,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                    de.augmentia.oc.engine.runtime.context.Prepared prepared = prepareTurn(
+                            activeContextBuilder, info, agent, model, runSnapshot, stepNo,
+                            de.augmentia.oc.engine.core.model.Option.none(), selection, overrides);
                     // Reactive compaction rebuilt the context; measure again next call.
                     lastMeasuredTokens = 0;
                     de.augmentia.oc.engine.core.contract.tool.ToolContext toolContext =
@@ -1471,7 +1442,6 @@ long totalOutputTokens = 0;
                     break;
                 }
                 if (workflowMode && result instanceof de.augmentia.oc.engine.runtime.step.StepResult.NeedsCompaction) {
-                    stores.claims().release(session);
                     return de.augmentia.oc.engine.core.model.EngineResult.failed(
                             "Workflow step requested compaction; insert a compact node before the context agent",
                             false);
@@ -1497,7 +1467,6 @@ long totalOutputTokens = 0;
                             stepNo++;
                             continue;
                         }
-                        stores.claims().release(session);
                         return de.augmentia.oc.engine.core.model.EngineResult.failed(
                                 "Session " + session.value() + " — LLM failed: " + failed.message(), false);
                     }
@@ -1612,44 +1581,13 @@ long totalOutputTokens = 0;
                         }
                     }
 
-                    // Persist assistant turn in conversation
-                    java.util.List<de.augmentia.oc.engine.core.model.Content> assistantContent = new java.util.ArrayList<>();
-                    String stepText = "";
-                    for (de.augmentia.oc.engine.core.contract.provider.ModelEvent event : finished.events()) {
-                        if (event instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextDelta d) {
-                            stepText += d.text();
-                        }
-                    }
-                    if (!stepText.isBlank()) {
-                        assistantContent.add(new de.augmentia.oc.engine.core.model.Content.TextContent(stepText, clock.now()));
-                    }
-                    for (de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome outcome : finished.toolCalls()) {
-                        de.augmentia.oc.engine.core.contract.tool.ToolCall call = outcome.call();
-                        de.augmentia.oc.engine.core.model.ToolState state;
-                        if (outcome.outcome() instanceof de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Ok ok) {
-                            state = new de.augmentia.oc.engine.core.model.ToolState.Completed(call.input(), ok.result().content(), ok.result().metadata());
-                        } else if (outcome.outcome() instanceof de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Failed failed) {
-                            state = new de.augmentia.oc.engine.core.model.ToolState.Failed(call.input(), failed.error(), de.augmentia.oc.engine.core.model.Option.none(), failed.metadata());
-                        } else {
-                            state = new de.augmentia.oc.engine.core.model.ToolState.Completed(call.input(), java.util.List.of(), java.util.Map.of());
-                        }
-                        assistantContent.add(new de.augmentia.oc.engine.core.model.Content.ToolCardContent(
-                                new de.augmentia.oc.engine.core.model.ToolCard(call.id(), call.name(), call.input(), state, true, clock.now())));
-                    }
-                    if (!assistantContent.isEmpty()) {
-                        try {
-                            de.augmentia.oc.engine.core.model.Seq assistantSeq = stores.conversation().nextSeq(session);
-                            stores.conversation().insert(session, assistantSeq, new de.augmentia.oc.engine.core.model.Message.AssistantMessage(
-                                    de.augmentia.oc.engine.core.model.MessageId.create(), info.agent(),
-                                    info.model().orElse(new de.augmentia.oc.engine.core.model.ModelRef(model.providerId(), model.id())),
-                                    assistantContent, de.augmentia.oc.engine.core.model.Option.some(finished.reason()),
-                                    de.augmentia.oc.engine.core.model.Option.none(), de.augmentia.oc.engine.core.model.Option.none(),
-                                    de.augmentia.oc.engine.core.model.Option.none(), de.augmentia.oc.engine.core.model.Money.zero(),
-                                    finished.usage(), de.augmentia.oc.engine.core.model.AssistantTime.started(clock.now())));
-                        } catch (RuntimeException e) {
-                            // Conversation store may not support insert — continue
-                        }
-                    }
+                    // Persist only this step's text and tool cards.
+                    de.augmentia.oc.engine.core.model.ModelRef responseModel = info.model()
+                            .orElse(new de.augmentia.oc.engine.core.model.ModelRef(
+                                    model.providerId(), model.id()));
+                    turnPersistence.appendAssistant(session, info.agent(), responseModel,
+                            de.augmentia.oc.engine.runtime.execution.TurnPersistence.textOf(finished.events()),
+                            finished.toolCalls(), finished.reason(), finished.usage());
 
                     // Structured output is terminal: the reserved tool carries
                     // the final result and must not be treated as a loop.
@@ -1716,6 +1654,7 @@ long totalOutputTokens = 0;
                                     String msg = "\n\n**[Verify-on-Stop] Unvollstaendig:** Erforderliche Schritte nicht ausgefuehrt: "
                                             + missing + ". Bitte fuehre die fehlenden Schritte aus.";
                                     statusSink.accept(msg);
+                                    turnPersistence.appendSynthetic(session, msg, "verify-on-stop");
                                     boolean shouldContinue = failedRules.stream()
                                             .anyMatch(r -> r.onFail() == de.augmentia.oc.engine.core.eval.VerifyAction.CONTINUE);
                                     boolean shouldFail = failedRules.stream()
@@ -1761,19 +1700,11 @@ long totalOutputTokens = 0;
                     // answer instead of the turn ending without a reply.
                     de.augmentia.oc.engine.runtime.skill.SkillSelection selection =
                             overrides == null ? null : overrides.skillSelection();
-                    de.augmentia.oc.engine.runtime.context.Prepared finalPrepared = selection != null
-                            ? activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.some(
-                                            new de.augmentia.oc.engine.core.contract.provider.Choice.None()),
-                                    de.augmentia.oc.engine.core.model.Option.none(), selection,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey())
-                            : activeContextBuilder.prepare(info, agent, model, runSnapshot,
-                                    de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
-                                    de.augmentia.oc.engine.core.model.Option.some(
-                                            new de.augmentia.oc.engine.core.contract.provider.Choice.None()),
-                                    de.augmentia.oc.engine.core.model.Option.none(), null,
-                                    overrides == null ? de.augmentia.oc.engine.core.model.Option.none() : overrides.promptCacheKey());
+                    de.augmentia.oc.engine.runtime.context.Prepared finalPrepared = prepareTurn(
+                            activeContextBuilder, info, agent, model, runSnapshot, stepNo,
+                            de.augmentia.oc.engine.core.model.Option.some(
+                                    new de.augmentia.oc.engine.core.contract.provider.Choice.None()),
+                            selection, overrides);
                     de.augmentia.oc.engine.core.contract.tool.ToolContext finalToolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
@@ -1783,70 +1714,23 @@ long totalOutputTokens = 0;
                     de.augmentia.oc.engine.runtime.step.StepResult finalResult =
                             runStep.run(finalPrepared, finalToolContext, liveSink);
                     if (finalResult instanceof de.augmentia.oc.engine.runtime.step.StepResult.Finished finalFinished) {
-                        for (de.augmentia.oc.engine.core.contract.provider.ModelEvent event : finalFinished.events()) {
-                            if (event instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextDelta d) {
-                                sb.append(d.text());
-                            } else if (event instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextEnded e) {
-                                if (sb.length() == 0) sb.append(e.text());
-                            }
-                        }
-                        // Persist the forced final assistant turn (text only).
-                        java.util.List<de.augmentia.oc.engine.core.model.Content> finalContent =
-                                new java.util.ArrayList<>();
-                        if (!sb.isEmpty()) {
-                            finalContent.add(new de.augmentia.oc.engine.core.model.Content.TextContent(
-                                    sb.toString(), clock.now()));
-                        }
-                        // Blocked calls (tools disabled) are persisted so the
-                        // history stays consistent, but they do not count as
-                        // a reason to keep looping.
-                        for (de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome outcome : finalFinished.toolCalls()) {
-                            de.augmentia.oc.engine.core.contract.tool.ToolCall call = outcome.call();
-                            de.augmentia.oc.engine.core.model.ToolState state;
-                            if (outcome.outcome() instanceof de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Ok ok) {
-                                state = new de.augmentia.oc.engine.core.model.ToolState.Completed(
-                                        call.input(), ok.result().content(), ok.result().metadata());
-                            } else if (outcome.outcome() instanceof de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Failed failed) {
-                                state = new de.augmentia.oc.engine.core.model.ToolState.Failed(
-                                        call.input(), failed.error(),
-                                        de.augmentia.oc.engine.core.model.Option.none(), failed.metadata());
-                            } else {
-                                state = new de.augmentia.oc.engine.core.model.ToolState.Completed(
-                                        call.input(), java.util.List.of(), java.util.Map.of());
-                            }
-                            finalContent.add(new de.augmentia.oc.engine.core.model.Content.ToolCardContent(
-                                    new de.augmentia.oc.engine.core.model.ToolCard(
-                                            call.id(), call.name(), call.input(), state, true, clock.now())));
-                        }
-                        if (!finalContent.isEmpty()) {
-                            try {
-                                de.augmentia.oc.engine.core.model.Seq finalSeq =
-                                        stores.conversation().nextSeq(session);
-                                stores.conversation().insert(session, finalSeq,
-                                        new de.augmentia.oc.engine.core.model.Message.AssistantMessage(
-                                                de.augmentia.oc.engine.core.model.MessageId.create(),
-                                                info.agent(),
-                                                info.model().orElse(new de.augmentia.oc.engine.core.model.ModelRef(
-                                                        model.providerId(), model.id())),
-                                                finalContent,
-                                                de.augmentia.oc.engine.core.model.Option.some(finalFinished.reason()),
-                                                de.augmentia.oc.engine.core.model.Option.none(),
-                                                de.augmentia.oc.engine.core.model.Option.none(),
-                                                de.augmentia.oc.engine.core.model.Option.none(),
-                                                de.augmentia.oc.engine.core.model.Money.zero(),
-                                                finalFinished.usage(),
-                                                de.augmentia.oc.engine.core.model.AssistantTime.started(clock.now())));
-                            } catch (RuntimeException e) {
-                                // Conversation store may not support insert — continue
-                            }
-                        }
+                        String finalText = de.augmentia.oc.engine.runtime.execution.TurnPersistence
+                                .textOf(finalFinished.events());
+                        if (!finalText.isEmpty()) sb.append(finalText);
+                        // Persist only the final step's text; blocked tool calls
+                        // are still stored in the ToolCards for history consistency.
+                        de.augmentia.oc.engine.core.model.ModelRef finalResponseModel = info.model()
+                                .orElse(new de.augmentia.oc.engine.core.model.ModelRef(
+                                        model.providerId(), model.id()));
+                        turnPersistence.appendAssistant(session, info.agent(), finalResponseModel,
+                                finalText, finalFinished.toolCalls(), finalFinished.reason(),
+                                finalFinished.usage());
                     }
                     break;
                 }
             }
 
             if (workflowMode && !workflowDone) {
-                stores.claims().release(session);
                 return de.augmentia.oc.engine.core.model.EngineResult.failed(
                         "Workflow exceeded max steps (" + workflowMaxSteps + ") without WorkflowDone", false);
             }
@@ -1883,9 +1767,7 @@ long totalOutputTokens = 0;
                     "COMPLETED", totalInputTokens, totalOutputTokens, structured);
         } catch (de.augmentia.oc.engine.core.error.Aborted e) {
             // Deliberate stop: no model-facing failure and no retry.
-            stores.claims().release(session);
-            return de.augmentia.oc.engine.core.model.EngineResult.failed(
-                    "Session " + session.value() + " — aborted: " + e.getMessage(), false);
+            return de.augmentia.oc.engine.core.model.EngineResult.cancelled();
         } catch (RuntimeException e) {
             try {
                 stores.journal().append(new de.augmentia.oc.engine.core.model.EventDraft(
@@ -1895,14 +1777,17 @@ long totalOutputTokens = 0;
                                         "execution", e.getMessage()))));
             } catch (RuntimeException ignored) {
             }
-            stores.claims().release(session);
+            boolean retryable = !(e instanceof de.augmentia.oc.engine.core.error.Defect)
+                    && !(e instanceof IllegalArgumentException)
+                    && !(e instanceof IllegalStateException);
+            LOG.log(java.util.logging.Level.WARNING,
+                    "prompt execution failed for " + session.value() + ": " + e.getMessage(), e);
             return de.augmentia.oc.engine.core.model.EngineResult.failed(
                     "Session " + session.value() + " created. Execution failed: " + e.getMessage()
-                            + " (prompt: " + normalizedPrompt + ")", true);
-        } finally {
-            stores.claims().release(session);
+                            + " (prompt: " + normalizedPrompt + ")", retryable);
         }
         } finally {
+            stores.claims().release(session);
             directExecutions.remove(session);
         }
     }
@@ -2040,6 +1925,37 @@ long totalOutputTokens = 0;
     }
 
     /** Maps a FailureKind to an ErrorClassifier.ErrorType (structural, no message matching). */
+    private static de.augmentia.oc.engine.runtime.context.Prepared prepareTurn(
+            de.augmentia.oc.engine.runtime.context.ContextBuilder builder,
+            SessionInfo info,
+            de.augmentia.oc.engine.runtime.context.AgentProfile agent,
+            de.augmentia.oc.engine.core.contract.provider.ModelInfo model,
+            de.augmentia.oc.engine.core.contract.tool.ToolSnapshot snapshot,
+            int stepNo,
+            de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.contract.provider.Choice> forcedChoice,
+            de.augmentia.oc.engine.runtime.skill.SkillSelection selection,
+            ExecutionOverrides overrides) {
+        de.augmentia.oc.engine.core.model.Option<String> cacheKey =
+                overrides == null
+                        ? de.augmentia.oc.engine.core.model.Option.none()
+                        : overrides.promptCacheKey();
+        return builder.prepare(new de.augmentia.oc.engine.runtime.context.ContextBuilder.PrepareRequest(
+                info, agent, model, snapshot, de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
+                forcedChoice, de.augmentia.oc.engine.core.model.Option.none(), selection, cacheKey));
+    }
+
+    private static void logCompactionResult(
+            de.augmentia.oc.engine.runtime.compaction.CompactionResult result,
+            SessionId session) {
+        if (result instanceof de.augmentia.oc.engine.runtime.compaction.CompactionResult.Failed failed) {
+            LOG.warning("compaction failed for " + session.value() + ": " + failed.message());
+        } else if (result instanceof de.augmentia.oc.engine.runtime.compaction.CompactionResult.PredecessorMissing missing) {
+            LOG.warning("compaction predecessor missing for " + session.value() + ": " + missing.message());
+        } else if (result instanceof de.augmentia.oc.engine.runtime.compaction.CompactionResult.AlreadyInProgress) {
+            LOG.fine("compaction already in progress for " + session.value());
+        }
+    }
+
     private static de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType classifyFailureKind(
             de.augmentia.oc.engine.core.contract.provider.FailureKind kind) {
         if (kind == null) return de.augmentia.oc.engine.runtime.resilience.ErrorClassifier.ErrorType.TRANSIENT;

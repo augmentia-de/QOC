@@ -20,7 +20,8 @@ public final class McpStdioClient implements McpClient {
 
     private final ProcessRunner runner;
     private final McpServerConfig.Local config;
-    private volatile ProcessRunner.Handle handle;
+    private final Object lock = new Object();
+    private ProcessRunner.Handle handle;
     private int requestCounter;
     private int returnedLines;
 
@@ -34,29 +35,38 @@ public final class McpStdioClient implements McpClient {
     public JsonValue call(String toolName, JsonValue arguments) {
         if (toolName == null || toolName.isBlank()) throw new IllegalArgumentException("toolName must not be blank");
         if (arguments == null) arguments = JsonValue.of(Map.of());
-        ensureStarted();
-        String body = McpJsonRpc.request(++requestCounter, "tools/call", JsonValue.of(Map.of(
-                "name", JsonValue.of(toolName),
-                "arguments", arguments)));
-        String response = exchange(body);
-        Result<JsonValue> parsed = McpJsonRpc.parse(response);
-        if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
-        Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
-        if (error.isPresent()) throw new McpFailure(error.orElseThrow());
-        JsonValue result = McpJsonRpc.result(parsed.valueOrNull());
-        return result == null ? JsonValue.of(Map.of()) : result;
+        synchronized (lock) {
+            ensureStarted();
+            int id = ++requestCounter;
+            String body = McpJsonRpc.request(id, "tools/call", JsonValue.of(Map.of(
+                    "name", JsonValue.of(toolName),
+                    "arguments", arguments)));
+            String response = exchange(id, body);
+            Result<JsonValue> parsed = McpJsonRpc.parse(response);
+            if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
+            Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
+            if (error.isPresent()) throw new McpFailure(error.orElseThrow());
+            JsonValue result = McpJsonRpc.result(parsed.valueOrNull());
+            return result == null ? JsonValue.of(Map.of()) : result;
+        }
     }
 
     @Override
     public List<McpRegistrar.McpToolSpec> listTools() {
-        ensureStarted();
-        exchange(McpJsonRpc.initialize());
-        String response = exchange(McpJsonRpc.toolsList());
-        Result<JsonValue> parsed = McpJsonRpc.parse(response);
-        if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
-        Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
-        if (error.isPresent()) throw new McpFailure(error.orElseThrow());
-        return McpJsonRpc.tools(McpJsonRpc.result(parsed.valueOrNull()));
+        synchronized (lock) {
+            ensureStarted();
+            // MCP handshake ids are fixed by the protocol examples and by
+            // existing servers: initialize=0, tools/list=1. Subsequent calls
+            // continue at 2.
+            exchange(0, McpJsonRpc.initialize());
+            String response = exchange(1, McpJsonRpc.toolsList());
+            if (requestCounter < 1) requestCounter = 1;
+            Result<JsonValue> parsed = McpJsonRpc.parse(response);
+            if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
+            Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
+            if (error.isPresent()) throw new McpFailure(error.orElseThrow());
+            return McpJsonRpc.tools(McpJsonRpc.result(parsed.valueOrNull()));
+        }
     }
 
     @Override
@@ -112,14 +122,17 @@ public final class McpStdioClient implements McpClient {
     }
 
     private JsonValue rpc(String method, JsonValue params) {
-        if (handle == null) listTools();
-        String response = exchange(McpJsonRpc.request(++requestCounter, method, params));
-        Result<JsonValue> parsed = McpJsonRpc.parse(response);
-        if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
-        Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
-        if (error.isPresent()) throw new McpFailure(error.orElseThrow());
-        JsonValue result = McpJsonRpc.result(parsed.valueOrNull());
-        return result == null ? JsonValue.of(Map.of()) : result;
+        synchronized (lock) {
+            if (handle == null) listTools();
+            int id = ++requestCounter;
+            String response = exchange(id, McpJsonRpc.request(id, method, params));
+            Result<JsonValue> parsed = McpJsonRpc.parse(response);
+            if (parsed instanceof Result.Err<JsonValue> error) throw new McpFailure(error.error().message());
+            Option<String> error = McpJsonRpc.error(parsed.valueOrNull());
+            if (error.isPresent()) throw new McpFailure(error.orElseThrow());
+            JsonValue result = McpJsonRpc.result(parsed.valueOrNull());
+            return result == null ? JsonValue.of(Map.of()) : result;
+        }
     }
 
     private static String string(JsonValue.Obj object, String key) {
@@ -134,17 +147,41 @@ public final class McpStdioClient implements McpClient {
         handle = runner.start(spec);
     }
 
-    private String exchange(String request) {
+    /**
+     * Writes one JSON-RPC request and waits for the matching response id.
+     *
+     * <p>The whole exchange is serialized by {@link #lock}; stdout is polled
+     * line-wise and complete non-matching JSON lines (notifications or late
+     * responses) are consumed without aborting the wait.</p>
+     */
+    private String exchange(int expectedId, String request) {
         handle.write(request + "\n");
         long deadline = System.currentTimeMillis() + config.executionTimeoutMs();
         while (System.currentTimeMillis() < deadline) {
             String output = handle.output();
             if (output != null && !output.isEmpty()) {
                 String[] lines = output.split("\n", -1);
+                boolean partialTail = !output.endsWith("\n");
                 for (int i = returnedLines; i < lines.length; i++) {
+                    if (i == lines.length - 1 && partialTail) break;
                     String line = lines[i].trim();
-                    if (line.startsWith("{")) {
+                    if (line.isEmpty()) {
                         returnedLines = i + 1;
+                        continue;
+                    }
+                    if (!line.startsWith("{")) {
+                        returnedLines = i + 1;
+                        continue;
+                    }
+                    Result<JsonValue> parsed = Json.parse(line);
+                    if (parsed instanceof Result.Err<JsonValue>) {
+                        // A complete but malformed JSON line cannot be a
+                        // response; skip it rather than blocking the reader.
+                        returnedLines = i + 1;
+                        continue;
+                    }
+                    returnedLines = i + 1;
+                    if (McpJsonRpc.id(parsed.valueOrNull()) == expectedId) {
                         return line;
                     }
                 }
@@ -156,7 +193,7 @@ public final class McpStdioClient implements McpClient {
                 throw new McpFailure("interrupted");
             }
         }
-        throw new McpFailure("timeout waiting for response");
+        throw new McpFailure("timeout waiting for response id " + expectedId);
     }
 
 }

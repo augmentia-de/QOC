@@ -84,7 +84,7 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
     }
 
     @Override
-    public StepResult provideStep(int stepNo, Object workflowContext) {
+    public StepResult provideStep(int stepNo, de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext workflowContext) {
         LOG.debug("provideStep: stepNo={}, currentNode={}", stepNo, ((WorkflowContext) workflowContext).getCurrentNodeId());
         LOG.debug("provideStep: workflowContext={}", ((WorkflowContext) workflowContext).getWorkflowState());
         WorkflowContext ctx = (WorkflowContext) workflowContext;

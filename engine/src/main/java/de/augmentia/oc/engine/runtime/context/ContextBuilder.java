@@ -14,7 +14,6 @@ import de.augmentia.oc.engine.core.model.Effect;
 import de.augmentia.oc.engine.core.eval.CacheAffinity;
 import de.augmentia.oc.engine.core.eval.PromptLoader;
 import de.augmentia.oc.engine.core.eval.OutputBudget;
-import de.augmentia.oc.engine.core.eval.PromptLoader;
 import de.augmentia.oc.engine.core.model.*;
 import de.augmentia.oc.engine.core.port.store.Conversation;
 import de.augmentia.oc.engine.core.port.store.InstructionStore;
@@ -62,14 +61,12 @@ public final class ContextBuilder {
         rules.add(new Rule("edit", "*", Effect.DENY));
         rules.add(new Rule("write", "*", Effect.DENY));
         rules.add(new Rule("patch", "*", Effect.DENY));
-        // 5. Shell: destructive/unknown commands ask; read-only commands below
-        //    are auto-allowed and therefore must come after this rule.
+        // 5. Shell: every command asks by default. Do not add substring
+        //    "safe" rules here: wildcard matching is done on the full command
+        //    string, so a pattern such as "*cat*" would also allow
+        //    "cat .env; rm -rf .". Read-only allowlists belong in explicit
+        //    agent/session rules with a command classifier.
         rules.add(new Rule("shell", "*", Effect.ASK));
-        rules.add(new Rule("shell", "*git log*", Effect.ALLOW));
-        rules.add(new Rule("shell", "*git status*", Effect.ALLOW));
-        rules.add(new Rule("shell", "*git diff*", Effect.ALLOW));
-        rules.add(new Rule("shell", "*ls*", Effect.ALLOW));
-        rules.add(new Rule("shell", "*cat*", Effect.ALLOW));
         // 6. Secrets: ask (override read for .env)
         rules.add(new Rule("read", "*.env", Effect.ASK));
         rules.add(new Rule("read", "*.env.*", Effect.ASK));
@@ -336,6 +333,29 @@ public final class ContextBuilder {
         sb.append(text, 0, Math.min(text.length(), remaining)).append('\n');
     }
 
+    /**
+     * One coherent prepare request. The overloads below are kept for callers
+     * that only need a subset; new code should pass this record.
+     */
+    public record PrepareRequest(SessionInfo session, AgentProfile agent, ModelInfo model,
+                                 ToolSnapshot tools, Seq afterSeq, int step,
+                                 Option<Choice> forcedChoice, Option<String> query,
+                                 SkillSelection selection, Option<String> promptCacheKey) {
+        public PrepareRequest {
+            if (afterSeq == null) afterSeq = Seq.zero();
+            if (forcedChoice == null) forcedChoice = Option.none();
+            if (query == null) query = Option.none();
+            if (promptCacheKey == null) promptCacheKey = Option.none();
+        }
+    }
+
+    public Prepared prepare(PrepareRequest request) {
+        if (request == null) throw new IllegalArgumentException("request must not be null");
+        return prepare(request.session(), request.agent(), request.model(), request.tools(),
+                request.afterSeq(), request.step(), request.forcedChoice(), request.query(),
+                request.selection(), request.promptCacheKey());
+    }
+
     public Prepared prepare(SessionInfo session, AgentProfile agent, ModelInfo model,
                             ToolSnapshot tools, Seq afterSeq, int step) {
         return prepare(session, agent, model, tools, afterSeq, step, Option.none(), Option.none());
@@ -427,7 +447,7 @@ public final class ContextBuilder {
         // only when a real query is present, and only when the decision model is
         // available (isAnswerable is fail-open). The result is advisory: it adds
         // one system block instead of blocking or rewriting the user's query.
-        if (step == 0 && query != null && query.isPresent() && !query.orElseThrow().isBlank()
+        if (step <= 1 && query != null && query.isPresent() && !query.orElseThrow().isBlank()
                 && !isAnswerable(query.orElseThrow(), answerabilityContext(system, messages))) {
             system.add(ANSWERABILITY_PROMPT);
         }
@@ -440,8 +460,8 @@ public final class ContextBuilder {
 
         int budget = OutputBudget.compute(model.limits().output(), model.limits().context(),
                 Option.none(), 0, false);
-        GenerationOptions generation = new GenerationOptions(Option.none(), Option.some(budget),
-                Option.none(), List.of());
+        GenerationOptions generation = new GenerationOptions(agent.temperature(), Option.some(budget),
+                agent.topP(), List.of());
 
         ModelRef modelRef = session.model().orElse(new ModelRef(model.providerId(), model.id()));
         return new Prepared(modelRef, system, messages, filteredTools.list(), toolChoice, generation, headers,

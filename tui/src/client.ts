@@ -7,6 +7,21 @@ export interface EventStream {
   close(): void;
 }
 
+/**
+ * The server emits live events with a top-level `_type`. Replay events are
+ * wrapped in `{seq,type,version,data}`; unwrap them so both paths have the
+ * same shape for the CLI renderer.
+ */
+export function normalizeEvent(raw: unknown): any {
+  if (!raw || typeof raw !== "object") return raw;
+  const event = raw as Record<string, any>;
+  if (event._type) return event;
+  if (event.data && typeof event.data === "object" && event.data._type) {
+    return event.data;
+  }
+  return event;
+}
+
 export class QocClient {
   constructor(private opts: QocClientOptions) {}
 
@@ -19,7 +34,7 @@ export class QocClient {
   }
 
   async health(): Promise<any> {
-    const r = await fetch(this.baseUrl + "/api/health");
+    const r = await fetch(this.baseUrl + "/api/health", { headers: this.headers() });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }
@@ -80,7 +95,7 @@ export class QocClient {
       const raw = data.join("\n");
       data = [];
       try {
-        onEvent(JSON.parse(raw));
+        onEvent(normalizeEvent(JSON.parse(raw)));
       } catch {
         // Malformed event must not terminate the stream.
       }

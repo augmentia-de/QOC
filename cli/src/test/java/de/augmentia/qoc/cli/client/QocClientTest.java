@@ -95,6 +95,22 @@ class QocClientTest {
     }
 
     @Test
+    void replayEnvelopeIsUnwrappedToLiveShape() throws Exception {
+        JsonNode envelope = client.mapper().readTree(
+                "{\"seq\":1,\"type\":\"TextDelta\",\"version\":1,"
+                        + "\"data\":{\"_type\":\"TextDelta\",\"text\":\"hi\"}}");
+        JsonNode normalized = QocClient.normalizeEvent(envelope);
+        assertThat(normalized.path("_type").asText()).isEqualTo("TextDelta");
+        assertThat(normalized.path("text").asText()).isEqualTo("hi");
+    }
+
+    @Test
+    void liveShapeIsNotWrapped() throws Exception {
+        JsonNode live = client.mapper().readTree("{\"_type\":\"TextDelta\",\"text\":\"hi\"}");
+        assertThat(QocClient.normalizeEvent(live)).isSameAs(live);
+    }
+
+    @Test
     void httpErrorIsReported() throws Exception {
         server.createContext("/api/fail", exchange -> respond(exchange, 500, "boom"));
         assertThatThrownBy(() -> client.get("/api/fail"))

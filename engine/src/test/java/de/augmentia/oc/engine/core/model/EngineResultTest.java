@@ -75,9 +75,15 @@ class EngineResultTest {
 
     @Test
     void nullTextAndFinishNormalized() {
-        EngineResult r = new EngineResult(null, null, 0, 0, false, null, false, false, null, null);
+        EngineResult r = EngineResult.completed(null, null, 0, 0, null);
         assertThat(r.text()).isEqualTo("");
         assertThat(r.finish()).isEqualTo("COMPLETED");
         assertThat(r.structured().isEmpty()).isTrue();
+    }
+
+    @Test
+    void pausedCarriesApprovalUrl() {
+        EngineResult r = EngineResult.paused("apr-2", "https://approval.example/2", "waiting");
+        assertThat(r.approvalUrl()).isEqualTo("https://approval.example/2");
     }
 }

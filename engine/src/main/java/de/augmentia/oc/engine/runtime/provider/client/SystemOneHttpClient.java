@@ -21,6 +21,8 @@ import java.util.Map;
 public final class SystemOneHttpClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(SystemOneHttpClient.class);
+    private static final java.util.concurrent.ConcurrentHashMap<String, HttpClient> CLIENTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private SystemOneHttpClient() {}
 
@@ -42,8 +44,10 @@ public final class SystemOneHttpClient {
         Exception lastErr = null;
         for (int attempt = 0; attempt <= retries; attempt++) {
             try {
-                HttpClient client = HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofSeconds(timeout)).build();
+                HttpClient client = CLIENTS.computeIfAbsent(url + "|" + timeout,
+                        ignored -> HttpClient.newBuilder()
+                                .connectTimeout(Duration.ofSeconds(timeout))
+                                .build());
                 HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(url))
                         .timeout(Duration.ofSeconds(timeout))
                         .header("Content-Type", "application/json");
@@ -75,6 +79,7 @@ public final class SystemOneHttpClient {
                     Thread.sleep(200L * (attempt + 1));
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
+                    throw new IllegalStateException("TypeSafe request interrupted", ie);
                 }
             }
         }

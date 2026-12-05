@@ -17,6 +17,7 @@
 | understand the architecture | [`overview.md`](../history/overview.md) → [`diagrams/`](../diagrams/README.md) |
 | look up decisions | [`open-questions.md`](./open-questions.md) |
 | read the architecture/code review | [`review.md`](./review.md) (§7: engine architecture 2026-11-22) |
+| read the 2026-12-04 engine review | [`../review1204.md`](../review1204.md) |
 | understand or extend workflows | [`engineering/workflow.md`](../engineering/workflow.md) → [`workflow-runner/`](../../workflow-runner) |
 | understand RBAC / OIDC | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
 | understand structured output | [`engineering/core.md`](../engineering/core.md) |

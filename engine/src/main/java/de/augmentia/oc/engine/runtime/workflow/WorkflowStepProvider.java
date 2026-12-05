@@ -14,8 +14,8 @@ public interface WorkflowStepProvider {
     /**
      * Returns the next step for the given workflow context.
      * @param stepNo current step number
-     * @param workflowContext opaque workflow context (cast by implementation)
+     * @param workflowContext workflow-owned context (cast by implementation)
      * @return StepResult (Finished with tool calls, or Failed/Paused)
      */
-    StepResult provideStep(int stepNo, Object workflowContext);
+    StepResult provideStep(int stepNo, WorkflowStepContext workflowContext);
 }

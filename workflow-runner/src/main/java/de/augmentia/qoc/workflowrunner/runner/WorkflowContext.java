@@ -20,7 +20,7 @@ import java.util.Map;
  * persisted as workflow events in the session journal and restored from there on resume
  * restored.</p>
  */
-public class WorkflowContext {
+public class WorkflowContext implements de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext {
 
     /**
      * Creates a default context with overrides from the parent workflow's node

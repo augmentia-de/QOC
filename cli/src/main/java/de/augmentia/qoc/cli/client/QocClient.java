@@ -98,6 +98,14 @@ public final class QocClient {
     public HttpClient raw() { return http; }
     public ObjectMapper mapper() { return mapper; }
 
+    /** Accept both the live shape and the replay envelope. */
+    static JsonNode normalizeEvent(JsonNode event) {
+        if (event == null || event.has("_type")) return event;
+        JsonNode payload = event.get("data");
+        if (payload != null && payload.isObject() && payload.has("_type")) return payload;
+        return event;
+    }
+
     /**
      * Opens the live SSE stream for a session.
      *
@@ -159,7 +167,7 @@ public final class QocClient {
         private void dispatch(StringBuilder data) {
             if (data.length() == 0) return;
             try {
-                onEvent.accept(mapper.readTree(data.toString()));
+                onEvent.accept(QocClient.normalizeEvent(mapper.readTree(data.toString())));
             } catch (Exception e) {
                 // Malformed event must not terminate the stream.
             }
