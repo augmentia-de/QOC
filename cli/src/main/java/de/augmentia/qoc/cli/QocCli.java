@@ -32,9 +32,54 @@ public class QocCli implements Runnable {
         GlobalOptions.setRootTimeoutSeconds(value);
     }
 
-    @Option(names = {"--json"}, description = "Print raw JSON")
+    @Option(names = {"--json"}, description = "Shortcut for --format json")
     void rootJson(boolean value) {
         GlobalOptions.setRootJson(value);
+    }
+
+    @Option(names = {"--format"}, description = "Output format: auto|text|pretty|plain|json|jsonl|markdown")
+    void rootFormat(String value) {
+        GlobalOptions.setRootFormat(value);
+    }
+
+    @Option(names = {"--thinking"}, description = "Show model reasoning events")
+    void rootThinking(boolean value) {
+        GlobalOptions.setRootThinking(value);
+    }
+
+    @Option(names = {"--tool-input"}, description = "Show tool arguments")
+    void rootToolInput(boolean value) {
+        GlobalOptions.setRootToolInput(value);
+    }
+
+    @Option(names = {"--verbose"}, description = "Show all diagnostic events")
+    void rootVerbose(boolean value) {
+        GlobalOptions.setRootVerbose(value);
+    }
+
+    @Option(names = {"--quiet"}, description = "Print only the final result")
+    void rootQuiet(boolean value) {
+        GlobalOptions.setRootQuiet(value);
+    }
+
+    @Option(names = {"--color"}, description = "Color: auto|always|never")
+    void rootColor(String value) {
+        GlobalOptions.setRootColor(value);
+    }
+
+    @Option(names = {"--no-color"}, description = "Disable ANSI colors")
+    void rootNoColor(boolean value) {
+        GlobalOptions.setRootNoColor(value);
+    }
+
+    @Option(names = {"--max-tool-output"}, description = "Maximum tool result characters")
+    void rootMaxToolOutput(int value) {
+        GlobalOptions.setRootMaxToolOutput(value);
+    }
+
+    @Option(names = {"--full"}, description = "Do not truncate tool results")
+    void rootFull(boolean value) {
+        GlobalOptions.setRootFull(value);
     }
 
     @Override

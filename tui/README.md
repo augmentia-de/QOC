@@ -30,9 +30,35 @@ bun run typecheck
 - `run <prompt>` – one-shot prompt (streams live events)
 - `chat` – interactive REPL (streams live events)
 
-Default server URL: `http://localhost:8080` (override with `QOC_URL`).
+## Options
 
-`run`/`chat` subscribe to `GET /api/event` over SSE: text deltas are written to
-stdout, tool and subagent events to stderr.
+```bash
+bun run src/index.ts run --format jsonl --thinking "hello"
+bun run src/index.ts run --format pretty --tool-input "hello"
+bun run src/index.ts run --quiet "hello"
+```
 
-This is a scaffold (M20). A full TUI (panels, approvals, questions) is future work.
+| Option | Env | Description |
+|---|---|---|
+| `-u, --url` | `QOC_URL` | Server URL |
+| `-t, --token` | `QOC_TOKEN` | Bearer token |
+| `--format` | `QOC_FORMAT` | `auto`, `text`, `pretty`, `plain`, `json`, `jsonl`, `markdown` |
+| `--json` | – | Shortcut for `--format json` |
+| `--thinking` | `QOC_THINKING` | Show reasoning events |
+| `--tool-input` | `QOC_TOOL_INPUT` | Show tool arguments |
+| `--verbose` | `QOC_VERBOSE` | Show all diagnostic events |
+| `--quiet` | `QOC_QUIET` | Print only the final result |
+| `--color` | `QOC_COLOR` | `auto`, `always`, `never` |
+| `--no-color` | `NO_COLOR` | Disable ANSI |
+| `--max-tool-output` | `QOC_MAX_TOOL_OUTPUT` | Tool result truncation limit |
+| `--full` | `QOC_FULL` | Never truncate tool results |
+| `-a, --agent` | – | Agent for `run`/`chat` |
+| `-s, --session` | – | Reuse an existing session |
+
+Optional config: `~/.config/qoc/tui.json` or `$XDG_CONFIG_HOME/qoc/tui.json`.
+Precedence: flags > environment > config file > defaults.
+
+`auto` resolves to `pretty` in a TTY and `plain` otherwise. Text goes to
+stdout; tools/subagents/retries/errors and finish metadata go to stderr.
+
+JSONL emits one normalized event per line and a final `{"type":"result",...}`.

@@ -3,15 +3,16 @@ package de.augmentia.qoc.cli.commands;
 import com.fasterxml.jackson.databind.JsonNode;
 import de.augmentia.qoc.cli.client.QocClient;
 import de.augmentia.qoc.cli.config.GlobalOptions;
+import de.augmentia.qoc.cli.output.EventRenderer;
+import de.augmentia.qoc.cli.output.OutputFormat;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-@Command(name = "run", description = "Run a single prompt (one-shot).")
+@Command(mixinStandardHelpOptions = true, name = "run", description = "Run a single prompt (one-shot).")
 public class RunCommand implements Runnable {
     @Mixin
     GlobalOptions opts;
@@ -23,6 +24,7 @@ public class RunCommand implements Runnable {
     @Override
     public void run() {
         String text = String.join(" ", prompt);
+        EventRenderer renderer = opts.renderer();
         try {
             String sid = session;
             if (sid == null || sid.isBlank()) {
@@ -30,16 +32,17 @@ public class RunCommand implements Runnable {
                 sid = s.path("id").asText();
                 GlobalOptions.saveSessionId(sid);
             }
-            if (opts.isJson()) {
+
+            if (renderer.format() == OutputFormat.JSON || opts.resolvedQuiet()) {
                 JsonNode r = opts.client().post("/api/session/" + sid + "/prompt",
                         Map.of("text", text));
-                System.out.println(r.toPrettyString());
+                renderer.finish(r, sid);
                 return;
             }
-            AtomicBoolean textSeen = new AtomicBoolean();
+
             QocClient.EventStream stream = null;
             try {
-                stream = opts.client().streamEvents(sid, new EventPrinter(textSeen));
+                stream = opts.client().streamEvents(sid, renderer::onEvent);
             } catch (Exception e) {
                 System.err.println("[sse] " + e.getMessage());
             }
@@ -49,13 +52,7 @@ public class RunCommand implements Runnable {
                 if (stream != null) {
                     Thread.sleep(150);
                 }
-                if (!textSeen.get()) {
-                    System.out.println(r.path("text").asText());
-                }
-                System.err.printf("[finish=%s input=%d output=%d session=%s]%n",
-                        r.path("finish").asText(),
-                        r.path("inputTokens").asLong(),
-                        r.path("outputTokens").asLong(), sid);
+                renderer.finish(r, sid);
             } finally {
                 if (stream != null) stream.close();
             }

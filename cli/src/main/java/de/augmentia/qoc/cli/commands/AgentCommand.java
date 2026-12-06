@@ -5,24 +5,24 @@ import de.augmentia.qoc.cli.config.GlobalOptions;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 
-@Command(name = "agent", description = "List agents.",
+@Command(mixinStandardHelpOptions = true, name = "agent", description = "List agents.",
         subcommands = {AgentCommand.List.class})
 public class AgentCommand implements Runnable {
     @Override
     public void run() { System.out.println("Use 'qoc agent --help'."); }
 
-    @Command(name = "list", description = "List agents.")
+    @Command(mixinStandardHelpOptions = true, name = "list", description = "List agents.")
     public static class List implements Runnable {
         @Mixin GlobalOptions opts;
         @Override
         public void run() {
             try {
                 JsonNode r = opts.client().get("/api/agent");
-                if (opts.isJson()) {
-                    System.out.println(r.toPrettyString());
+                JsonNode data = r.has("data") ? r.get("data") : r;
+                if (opts.isStructured()) {
+                    opts.renderer().printJsonArray(data);
                     return;
                 }
-                JsonNode data = r.has("data") ? r.get("data") : r;
                 if (data == null || !data.isArray() || data.size() == 0) {
                     System.out.println("(no agents)");
                     return;

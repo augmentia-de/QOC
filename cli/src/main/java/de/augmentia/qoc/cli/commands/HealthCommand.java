@@ -6,7 +6,7 @@ import picocli.CommandLine.Mixin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-@Command(name = "health", description = "Check server health.")
+@Command(mixinStandardHelpOptions = true, name = "health", description = "Check server health.")
 public class HealthCommand implements Runnable {
     @Mixin
     GlobalOptions opts;
@@ -15,8 +15,8 @@ public class HealthCommand implements Runnable {
     public void run() {
         try {
             JsonNode r = opts.client().get("/api/health");
-            if (opts.isJson()) {
-                System.out.println(r.toPrettyString());
+            if (opts.isStructured()) {
+                opts.renderer().printJson(r);
                 return;
             }
             System.out.println("status: " + r.path("status").asText("ok"));

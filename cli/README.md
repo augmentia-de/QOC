@@ -17,18 +17,55 @@ Produces `cli/target/qoc-cli-1.0.0-SNAPSHOT.jar` (shaded, ~3.7 MB) with Main-Cla
 java -jar cli/target/qoc-cli-1.0.0-SNAPSHOT.jar --help
 ```
 
-## Global Options
+## Options
 
-Options belong to the respective subcommand (not the root):
+Options are accepted at the root and on the subcommands:
 
 ```bash
-java -jar qoc-cli-1.0.0-SNAPSHOT.jar health -u http://localhost:8081
+java -jar qoc-cli-1.0.0-SNAPSHOT.jar --format json health -u http://localhost:8081
+java -jar qoc-cli-1.0.0-SNAPSHOT.jar health -u http://localhost:8081 --format json
 ```
 
 | Option | Env | Description |
 |---|---|---|
 | `-u, --url` | `QOC_URL` | QOC server base URL (default: `http://localhost:8080`) |
-| `-t, --token` | `QOC_TOKEN` | Bearer token for OIDC mode |
+| `-t, --token` | `QOC_TOKEN` | Bearer token |
+| `--timeout` | `QOC_TIMEOUT` | HTTP timeout in seconds |
+| `--format` | `QOC_FORMAT` | `auto`, `text`, `pretty`, `plain`, `json`, `jsonl`, `markdown` |
+| `--json` | – | Shortcut for `--format json` |
+| `--thinking` | `QOC_THINKING` | Show reasoning events |
+| `--tool-input` | `QOC_TOOL_INPUT` | Show tool arguments |
+| `--verbose` | `QOC_VERBOSE` | Show all diagnostic events |
+| `--quiet` | `QOC_QUIET` | Print only the final result |
+| `--color` | `QOC_COLOR` | `auto`, `always`, `never` |
+| `--no-color` | `NO_COLOR` | Disable ANSI |
+| `--max-tool-output` | `QOC_MAX_TOOL_OUTPUT` | Tool result truncation limit (default 300) |
+| `--full` | `QOC_FULL` | Never truncate tool results |
+
+Optional config: `~/.config/qoc/cli.json` or `$XDG_CONFIG_HOME/qoc/cli.json`.
+Precedence: flags > environment > config file > defaults.
+
+```json
+{
+  "url": "http://localhost:8081",
+  "format": "pretty",
+  "thinking": false,
+  "toolInput": true,
+  "color": "auto"
+}
+```
+
+## Output formats
+
+- `text` – legacy minimal output.
+- `pretty` – Claude-Code-like tool/thinking blocks; ANSI only in a TTY.
+- `plain` – same readable layout without ANSI.
+- `json` – one final result object; no SSE.
+- `jsonl` – one normalized event per line plus a final `type=result` line.
+- `markdown` – Markdown blocks for tools/results/thinking.
+
+`auto` resolves to `pretty` in a TTY and `plain` otherwise. Text goes to
+stdout; tool/subagent/retry/error lines and finish metadata go to stderr.
 
 ## Commands
 
@@ -86,7 +123,7 @@ Prints the raw JSON of the `/api/model` response.
 - The CLI default port is `8080`; deployments typically run on `8070`/`8071`/`8081`. Set `-u` accordingly.
 - `run` and `chat` stream live events via `GET /api/event` (SSE): text deltas are printed immediately, tool/subagent events go to stderr.
 - Live SSE events and replay envelopes (`{seq,type,data}`) are both normalized to the live shape before rendering.
-- Tests: `mvn -pl cli test` (7 client tests, no server required). Package with `mvn -pl cli package`.
+- Tests: `mvn -pl cli test` (17 client/renderer tests, no server required). Package with `mvn -pl cli package`.
 - TLS/custom CA and retry logic are not implemented.
 
 ## Related
