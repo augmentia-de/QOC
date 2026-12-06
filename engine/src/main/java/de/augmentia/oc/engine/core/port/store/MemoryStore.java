@@ -46,6 +46,16 @@ public interface MemoryStore {
         return 0;
     }
 
+    /** Removes retirement audit entries older than the cutoff. */
+    default int purgeRetirementsBefore(java.time.Instant cutoff, MemoryScope scope) {
+        return 0;
+    }
+
+    /** All scopes currently present in the store, for maintenance jobs. */
+    default List<MemoryScope> scopes() {
+        return List.of();
+    }
+
     /** Monotonically increasing version; bumps on every upsert/retire. Used for cache invalidation. */
     long version();
 

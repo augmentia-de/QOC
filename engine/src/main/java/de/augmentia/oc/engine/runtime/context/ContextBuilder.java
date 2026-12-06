@@ -142,6 +142,7 @@ public final class ContextBuilder {
     // Memory injection configuration (defaults = efficient relevant mode).
     private volatile String memoryInjectionMode = "relevant";
     private volatile String memoryRetrieval = "top-k";
+    private volatile List<String> memoryTags = List.of();
     private volatile int memoryInjectTopK = 5;
     private volatile int memoryInjectTokenBudget = 400;
     private volatile boolean memoryCacheEnabled = true;
@@ -233,6 +234,19 @@ public final class ContextBuilder {
         return memoryRetrieval;
     }
 
+    /** Optional tag filter for the memory block. Empty = no filter. */
+    public void setMemoryTags(List<String> tags) {
+        this.memoryTags = tags == null ? List.of() : tags.stream()
+                .filter(tag -> tag != null && !tag.isBlank())
+                .map(tag -> tag.trim().toLowerCase(java.util.Locale.ROOT))
+                .distinct().toList();
+        this.memoryBlockCache.clear();
+    }
+
+    public List<String> memoryTags() {
+        return memoryTags;
+    }
+
     public void setMemoryInjectTopK(int k) { this.memoryInjectTopK = Math.max(1, k); }
     public int memoryInjectTopK() { return memoryInjectTopK; }
 
@@ -262,7 +276,8 @@ public final class ContextBuilder {
         String cacheKey = null;
         if (memoryCacheEnabled) {
             cacheKey = (queryText == null ? "" : queryText) + "|" + m + "|" + topK + "|"
-                    + tokenBudget + "|" + storeVersion + "|" + effectiveScope.key();
+                    + tokenBudget + "|" + storeVersion + "|" + effectiveScope.key()
+                    + "|" + String.join(",", memoryTags);
             String cached = memoryBlockCache.get(cacheKey);
             if (cached != null) return cached;
         }
@@ -294,6 +309,13 @@ public final class ContextBuilder {
                 }
             }
             if (facts == null || facts.isEmpty()) return "";
+            if (!memoryTags.isEmpty()) {
+                facts = facts.stream()
+                        .filter(fact -> fact.tags().stream()
+                                .anyMatch(tag -> memoryTags.contains(tag.toLowerCase(java.util.Locale.ROOT))))
+                        .toList();
+                if (facts.isEmpty()) return "";
+            }
             StringBuilder sb = new StringBuilder();
             sb.append("## Semantic Memory\n");
             int usedTokens = 0;

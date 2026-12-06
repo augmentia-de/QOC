@@ -19,13 +19,22 @@ public record Fact(
         List<String> provenance,
         double confidence,
         int tier,
-        MemoryScope scope) {
+        MemoryScope scope,
+        List<String> tags) {
 
     /** Backwards-compatible constructor using the global memory scope. */
     public Fact(String factId, String entity, String relation, Object value, Instant eventTime,
                 Instant validFrom, Instant validTo, List<String> provenance, double confidence, int tier) {
         this(factId, entity, relation, value, eventTime, validFrom, validTo,
-                provenance, confidence, tier, MemoryScope.global());
+                provenance, confidence, tier, MemoryScope.global(), List.of());
+    }
+
+    /** Backwards-compatible constructor without tags. */
+    public Fact(String factId, String entity, String relation, Object value, Instant eventTime,
+                Instant validFrom, Instant validTo, List<String> provenance, double confidence,
+                int tier, MemoryScope scope) {
+        this(factId, entity, relation, value, eventTime, validFrom, validTo,
+                provenance, confidence, tier, scope, List.of());
     }
 
     public Fact {
@@ -40,6 +49,7 @@ public record Fact(
         if (confidence > 1) confidence = 1;
         if (tier < 0) tier = 0;
         if (scope == null) scope = MemoryScope.global();
+        tags = tags == null ? List.of() : List.copyOf(tags);
     }
 
     public boolean isRetired() {

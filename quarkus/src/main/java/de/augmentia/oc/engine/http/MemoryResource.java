@@ -90,6 +90,23 @@ public class MemoryResource {
         return Response.ok(Map.of("retired", id)).build();
     }
 
+    @DELETE
+    @Path("/retirements")
+    public Response purgeRetirements(@QueryParam("before") String before) {
+        MemoryStore store = store();
+        if (store == null) return unavailable();
+        java.time.Instant cutoff;
+        try {
+            cutoff = before == null || before.isBlank()
+                    ? java.time.Instant.now().minus(java.time.Duration.ofDays(90))
+                    : java.time.Instant.parse(before);
+        } catch (java.time.format.DateTimeParseException e) {
+            return badRequest("before must be an ISO-8601 instant");
+        }
+        int deleted = store.purgeRetirementsBefore(cutoff, scope());
+        return Response.ok(Map.of("deleted", deleted, "before", cutoff.toString())).build();
+    }
+
     @GET
     @Path("/retirements")
     public Response retirements(@QueryParam("limit") Integer limit) {
@@ -108,7 +125,7 @@ public class MemoryResource {
         MemoryStore store = store();
         if (store == null) return unavailable();
         if (!confirm) return badRequest("purge requires confirm=true");
-        int deleted = store.deleteAll(scope());
+        int deleted = engine.purgeMemory(scope());
         return Response.ok(Map.of("deleted", deleted)).build();
     }
 
@@ -152,12 +169,34 @@ public class MemoryResource {
         String source = body.get("source") == null ? "api" : String.valueOf(body.get("source"));
         int tier = integer(body.get("tier"), 0);
         try {
-            int extracted = de.augmentia.oc.engine.runtime.memory.ExtractionService
-                    .extractAndStore(store, scope(), text, source, tier);
+            int extracted;
+            if (tier <= 0) {
+                extracted = de.augmentia.oc.engine.runtime.memory.ExtractionService
+                        .extractAndStore(store, scope(), text, source, 0);
+            } else {
+                String prompt = "Extract durable long-term facts from the text below. "
+                        + "Return only lines in the form '- entity: relation = value'. "
+                        + "Do not invent facts.\n\n" + text;
+                String generated = engine.generateText(prompt);
+                var facts = de.augmentia.oc.engine.runtime.memory.MemoryImporter
+                        .parse(generated, scope(), source + "#llm", tier);
+                for (Fact fact : facts) store.upsert(fact);
+                extracted = facts.size();
+            }
             return Response.ok(Map.of("extracted", extracted)).build();
         } catch (RuntimeException e) {
             return badRequest(e.getMessage() == null ? "cannot extract memory" : e.getMessage());
         }
+    }
+
+    @POST
+    @Path("/consolidate")
+    public Response consolidate() {
+        MemoryStore store = store();
+        if (store == null) return unavailable();
+        var report = de.augmentia.oc.engine.runtime.memory.MemoryConsolidator
+                .consolidate(store, scope());
+        return Response.ok(report).build();
     }
 
     @GET
@@ -186,6 +225,7 @@ public class MemoryResource {
         try {
             for (Map<String, Object> body : facts) imported.add(fact(body, scope));
             for (Fact fact : imported) store.upsert(fact);
+            de.augmentia.oc.engine.runtime.memory.MemoryConsolidator.consolidate(store, scope());
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
         } catch (RuntimeException e) {
@@ -213,6 +253,7 @@ public class MemoryResource {
             throw new IllegalArgumentException("value must not be blank");
         }
         List<String> provenance = provenance(body.get("provenance"));
+        List<String> tags = tags(body.get("tags"));
         double confidence = number(body.get("confidence"), 1.0);
         if (confidence < 0 || confidence > 1) {
             throw new IllegalArgumentException("confidence must be between 0 and 1");
@@ -224,7 +265,7 @@ public class MemoryResource {
                 (entity + "|" + relation + "|" + value).getBytes(StandardCharsets.UTF_8))
                 .toString().replace("-", "");
         return new Fact(factId, entity, relation, value, now, now, null,
-                provenance, confidence, tier, scope == null ? MemoryScope.global() : scope);
+                provenance, confidence, tier, scope == null ? MemoryScope.global() : scope, tags);
     }
 
     private static String required(Object raw, String field, int maxLength) {
@@ -247,6 +288,22 @@ public class MemoryResource {
         } else {
             String text = String.valueOf(raw).trim();
             if (!text.isEmpty()) result.add(text);
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<String> tags(Object raw) {
+        if (raw == null) return List.of();
+        List<String> result = new ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item == null) continue;
+                String tag = String.valueOf(item).trim().toLowerCase(java.util.Locale.ROOT);
+                if (!tag.isEmpty() && !result.contains(tag)) result.add(tag);
+            }
+        } else {
+            String tag = String.valueOf(raw).trim().toLowerCase(java.util.Locale.ROOT);
+            if (!tag.isEmpty()) result.add(tag);
         }
         return List.copyOf(result);
     }

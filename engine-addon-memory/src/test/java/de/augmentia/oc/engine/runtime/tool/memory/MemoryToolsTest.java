@@ -62,7 +62,8 @@ class MemoryToolsTest {
                         JsonValue.of("file:pom.xml#L21"),
                         JsonValue.of("session:ses_1"))),
                 "confidence", JsonValue.of(0.42),
-                "tier", JsonValue.of(2)));
+                "tier", JsonValue.of(2),
+                "tags", JsonValue.of(List.of(JsonValue.of("java"), JsonValue.of("build")))));
 
         ToolOutcome outcome = execute(def, input);
 
@@ -72,6 +73,7 @@ class MemoryToolsTest {
         assertEquals(List.of("file:pom.xml#L21", "session:ses_1"), stored.provenance());
         assertEquals(0.42, stored.confidence());
         assertEquals(2, stored.tier());
+        assertEquals(List.of("java", "build"), stored.tags());
     }
 
     @Test

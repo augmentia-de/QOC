@@ -73,6 +73,16 @@ public final class BoundedMemoryStore implements MemoryStore {
     }
 
     @Override
+    public int purgeRetirementsBefore(Instant cutoff, MemoryScope scope) {
+        return delegate.purgeRetirementsBefore(cutoff, scope);
+    }
+
+    @Override
+    public List<MemoryScope> scopes() {
+        return delegate.scopes();
+    }
+
+    @Override
     public long version() {
         return delegate.version();
     }

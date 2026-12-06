@@ -25,6 +25,7 @@ public final class ExtractionService {
                                       String source, int tier) {
         List<Fact> facts = extract(text, scope, source, tier);
         for (Fact fact : facts) store.upsert(fact);
+        MemoryConsolidator.consolidate(store, scope);
         return facts.size();
     }
 }

@@ -58,6 +58,22 @@ class InMemoryMemoryStoreTest {
     }
 
     @Test
+    void diffShowsChangedFactVersions() {
+        MemoryStore store = new InMemoryMemoryStore();
+        Instant before = Instant.now().minusSeconds(10);
+        Fact first = new Fact("f1", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0);
+        store.upsert(first);
+        store.upsert(new Fact("f1", "Quarkus", "version", "3.41",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        MemoryDiff diff = store.diff(before);
+
+        assertEquals(1, diff.changed().size());
+        assertEquals("3.40", diff.changed().get(0).value());
+    }
+
+    @Test
     void diffShowsAdded() {
         MemoryStore store = new InMemoryMemoryStore();
         Instant before = Instant.now().minusSeconds(10);
@@ -144,6 +160,25 @@ class InMemoryMemoryStoreTest {
         assertEquals("f1", retirements.get(0).factId());
         assertEquals("superseded", retirements.get(0).reason());
         assertEquals("f2", retirements.get(0).supersededBy());
+    }
+
+    @Test
+    void purgesOldRetirementAudit() {
+        MemoryStore store = new InMemoryMemoryStore();
+        store.upsert(fact("f1", "Quarkus", "version", "3.40", MemoryScope.global()));
+        store.retire("f1", "superseded", "f2");
+        assertEquals(1, store.retirements(MemoryScope.global(), 10).size());
+        assertEquals(1, store.purgeRetirementsBefore(
+                Instant.now().plusSeconds(5), MemoryScope.global()));
+        assertEquals(0, store.retirements(MemoryScope.global(), 10).size());
+    }
+
+    @Test
+    void listsScopesForMaintenance() {
+        MemoryStore store = new InMemoryMemoryStore();
+        MemoryScope scope = MemoryScope.project("qoc", "alice");
+        store.upsert(fact("f1", "Quarkus", "version", "3.40", scope));
+        assertEquals(List.of(scope), store.scopes());
     }
 
     @Test

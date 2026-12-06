@@ -32,7 +32,9 @@ public final class MemoryQueryTool {
                 "relation", Schema.opt(Schema.str()),
                 "text", Schema.opt(Schema.str()),
                 "limit", Schema.opt(Schema.intg()),
-                "includeRetired", Schema.opt(Schema.bool())));
+                "includeRetired", Schema.opt(Schema.bool()),
+                "tags", Schema.opt(Schema.union(List.of(
+                        Schema.str(), Schema.arr(Schema.str()))))));
         return new ToolDefinition(new ToolName("memory_query"),
                 "Query semantic memory for facts. Retired facts are hidden by default; "
                         + "set includeRetired=true only for audit/history. Requires permission 'memory'.",
@@ -57,8 +59,10 @@ public final class MemoryQueryTool {
                             JsonArgs.string(value, "text"), "text", MemoryToolSupport.MAX_TEXT_LENGTH);
                     int limit = MemoryToolSupport.limit(value, 20);
                     boolean includeRetired = MemoryToolSupport.includeRetired(value);
+                    List<String> tags = MemoryToolSupport.tags(value);
                     List<Fact> facts = MemoryRetrievalService.retrieve(
-                            store, entity, relation, text, limit, includeRetired, context.memoryScope());
+                            store, entity, relation, text, limit, includeRetired,
+                            context.memoryScope(), tags);
                     return new ToolOutcome.Ok(
                             de.augmentia.oc.engine.core.contract.tool.ToolResult.of(render(facts)));
                 },

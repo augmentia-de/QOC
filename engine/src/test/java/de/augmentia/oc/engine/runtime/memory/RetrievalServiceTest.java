@@ -56,6 +56,35 @@ class RetrievalServiceTest {
     }
 
     @Test
+    void retrieveDoesNotMatchSubstringsAsWholeTerms() {
+        MemoryStore store = new InMemoryMemoryStore();
+        store.upsert(new Fact("java", "Java", "runtime", "21",
+                Instant.now(), null, null, List.of(), 1.0, 0));
+        store.upsert(new Fact("javascript", "JavaScript", "platform", "node",
+                Instant.now(), null, null, List.of(), 1.0, 0));
+
+        List<Fact> results = RetrievalService.retrieve(store, "Java", 10);
+
+        assertEquals(List.of("java"), results.stream().map(Fact::factId).toList());
+    }
+
+    @Test
+    void retrieveAddsGraphNeighbours() {
+        MemoryStore store = new InMemoryMemoryStore();
+        store.upsert(new Fact("q-version", "Quarkus", "version", "3.40",
+                Instant.now(), null, null, List.of(), 1.0, 0));
+        store.upsert(new Fact("q-license", "Quarkus", "license", "Apache",
+                Instant.now(), null, null, List.of(), 1.0, 0));
+        store.upsert(new Fact("j-version", "Java", "version", "21",
+                Instant.now(), null, null, List.of(), 1.0, 0));
+
+        List<Fact> results = RetrievalService.retrieve(store, "3.40 version", 10);
+
+        assertEquals("q-version", results.get(0).factId());
+        assertTrue(results.stream().anyMatch(fact -> fact.factId().equals("q-license")));
+    }
+
+    @Test
     void retrieveRespectsTopK() {
         MemoryStore store = new InMemoryMemoryStore();
         for (int i = 0; i < 10; i++) {

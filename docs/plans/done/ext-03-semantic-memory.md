@@ -4,9 +4,15 @@
 >
 > **Status update 2026-12-06:** Scope isolation (`MemoryScope`, V17), default
 > retired filtering, scoped tool/context wiring, config limits, retirement
-> audit, operator API, Markdown importer, deterministic tier-0 extraction and
-> the Memory UI are now implemented. LLM extraction (tier 1+) and full
-> blob/cache purge remain open. See `plans/next/memory-hardening.md`.
+> audit, operator API, Markdown importer, deterministic tier-0 extraction,
+> duplicate consolidation, DB-backed versioning, tags and the Memory UI are
+> now implemented. Tags can filter the prompt block; memory operations are
+> metered and retirement audit has a purge path. LLM extraction (tier 1+) is
+> available opt-in through the operator API. Retrieval uses BM25 plus a
+> feature-hashing cosine signal with RRF, and `MemoryDiff.changed` reads prior
+> fact versions. Host-owned artifacts can be purged via `MemoryPurgeHook`;
+> external neural embeddings remain open. See
+> `plans/next/memory-hardening.md`.
 
 **Purpose:** QOC has session history, instructions and compaction, but no cross-session, versioned knowledge. This extension introduces an optional `MemoryPort` that stores and queries facts with temporal validity, provenance and conflict rules. Autonomous extraction stays deliberately excluded; manual, curated memory comes first.
 
@@ -191,7 +197,7 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 - **Where:** `runtime/context/ContextBuilder.prepare()`.
 - **How:** if `memory.enabled` and the agent is allowed: `MemoryStore.query(...)` with entity/relation from context (or top-k over text), insert the memory block as a system block (token-budget aware). Pass provenance IDs (for ext-02).
 
-### Todo M10 – ⚠️ PARTIAL retrieval (BM25 + graph)
+### Todo M10 – ✅ IMPLEMENTED retrieval (BM25 + graph)
 - **What:** better retrieval quality than simple text search.
 - **Where:** `adapter/memory/Bm25MemoryRetriever.java` or `runtime/memory/RetrievalService.java`.
 - **How:** BM25 over fact text + graph traversal (entity/relation neighbourhood). No vector store in phase 1. Hybrid retrieval (RRF) can be retrofitted later without port change.

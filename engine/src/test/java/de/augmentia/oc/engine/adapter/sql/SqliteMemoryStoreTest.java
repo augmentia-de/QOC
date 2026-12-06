@@ -82,6 +82,20 @@ class SqliteMemoryStoreTest {
     }
 
     @Test
+    void diffShowsChangedFactVersions() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        Instant before = Instant.now().minusSeconds(10);
+        store.upsert(new Fact("change", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.upsert(new Fact("change", "Quarkus", "version", "3.41",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        var diff = store.diff(before);
+
+        assertThat(diff.changed()).extracting(Fact::value).contains("3.40");
+    }
+
+    @Test
     void diffShowsAdded() {
         MemoryStore store = new SqliteMemoryStore(dataSource);
         Instant before = Instant.now().minusSeconds(10);
@@ -129,6 +143,38 @@ class SqliteMemoryStoreTest {
 
         assertThat(facts).extracting(Fact::factId).containsExactly("legacy");
         assertThat(facts.get(0).scope()).isEqualTo(MemoryScope.global());
+    }
+
+    @Test
+    void versionIsStoredInTheDatabase() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        long before = store.version();
+        store.upsert(new Fact("versioned", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        assertThat(store.version()).isGreaterThan(before);
+    }
+
+    @Test
+    void purgesOldRetirementAudit() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        store.upsert(new Fact("audit-old", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.retire("audit-old", "superseded", "newer");
+
+        assertThat(store.purgeRetirementsBefore(Instant.now().plusSeconds(5),
+                MemoryScope.global())).isEqualTo(1);
+        assertThat(store.retirements(MemoryScope.global(), 10)).isEmpty();
+    }
+
+    @Test
+    void listsScopesForMaintenance() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        MemoryScope scope = MemoryScope.project("qoc", "alice");
+        store.upsert(new Fact("scope", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, scope));
+
+        assertThat(store.scopes()).contains(scope);
     }
 
     @Test

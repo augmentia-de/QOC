@@ -41,6 +41,7 @@ public final class MemoryImporter {
                                      String source, int tier) {
         List<Fact> facts = parse(markdown, scope, source, tier);
         for (Fact fact : facts) store.upsert(fact);
+        MemoryConsolidator.consolidate(store, scope);
         return facts.size();
     }
 

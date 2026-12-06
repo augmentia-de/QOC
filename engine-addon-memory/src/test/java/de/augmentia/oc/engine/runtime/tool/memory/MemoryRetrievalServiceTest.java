@@ -3,6 +3,7 @@ package de.augmentia.oc.engine.runtime.tool.memory;
 import de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore;
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +94,20 @@ class MemoryRetrievalServiceTest {
         List<Fact> results = MemoryRetrievalService.retrieve(store, "Same value", 2);
 
         assertEquals(List.of("a", "b"), results.stream().map(Fact::factId).toList());
+    }
+
+    @Test
+    void filtersByTags() {
+        MemoryStore store = new InMemoryMemoryStore();
+        store.upsert(new Fact("java", "Quarkus", "version", "3.40", Instant.now(),
+                null, null, List.of(), 1.0, 0, MemoryScope.global(), List.of("java", "build")));
+        store.upsert(new Fact("other", "Quarkus", "license", "Apache", Instant.now(),
+                null, null, List.of(), 1.0, 0, MemoryScope.global(), List.of("license")));
+
+        List<Fact> results = MemoryRetrievalService.retrieve(
+                store, null, null, "Quarkus", 10, false, MemoryScope.global(), List.of("java"));
+
+        assertEquals(List.of("java"), results.stream().map(Fact::factId).toList());
     }
 
     @Test

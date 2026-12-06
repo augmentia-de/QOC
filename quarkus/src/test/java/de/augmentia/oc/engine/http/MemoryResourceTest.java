@@ -58,11 +58,13 @@ class MemoryResourceTest {
                         "relation", "version",
                         "value", "3.40",
                         "provenance", List.of("file:pom.xml#L21"),
+                        "tags", List.of("build", "java"),
                         "confidence", 0.9))
                 .post("/api/memory/facts")
                 .then().statusCode(201)
                 .body("data.entity", equalTo("Quarkus-Api"))
                 .body("data.factId", not(equalTo("")))
+                .body("data.tags", hasItem("java"))
                 .extract().path("data.factId");
 
         given().get("/api/memory/facts?entity=Quarkus-Api")

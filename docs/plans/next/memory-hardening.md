@@ -483,9 +483,9 @@ Regeln:
 | MH-01 Addon-only Tool-Hardening | **done** | `MemoryToolSupport`, `MemoryRetrievalService`, erweiterte `MemoryWriteTool`/`MemoryQueryTool`; Addon-Tests grün |
 | MH-02 Engine Scope/Temporal/Config | **done** | Scope, Storage-ID, Migrationen, Default-Retired-Filter, deterministisches `asOf`, `max-facts`/`max-tier`/`retrieval` und Engine-Wiring umgesetzt |
 | MH-03 Engine-/Quarkus-Wiring | **done (Basis)** | Scope aus Workspace/Owner in Prompt, ToolContext und Memory-API; NoOp-Hinweis entfernt; Read-/Write-Trennung bleibt offen |
-| MH-04 Retrieval/Consolidation | **partial** | Addon-Retrieval, Engine-Scope und Retirement-Audit aktiv; automatische Konfliktauflösung/Konsolidierung offen |
-| MH-05 API/Import/GDPR | **done (Basis)** | REST-API, Export, Delete, Purge, Import, Markdown-Importer, Tier-0-Extraktion, Retirement-Audit und Memory-UI umgesetzt; Blob-/Cache-Purge bleibt offen |
-| MH-06 Hybrid/Keywords | offen | optional, nach Messung |
+| MH-04 Retrieval/Consolidation | **done (Basis)** | Engine-/Addon-Retrieval mit Graph/Recency, Retirement-Audit, Konsolidierung, DB-Version und `MemoryDiff.changed` über Fact-History; komplexe automatische Regeln offen |
+| MH-05 API/Import/GDPR | **done (Basis)** | REST-API, Export, Delete, Purge, Import, Markdown-Importer, Tier-0/opt-in-LLM-Extraktion, Retirement-Audit, Memory-UI und `MemoryPurgeHook` für Host-Artefakte umgesetzt |
+| MH-06 Hybrid/Keywords | **partial** | Tags an Facts, Tools, API, UI und Engine-Prompt; BM25 + Feature-Hashing-Vektor mit RRF. Externe neuronale Embeddings offen |
 
 **Addon-only umgesetzt:**
 
@@ -520,7 +520,32 @@ Regeln:
   ihn weiter.
 - Tool- und Prompt-Scope werden aus Workspace + Owner abgeleitet.
 - Operator-API, Export, Delete und Import sind vorhanden.
-- Engine-Coverage: **81,16 %**; `mvn -q -pl engine verify` grün.
+- Engine-`RetrievalService` nutzt jetzt echte Tokenisierung, Graph-Boost,
+  Recency/Confidence/Tier wie das Addon.
+- `MemoryConsolidator` entfernt Duplikate und auditiert die Retirement-Gründe.
+- SQL-`version()` kommt aus `memory_version` (Migration V19); damit sehen
+  mehrere Instanzen Änderungen derselben DB.
+- `Fact.tags` (Migration V20), Tag-Input in Tools/API/UI; BM25 indexiert Tags.
+- LLM-Extraktion Tier 1 ist über `POST /api/memory/extract` mit `tier>=1`
+  opt-in (vorausgesetzt `max-tier` erlaubt sie).
+- UI kann Markdown importieren, Tier 0/1 extrahieren und konsolidieren.
+- `engine.memory.inject-tags` filtert den Prompt-Memory-Block nach Tags.
+- `MetricsMemoryStore` zählt Upserts, Retires, Queries, Deletes, Purges.
+- `purgeRetirementsBefore` und `DELETE /api/memory/retirements` begrenzen die
+  Audit-Historie.
+- Importe und Extraktionen konsolidieren Duplikate automatisch.
+- `MemoryEmbedding` (Feature Hashing, 256 Dimensionen) ergänzt BM25 in
+  Engine- und Addon-Retrieval um ein Cosine-Signal; BM25- und Vektor-Ränge
+  werden per Reciprocal Rank Fusion kombiniert.
+- `MemoryDiff.changed` liest frühere Fact-Versionen aus
+  `memory_fact_change` (Migration V21).
+- `MemoryPurgeHook` erlaubt Hosts, verknüpfte Blobs/Caches/Provenienz beim
+  Scope-Purge mitzulöschen.
+- `MetricsMemoryStore` zählt Memory-Operationen.
+- Optionale Hintergrund-Konsolidierung über
+  `engine.memory.consolidate-interval-seconds`; Audit-Retention über
+  `engine.memory.retirement-retention-days`.
+- Engine-Coverage: **81,24 %**; `mvn -q -pl engine verify` grün.
 
 **Engine-/Quarkus-Wiring (MH-03):**
 
@@ -548,7 +573,8 @@ Regeln:
 - `POST /api/memory/import`
 - `POST /api/memory/import-markdown`
 - `POST /api/memory/extract`
-- React-Seite `/memory` mit Liste, Filter, Anlegen, Retire, Delete, Export und Audit.
+- `POST /api/memory/consolidate`
+- React-Seite `/memory` mit Liste, Filter, Anlegen, Retire, Delete, Export, Audit, Import/Extract und Consolidate.
 
 **UI und Import:**
 
@@ -557,10 +583,12 @@ Regeln:
 - Markdown-Importer (`- entity: relation = value`) und tier-0-Extraktion.
 - Scope-Purge über `DELETE /api/memory/facts?confirm=true`.
 
-**Bewusste Grenze:** Die optionale Hybrid-/Keyword-Suche (MH-06) und die
-Löschung von Memory-Bezügen in Blobs/Caches/Provenienz bleiben offen. Die
-Tier-0-Extraktion ist deterministisch; LLM-Extraktion (Tier 1+) bleibt opt-in
-und nicht automatisch verdrahtet.
+**Bewusste Grenze:** Externe neuronale Embeddings bleiben offen. Für
+Host-Artefakte (Blobs/Caches/Provenienz) existiert der `MemoryPurgeHook`;
+konkrete Host-Implementierungen sind deploymentspezifisch. Die
+Hintergrund-Konsolidierung ist opt-in über
+`engine.memory.consolidate-interval-seconds` (Default 0); Importe/Extraktionen
+konsolidieren sofort.
 
 ## 13. Definition of Done
 

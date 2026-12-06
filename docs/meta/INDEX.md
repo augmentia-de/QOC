@@ -55,6 +55,7 @@
 14. `engineering/optimization.md` - prompt minimization and context economy
 15. `guides/04-security.md` - security model and OAuth target picture
 16. `deployment/cicd.md` - CI/CD-Pipeline
+17. [Kwant ↔ QOC – Codevergleich und Übernahme-Roadmap](../analysis/kwant-vs-qoc-vergleich.md) - security defaults, sandbox, audit and ordered adoption plan
 
 ## Spec map
 

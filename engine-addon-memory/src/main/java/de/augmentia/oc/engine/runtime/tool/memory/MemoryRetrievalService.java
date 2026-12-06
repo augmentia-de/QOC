@@ -4,6 +4,7 @@ import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
 import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
+import de.augmentia.oc.engine.runtime.memory.MemoryEmbedding;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,7 @@ public final class MemoryRetrievalService {
     private static final double B = 0.75;
     private static final int MAX_CANDIDATES = 2_000;
     private static final int MAX_TOP_K = MemoryToolSupport.MAX_LIMIT;
+    private static final double VECTOR_MIN = 0.12;
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "from", "that", "this", "der", "die", "das",
             "und", "oder", "ein", "eine", "einer", "mit", "von", "zu", "im", "in",
@@ -50,12 +52,24 @@ public final class MemoryRetrievalService {
     public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
                                       String text, int topK, boolean includeRetired,
                                       MemoryScope scope) {
+        return retrieve(store, entity, relation, text, topK, includeRetired, scope, List.of());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
+                                      String text, int topK, boolean includeRetired,
+                                      MemoryScope scope, List<String> tags) {
         MemoryQuery query = new MemoryQuery(entity, relation, null, null, topK, scope, false);
-        return retrieve(store, query, text, topK, includeRetired, Instant.now());
+        return retrieve(store, query, text, topK, includeRetired, Instant.now(), tags);
     }
 
     public static List<Fact> retrieve(MemoryStore store, MemoryQuery query, String text,
                                       int topK, boolean includeRetired, Instant now) {
+        return retrieve(store, query, text, topK, includeRetired, now, List.of());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, MemoryQuery query, String text,
+                                      int topK, boolean includeRetired, Instant now,
+                                      List<String> tags) {
         if (store == null) return List.of();
         int safeTopK = Math.min(MAX_TOP_K, Math.max(1, topK));
         Instant reference = now == null ? Instant.now() : now;
@@ -80,6 +94,7 @@ public final class MemoryRetrievalService {
         List<Fact> visible = new ArrayList<>();
         for (Fact fact : candidates) {
             if (fact == null) continue;
+            if (!matchesTags(fact, tags)) continue;
             if (includeRetired || query == null || query.asOf() == null) {
                 if (includeRetired || isActive(fact, reference)) visible.add(fact);
             } else {
@@ -98,54 +113,71 @@ public final class MemoryRetrievalService {
 
     private static List<Fact> ranked(List<Fact> facts, List<String> terms, int topK, Instant now) {
         Map<String, Set<String>> tokensByFact = new HashMap<>();
+        Map<String, double[]> vectorsByFact = new HashMap<>();
         Map<String, Integer> lengths = new HashMap<>();
         Map<String, Integer> documentFrequency = new HashMap<>();
         int totalLength = 0;
 
         for (Fact fact : facts) {
-            List<String> tokens = tokens(fact.entity() + " " + fact.relation() + " " + fact.value());
+            List<String> tokens = tokens(fact.entity() + " " + fact.relation() + " "
+                    + fact.value() + " " + String.join(" ", fact.tags()));
             Set<String> unique = new LinkedHashSet<>(tokens);
             tokensByFact.put(fact.factId(), unique);
+            vectorsByFact.put(fact.factId(), MemoryEmbedding.vector(
+                    fact.entity() + " " + fact.relation() + " " + fact.value()
+                            + " " + String.join(" ", fact.tags())));
             lengths.put(fact.factId(), tokens.size());
             totalLength += tokens.size();
             for (String term : terms) {
-                if (unique.contains(term)) {
-                    documentFrequency.merge(term, 1, Integer::sum);
-                }
+                if (unique.contains(term)) documentFrequency.merge(term, 1, Integer::sum);
             }
         }
 
         double averageLength = facts.isEmpty() ? 1.0 : totalLength / (double) facts.size();
-        Map<String, Double> scores = new HashMap<>();
+        double[] queryVector = MemoryEmbedding.vector(String.join(" ", terms));
+        Map<String, Double> bm25 = new HashMap<>();
+        Map<String, Double> cosine = new HashMap<>();
         boolean matched = false;
         for (Fact fact : facts) {
             Set<String> tokens = tokensByFact.getOrDefault(fact.factId(), Set.of());
             int length = lengths.getOrDefault(fact.factId(), 1);
-            double score = 0.0;
+            double lexical = 0.0;
             for (String term : terms) {
                 int frequency = 0;
-                for (String token : tokens) {
-                    if (token.equals(term)) frequency++;
-                }
+                for (String token : tokens) if (token.equals(term)) frequency++;
                 if (frequency == 0) continue;
                 matched = true;
                 int df = documentFrequency.getOrDefault(term, 0);
                 double idf = Math.log(1.0 + (facts.size() - df + 0.5) / (df + 0.5));
                 double denominator = frequency + K1 * (1.0 - B + B * length / Math.max(1.0, averageLength));
-                score += idf * (frequency * (K1 + 1.0)) / denominator;
+                lexical += idf * (frequency * (K1 + 1.0)) / denominator;
             }
-            if (score > 0.0) {
-                score *= 0.8 + 0.2 * fact.confidence();
-                score *= 1.0 / (1.0 + 0.05 * Math.max(0, fact.tier()));
-                score *= recencyFactor(fact.eventTime(), now);
-            }
-            scores.put(fact.factId(), score);
+            double vector = MemoryEmbedding.cosine(queryVector,
+                    vectorsByFact.getOrDefault(fact.factId(), new double[MemoryEmbedding.DIMENSIONS]));
+            if (vector >= VECTOR_MIN) matched = true;
+            bm25.put(fact.factId(), lexical);
+            cosine.put(fact.factId(), vector);
         }
         if (!matched) return recent(facts, topK);
 
-        // Lightweight graph expansion: facts sharing an entity or relation
-        // with a high-scoring seed receive a bounded boost. This is not a full
-        // graph database traversal, but it uses the existing temporal facts.
+        Map<String, Integer> lexicalRank = ranks(facts, bm25);
+        Map<String, Integer> vectorRank = ranks(facts, cosine);
+        Map<String, Double> scores = new HashMap<>();
+        for (Fact fact : facts) {
+            if (bm25.getOrDefault(fact.factId(), 0.0) <= 0.0
+                    && cosine.getOrDefault(fact.factId(), 0.0) < VECTOR_MIN) {
+                scores.put(fact.factId(), 0.0);
+                continue;
+            }
+            int lr = lexicalRank.getOrDefault(fact.factId(), facts.size() + 1);
+            int vr = vectorRank.getOrDefault(fact.factId(), facts.size() + 1);
+            double score = 1.0 / (60.0 + lr) + 1.0 / (60.0 + vr);
+            score *= 0.8 + 0.2 * fact.confidence();
+            score *= 1.0 / (1.0 + 0.05 * Math.max(0, fact.tier()));
+            score *= recencyFactor(fact.eventTime(), now);
+            scores.put(fact.factId(), score);
+        }
+
         List<Fact> seeds = facts.stream()
                 .filter(fact -> scores.getOrDefault(fact.factId(), 0.0) > 0.0)
                 .sorted(Comparator.comparingDouble((Fact fact) -> scores.getOrDefault(fact.factId(), 0.0)).reversed())
@@ -175,6 +207,16 @@ public final class MemoryRetrievalService {
         return List.copyOf(ranked.subList(0, Math.min(topK, ranked.size())));
     }
 
+    private static Map<String, Integer> ranks(List<Fact> facts, Map<String, Double> scores) {
+        List<Fact> sorted = new ArrayList<>(facts);
+        sorted.sort(Comparator.comparingDouble((Fact fact) -> scores.getOrDefault(fact.factId(), 0.0))
+                .reversed().thenComparing(Comparator.comparing(Fact::eventTime).reversed())
+                .thenComparing(Fact::factId));
+        Map<String, Integer> ranks = new HashMap<>();
+        for (int i = 0; i < sorted.size(); i++) ranks.put(sorted.get(i).factId(), i + 1);
+        return ranks;
+    }
+
     private static void addGraphBoost(Map<String, Double> scores, List<Fact> neighbors,
                                       String seedId, double boost) {
         if (boost <= 0.0) return;
@@ -189,6 +231,16 @@ public final class MemoryRetrievalService {
         List<Fact> sorted = new ArrayList<>(facts);
         sorted.sort(Comparator.comparing(Fact::eventTime).reversed().thenComparing(Fact::factId));
         return List.copyOf(sorted.subList(0, Math.min(topK, sorted.size())));
+    }
+
+    private static boolean matchesTags(Fact fact, List<String> tags) {
+        if (tags == null || tags.isEmpty()) return true;
+        for (String tag : tags) {
+            if (tag != null && fact.tags().stream().anyMatch(value -> value.equalsIgnoreCase(tag))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isActive(Fact fact, Instant now) {

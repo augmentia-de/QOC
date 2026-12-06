@@ -11,6 +11,7 @@ interface MemoryFact {
   confidence?: number;
   tier?: number;
   provenance?: string[];
+  tags?: string[];
   scope?: { tenant?: string; project?: string; owner?: string };
 }
 
@@ -34,6 +35,9 @@ export default function Memory() {
   const [newRelation, setNewRelation] = useState('');
   const [newValue, setNewValue] = useState('');
   const [provenance, setProvenance] = useState('');
+  const [tags, setTags] = useState('');
+  const [markdown, setMarkdown] = useState('- Quarkus: version = 3.40');
+  const [extractTier, setExtractTier] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -62,11 +66,13 @@ export default function Memory() {
         relation: newRelation,
         value: newValue,
         provenance: provenance.trim() ? [provenance.trim()] : [],
+        tags: tags.trim() ? tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
       });
       setNewEntity('');
       setNewRelation('');
       setNewValue('');
       setProvenance('');
+      setTags('');
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -95,6 +101,45 @@ export default function Memory() {
     try {
       await QocApi.memory.delete(id);
       await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importMarkdown = async () => {
+    setBusy(true);
+    try {
+      const result = await QocApi.memory.importMarkdown(markdown, 'ui');
+      await load();
+      window.alert(`Imported ${result?.imported ?? 0} fact(s)`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const extract = async () => {
+    setBusy(true);
+    try {
+      const result = await QocApi.memory.extract(markdown, 'ui', extractTier);
+      await load();
+      window.alert(`Extracted ${result?.extracted ?? 0} fact(s)`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const consolidate = async () => {
+    setBusy(true);
+    try {
+      const result = await QocApi.memory.consolidate();
+      await load();
+      window.alert(`Consolidation: ${result?.factsRetired ?? 0} duplicate fact(s) retired`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -135,6 +180,7 @@ export default function Memory() {
         </label>
         <button onClick={load} style={{ padding: '6px 14px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Reload</button>
         <button onClick={exportFacts} style={{ padding: '6px 14px', background: '#555', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Export</button>
+        <button onClick={consolidate} disabled={busy} style={{ padding: '6px 14px', background: '#8e6bbf', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', opacity: busy ? 0.5 : 1 }}>Consolidate</button>
       </div>
 
       <div style={{ background: '#1e1e1e', border: '1px solid #333', borderRadius: 6, padding: 14, marginBottom: 20, maxWidth: 900 }}>
@@ -144,8 +190,22 @@ export default function Memory() {
           <input placeholder="Relation" value={newRelation} onChange={(e) => setNewRelation(e.target.value)} style={inputStyle} />
           <input placeholder="Value" value={newValue} onChange={(e) => setNewValue(e.target.value)} style={inputStyle} />
           <input placeholder="Provenance (optional)" value={provenance} onChange={(e) => setProvenance(e.target.value)} style={inputStyle} />
+          <input placeholder="Tags, comma separated" value={tags} onChange={(e) => setTags(e.target.value)} style={inputStyle} />
         </div>
         <button onClick={create} disabled={busy} style={{ marginTop: 10, padding: '6px 14px', background: '#5cb85c', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', opacity: busy ? 0.5 : 1 }}>Store fact</button>
+      </div>
+
+      <div style={{ background: '#1e1e1e', border: '1px solid #333', borderRadius: 6, padding: 14, marginBottom: 20, maxWidth: 900 }}>
+        <h2 style={{ fontSize: 14, color: '#5bc0de', marginBottom: 10 }}>Import / Extract</h2>
+        <textarea value={markdown} onChange={(e) => setMarkdown(e.target.value)} rows={4} style={{ ...inputStyle, fontFamily: 'monospace', width: '100%' }} />
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
+          <button onClick={importMarkdown} disabled={busy} style={{ padding: '6px 14px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Import Markdown</button>
+          <select value={extractTier} onChange={(e) => setExtractTier(Number(e.target.value))} style={{ ...inputStyle, width: 120 }}>
+            <option value={0}>Tier 0</option>
+            <option value={1}>Tier 1 (LLM)</option>
+          </select>
+          <button onClick={extract} disabled={busy} style={{ padding: '6px 14px', background: '#5bc0de', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Extract</button>
+        </div>
       </div>
 
       <div style={{ background: '#1e1e1e', border: '1px solid #333', borderRadius: 6, overflow: 'hidden', marginBottom: 20 }}>
@@ -156,6 +216,7 @@ export default function Memory() {
               <th style={{ textAlign: 'left', padding: 8 }}>Relation</th>
               <th style={{ textAlign: 'left', padding: 8 }}>Value</th>
               <th style={{ textAlign: 'left', padding: 8 }}>Valid</th>
+              <th style={{ textAlign: 'left', padding: 8 }}>Tags</th>
               <th style={{ textAlign: 'left', padding: 8 }}>Confidence</th>
               <th style={{ textAlign: 'left', padding: 8 }}>Actions</th>
             </tr>
@@ -169,6 +230,7 @@ export default function Memory() {
                 <td style={{ padding: 8, color: fact.validTo && !fact.validTo.startsWith('+1000000000') ? '#f0ad4e' : '#5cb85c' }}>
                   {fact.validTo && !fact.validTo.startsWith('+1000000000') ? 'retired' : 'active'}
                 </td>
+                <td style={{ padding: 8, color: '#9cdcfe' }}>{(fact.tags || []).join(', ')}</td>
                 <td style={{ padding: 8 }}>{fact.confidence ?? 1}</td>
                 <td style={{ padding: 8, display: 'flex', gap: 6 }}>
                   <button onClick={() => retire(fact.factId)} style={{ padding: '3px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Retire</button>
@@ -177,7 +239,7 @@ export default function Memory() {
               </tr>
             ))}
             {facts.length === 0 && (
-              <tr><td colSpan={6} style={{ padding: 16, color: '#999' }}>No facts in this scope.</td></tr>
+              <tr><td colSpan={7} style={{ padding: 16, color: '#999' }}>No facts in this scope.</td></tr>
             )}
           </tbody>
         </table>

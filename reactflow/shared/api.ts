@@ -153,6 +153,7 @@ export const QocApi = {
     delete: (id: string) => request('/memory/facts/' + encodeURIComponent(id), { method: 'DELETE' }),
     purge: () => request('/memory/facts?confirm=true', { method: 'DELETE' }),
     retirements: (limit = 100) => request('/memory/retirements' + query({ limit })),
+    consolidate: () => request('/memory/consolidate', { method: 'POST' }),
     exportFacts: () => request('/memory/export'),
     importFacts: (facts: unknown[]) => request('/memory/import', {
       method: 'POST',
@@ -163,6 +164,11 @@ export const QocApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, source }),
+    }),
+    extract: (text: string, source = 'ui', tier = 0) => request('/memory/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, source, tier }),
     }),
   },
   schema: {

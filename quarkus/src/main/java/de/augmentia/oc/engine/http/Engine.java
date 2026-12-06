@@ -517,6 +517,9 @@ public class Engine {
     @jakarta.inject.Inject
     jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.tool.QuarkusToolContributor> quarkusToolContributors;
 
+    @jakarta.inject.Inject
+    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook> memoryPurgeHooks;
+
     public de.augmentia.oc.engine.runtime.QocEngine qocEngine() { return qocEngine; }
 
     public java.util.Map<String, Long> resilienceMetrics() {
@@ -693,6 +696,7 @@ public String generateText(String prompt) {
     boolean memoryEnabled;
 
     private de.augmentia.oc.engine.core.port.store.MemoryStore sharedMemoryStore;
+    private ScheduledExecutorService memoryMaintenance;
 
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
@@ -708,6 +712,15 @@ public String generateText(String prompt) {
 
     @ConfigProperty(name = "engine.memory.retrieval", defaultValue = "top-k")
     String memoryRetrieval;
+
+    @ConfigProperty(name = "engine.memory.inject-tags")
+    java.util.Optional<String> memoryInjectTags;
+
+    @ConfigProperty(name = "engine.memory.consolidate-interval-seconds", defaultValue = "0")
+    long memoryConsolidateIntervalSeconds;
+
+    @ConfigProperty(name = "engine.memory.retirement-retention-days", defaultValue = "90")
+    long memoryRetirementRetentionDays;
 
     @ConfigProperty(name = "engine.memory.inject-top-k", defaultValue = "5")
     int memoryInjectTopK;
@@ -748,6 +761,23 @@ public String generateText(String prompt) {
         return sharedMemoryStore;
     }
 
+    /** Hard-deletes memory data and lets host hooks purge linked artifacts. */
+    public int purgeMemory(de.augmentia.oc.engine.core.model.MemoryScope scope) {
+        de.augmentia.oc.engine.core.port.store.MemoryStore store = memoryStore();
+        if (store == null) return 0;
+        int deleted = store.deleteAll(scope);
+        if (memoryPurgeHooks != null) {
+            for (de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook hook : memoryPurgeHooks) {
+                try {
+                    hook.purge(scope);
+                } catch (RuntimeException e) {
+                    LOG.warnf("memory purge hook failed: %s", e.getMessage());
+                }
+            }
+        }
+        return deleted;
+    }
+
     public de.augmentia.oc.engine.core.port.store.MemoryStore createMemoryStore() {
         if (!memoryEnabled) return null; // NoOpMemoryStore via ExtensionPorts default
         String backend = memoryBackend == null ? "auto" : memoryBackend.trim().toLowerCase();
@@ -775,6 +805,9 @@ public String generateText(String prompt) {
                         .warning("Memory store creation failed: " + e.getMessage());
                 store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
             }
+        }
+        if (metrics != null) {
+            store = new de.augmentia.oc.engine.runtime.memory.MetricsMemoryStore(store, metrics);
         }
         if (memoryMaxFacts <= 0 && memoryMaxTier < 0) return store;
         return new de.augmentia.oc.engine.runtime.memory.BoundedMemoryStore(
@@ -1059,6 +1092,7 @@ commandLoader = new CommandLoader(workspacePath,
         if (contextBuilder != null) {
             contextBuilder.setMemoryInjectionMode(memoryInjectionMode);
             contextBuilder.setMemoryRetrieval(memoryRetrieval);
+            contextBuilder.setMemoryTags(splitCsv(memoryInjectTags == null ? "" : memoryInjectTags.orElse("")));
             contextBuilder.setMemoryInjectTopK(memoryInjectTopK);
             contextBuilder.setMemoryInjectTokenBudget(memoryInjectTokenBudget);
             contextBuilder.setMemoryCacheEnabled(memoryCacheEnabled);
@@ -1331,11 +1365,39 @@ commandLoader = new CommandLoader(workspacePath,
                 sessionRoles, running, instanceId, dataSource, toolResultCache, approvalSource,
                 durableApprovalSource);
         retentionService.start();
+        startMemoryMaintenance();
+    }
+
+    private void startMemoryMaintenance() {
+        if (!memoryEnabled || memoryConsolidateIntervalSeconds <= 0) return;
+        memoryMaintenance = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "qoc-memory-maintenance");
+            thread.setDaemon(true);
+            return thread;
+        });
+        memoryMaintenance.scheduleWithFixedDelay(this::runMemoryMaintenance,
+                memoryConsolidateIntervalSeconds, memoryConsolidateIntervalSeconds, TimeUnit.SECONDS);
+    }
+
+    private void runMemoryMaintenance() {
+        try {
+            de.augmentia.oc.engine.core.port.store.MemoryStore store = memoryStore();
+            if (store == null) return;
+            java.time.Instant cutoff = Instant.now().minus(
+                    java.time.Duration.ofDays(Math.max(1, memoryRetirementRetentionDays)));
+            for (de.augmentia.oc.engine.core.model.MemoryScope scope : store.scopes()) {
+                de.augmentia.oc.engine.runtime.memory.MemoryConsolidator.consolidate(store, scope);
+                store.purgeRetirementsBefore(cutoff, scope);
+            }
+        } catch (RuntimeException e) {
+            LOG.warnf("memory maintenance failed: %s", e.getMessage());
+        }
     }
 
     @PreDestroy
     void shutdownRetention() {
         if (retentionService != null) retentionService.shutdown();
+        if (memoryMaintenance != null) memoryMaintenance.shutdownNow();
         if (processRegistry != null) processRegistry.closeAll();
         if (subagentTool != null) subagentTool.close();
     }

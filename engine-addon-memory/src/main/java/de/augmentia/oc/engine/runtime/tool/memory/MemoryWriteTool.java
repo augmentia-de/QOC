@@ -33,7 +33,9 @@ public final class MemoryWriteTool {
                 "provenance", Schema.opt(Schema.union(List.of(
                         Schema.str(), Schema.arr(Schema.str())))),
                 "confidence", Schema.opt(Schema.num()),
-                "tier", Schema.opt(Schema.intg())));
+                "tier", Schema.opt(Schema.intg()),
+                "tags", Schema.opt(Schema.union(List.of(
+                        Schema.str(), Schema.arr(Schema.str()))))));
         return new ToolDefinition(new ToolName("memory_write"),
                 "Store a fact in semantic memory. Optional provenance can be a string or string array; "
                         + "confidence (0..1) and tier (>=0) refine the fact. Requires permission 'memory'.",
@@ -56,10 +58,11 @@ public final class MemoryWriteTool {
                     List<String> provenance = MemoryToolSupport.provenance(value);
                     double confidence = MemoryToolSupport.confidence(value);
                     int tier = MemoryToolSupport.tier(value);
+                    List<String> tags = MemoryToolSupport.tags(value);
                     Instant now = Instant.now();
                     String factId = MemoryToolSupport.factId(entity, relation, factValue);
                     store.upsert(new Fact(factId, entity, relation, factValue, now, now, null,
-                            provenance, confidence, tier, context.memoryScope()));
+                            provenance, confidence, tier, context.memoryScope(), tags));
                     return new ToolOutcome.Ok(
                             de.augmentia.oc.engine.core.contract.tool.ToolResult.of(
                                     "stored fact " + factId));

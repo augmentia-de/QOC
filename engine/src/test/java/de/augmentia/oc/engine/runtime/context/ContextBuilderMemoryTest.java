@@ -52,6 +52,22 @@ class ContextBuilderMemoryTest {
     }
 
     @Test
+    void memoryBlockCanFilterByTags() {
+        InMemoryMemoryStore store = new InMemoryMemoryStore();
+        store.upsert(new Fact("java", "Quarkus", "version", "3.40", Instant.now(),
+                Instant.now(), null, List.of(), 1.0, 0, MemoryScope.global(), List.of("java")));
+        store.upsert(new Fact("license", "Quarkus", "license", "Apache", Instant.now(),
+                Instant.now(), null, List.of(), 1.0, 0, MemoryScope.global(), List.of("license")));
+        ContextBuilder builder = new ContextBuilder(new InMemoryConversation(), SkillCatalog.empty());
+        builder.setMemoryStore(store);
+        builder.setMemoryTags(List.of("java"));
+
+        String block = builder.memoryBlock("Quarkus");
+
+        assertThat(block).contains("3.40").doesNotContain("Apache");
+    }
+
+    @Test
     void memoryBlockHidesRetiredFacts() {
         InMemoryMemoryStore store = new InMemoryMemoryStore();
         MemoryScope scope = MemoryScope.global();

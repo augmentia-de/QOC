@@ -74,6 +74,34 @@ public final class MemoryToolSupport {
         throw new IllegalArgumentException("provenance must be a string or an array of strings");
     }
 
+    public static List<String> tags(JsonValue arguments) {
+        JsonValue value = JsonArgs.field(arguments, "tags");
+        if (value instanceof JsonValue.Null) return List.of();
+        List<String> raw;
+        if (value instanceof JsonValue.Str text) {
+            raw = List.of(text.value());
+        } else if (value instanceof JsonValue.Arr array) {
+            raw = new ArrayList<>();
+            for (JsonValue item : array.values()) {
+                if (!(item instanceof JsonValue.Str text)) {
+                    throw new IllegalArgumentException("tags entries must be strings");
+                }
+                raw.add(text.value());
+            }
+        } else {
+            throw new IllegalArgumentException("tags must be a string or an array of strings");
+        }
+        List<String> tags = new ArrayList<>();
+        for (String entry : raw) {
+            if (entry == null || entry.isBlank()) continue;
+            String normalized = entry.trim().toLowerCase(java.util.Locale.ROOT);
+            if (normalized.length() > 80) throw new IllegalArgumentException("tag is too long");
+            if (!tags.contains(normalized)) tags.add(normalized);
+            if (tags.size() > 20) throw new IllegalArgumentException("too many tags");
+        }
+        return List.copyOf(tags);
+    }
+
     public static double confidence(JsonValue arguments) {
         JsonValue value = JsonArgs.field(arguments, "confidence");
         if (value instanceof JsonValue.Null) return DEFAULT_CONFIDENCE;

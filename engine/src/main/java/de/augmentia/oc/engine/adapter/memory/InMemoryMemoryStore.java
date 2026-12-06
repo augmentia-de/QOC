@@ -25,12 +25,18 @@ public class InMemoryMemoryStore implements MemoryStore {
     private final Map<String, Fact> facts = new ConcurrentHashMap<>();
     private final java.util.List<MemoryRetirement> retirements =
             java.util.Collections.synchronizedList(new ArrayList<>());
+    private final java.util.List<Change> changes =
+            java.util.Collections.synchronizedList(new ArrayList<>());
     private final java.util.concurrent.atomic.AtomicLong versionCounter = new java.util.concurrent.atomic.AtomicLong(0);
 
     @Override
     public void upsert(Fact fact) {
         if (fact == null) throw new IllegalArgumentException("fact must not be null");
         Instant now = Instant.now();
+        Fact current = facts.get(fact.scope().storageId(fact.factId()));
+        if (current != null && !current.equals(fact)) {
+            changes.add(new Change(current, now));
+        }
         // Retire-on-conflict: retire existing facts with the same scope and
         // (entity, relation) but a different value.
         for (Fact existing : new ArrayList<>(facts.values())) {
@@ -44,7 +50,8 @@ public class InMemoryMemoryStore implements MemoryStore {
             facts.put(existing.scope().storageId(existing.factId()),
                     new Fact(existing.factId(), existing.entity(), existing.relation(),
                             existing.value(), existing.eventTime(), existing.validFrom(), now,
-                            existing.provenance(), existing.confidence(), existing.tier(), existing.scope()));
+                            existing.provenance(), existing.confidence(), existing.tier(), existing.scope(),
+                            existing.tags()));
             retirements.add(retirement(existing, "conflict", fact.factId(), now));
         }
         facts.put(fact.scope().storageId(fact.factId()), fact);
@@ -65,7 +72,7 @@ public class InMemoryMemoryStore implements MemoryStore {
         facts.put(effectiveScope.storageId(factId),
                 new Fact(fact.factId(), fact.entity(), fact.relation(), fact.value(),
                         fact.eventTime(), fact.validFrom(), retiredAt, fact.provenance(),
-                        fact.confidence(), fact.tier(), fact.scope()));
+                        fact.confidence(), fact.tier(), fact.scope(), fact.tags()));
         retirements.add(retirement(fact, reason, supersededBy, retiredAt));
         versionCounter.incrementAndGet();
     }
@@ -74,7 +81,26 @@ public class InMemoryMemoryStore implements MemoryStore {
     public void delete(String factId, MemoryScope scope) {
         MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         if (facts.remove(effectiveScope.storageId(factId)) != null) {
+            changes.removeIf(change -> change.fact().scope().equals(effectiveScope)
+                    && change.fact().factId().equals(factId));
             versionCounter.incrementAndGet();
+        }
+    }
+
+    @Override
+    public List<MemoryScope> scopes() {
+        return facts.values().stream().map(Fact::scope).distinct().toList();
+    }
+
+    @Override
+    public int purgeRetirementsBefore(Instant cutoff, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        int before;
+        synchronized (retirements) {
+            before = retirements.size();
+            retirements.removeIf(retirement -> retirement.scope().equals(effectiveScope)
+                    && retirement.retiredAt().isBefore(cutoff));
+            return before - retirements.size();
         }
     }
 
@@ -91,6 +117,9 @@ public class InMemoryMemoryStore implements MemoryStore {
         }
         synchronized (retirements) {
             retirements.removeIf(retirement -> retirement.scope().equals(effectiveScope));
+        }
+        synchronized (changes) {
+            changes.removeIf(change -> change.fact().scope().equals(effectiveScope));
         }
         if (removed > 0) versionCounter.incrementAndGet();
         return removed;
@@ -180,7 +209,15 @@ public class InMemoryMemoryStore implements MemoryStore {
                 retired.add(fact);
             }
         }
-        return new MemoryDiff(since, added, retired, List.of());
+        List<Fact> changed;
+        synchronized (changes) {
+            changed = changes.stream()
+                    .filter(change -> change.fact().scope().equals(effectiveScope)
+                            && change.changedAt().isAfter(since))
+                    .map(Change::fact)
+                    .toList();
+        }
+        return new MemoryDiff(since, added, retired, changed);
     }
 
     @Override
@@ -207,6 +244,8 @@ public class InMemoryMemoryStore implements MemoryStore {
         return new AnswerabilityResult(answerable, missing, List.of(),
                 answerable ? "" : "insufficient facts");
     }
+
+    private record Change(Fact fact, Instant changedAt) {}
 
     private static MemoryRetirement retirement(Fact fact, String reason, String supersededBy, Instant at) {
         return new MemoryRetirement("ret_" + java.util.UUID.randomUUID().toString().replace("-", ""),
