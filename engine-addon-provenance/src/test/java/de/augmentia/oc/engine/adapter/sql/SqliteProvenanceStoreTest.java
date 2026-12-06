@@ -73,6 +73,22 @@ class SqliteProvenanceStoreTest {
     }
 
     @Test
+    void deleteBySessionIsScoped() {
+        ProvenanceStore store = new SqliteProvenanceStore(dataSource);
+        SessionId first = SessionId.create();
+        SessionId second = SessionId.create();
+        ProvenanceRecord record = new ProvenanceRecord(MessageId.create(), List.of(), List.of(),
+                List.of(), null, "h", Instant.now());
+        store.append(first, record);
+        store.append(second, record);
+
+        store.deleteBySession(first);
+
+        assertThat(store.bySession(first, 10)).isEmpty();
+        assertThat(store.bySession(second, 10)).hasSize(1);
+    }
+
+    @Test
     void byMessageEmpty() {
         ProvenanceStore store = new SqliteProvenanceStore(dataSource);
         SessionId sid = SessionId.create();

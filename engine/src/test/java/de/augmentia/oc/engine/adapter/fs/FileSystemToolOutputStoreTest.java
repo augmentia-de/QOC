@@ -38,6 +38,20 @@ class FileSystemToolOutputStoreTest {
     }
 
     @Test
+    void deleteBySessionIsScoped() {
+        FileSystemToolOutputStore store = new FileSystemToolOutputStore(temp);
+        SessionId first = SessionId.create();
+        SessionId second = SessionId.create();
+        ArtifactRef firstArtifact = store.save(first, "call-1", "one".getBytes());
+        ArtifactRef secondArtifact = store.save(second, "call-2", "two".getBytes());
+
+        store.deleteBySession(first);
+
+        assertThat(store.find(first, firstArtifact.id()).isEmpty()).isTrue();
+        assertThat(store.find(second, secondArtifact.id()).isPresent()).isTrue();
+    }
+
+    @Test
     void unknownArtifactIsReported() {
         FileSystemToolOutputStore store = new FileSystemToolOutputStore(temp);
         SessionId session = SessionId.create();

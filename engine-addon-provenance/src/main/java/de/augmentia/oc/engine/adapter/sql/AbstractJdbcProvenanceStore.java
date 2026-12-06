@@ -91,6 +91,20 @@ public abstract class AbstractJdbcProvenanceStore implements ProvenanceStore {
         return List.copyOf(out);
     }
 
+    @Override
+    public void deleteBySession(SessionId sessionId) {
+        if (sessionId == null) return;
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement ps = connection.prepareStatement(
+                     "delete from provenance_record where session_id = ?")) {
+            ps.setString(1, sessionId.value());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new de.augmentia.oc.engine.core.error.StoreFailure(
+                    "cannot delete provenance", e);
+        }
+    }
+
     private ProvenanceRecord mapRow(ResultSet rs) throws SQLException {
         String ctxJson = rs.getString("context_blocks_json");
         String toolJson = rs.getString("tool_result_ids_json");

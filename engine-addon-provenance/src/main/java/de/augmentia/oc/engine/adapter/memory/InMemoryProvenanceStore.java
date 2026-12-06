@@ -33,4 +33,9 @@ public class InMemoryProvenanceStore implements ProvenanceStore {
         int n = Math.min(limit, all.size());
         return List.copyOf(all.subList(Math.max(0, all.size() - n), all.size()));
     }
+
+    @Override
+    public void deleteBySession(SessionId sessionId) {
+        if (sessionId != null) data.remove(sessionId);
+    }
 }

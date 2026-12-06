@@ -50,15 +50,11 @@ class CoreValueObjectsTest {
     void provenanceRecordsApplyDefaults() {
         var block = new de.augmentia.oc.engine.core.model.ContextBlockRef("system", null, null);
         var source = new de.augmentia.oc.engine.core.model.SourceRef("file:///a", null, null);
-        var retired = new de.augmentia.oc.engine.core.model.RetiredFact("fact", null, null, null);
 
         assertThat(block.id()).isEmpty();
         assertThat(block.source()).isEmpty();
         assertThat(source.hash()).isEmpty();
         assertThat(source.mimeType()).isEmpty();
-        assertThat(retired.reason()).isEmpty();
-        assertThat(retired.supersededBy()).isEmpty();
-        assertThat(retired.retiredAt()).isNotNull();
     }
 
     @Test

@@ -2,6 +2,7 @@ package de.augmentia.oc.engine.adapter.memory;
 
 import de.augmentia.oc.engine.core.model.AnswerabilityResult;
 import de.augmentia.oc.engine.core.model.Fact;
+import de.augmentia.oc.engine.core.model.MemoryConflictPolicy;
 import de.augmentia.oc.engine.core.model.MemoryDiff;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
 import de.augmentia.oc.engine.core.model.MemoryScope;
@@ -23,6 +24,44 @@ class InMemoryMemoryStoreTest {
         List<Fact> results = store.query(new MemoryQuery("Quarkus", null, null, null, 10));
         assertEquals(1, results.size());
         assertEquals("f1", results.get(0).factId());
+    }
+
+    @Test
+    void multiValuePolicyKeepsConflictingValuesActive() {
+        MemoryStore store = new InMemoryMemoryStore(MemoryConflictPolicy.MULTI_VALUE);
+        store.upsert(new Fact("one", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.upsert(new Fact("two", "Quarkus", "version", "3.41",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        assertEquals(2, store.query(new MemoryQuery("Quarkus", "version", null, null, 10)).size());
+    }
+
+    @Test
+    void rejectPolicyRejectsConflictingValues() {
+        MemoryStore store = new InMemoryMemoryStore(MemoryConflictPolicy.REJECT);
+        store.upsert(new Fact("one", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        assertThrows(IllegalArgumentException.class, () -> store.upsert(
+                new Fact("two", "Quarkus", "version", "3.41",
+                        Instant.now(), Instant.now(), null, List.of(), 1.0, 0)));
+        assertEquals(1, store.query(new MemoryQuery("Quarkus", "version", null, null, 10)).size());
+    }
+
+    @Test
+    void sharedStateSharesFactsAndVersion() {
+        MemoryStoreState state = MemoryStoreState.create();
+        MemoryStore first = InMemoryMemoryStore.shared(state);
+        MemoryStore second = InMemoryMemoryStore.shared(state);
+        first.upsert(new Fact("shared", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        assertEquals(1, second.query(new MemoryQuery("Quarkus", "version", null, null, 10)).size());
+        assertTrue(second.version() >= 1);
+        assertSame(MemoryStoreState.shared("test-namespace"),
+                MemoryStoreState.shared("test-namespace"));
+        assertThrows(IllegalArgumentException.class, () -> MemoryStoreState.shared(" "));
     }
 
     @Test

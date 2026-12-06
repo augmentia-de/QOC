@@ -42,8 +42,13 @@ public final class RetrievalService {
     }
 
     public static List<Fact> retrieve(MemoryStore store, String text, int topK, MemoryScope scope) {
+        return retrieve(store, text, topK, scope, MemoryEmbeddingProvider.hashing());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, String text, int topK, MemoryScope scope,
+                                      MemoryEmbeddingProvider embedding) {
         MemoryQuery query = new MemoryQuery(null, null, null, null, topK, scope, false);
-        return retrieve(store, query, text, topK, false, Instant.now());
+        return retrieve(store, query, text, topK, false, Instant.now(), embedding);
     }
 
     public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
@@ -54,12 +59,26 @@ public final class RetrievalService {
     public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
                                       String text, int topK, boolean includeRetired,
                                       MemoryScope scope) {
+        return retrieve(store, entity, relation, text, topK, includeRetired, scope,
+                MemoryEmbeddingProvider.hashing());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
+                                      String text, int topK, boolean includeRetired,
+                                      MemoryScope scope, MemoryEmbeddingProvider embedding) {
         MemoryQuery query = new MemoryQuery(entity, relation, null, null, topK, scope, false);
-        return retrieve(store, query, text, topK, includeRetired, Instant.now());
+        return retrieve(store, query, text, topK, includeRetired, Instant.now(), embedding);
     }
 
     public static List<Fact> retrieve(MemoryStore store, MemoryQuery query, String text,
                                       int topK, boolean includeRetired, Instant now) {
+        return retrieve(store, query, text, topK, includeRetired, now,
+                MemoryEmbeddingProvider.hashing());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, MemoryQuery query, String text,
+                                      int topK, boolean includeRetired, Instant now,
+                                      MemoryEmbeddingProvider embedding) {
         if (store == null) return List.of();
         int safeTopK = Math.min(MAX_TOP_K, Math.max(1, topK));
         Instant reference = now == null ? Instant.now() : now;
@@ -97,10 +116,11 @@ public final class RetrievalService {
         if (terms.isEmpty()) {
             return recent(visible, safeTopK);
         }
-        return ranked(visible, terms, safeTopK, reference);
+        return ranked(visible, terms, safeTopK, reference, embedding);
     }
 
-    private static List<Fact> ranked(List<Fact> facts, List<String> terms, int topK, Instant now) {
+    private static List<Fact> ranked(List<Fact> facts, List<String> terms, int topK, Instant now,
+                                     MemoryEmbeddingProvider embedding) {
         Map<String, Set<String>> tokensByFact = new HashMap<>();
         Map<String, double[]> vectorsByFact = new HashMap<>();
         Map<String, Integer> lengths = new HashMap<>();
@@ -112,7 +132,7 @@ public final class RetrievalService {
                     + fact.value() + " " + String.join(" ", fact.tags()));
             Set<String> unique = new LinkedHashSet<>(tokens);
             tokensByFact.put(fact.factId(), unique);
-            vectorsByFact.put(fact.factId(), MemoryEmbedding.vector(
+            vectorsByFact.put(fact.factId(), embedding.embed(
                     fact.entity() + " " + fact.relation() + " " + fact.value()
                             + " " + String.join(" ", fact.tags())));
             lengths.put(fact.factId(), tokens.size());
@@ -123,7 +143,7 @@ public final class RetrievalService {
         }
 
         double averageLength = facts.isEmpty() ? 1.0 : totalLength / (double) facts.size();
-        double[] queryVector = MemoryEmbedding.vector(String.join(" ", terms));
+        double[] queryVector = embedding.embed(String.join(" ", terms));
         Map<String, Double> bm25 = new HashMap<>();
         Map<String, Double> cosine = new HashMap<>();
         boolean matched = false;

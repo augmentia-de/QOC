@@ -1,6 +1,6 @@
 # Extension: semantic long-term memory (MemoryPort)
 
-> **Note:** This file lives in `done/`, even though integration work remains open (see "Still open"). The core components (domain, port, adapter, tools, services) are implemented and tested. The remaining points are wiring/integration, not new components.
+> **Note:** This file lives in `done/`; a few boundaries remain documented under "Current boundaries". The core components (domain, port, adapter, tools, services) are implemented and tested.
 >
 > **Status update 2026-12-06:** Scope isolation (`MemoryScope`, V17), default
 > retired filtering, scoped tool/context wiring, config limits, retirement
@@ -10,9 +10,10 @@
 > metered and retirement audit has a purge path. LLM extraction (tier 1+) is
 > available opt-in through the operator API. Retrieval uses BM25 plus a
 > feature-hashing cosine signal with RRF, and `MemoryDiff.changed` reads prior
-> fact versions. Host-owned artifacts can be purged via `MemoryPurgeHook`;
-> external neural embeddings remain open. See
-> `plans/next/memory-hardening.md`.
+> fact versions. Tool caches, tool outputs and provenance are purged by the
+> built-in `MemoryArtifactPurgeHook`; additional host artifacts can use the
+> `MemoryPurgeHook` SPI. An optional OpenAI-compatible embedding endpoint is
+> available with hashing fallback. See `plans/next/memory-hardening.md`.
 
 **Purpose:** QOC has session history, instructions and compaction, but no cross-session, versioned knowledge. This extension introduces an optional `MemoryPort` that stores and queries facts with temporal validity, provenance and conflict rules. Autonomous extraction stays deliberately excluded; manual, curated memory comes first.
 
@@ -36,7 +37,7 @@ New records (sealed, consistent with existing models):
 - `MemoryQuery(entity?, relation?, asOf?, text?, limit)`
 - `MemoryDiff(since, added, retired, changed)`
 - `AnswerabilityResult(answerable, missingEntities, missingRelations, suggestedRetrieval)`
-- `RetiredFact(factId, retiredAt, reason, supersededBy)`
+- `MemoryRetirement(retirementId, factId, scope, reason, supersededBy, retiredAt)`
 
 Temporal semantics: new facts **retire old ones** (retire instead of delete), `as_of` reads historical states, `diff` shows changes.
 
@@ -86,7 +87,7 @@ Adapter: `InMemoryMemoryStore`, `SqlMemoryStore` (SQLite/Postgres), later `SelfG
 
 | Location | Change |
 |---|---|
-| `core/model/` | New records `Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`. |
+| `core/model/` | New records `Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `MemoryRetirement`. |
 | `core/port/store/MemoryStore` | **New** (optional, null = disabled). |
 | `adapter/memory/`, `adapter/sql/` | `InMemoryMemoryStore`, `SqlMemoryStore`. |
 | `runtime/context/ContextBuilder` | Optional memory block + retrieval. |
@@ -124,15 +125,15 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 
 ---
 
-## Implementation status (22.11.2026)
+## Implementation status (06.12.2026)
 
 **Implemented (engine module + Quarkus):**
-- Domain types: `core/model/Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `RetiredFact`.
+- Domain types: `core/model/Fact`, `MemoryQuery`, `MemoryDiff`, `AnswerabilityResult`, `MemoryRetirement`.
 - Port: `core/port/store/MemoryStore` (upsert/retire/query/asOf/diff/checkAnswerable).
 - Adapter: `adapter/memory/InMemoryMemoryStore`, `core/noop/NoOpMemoryStore`, `adapter/sql/SqlMemoryStore` (Postgres), `adapter/sqlite/SqliteMemoryStore` (SQLite).
 - `ExtensionPorts` bundles `memory` (NoOp default).
 - `QocEngine.memoryStore()`.
-- Flyway migration `V14__memory.sql` (Postgres + SQLite).
+- Flyway migrations `V14__memory.sql` through `V22__memory_scope_validity_index.sql` (Postgres + SQLite).
 - Quarkus wiring: `Engine.createMemoryStore()` based on `engine.memory.enabled` and `engine.memory.backend` (auto/memory/sql).
 - Config properties: `engine.memory.enabled`, `engine.memory.backend`, `engine.memory.max-tier`, `engine.memory.max-facts`, `engine.memory.retrieval`.
 - `.env` / `.env.example` updated.
@@ -143,13 +144,13 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 - **M9** ContextBuilder integration: optional memory block in prompt assembly.
 - **M10** RetrievalService: BM25 + graph-traversal retrieval.
 
-**Still open (integration/wiring):**
-- Memory tools are registered in ToolRegistry (Engine.start), but only when memoryEnabled. Agent-level allow/deny is not checked.
-- MemoryImporter/ExtractionService are deterministic tier-0 implementations; LLM extraction is not wired.
-- ContextBuilder.memoryBlock() is present and scoped; memoryStore must be set.
-- check_answerable preflight is available as a method but not integrated into the agent loop.
-- M3: StorageFactory does not create a MemoryStore (wiring in Engine.start, not in StorageFactory).
-- RetrievalService offers BM25+graph but is not automatically used by MemoryStore.query().
+**Current boundaries (06.12.2026):**
+- Memory tools are runtime-gated by `MemoryToolContributor`; per-agent filtering uses the tool snapshot and permission rules. `memory.read`/`memory.write` are available as specific actions, with legacy `memory` fallback.
+- `MemoryImporter`/`ExtractionService` provide deterministic tier-0 import/extraction; tier-1 LLM extraction is available via `POST /api/memory/extract` in the operator API, not automatically in the agent loop.
+- `ContextBuilder.memoryBlock()` is present and scoped; the store must be wired.
+- `isMemoryAnswerable` is wired into the ContextBuilder first-turn preflight; the generic decision-model answerability check remains separate.
+- M3: StorageFactory does not create a MemoryStore; wiring happens in `Engine.start`, not in StorageFactory.
+- `RetrievalService` is used by `ContextBuilder`; `MemoryStore.query()` itself remains a raw store query.
 
 ## Open todos (detailed)
 
@@ -179,13 +180,13 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 
 ### Todo M6 – ✅ IMPLEMENTED (deterministic) import from `RULES.md`/`AGENTS.md`
 - **What:** import Markdown rules as facts at startup (manually curated).
-- **Where:** `runtime/memory/MemoryImporter.java` (new) + Quarkus startup.
-- **How:** parser for simple fact syntax (e.g. `- entity: relation = value` or sections). Only import when `store.query(...)` is empty (DB data takes precedence, as with agents).
+- **Where:** `runtime/memory/MemoryImporter.java` (new) + operator API `/api/memory/import-markdown`.
+- **How:** parser for simple fact syntax (`- entity: relation = value`); imports are explicit/manual, not automatic at startup. Duplicates are consolidated after import.
 
-### Todo M7 – ✅ IMPLEMENTED (tier 0; LLM tiers open)
+### Todo M7 – ✅ IMPLEMENTED (tier 0 + operator LLM tier)
 - **What:** automatic fact extraction from sessions/tool outputs, deterministic default, LLM opt-in.
 - **Where:** `runtime/memory/ExtractionService.java`.
-- **How:** `max_tier=0` → manual only. `max_tier>=1` → deterministic extraction (regex/keywords) as tier 0. `max_tier>=2` → LLM-based extraction for undecided cases. Cost cap per turn.
+- **How:** `tier=0` is deterministic (Markdown syntax). `POST /api/memory/extract` with `tier>=1` uses the configured chat provider and stores the parsed fact lines; `max-tier` is enforced by the bounded store on upsert. Automatic extraction in the agent loop remains open.
 
 ### Todo M8 – ⚠️ METHOD ONLY `check_answerable` as preflight
 - **What:** optional `PreflightCheck` rule: if knowledge is missing, ask or retrieve instead of hallucinating.
@@ -200,7 +201,7 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 ### Todo M10 – ✅ IMPLEMENTED retrieval (BM25 + graph)
 - **What:** better retrieval quality than simple text search.
 - **Where:** `adapter/memory/Bm25MemoryRetriever.java` or `runtime/memory/RetrievalService.java`.
-- **How:** BM25 over fact text + graph traversal (entity/relation neighbourhood). No vector store in phase 1. Hybrid retrieval (RRF) can be retrofitted later without port change.
+- **How:** BM25 over fact text + graph expansion (entity/relation neighbourhood) + feature-hashing vector with Reciprocal Rank Fusion; optional OpenAI-compatible embeddings for the engine prompt path. No vector store is required.
 
 ## Insights for independent implementation
 

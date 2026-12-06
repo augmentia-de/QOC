@@ -22,4 +22,8 @@ public interface ProvenanceStore {
         List<ProvenanceRecord> all = bySession(sessionId, 1);
         return all.isEmpty() ? Optional.empty() : Optional.of(all.get(0));
     }
+
+    /** Deletes all provenance records for a session (GDPR/memory purge). */
+    default void deleteBySession(SessionId sessionId) {
+    }
 }

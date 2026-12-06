@@ -751,10 +751,13 @@ public static record EngineConfig(
     public TracerProvider tracerProvider() { return tracerProvider; }
 
     private static MemoryScope memoryScope(SessionInfo info) {
-        if (info == null || info.ownerId() == null || info.ownerId().isBlank()) {
+        if (info == null || info.location() == null) {
             return MemoryScope.global();
         }
-        return MemoryScope.workspace(info.location().directory(), info.ownerId());
+        // No-auth/local sessions have no owner but still use a stable
+        // workspace scope rather than the shared legacy global scope.
+        String owner = info.ownerId() == null ? "" : info.ownerId();
+        return MemoryScope.workspace(info.location().directory(), owner);
     }
 
     public SessionId createSession(String agentName, String user, String mode) {

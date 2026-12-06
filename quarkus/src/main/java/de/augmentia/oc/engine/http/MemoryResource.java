@@ -181,6 +181,8 @@ public class MemoryResource {
                 var facts = de.augmentia.oc.engine.runtime.memory.MemoryImporter
                         .parse(generated, scope(), source + "#llm", tier);
                 for (Fact fact : facts) store.upsert(fact);
+                de.augmentia.oc.engine.runtime.memory.MemoryConsolidator
+                        .consolidate(store, scope());
                 extracted = facts.size();
             }
             return Response.ok(Map.of("extracted", extracted)).build();
@@ -197,6 +199,22 @@ public class MemoryResource {
         var report = de.augmentia.oc.engine.runtime.memory.MemoryConsolidator
                 .consolidate(store, scope());
         return Response.ok(report).build();
+    }
+
+    @GET
+    @Path("/diff")
+    public Response diff(@QueryParam("since") String since) {
+        MemoryStore store = store();
+        if (store == null) return unavailable();
+        java.time.Instant cutoff;
+        try {
+            cutoff = since == null || since.isBlank()
+                    ? java.time.Instant.now().minus(java.time.Duration.ofHours(24))
+                    : java.time.Instant.parse(since);
+        } catch (java.time.format.DateTimeParseException e) {
+            return badRequest("since must be an ISO-8601 instant");
+        }
+        return Response.ok(store.diff(cutoff, scope())).build();
     }
 
     @GET
@@ -240,8 +258,9 @@ public class MemoryResource {
 
     private MemoryScope scope() {
         String user = accessGuard == null ? null : accessGuard.currentUser();
-        if (user == null || user.isBlank()) return MemoryScope.global();
-        return MemoryScope.workspace(java.nio.file.Path.of(engine.config().workspace()), user);
+        String owner = user == null ? "" : user;
+        return MemoryScope.workspace(
+                java.nio.file.Path.of(engine.config().workspace()), owner);
     }
 
     private static Fact fact(Map<String, Object> body, MemoryScope scope) {

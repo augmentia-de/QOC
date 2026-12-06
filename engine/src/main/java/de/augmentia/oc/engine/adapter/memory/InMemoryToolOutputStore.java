@@ -55,6 +55,13 @@ public final class InMemoryToolOutputStore implements ToolOutputStore {
     }
 
     @Override
+    public void deleteBySession(SessionId session) {
+        if (session == null) return;
+        String prefix = session.value() + ":";
+        state.toolOutputs.keySet().removeIf(key -> key.startsWith(prefix));
+    }
+
+    @Override
     public void sweep(Instant olderThan) {
         // In-memory: no-op (no timestamps stored)
     }

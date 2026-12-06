@@ -202,6 +202,34 @@ class SqliteMemoryStoreTest {
     }
 
     @Test
+    void multiValuePolicyKeepsConflictingValuesActive() {
+        MemoryStore store = new SqliteMemoryStore(dataSource,
+                de.augmentia.oc.engine.core.model.MemoryConflictPolicy.MULTI_VALUE);
+        store.upsert(new Fact("one", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.upsert(new Fact("two", "Quarkus", "version", "3.41",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        List<Fact> active = store.query(new MemoryQuery("Quarkus", "version", null, null, 10));
+        assertThat(active).extracting(Fact::factId).containsExactlyInAnyOrder("one", "two");
+    }
+
+    @Test
+    void rejectPolicyRejectsConflictingValues() {
+        MemoryStore store = new SqliteMemoryStore(dataSource,
+                de.augmentia.oc.engine.core.model.MemoryConflictPolicy.REJECT);
+        store.upsert(new Fact("one", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.upsert(
+                new Fact("two", "Quarkus", "version", "3.41",
+                        Instant.now(), Instant.now(), null, List.of(), 1.0, 0)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.query(new MemoryQuery("Quarkus", "version", null, null, 10)))
+                .extracting(Fact::factId).containsExactly("one");
+    }
+
+    @Test
     void scopeIsolation() {
         MemoryStore store = new SqliteMemoryStore(dataSource);
         MemoryScope alice = MemoryScope.project("qoc", "alice");

@@ -77,6 +77,23 @@ public final class FileSystemToolOutputStore implements ToolOutputStore {
     }
 
     @Override
+    public void deleteBySession(SessionId session) {
+        if (session == null) return;
+        String safeSession = session.value().replaceAll("[^A-Za-z0-9._-]", "_");
+        Path directory = root.resolve(safeSession);
+        if (!Files.isDirectory(directory)) return;
+        try (Stream<Path> stream = Files.walk(directory)) {
+            stream.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                }
+            });
+        } catch (IOException ignored) {
+        }
+    }
+
+    @Override
     public void sweep(Instant olderThan) {
         if (olderThan == null || !Files.isDirectory(root)) return;
         try (Stream<Path> stream = Files.walk(root)) {

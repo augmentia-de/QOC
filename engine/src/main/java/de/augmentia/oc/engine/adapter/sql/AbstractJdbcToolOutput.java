@@ -75,6 +75,19 @@ public abstract class AbstractJdbcToolOutput implements ToolOutputStore {
     }
 
     @Override
+    public void deleteBySession(SessionId session) {
+        if (session == null) return;
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "delete from tool_output where session_id = ?")) {
+            statement.setString(1, session.value());
+            statement.executeUpdate();
+        } catch (java.sql.SQLException e) {
+            throw new StoreFailure("cannot delete tool outputs", e);
+        }
+    }
+
+    @Override
     public byte[] load(SessionId session, String id) {
         if (session == null || id == null) throw new StoreFailure("unknown tool output: " + id);
         try (Connection connection = dataSource.getConnection();

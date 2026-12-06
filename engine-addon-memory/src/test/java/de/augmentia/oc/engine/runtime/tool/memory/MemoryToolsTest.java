@@ -70,7 +70,10 @@ class MemoryToolsTest {
         assertInstanceOf(ToolOutcome.Ok.class, outcome);
         Fact stored = store.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
                 "Quarkus", "version", null, null, 10)).get(0);
-        assertEquals(List.of("file:pom.xml#L21", "session:ses_1"), stored.provenance());
+        assertTrue(stored.provenance().contains("file:pom.xml#L21"));
+        assertTrue(stored.provenance().contains("session:ses_1"));
+        assertTrue(stored.provenance().stream().anyMatch(source ->
+                source.startsWith("session:ses_") && !source.equals("session:ses_1")));
         assertEquals(0.42, stored.confidence());
         assertEquals(2, stored.tier());
         assertEquals(List.of("java", "build"), stored.tags());
@@ -174,6 +177,33 @@ class MemoryToolsTest {
                 context(readRules));
 
         assertEquals("memory.read", action.get());
+    }
+
+    @Test
+    void readOnlyAgentCannotWriteThroughThePermissionGate() {
+        MemoryStore store = new InMemoryMemoryStore();
+        List<Rule> rules = List.of(
+                new Rule("memory", "memory", Effect.ALLOW),
+                new Rule("memory.write", "memory", Effect.DENY),
+                new Rule("memory.read", "memory", Effect.ALLOW));
+        PermissionGate gate = request -> {
+            Effect effect = de.augmentia.oc.engine.core.eval.PermissionRules.evaluate(
+                    rules, request.action(), request.resources().getFirst());
+            if (effect == Effect.DENY) {
+                throw new de.augmentia.oc.engine.core.contract.permission.PermissionDenied(
+                        request, "read-only memory agent");
+            }
+        };
+        ToolDefinition write = MemoryWriteTool.definition(store, gate);
+        ToolDefinition query = MemoryQueryTool.definition(store, gate);
+
+        assertThrows(de.augmentia.oc.engine.core.contract.permission.PermissionDenied.class,
+                () -> write.execute().execute(JsonValue.of(Map.of(
+                        "entity", JsonValue.of("Quarkus"),
+                        "relation", JsonValue.of("version"),
+                        "value", JsonValue.of("3.40"))), context(rules)));
+        assertTrue(text(query.execute().execute(JsonValue.of(Map.of(
+                "entity", JsonValue.of("Quarkus"))), context(rules))).contains("Found 0 facts"));
     }
 
     @Test

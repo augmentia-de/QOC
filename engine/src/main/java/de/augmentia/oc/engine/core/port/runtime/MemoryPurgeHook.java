@@ -1,5 +1,6 @@
 package de.augmentia.oc.engine.core.port.runtime;
 
+import de.augmentia.oc.engine.core.model.MemoryPurgeContext;
 import de.augmentia.oc.engine.core.model.MemoryScope;
 
 /**
@@ -9,5 +10,15 @@ import de.augmentia.oc.engine.core.model.MemoryScope;
  */
 @FunctionalInterface
 public interface MemoryPurgeHook {
+
+    /**
+     * Context-aware entry point. The default delegates to the legacy
+     * scope-only method so existing host hooks keep working.
+     */
+    default void purge(MemoryPurgeContext context) {
+        purge(context == null ? MemoryScope.global() : context.scope());
+    }
+
+    /** Legacy scope-only entry point. */
     void purge(MemoryScope scope);
 }

@@ -339,4 +339,18 @@ class InMemoryStoresTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void toolOutputDeleteBySessionIsScoped() {
+        InMemoryToolOutputStore store = new InMemoryToolOutputStore(state());
+        SessionId first = SessionId.create();
+        SessionId second = SessionId.create();
+        var firstArtifact = store.save(first, "call1", new byte[]{1});
+        var secondArtifact = store.save(second, "call2", new byte[]{2});
+
+        store.deleteBySession(first);
+
+        assertThat(store.find(first, firstArtifact.id()).isEmpty()).isTrue();
+        assertThat(store.find(second, secondArtifact.id()).isEmpty()).isFalse();
+    }
+
 }

@@ -233,6 +233,8 @@ class SqlAdaptersTest {
         var copied = output.copy(session, fork, artifact.id());
         assertThat(copied.session()).isEqualTo(fork);
         assertThat(output.load(fork, copied.id())).containsExactly(1, 2, 3);
+        output.deleteBySession(fork);
+        assertThat(output.find(fork, copied.id()).isEmpty()).isTrue();
         output.sweep(Instant.now().plusSeconds(1));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> output.load(session, artifact.id()))
                 .isInstanceOf(de.augmentia.oc.engine.core.error.StoreFailure.class);

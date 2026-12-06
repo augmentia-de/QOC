@@ -10,6 +10,7 @@ import de.augmentia.oc.engine.core.contract.tool.ToolOptions;
 import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
 import de.augmentia.oc.engine.core.contract.tool.ToolResult;
 import de.augmentia.oc.engine.core.contract.tool.ToolSnapshot;
+import de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore;
 import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.model.*;
@@ -392,6 +393,64 @@ class ContextBuilderTest {
         Prepared prepared = cb.prepare(session, agent(Option.none(), 0), model, tools, Seq.zero(), 0);
 
         assertThat(prepared.system()).noneMatch(s -> s.contains("Context check"));
+    }
+
+    @Test
+    void memoryHintRequiresRegisteredMemoryTool() {
+        InMemoryMemoryStore store = new InMemoryMemoryStore();
+        ContextBuilder builder = new ContextBuilder(conversation, skills);
+        builder.setMemoryStore(store);
+
+        Prepared without = builder.prepare(session, agent(Option.none(), 0), model,
+                new ToolSnapshot(Map.of(new ToolName("read"),
+                        definition(new ToolName("read"), "read", ToolOptions.defaults()))),
+                Seq.zero(), 0);
+
+        assertThat(without.system()).noneMatch(text -> text.startsWith("Memory:"));
+
+        Prepared with = builder.prepare(session, agent(Option.none(), 0), model,
+                new ToolSnapshot(Map.of(new ToolName("memory_query"),
+                        definition(new ToolName("memory_query"), "query", ToolOptions.defaults()))),
+                Seq.zero(), 0);
+
+        assertThat(with.system()).anyMatch(text -> text.contains("memory_query"));
+    }
+
+    @Test
+    void memoryAnswerabilityPromptUsesTheWorkspaceScope() {
+        InMemoryMemoryStore store = new InMemoryMemoryStore();
+        ContextBuilder builder = new ContextBuilder(conversation, skills);
+        builder.setMemoryStore(store);
+
+        Prepared prepared = builder.prepare(session, agent(Option.none(), 0), model, tools,
+                Seq.zero(), 0, Option.none(), Option.some("What is the Quarkus version?"),
+                null, Option.none());
+
+        assertThat(prepared.system()).anyMatch(text -> text.contains("Memory check"));
+
+        MemoryScope workspace = MemoryScope.workspace(Path.of("/work"), "");
+        store.upsert(new Fact("workspace-fact", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, workspace));
+        Prepared supported = builder.prepare(session, agent(Option.none(), 0), model, tools,
+                Seq.zero(), 0, Option.none(), Option.some("What is the Quarkus version?"),
+                null, Option.none());
+
+        assertThat(supported.system()).noneMatch(text -> text.contains("Memory check"));
+    }
+
+    @Test
+    void noOwnerSessionUsesWorkspaceScopeInsteadOfGlobal() {
+        InMemoryMemoryStore store = new InMemoryMemoryStore();
+        MemoryScope workspace = MemoryScope.workspace(Path.of("/work"), "");
+        store.upsert(new Fact("workspace-fact", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, workspace));
+        ContextBuilder builder = new ContextBuilder(conversation, skills);
+        builder.setMemoryStore(store);
+
+        Prepared prepared = builder.prepare(session, agent(Option.none(), 0), model, tools,
+                Seq.zero(), 0, Option.none(), Option.some("Quarkus"), null, Option.none());
+
+        assertThat(prepared.system()).anyMatch(text -> text.contains("3.40"));
     }
 
     @Test

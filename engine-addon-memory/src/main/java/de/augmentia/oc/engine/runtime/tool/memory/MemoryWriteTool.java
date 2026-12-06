@@ -55,7 +55,13 @@ public final class MemoryWriteTool {
                     String entity = MemoryToolSupport.entity(JsonArgs.string(value, "entity"));
                     String relation = MemoryToolSupport.relation(JsonArgs.string(value, "relation"));
                     String factValue = MemoryToolSupport.value(JsonArgs.string(value, "value"));
-                    List<String> provenance = MemoryToolSupport.provenance(value);
+                    List<String> provenance = new java.util.ArrayList<>(
+                            MemoryToolSupport.provenance(value));
+                    String sessionSource = "session:" + context.sessionId().value();
+                    if (!provenance.contains(sessionSource)
+                            && provenance.size() < MemoryToolSupport.MAX_PROVENANCE_ENTRIES) {
+                        provenance.add(sessionSource);
+                    }
                     double confidence = MemoryToolSupport.confidence(value);
                     int tier = MemoryToolSupport.tier(value);
                     List<String> tags = MemoryToolSupport.tags(value);

@@ -1,6 +1,7 @@
 package de.augmentia.oc.engine.adapter.sqlite;
 
 import de.augmentia.oc.engine.adapter.sql.AbstractJdbcMemoryStore;
+import de.augmentia.oc.engine.core.model.MemoryConflictPolicy;
 
 import javax.sql.DataSource;
 
@@ -8,6 +9,10 @@ import javax.sql.DataSource;
 public final class SqliteMemoryStore extends AbstractJdbcMemoryStore {
 
     public SqliteMemoryStore(DataSource dataSource) {
-        super(dataSource, SqliteDialect.INSTANCE);
+        this(dataSource, MemoryConflictPolicy.RETIRE_ON_CONFLICT);
+    }
+
+    public SqliteMemoryStore(DataSource dataSource, MemoryConflictPolicy conflictPolicy) {
+        super(dataSource, SqliteDialect.INSTANCE, conflictPolicy);
     }
 }

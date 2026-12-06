@@ -44,6 +44,12 @@ public final class ContextBuilder {
             "Context check: the available context may be insufficient to answer the user's request. "
             + "Ask a concise clarifying question or gather the missing information before proceeding.";
 
+    /** Added when memory exists but has no supporting facts for the first turn. */
+    static final String MEMORY_ANSWERABILITY_PROMPT =
+            "Memory check: no stored facts support this question yet. "
+            + "Use memory_query, inspect the workspace, or ask a concise clarifying question "
+            + "before asserting durable facts.";
+
     /**
      * Default least-privilege permission rules: deny everything, then explicitly
      * allow the implied permissions (edit implies read, write implies read, etc.).
@@ -143,6 +149,8 @@ public final class ContextBuilder {
     private volatile String memoryInjectionMode = "relevant";
     private volatile String memoryRetrieval = "top-k";
     private volatile List<String> memoryTags = List.of();
+    private volatile de.augmentia.oc.engine.runtime.memory.MemoryEmbeddingProvider memoryEmbeddingProvider =
+            de.augmentia.oc.engine.runtime.memory.MemoryEmbeddingProvider.hashing();
     private volatile int memoryInjectTopK = 5;
     private volatile int memoryInjectTokenBudget = 400;
     private volatile boolean memoryCacheEnabled = true;
@@ -247,6 +255,14 @@ public final class ContextBuilder {
         return memoryTags;
     }
 
+    /** Embedding channel for memory retrieval; defaults to feature hashing. */
+    public void setMemoryEmbeddingProvider(
+            de.augmentia.oc.engine.runtime.memory.MemoryEmbeddingProvider provider) {
+        this.memoryEmbeddingProvider = provider == null
+                ? de.augmentia.oc.engine.runtime.memory.MemoryEmbeddingProvider.hashing() : provider;
+        this.memoryBlockCache.clear();
+    }
+
     public void setMemoryInjectTopK(int k) { this.memoryInjectTopK = Math.max(1, k); }
     public int memoryInjectTopK() { return memoryInjectTopK; }
 
@@ -305,7 +321,7 @@ public final class ContextBuilder {
                         null, null, null, null, topK, scope, false));
                 } else {
                     facts = de.augmentia.oc.engine.runtime.memory.RetrievalService.retrieve(
-                            memoryStore, queryText, topK, scope);
+                            memoryStore, queryText, topK, scope, memoryEmbeddingProvider);
                 }
             }
             if (facts == null || facts.isEmpty()) return "";
@@ -334,22 +350,36 @@ public final class ContextBuilder {
     }
 
     private MemoryScope scopeFor(SessionInfo session) {
-        if (memoryScopeExplicit || session == null || session.ownerId() == null
-                || session.ownerId().isBlank()) {
+        if (memoryScopeExplicit || session == null || session.location() == null) {
             return memoryScope;
         }
-        return MemoryScope.workspace(session.location().directory(), session.ownerId());
+        // Local/no-auth sessions have no owner. They still get a stable
+        // workspace scope instead of the legacy global scope, so curated
+        // memory from the operator API and an unauthenticated session agree.
+        String owner = session.ownerId() == null ? "" : session.ownerId();
+        return MemoryScope.workspace(session.location().directory(), owner);
     }
 
     /** Check if the memory store considers the question answerable. Fail-open: true on error. */
     public boolean isMemoryAnswerable(String question) {
+        return isMemoryAnswerable(question, memoryScope);
+    }
+
+    /** Scoped answerability check used by the prompt preflight. */
+    public boolean isMemoryAnswerable(String question, SessionInfo session) {
+        return isMemoryAnswerable(question, scopeFor(session));
+    }
+
+    private boolean isMemoryAnswerable(String question, MemoryScope scope) {
         if (memoryStore == null || question == null || question.isBlank()) return true;
         try {
-            return memoryStore.checkAnswerable(question, memoryScope).answerable();
+            return memoryStore.checkAnswerable(question,
+                    scope == null ? MemoryScope.global() : scope).answerable();
         } catch (RuntimeException e) {
             return true;
         }
     }
+
 
     /** Returns true if the decision model considers the question answerable given the context. Fail-open: true on error/unavailable. */
     public boolean isAnswerable(String question, String context) {
@@ -496,10 +526,30 @@ public final class ContextBuilder {
                 String mb = memoryBlock(qText, memoryInjectionMode, memoryInjectTopK,
                         memoryInjectTokenBudget, scopeFor(session));
                 if (!mb.isBlank()) system.add(mb);
-                // Hint for agents allowed to use memory tools.
-                system.add("Memory: use memory_query before answering when facts may help; " +
-                        "use memory_write for durable facts (decisions, preferences, project knowledge).");
+                // Hint only for tools that are actually present in the frozen
+                // snapshot; a store without registered memory tools must not
+                // advertise capabilities the model cannot call.
+                boolean queryAvailable = hasTool(filteredTools, "memory_query");
+                boolean writeAvailable = hasTool(filteredTools, "memory_write");
+                if (queryAvailable || writeAvailable) {
+                    StringBuilder hint = new StringBuilder("Memory:");
+                    if (queryAvailable) {
+                        hint.append(" use memory_query before answering when facts may help;");
+                    }
+                    if (writeAvailable) {
+                        hint.append(" use memory_write for durable facts")
+                                .append(" (decisions, preferences, project knowledge);");
+                    }
+                    system.add(hint.toString());
+                }
             }
+        }
+        if (step <= 1 && query != null && query.isPresent()
+                && !query.orElseThrow().isBlank()
+                && memoryStore != null
+                && PermissionRules.evaluate(rules, "memory", "*") != Effect.DENY
+                && !isMemoryAnswerable(query.orElseThrow(), session)) {
+            system.add(MEMORY_ANSWERABILITY_PROMPT);
         }
         // Keep the compaction checkpoint at the end of the stable system
         // blocks instead of rewriting message index 0 on every compaction.
@@ -583,6 +633,17 @@ public final class ContextBuilder {
      * resolves to DENY for action=toolName, resource="*". ASK tools are kept so
      * they can still prompt the user in interactive mode.
      */
+    private static boolean hasTool(ToolSnapshot tools, String name) {
+        if (tools == null || name == null) return false;
+        for (ToolName tool : tools.definitions().keySet()) {
+            if (tool != null && name.equals(tool.value())) return true;
+        }
+        for (ToolDefinition definition : tools.definitions().values()) {
+            if (definition != null && name.equals(definition.effectiveName())) return true;
+        }
+        return false;
+    }
+
     private static ToolSnapshot filterDeniedTools(ToolSnapshot tools, List<Rule> rules) {
         if (tools == null || tools.definitions().isEmpty()) return tools == null ? ToolSnapshot.empty() : tools;
         Map<ToolName, ToolDefinition> kept = new LinkedHashMap<>();

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -40,6 +41,7 @@ class MemoryResourceTest {
             overrides.put("engine.memory.backend", "memory");
             overrides.put("engine.memory.max-facts", "100");
             overrides.put("engine.memory.max-tier", "0");
+            overrides.put("engine.memory.conflict-policy", "multi-value");
             overrides.put("engine.recovery.enabled", "false");
             overrides.put("engine.provider.scripted", "true");
             overrides.put("engine.llm-log.enabled", "false");
@@ -69,6 +71,7 @@ class MemoryResourceTest {
 
         given().get("/api/memory/facts?entity=Quarkus-Api")
                 .then().statusCode(200)
+                .body("scope", containsString("ws_"))
                 .body("data.size()", equalTo(1))
                 .body("data[0].factId", equalTo(factId));
 
@@ -109,6 +112,35 @@ class MemoryResourceTest {
                 .body("data.factId", hasItem(factId))
                 .body("data.reason", hasItem("superseded"))
                 .body("data.supersededBy", hasItem("newer"));
+    }
+
+    @Test
+    void multiValuePolicyKeepsParallelValues() {
+        given().contentType(ContentType.JSON)
+                .body(Map.of("entity", "Quarkus-Multi", "relation", "version", "value", "3.40"))
+                .post("/api/memory/facts")
+                .then().statusCode(201);
+        given().contentType(ContentType.JSON)
+                .body(Map.of("entity", "Quarkus-Multi", "relation", "version", "value", "3.41"))
+                .post("/api/memory/facts")
+                .then().statusCode(201);
+
+        given().get("/api/memory/facts?entity=Quarkus-Multi")
+                .then().statusCode(200)
+                .body("data.size()", equalTo(2));
+    }
+
+    @Test
+    void exposesMemoryDiff() {
+        given().contentType(ContentType.JSON)
+                .body(Map.of("entity", "Quarkus-Diff", "relation", "version", "value", "3.40"))
+                .post("/api/memory/facts")
+                .then().statusCode(201);
+
+        String since = java.time.Instant.now().minusSeconds(60).toString();
+        given().get("/api/memory/diff?since=" + since)
+                .then().statusCode(200)
+                .body("added.entity", hasItem("Quarkus-Diff"));
     }
 
     @Test

@@ -3,6 +3,7 @@ package de.augmentia.oc.engine.adapter.sql;
 import de.augmentia.oc.engine.core.json.Json;
 import de.augmentia.oc.engine.core.model.AnswerabilityResult;
 import de.augmentia.oc.engine.core.model.Fact;
+import de.augmentia.oc.engine.core.model.MemoryConflictPolicy;
 import de.augmentia.oc.engine.core.model.MemoryDiff;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
 import de.augmentia.oc.engine.core.model.MemoryRetirement;
@@ -29,12 +30,24 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
     protected final DataSource dataSource;
     protected final SqlDialect dialect;
     private final java.util.concurrent.atomic.AtomicLong versionCounter = new java.util.concurrent.atomic.AtomicLong(0);
+    private final MemoryConflictPolicy conflictPolicy;
 
     protected AbstractJdbcMemoryStore(DataSource dataSource, SqlDialect dialect) {
+        this(dataSource, dialect, MemoryConflictPolicy.RETIRE_ON_CONFLICT);
+    }
+
+    protected AbstractJdbcMemoryStore(DataSource dataSource, SqlDialect dialect,
+                                      MemoryConflictPolicy conflictPolicy) {
         if (dataSource == null) throw new IllegalArgumentException("dataSource must not be null");
         if (dialect == null) throw new IllegalArgumentException("dialect must not be null");
         this.dataSource = dataSource;
         this.dialect = dialect;
+        this.conflictPolicy = conflictPolicy == null
+                ? MemoryConflictPolicy.RETIRE_ON_CONFLICT : conflictPolicy;
+    }
+
+    public MemoryConflictPolicy conflictPolicy() {
+        return conflictPolicy;
     }
 
     @Override
@@ -53,47 +66,55 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
             if (previous != null && !previous.equals(fact)) {
                 recordChange(connection, previous, now);
             }
-            // Retire-on-conflict: only within the same scope.
-            List<String> conflictIds = new ArrayList<>();
-            try (PreparedStatement ps = connection.prepareStatement(
-                    "select fact_id from memory_fact where scope_tenant = ? and scope_project = ? "
-                            + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
-                            + "and storage_id <> ? and (value_json is null or value_json <> ?) "
-                            + "and (valid_to is null or valid_to > ?)")) {
-                ps.setString(1, scope.tenant());
-                ps.setString(2, scope.project());
-                ps.setString(3, scope.owner());
-                ps.setString(4, fact.entity());
-                ps.setString(5, fact.relation());
-                ps.setString(6, storageId);
-                ps.setString(7, toJson(fact.value()));
-                setInstant(ps, 8, now);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) conflictIds.add(rs.getString("fact_id"));
+            // Conflict handling is configurable per deployment.
+            if (conflictPolicy != MemoryConflictPolicy.MULTI_VALUE) {
+                List<String> conflictIds = new ArrayList<>();
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "select fact_id from memory_fact where scope_tenant = ? and scope_project = ? "
+                                + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
+                                + "and storage_id <> ? and (value_json is null or value_json <> ?) "
+                                + "and (valid_to is null or valid_to > ?)")) {
+                    ps.setString(1, scope.tenant());
+                    ps.setString(2, scope.project());
+                    ps.setString(3, scope.owner());
+                    ps.setString(4, fact.entity());
+                    ps.setString(5, fact.relation());
+                    ps.setString(6, storageId);
+                    ps.setString(7, toJson(fact.value()));
+                    setInstant(ps, 8, now);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) conflictIds.add(rs.getString("fact_id"));
+                    }
+                } catch (SQLException e) {
+                    throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot read conflicting facts", e);
                 }
-            } catch (SQLException e) {
-                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot read conflicting facts", e);
-            }
-            try (PreparedStatement ps = connection.prepareStatement(
-                    "update memory_fact set valid_to = ? where scope_tenant = ? and scope_project = ? "
-                            + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
-                            + "and storage_id <> ? and (value_json is null or value_json <> ?) "
-                            + "and (valid_to is null or valid_to > ?)")) {
-                setInstant(ps, 1, now);
-                ps.setString(2, scope.tenant());
-                ps.setString(3, scope.project());
-                ps.setString(4, scope.owner());
-                ps.setString(5, fact.entity());
-                ps.setString(6, fact.relation());
-                ps.setString(7, storageId);
-                ps.setString(8, toJson(fact.value()));
-                setInstant(ps, 9, now);
-                ps.executeUpdate();
-            } catch (SQLException e) {
-                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot retire conflicting facts", e);
-            }
-            for (String conflictId : conflictIds) {
-                recordRetirement(connection, conflictId, scope, "conflict", fact.factId(), now);
+                if (conflictPolicy == MemoryConflictPolicy.REJECT && !conflictIds.isEmpty()) {
+                    throw new IllegalArgumentException("memory conflict for " + fact.entity()
+                            + "/" + fact.relation() + "; policy is " + conflictPolicy);
+                }
+                if (conflictPolicy == MemoryConflictPolicy.RETIRE_ON_CONFLICT) {
+                    try (PreparedStatement ps = connection.prepareStatement(
+                            "update memory_fact set valid_to = ? where scope_tenant = ? and scope_project = ? "
+                                    + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
+                                    + "and storage_id <> ? and (value_json is null or value_json <> ?) "
+                                    + "and (valid_to is null or valid_to > ?)")) {
+                        setInstant(ps, 1, now);
+                        ps.setString(2, scope.tenant());
+                        ps.setString(3, scope.project());
+                        ps.setString(4, scope.owner());
+                        ps.setString(5, fact.entity());
+                        ps.setString(6, fact.relation());
+                        ps.setString(7, storageId);
+                        ps.setString(8, toJson(fact.value()));
+                        setInstant(ps, 9, now);
+                        ps.executeUpdate();
+                    } catch (SQLException e) {
+                        throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot retire conflicting facts", e);
+                    }
+                    for (String conflictId : conflictIds) {
+                        recordRetirement(connection, conflictId, scope, "conflict", fact.factId(), now);
+                    }
+                }
             }
             try (PreparedStatement ps = connection.prepareStatement(
                     "insert into memory_fact (storage_id, fact_id, scope_tenant, scope_project, scope_owner, "

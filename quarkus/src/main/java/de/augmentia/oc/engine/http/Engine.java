@@ -149,6 +149,9 @@ public class Engine {
     EngineMetrics metrics;
 
     @Inject
+    HttpMemoryEmbeddingProvider memoryEmbeddingProvider;
+
+    @Inject
     EmailHitlChannel emailHitlChannel;
 
     @Inject
@@ -707,6 +710,12 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.memory.max-tier", defaultValue = "0")
     int memoryMaxTier;
 
+    @ConfigProperty(name = "engine.memory.conflict-policy", defaultValue = "retire-on-conflict")
+    String memoryConflictPolicy;
+
+    @ConfigProperty(name = "engine.memory.in-memory-namespace")
+    java.util.Optional<String> memoryInMemoryNamespace;
+
     @ConfigProperty(name = "engine.memory.injection-mode", defaultValue = "relevant")
     String memoryInjectionMode;
 
@@ -765,11 +774,28 @@ public String generateText(String prompt) {
     public int purgeMemory(de.augmentia.oc.engine.core.model.MemoryScope scope) {
         de.augmentia.oc.engine.core.port.store.MemoryStore store = memoryStore();
         if (store == null) return 0;
+        java.util.List<de.augmentia.oc.engine.core.model.Fact> facts = java.util.List.of();
+        try {
+            facts = store.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                    null, null, null, null, Integer.MAX_VALUE, scope, true));
+        } catch (RuntimeException e) {
+            LOG.warnf("cannot capture memory facts before purge: %s", e.getMessage());
+        }
         int deleted = store.deleteAll(scope);
+        de.augmentia.oc.engine.core.model.MemoryPurgeContext context =
+                new de.augmentia.oc.engine.core.model.MemoryPurgeContext(scope, facts);
+        try {
+            de.augmentia.oc.engine.core.port.store.ProvenanceStore provenance =
+                    qocEngine == null ? null : qocEngine.provenanceStore();
+            new de.augmentia.oc.engine.runtime.memory.MemoryArtifactPurgeHook(
+                    toolResultCache, toolOutput, provenance).purge(context);
+        } catch (RuntimeException e) {
+            LOG.warnf("built-in memory artifact purge failed: %s", e.getMessage());
+        }
         if (memoryPurgeHooks != null) {
             for (de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook hook : memoryPurgeHooks) {
                 try {
-                    hook.purge(scope);
+                    hook.purge(context);
                 } catch (RuntimeException e) {
                     LOG.warnf("memory purge hook failed: %s", e.getMessage());
                 }
@@ -784,26 +810,38 @@ public String generateText(String prompt) {
         if ("auto".equals(backend)) {
             backend = memoryMode ? "memory" : "sql";
         }
+        de.augmentia.oc.engine.core.model.MemoryConflictPolicy conflictPolicy;
+        try {
+            conflictPolicy = de.augmentia.oc.engine.core.model.MemoryConflictPolicy
+                    .parse(memoryConflictPolicy);
+        } catch (IllegalArgumentException e) {
+            java.util.logging.Logger.getLogger(Engine.class.getName())
+                    .warning("Invalid memory conflict policy; using retire-on-conflict: "
+                            + e.getMessage());
+            conflictPolicy = de.augmentia.oc.engine.core.model.MemoryConflictPolicy.RETIRE_ON_CONFLICT;
+        }
         de.augmentia.oc.engine.core.port.store.MemoryStore store;
         if ("memory".equals(backend) || "inmemory".equals(backend)) {
-            store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+            store = createInMemoryMemoryStore(conflictPolicy);
         } else if (dataSource == null) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Memory backend 'sql' requested but no dataSource; falling back to in-memory");
-            store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+            store = createInMemoryMemoryStore(conflictPolicy);
         } else {
             try {
                 if (memoryMode) {
-                    store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+                    store = createInMemoryMemoryStore(conflictPolicy);
                 } else if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
-                    store = new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(dataSource);
+                    store = new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(
+                            dataSource, conflictPolicy);
                 } else {
-                    store = new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(dataSource);
+                    store = new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(
+                            dataSource, conflictPolicy);
                 }
             } catch (RuntimeException e) {
                 java.util.logging.Logger.getLogger(Engine.class.getName())
                         .warning("Memory store creation failed: " + e.getMessage());
-                store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+                store = createInMemoryMemoryStore(conflictPolicy);
             }
         }
         if (metrics != null) {
@@ -812,6 +850,18 @@ public String generateText(String prompt) {
         if (memoryMaxFacts <= 0 && memoryMaxTier < 0) return store;
         return new de.augmentia.oc.engine.runtime.memory.BoundedMemoryStore(
                 store, memoryMaxFacts, memoryMaxTier);
+    }
+
+    private de.augmentia.oc.engine.core.port.store.MemoryStore createInMemoryMemoryStore(
+            de.augmentia.oc.engine.core.model.MemoryConflictPolicy conflictPolicy) {
+        String namespace = memoryInMemoryNamespace == null ? ""
+                : memoryInMemoryNamespace.orElse("").trim();
+        if (namespace.isEmpty()) {
+            return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore(conflictPolicy);
+        }
+        return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore(
+                conflictPolicy,
+                de.augmentia.oc.engine.adapter.memory.MemoryStoreState.shared(namespace));
     }
 
     public de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
@@ -1090,6 +1140,7 @@ commandLoader = new CommandLoader(workspacePath,
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
         if (contextBuilder != null) {
+            contextBuilder.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
             contextBuilder.setMemoryInjectionMode(memoryInjectionMode);
             contextBuilder.setMemoryRetrieval(memoryRetrieval);
             contextBuilder.setMemoryTags(splitCsv(memoryInjectTags == null ? "" : memoryInjectTags.orElse("")));
@@ -1265,6 +1316,7 @@ commandLoader = new CommandLoader(workspacePath,
                     de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
                     de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
             cb.setDecisionModel(qocEngine.decisionModel());
+            cb.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
             if (qocEngine.memoryStore() != null
                     && qocEngine.memoryStore() != de.augmentia.oc.engine.core.noop.NoOpMemoryStore.INSTANCE) {
                 cb.setMemoryStore(qocEngine.memoryStore());

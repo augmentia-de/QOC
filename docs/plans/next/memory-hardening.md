@@ -1,6 +1,7 @@
 # Plan: Memory-Hardening und Addon-Grenze
 
-> **Status:** In Progress (2026-12-06) – Addon, Engine, Config, Wiring, Audit, Import/Extraktion, Operator-API und UI umgesetzt; optionale Hybrid-Suche und vollständige GDPR-Blob-Purge offen
+> **Status:** Done (Basis, 2026-12-06) – Addon, Engine, Config, Wiring, Audit, Import/Extraktion, Operator-API, UI, Hybrid/RRF, Embedding-Provider und alle Restpunkte aus §12.1 umgesetzt; In-Memory-Sharing ist JVM-lokal, prozessübergreifende Multi-Instance braucht SQL.
+> **Prüfvermerk:** §3 und §4 beschreiben bewusst die **Ausgangslage vor MH-00**; der umgesetzte Stand und die verifizierten Ergebnisse stehen in §12.
 > **Scope:** `engine-addon-memory`, `engine`, `quarkus`, Docs
 > **Ziel:** Den vorhandenen faktbasierten Memory von einem globalen,
 > lexikalischen Cache zu einem **gescopten, temporal korrekten und auditierbaren**
@@ -42,13 +43,15 @@ Der Plan trennt bewusst:
 - Keine autonome Extraktion im Haupt-Turn.
 - Keine freie Keyword-Generierung pro Modellantwort als Memory-Ersatz.
 - Kein UI-Redesign.
-- Kein neuer Provider.
-- Keine mehrstufige Multi-Instance-Synchronisation in Phase 1.
+- Kein neuer LLM-Provider; neuronale Embeddings nur optional über einen
+  OpenAI-kompatiblen Endpunkt mit Hashing-Fallback.
+- Keine mehrstufige Multi-Instance-Synchronisation in Phase 1; die SQL-Version
+  teilt lediglich die Cache-Invalidierung über dieselbe Datenbank.
 - Keine Änderung der Event-Sourcing-Semantik des Session-Journals.
 
 ---
 
-## 3. Ausgangslage
+## 3. Ausgangslage (vor MH-00, historisch)
 
 | Bereich | Aktueller Stand | Beleg |
 |---|---|---|
@@ -80,7 +83,10 @@ Der ContextBuilder nutzt den Engine-eigenen `RetrievalService`.
 
 ---
 
-## 4. Befunde
+## 4. Befunde (Ausgangslage, historisch)
+
+Die folgenden Befunde waren der Anlass für den Plan. Sie beschreiben **nicht**
+den aktuellen Stand; die Abhilfen und verbleibenden Restpunkte stehen in §12.
 
 ### P0 – Sicherheit und Korrektheit
 
@@ -195,7 +201,7 @@ Pagination/Count im Port ist die Kandidatenmenge begrenzt.
 - Ausgabe mit `factId`, `entity`, `relation`, `value`, `validFrom`,
   `validTo`, `confidence`, `tier`, `provenance`.
 - Klare Meldung bei leerem Ergebnis.
-- Token-Budget für die Ausgabe (z. B. max. 4.000 Zeichen) und `limit`
+- Token-Budget für die Ausgabe (implementiert: max. 6.000 Zeichen) und `limit`
   begrenzen.
 - Permission-Gate unverändert aufrufen.
 
@@ -253,7 +259,7 @@ Datenleck.
 - Tools und ContextBuilder übergeben den Session-/Projekt-Scope.
 
 **Akzeptanz:** Zwei User/Projekte sehen jeweils nur ihre Fakten; Isolationstest
-für In-Memory und SQLite.
+für In-Memory, SQLite und PostgreSQL.
 
 ### E2 – Temporale Query-Semantik
 
@@ -465,13 +471,13 @@ Regeln:
 
 | Risiko/Entscheidung | Auswirkung | Vorschlag |
 |---|---|---|
-| Scope-Granularität | Tenant vs. Projekt vs. User | Mit `MemoryScope` mehrdimensional beginnen; Default `global` nur für Migration |
-| Konfliktregel | mehrwertige Fakten vs. Retire | Relation-Kardinalität explizit machen; nicht pauschal retiren |
-| Delete vs. Retire | GDPR vs. Audit | Retire für Historie, separater Purge/Tombstone für GDPR |
-| Addon-Retriever vs. Engine-Retriever | Duplikat oder SPI | Engine-Port `MemoryRetriever` bevorzugen, wenn ContextBuilder profitiert |
-| Keywords | Rauschen/Drift | Nur als Tags/Aliase, asynchron und kontrolliert |
-| Multi-Instance | Cache/Version | Version aus DB oder Cache pro Request; später |
-| Doku | falsche „implementiert“-Aussagen | MH-00 vor allen weiteren Schritten |
+| Scope-Granularität | Tenant vs. Projekt vs. User | `MemoryScope(tenant, project, owner)` umgesetzt; Laufzeit-Scope aus Workspace + Owner; `global` bleibt Migrations-/Legacy-Scope |
+| Konfliktregel | mehrwertige Fakten vs. Retire | Weiterhin retire-on-conflict; Relation-Kardinalität ist **nicht** konfigurierbar |
+| Delete vs. Retire | GDPR vs. Audit | Beides umgesetzt: Retire für Historie, Hard-Delete/Purge für GDPR; Host-Artefakte über `MemoryPurgeHook` |
+| Addon-Retriever vs. Engine-Retriever | Duplikat oder SPI | **Entscheidung:** Option 1 umgesetzt (Engine-`RetrievalService`); Addon bleibt separat. Nur der Engine-Pfad kann den optionalen neuronalen Provider nutzen |
+| Keywords | Rauschen/Drift | Als normalisierte Tags umgesetzt; keine freie Modell-Keyword-Wolke |
+| Multi-Instance | Cache/Version | SQL-`version()` kommt aus `memory_version`; In-Memory teilt State/Version innerhalb einer JVM über `MemoryStoreState`, nicht über Prozessgrenzen |
+| Doku | falsche „implementiert“-Aussagen | MH-00 erledigt; §3/§4 sind jetzt als historische Ausgangslage markiert |
 
 ---
 
@@ -482,12 +488,12 @@ Regeln:
 | MH-00 Docs Truth | **done** | `STATUS.md`, `ext-03` und Build-/Runtime-Gate-Doku bereinigt |
 | MH-01 Addon-only Tool-Hardening | **done** | `MemoryToolSupport`, `MemoryRetrievalService`, erweiterte `MemoryWriteTool`/`MemoryQueryTool`; Addon-Tests grün |
 | MH-02 Engine Scope/Temporal/Config | **done** | Scope, Storage-ID, Migrationen, Default-Retired-Filter, deterministisches `asOf`, `max-facts`/`max-tier`/`retrieval` und Engine-Wiring umgesetzt |
-| MH-03 Engine-/Quarkus-Wiring | **done (Basis)** | Scope aus Workspace/Owner in Prompt, ToolContext und Memory-API; NoOp-Hinweis entfernt; Read-/Write-Trennung bleibt offen |
-| MH-04 Retrieval/Consolidation | **done (Basis)** | Engine-/Addon-Retrieval mit Graph/Recency, Retirement-Audit, Konsolidierung, DB-Version und `MemoryDiff.changed` über Fact-History; komplexe automatische Regeln offen |
-| MH-05 API/Import/GDPR | **done (Basis)** | REST-API, Export, Delete, Purge, Import, Markdown-Importer, Tier-0/opt-in-LLM-Extraktion, Retirement-Audit, Memory-UI und `MemoryPurgeHook` für Host-Artefakte umgesetzt |
-| MH-06 Hybrid/Keywords | **partial** | Tags an Facts, Tools, API, UI und Engine-Prompt; BM25 + Feature-Hashing-Vektor mit RRF. Externe neuronale Embeddings offen |
+| MH-03 Engine-/Quarkus-Wiring | **done** | Scope aus Workspace/Owner in Prompt, ToolContext und Memory-API; NoOp-Hinweis entfernt; `memory.read`/`memory.write` mit Legacy-Fallback; Read-only-Policy im Addon-Test End-to-End abgesichert |
+| MH-04 Retrieval/Consolidation | **done** | Engine-/Addon-Retrieval mit Graph/Recency, Retirement-Audit, Konsolidierung, DB-Version, `MemoryDiff.changed` und konfigurierbarer `memory.conflict-policy` |
+| MH-05 API/Import/GDPR | **done** | REST-API, Export, Delete, Purge, Import, Markdown-Importer, Tier-0/opt-in-LLM-Extraktion, Retirement-Audit, Memory-UI sowie eingebauter `MemoryArtifactPurgeHook` für Tool-Caches, Tool-Outputs und Provenienz |
+| MH-06 Hybrid/Keywords | **done (Basis)** | Tags, BM25, Feature-Hashing und RRF; optionaler OpenAI-kompatibler Embedding-Endpunkt mit Hashing-Fallback |
 
-**Addon-only umgesetzt:**
+**Addon umgesetzt (MH-01):**
 
 - Eingabevalidierung, Trimmen und Längenlimits.
 - `provenance` als String oder String-Array.
@@ -499,8 +505,10 @@ Regeln:
 - Filter `entity`/`relation` vor dem Top-k.
 - Kompakte Ausgabe mit Fact-ID, Gültigkeit, Confidence, Tier und Provenienz.
 - Tests für Support, Retrieval, Tools und Permission-Gate.
-- `engine-addon-memory`: 20 Tests, `mvn -q -pl engine-addon-memory verify` grün.
-- Quarkus: `MemoryResourceTest` deckt Create/List/Export/Delete/Import ab.
+- `engine-addon-memory`: **23 Tests**, `mvn -q -pl engine-addon-memory verify` grün.
+- Quarkus: `MemoryResourceTest` (6 Tests) deckt Create/List/Export/Delete/Retire/Diff/Import/Extract und Multi-Value-Config ab; `HttpMemoryEmbeddingProviderTest` grün.
+- Engine: `MemoryStoreContract` läuft gegen In-Memory, SQLite und PostgreSQL.
+- Migration `V22__memory_scope_validity_index.sql` für PostgreSQL und SQLite.
 
 **Engine umgesetzt (MH-02, Scope/Temporal):**
 
@@ -510,7 +518,8 @@ Regeln:
 - `MemoryQuery.includeRetired` mit Default `false`.
 - In-Memory- und JDBC-Adapter filtern Scope und standardmäßig retirierte Fakten.
 - `storage_id` trennt gleiche Fact-IDs in verschiedenen Scopes.
-- Migrationen `V17__memory_scope.sql` für PostgreSQL und SQLite.
+- Migrationen `V17__memory_scope.sql` bis `V22__memory_scope_validity_index.sql`
+  für PostgreSQL und SQLite.
 - Deterministisches `asOf` im In-Memory-Adapter.
 - `ContextBuilder` kann einen Scope setzen, nutzt ihn im Cache-Key und im
   Engine-`RetrievalService`.
@@ -523,6 +532,19 @@ Regeln:
 - Engine-`RetrievalService` nutzt jetzt echte Tokenisierung, Graph-Boost,
   Recency/Confidence/Tier wie das Addon.
 - `MemoryConsolidator` entfernt Duplikate und auditiert die Retirement-Gründe.
+- `MemoryConflictPolicy` (`retire-on-conflict`, `multi-value`, `reject`) ist
+  über `engine.memory.conflict-policy` konfigurierbar und in beiden Adaptern
+  umgesetzt.
+- Migration `V22__memory_scope_validity_index.sql` ergänzt den
+  Scope-Validitätsindex für aktive und historische Queries.
+- `ContextBuilder.isMemoryAnswerable(...)` ist in den Prompt-Preflight
+  eingebunden; fehlende Memory-Fakten erzeugen einen beratenden Hinweis.
+- Der Memory-Hinweis prüft, ob `memory_query`/`memory_write` tatsächlich im
+  gefilterten Tool-Snapshot vorhanden sind.
+- Ohne Owner (lokaler No-Auth-Betrieb) verwenden Prompt, Tools und API einen
+  stabilen Workspace-Scope statt des globalen Scopes.
+- `MemoryStoreState` teilt Fakten, Audit und Version zwischen In-Memory-Stores
+  derselben JVM; `engine.memory.in-memory-namespace` aktiviert das Sharing.
 - SQL-`version()` kommt aus `memory_version` (Migration V19); damit sehen
   mehrere Instanzen Änderungen derselben DB.
 - `Fact.tags` (Migration V20), Tag-Input in Tools/API/UI; BM25 indexiert Tags.
@@ -537,15 +559,23 @@ Regeln:
 - `MemoryEmbedding` (Feature Hashing, 256 Dimensionen) ergänzt BM25 in
   Engine- und Addon-Retrieval um ein Cosine-Signal; BM25- und Vektor-Ränge
   werden per Reciprocal Rank Fusion kombiniert.
-- `MemoryDiff.changed` liest frühere Fact-Versionen aus
-  `memory_fact_change` (Migration V21).
+- `HttpMemoryEmbeddingProvider` spricht optional einen OpenAI-kompatiblen
+  `/embeddings`-Endpunkt an (`engine.memory.embedding.url`,
+  `engine.memory.embedding.model`; API-Key über `engine.provider.api-key`);
+  bei Fehler oder fehlender Konfiguration fällt er auf Feature Hashing zurück.
+  Der Provider wird nur im Engine-Prompt-Retrieval verwendet; das
+  Addon-Tool-Retrieval bleibt beim Feature-Hashing.
+- `MemoryDiff.changed` liest im SQL-Adapter frühere Fact-Versionen aus
+  `memory_fact_change` (Migration V21); der In-Memory-Adapter führt die
+  Historie prozesslokal.
 - `MemoryPurgeHook` erlaubt Hosts, verknüpfte Blobs/Caches/Provenienz beim
-  Scope-Purge mitzulöschen.
-- `MetricsMemoryStore` zählt Memory-Operationen.
+  Scope-Purge mitzulöschen. Der eingebaute `MemoryArtifactPurgeHook` löscht
+  anhand von `session:`/`artifact://`-Provenienz Tool-Cache, Tool-Outputs und
+  Provenienz; eigene Host-Hooks bleiben möglich.
 - Optionale Hintergrund-Konsolidierung über
   `engine.memory.consolidate-interval-seconds`; Audit-Retention über
   `engine.memory.retirement-retention-days`.
-- Engine-Coverage: **81,24 %**; `mvn -q -pl engine verify` grün.
+- Engine-Coverage: **81,43 %**; `mvn -q -pl engine verify` grün.
 
 **Engine-/Quarkus-Wiring (MH-03):**
 
@@ -569,34 +599,74 @@ Regeln:
 - `DELETE /api/memory/facts/{id}`
 - `DELETE /api/memory/facts?confirm=true` (Scope-Purge)
 - `GET /api/memory/retirements`
+- `DELETE /api/memory/retirements?before=...`
+- `GET /api/memory/diff?since=...`
 - `GET /api/memory/export`
 - `POST /api/memory/import`
 - `POST /api/memory/import-markdown`
 - `POST /api/memory/extract`
 - `POST /api/memory/consolidate`
-- React-Seite `/memory` mit Liste, Filter, Anlegen, Retire, Delete, Export, Audit, Import/Extract und Consolidate.
 
 **UI und Import:**
 
-- React-Seite `/memory` mit Filter, Anlegen, Retire, Delete, Export und Audit.
+- React-Seite `/memory` mit Liste, Filter (Entity/Text/Retired), Tags,
+  Anlegen, Retire, Delete, Export, Audit, Import/Extract (Tier 0/1) und
+  Consolidate.
 - `reactflow/shared/api.ts` enthält die Memory-API-Methoden.
-- Markdown-Importer (`- entity: relation = value`) und tier-0-Extraktion.
+- Markdown-Importer (`- entity: relation = value`) und Tier-0-Extraktion.
 - Scope-Purge über `DELETE /api/memory/facts?confirm=true`.
 
-**Bewusste Grenze:** Externe neuronale Embeddings bleiben offen. Für
-Host-Artefakte (Blobs/Caches/Provenienz) existiert der `MemoryPurgeHook`;
-konkrete Host-Implementierungen sind deploymentspezifisch. Die
-Hintergrund-Konsolidierung ist opt-in über
+**Purge und Grenzen:** Der eingebaute `MemoryArtifactPurgeHook` deckt
+Tool-Caches, Tool-Outputs und Provenienz ab; die `MemoryPurgeHook`-SPI bleibt
+für zusätzliche Host-Artefakte offen. Die Hintergrund-Konsolidierung ist opt-in über
 `engine.memory.consolidate-interval-seconds` (Default 0); Importe/Extraktionen
-konsolidieren sofort.
+konsolidieren sofort. In-Memory-Stores teilen Fakten/Version innerhalb einer
+JVM über `MemoryStoreState`; über Prozessgrenzen hinweg ist das nicht möglich,
+dafür ist SQL erforderlich.
+
+### 12.1 Prüfvermerk (2026-12-06)
+
+**Umgesetzt:**
+
+- Scope-Validitätsindex V22 für PostgreSQL und SQLite.
+- Gemeinsamer `MemoryStoreContract` für In-Memory, SQLite und PostgreSQL,
+  inklusive Scope-, Temporal-, Diff-, Audit-, Delete- und Versionsfällen.
+- `RetiredFact` entfernt; die Retirement-Audit-Sicht ist `MemoryRetirement`.
+- `ContextBuilder.isMemoryAnswerable(...)` im Prompt-Preflight verdrahtet.
+- Konfliktregeln über `engine.memory.conflict-policy` konfigurierbar
+  (`retire-on-conflict`, `multi-value`, `reject`) mit Adaptertests.
+- Memory-Hinweis nur für tatsächlich registrierte Memory-Tools.
+- Read-only-Agent über `memory.read`/`memory.write` End-to-End getestet.
+- No-Auth-Sessions und Operator-API verwenden den Workspace-Scope.
+- Eingebauter `MemoryArtifactPurgeHook` löscht Tool-Cache, Tool-Outputs und
+  Provenienz anhand von Session-Provenienz.
+- In-Memory-Sharing über `MemoryStoreState`/`engine.memory.in-memory-namespace`.
+
+**Verifiziert:**
+
+- `mvn -q -pl engine test`: grün; Engine-Coverage **81,43 %**.
+- `mvn -q -pl engine-addon-memory -am verify`: grün; **23** Addon-Tests.
+- `mvn -q -pl engine-addon-provenance -am verify`: grün; **7** Tests.
+- `MemoryResourceTest`: **6** Tests grün; `HttpMemoryEmbeddingProviderTest`: grün.
+- `MemoryStoreContract`: In-Memory **9**, SQLite **10**, PostgreSQL **10** Tests grün.
+- `engine-addon-provenance`: In-Memory- und SQLite-Deletionstests grün.
+- `node docs/tools/check-docs.mjs` und `./scripts/count-tests.sh --check`: grün.
+
+**Bewusste Architekturgrenze:** In-Memory-Sharing gilt nur innerhalb einer JVM.
+Mehrere Prozesse benötigen den SQL-Backend; ein prozessübergreifender
+In-Memory-Store ist ohne externen Shared Store nicht möglich. Bereits
+migrierte Legacy-Fakten im `global`-Scope bleiben global; neue No-Auth-Writes
+verwenden den Workspace-Scope.
 
 ## 13. Definition of Done
 
-- Addon-only-Paket ist ohne Engine-/Quarkus-Änderung grün.
+- Addon-Paket baut und testet ohne **weitere** Engine-/Quarkus-Änderungen;
+  es nutzt die aktuellen Engine-Typen.
 - Retirierte Fakten erscheinen nicht mehr in `memory_query`.
 - Scope-Isolation ist getestet.
 - `max-facts`/`max-tier`/`retrieval` sind wirksam oder entfernt.
 - ContextBuilder injiziert nur aktive, erlaubte, gescopte Fakten.
 - Audit/Retire ist nachvollziehbar.
 - API/Export/Delete oder eine dokumentierte Entscheidung dagegen.
-- Docs beschreiben exakt den implementierten Stand.
+- Docs beschreiben exakt den implementierten Stand und die Architekturgrenze
+  in §12.1.

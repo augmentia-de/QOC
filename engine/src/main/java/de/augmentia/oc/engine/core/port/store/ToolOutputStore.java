@@ -28,5 +28,13 @@ public interface ToolOutputStore {
         return save(to, "fork_" + id, load(from, id));
     }
 
+    /**
+     * Deletes all output blobs owned by one session. Used by GDPR/memory
+     * purge hooks; implementations that cannot target a session may keep the
+     * default no-op.
+     */
+    default void deleteBySession(SessionId session) {
+    }
+
     void sweep(Instant olderThan);
 }
