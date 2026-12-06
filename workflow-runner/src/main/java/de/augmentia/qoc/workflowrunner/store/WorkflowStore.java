@@ -34,6 +34,7 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public WorkflowDefinition get(String id) {
+        StoreIds.require(id);
         WorkflowDefinition cached = cache.get(id);
         if (cached != null) return cached;
         Path file = stateDir.resolve(id + ".json");
@@ -49,6 +50,7 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public boolean delete(String id) {
+        StoreIds.require(id);
         cache.remove(id);
         Path file = stateDir.resolve(id + ".json");
         Path versionsDir = stateDir.resolve("versions").resolve(id);
@@ -86,6 +88,7 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public WorkflowDefinition save(String id, WorkflowDefinition def) {
+        StoreIds.require(id);
         WorkflowDefinition normalized = WorkflowDefaults.withId(id, def);
         WorkflowDefinition current = get(id);
         if (current != null
@@ -111,6 +114,7 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public List<String> versions(String id) {
+        StoreIds.require(id);
         Path vDir = stateDir.resolve("versions").resolve(id);
         List<String> versions = new ArrayList<>();
         if (!Files.exists(vDir)) return versions;
@@ -127,6 +131,8 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public WorkflowDefinition version(String id, String version) {
+        StoreIds.require(id);
+        StoreIds.require(version);
         Path file = stateDir.resolve("versions").resolve(id).resolve(version + ".json");
         if (!Files.exists(file)) return null;
         try {
@@ -138,6 +144,8 @@ public class WorkflowStore implements WorkflowDefinitionStore {
 
     @Override
     public void snapshot(String id, String version, WorkflowDefinition def) {
+        StoreIds.require(id);
+        StoreIds.require(version);
         Path vDir = stateDir.resolve("versions").resolve(id);
         try {
             Files.createDirectories(vDir);
@@ -168,7 +176,9 @@ public class WorkflowStore implements WorkflowDefinitionStore {
     }
 
     private static void writeAtomic(Path target, String content) throws IOException {
-        Path temp = target.resolveSibling(target.getFileName() + ".tmp");
+        Path parent = target.toAbsolutePath().getParent();
+        if (parent != null) Files.createDirectories(parent);
+        Path temp = Files.createTempFile(parent, target.getFileName().toString(), ".tmp");
         Files.writeString(temp, content);
         try {
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING,

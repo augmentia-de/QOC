@@ -35,6 +35,24 @@ public final class InMemoryClaims implements ClaimStore {
     }
 
     @Override
+    public synchronized boolean releaseIfClaimedAt(SessionId session, Instant expectedClaimedAt) {
+        if (session == null || expectedClaimedAt == null) return false;
+        Claim current = open.get(session);
+        return current != null
+                && expectedClaimedAt.equals(current.claimedAt())
+                && open.remove(session, current);
+    }
+
+    @Override
+    public synchronized boolean renew(SessionId session, Instant expectedClaimedAt, Instant renewedAt) {
+        if (session == null || expectedClaimedAt == null || renewedAt == null) return false;
+        Claim current = open.get(session);
+        if (current == null || !expectedClaimedAt.equals(current.claimedAt())) return false;
+        open.put(session, new Claim(session, renewedAt, current.resumeAttempts()));
+        return true;
+    }
+
+    @Override
     public synchronized List<Claim> open() {
         return List.copyOf(open.values());
     }

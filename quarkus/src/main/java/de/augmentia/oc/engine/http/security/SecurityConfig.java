@@ -4,19 +4,28 @@ import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.http.EngineConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 public class SecurityConfig {
     @Inject
     EngineConfig config;
 
+    @Inject
+    @ConfigProperty(name = "engine.security.mode")
+    Optional<String> configuredMode;
+
     public AuthMode mode() {
         if (config == null) {
             return AuthMode.NONE;
         }
-        String authMode = System.getProperty("engine.security.mode", System.getenv("ENGINE_SECURITY_MODE"));
+        String authMode = configuredMode == null ? null : configuredMode.orElse(null);
+        if (authMode == null || authMode.isBlank()) {
+            authMode = System.getProperty("engine.security.mode", System.getenv("ENGINE_SECURITY_MODE"));
+        }
         if (authMode == null || authMode.isBlank()) {
             authMode = readFromSettings("security.mode");
         }

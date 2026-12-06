@@ -24,6 +24,14 @@ class QuestionResourceTest {
     WebQuestionSource webQuestionSource;
 
     @Test
+    void htmlEscapingCoversAttributeBreakingSingleQuotes() {
+        String escaped = QuestionResource.escapeHtml("x' onmouseover='alert(1)");
+
+        assertThat(escaped).doesNotContain("'");
+        assertThat(escaped).contains("&#39;");
+    }
+
+    @Test
     void listsAndResolvesPendingQuestion() {
         String id = given()
                 .contentType(ContentType.JSON)

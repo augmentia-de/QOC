@@ -159,8 +159,8 @@ class NodePresetExecutionTest {
             WorkflowDefinition.Node n = node("node_rest_json_request", Map.of());
             NodeResult result = dispatcher.dispatch(n, def(n), new WorkflowContext(), "input");
 
-            assertEquals(NodeResult.Status.COMPLETED, result.status());
-            assertEquals("EGRESS_BLOCKED", result.structured().get("status"));
+            assertEquals(NodeResult.Status.FAILED, result.status());
+            assertEquals("BLOCKED", result.structured().get("status"));
             assertEquals(de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
                     result.globalStatus());
         } finally {

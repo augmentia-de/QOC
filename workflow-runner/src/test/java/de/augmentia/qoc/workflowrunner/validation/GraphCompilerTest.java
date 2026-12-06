@@ -67,6 +67,31 @@ class GraphCompilerTest {
     }
 
     @Test
+    void workflowRequiresExactlyOneStartNode() {
+        WorkflowDefinition missingStart = new WorkflowDefinition(
+                "wf", "W", "1.0.0", "draft",
+                List.of(new WorkflowDefinition.Node("end", "end",
+                        new WorkflowDefinition.Point(0, 0), agentData(""))),
+                List.of(), List.of(), "", "");
+        var result = GraphCompiler.validate(missingStart);
+        assertFalse(result.valid());
+        assertTrue(result.errors().stream().anyMatch(e -> e.contains("start")));
+
+        WorkflowDefinition twoStarts = new WorkflowDefinition(
+                "wf2", "W", "1.0.0", "draft",
+                List.of(new WorkflowDefinition.Node("start1", "start",
+                                new WorkflowDefinition.Point(0, 0), agentData("")),
+                        new WorkflowDefinition.Node("start2", "start",
+                                new WorkflowDefinition.Point(0, 0), agentData("")),
+                        new WorkflowDefinition.Node("end", "end",
+                                new WorkflowDefinition.Point(0, 0), agentData(""))),
+                List.of(), List.of(), "", "");
+        var result2 = GraphCompiler.validate(twoStarts);
+        assertFalse(result2.valid());
+        assertTrue(result2.errors().stream().anyMatch(e -> e.contains("found 2")));
+    }
+
+    @Test
     void edgeIdsMustBePresentAndUnique() {
         WorkflowDefinition def = new WorkflowDefinition(
                 "wf", "W", "1.0.0", "draft",

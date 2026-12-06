@@ -7,6 +7,7 @@ import de.augmentia.oc.engine.core.model.Principal;
 import de.augmentia.oc.engine.core.model.SessionError;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.runtime.QocEngine;
+import de.augmentia.oc.engine.runtime.claim.ClaimLease;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
@@ -273,6 +274,27 @@ public class WorkflowExecutor {
                                         de.augmentia.oc.engine.core.model.Principal principal,
                                         WorkflowContext providedContext, String parentRunId,
                                         String parentNodeId) {
+        return executeRun(def, input, principal, providedContext, parentRunId, parentNodeId, true);
+    }
+
+    /**
+     * Starts an ad-hoc run whose definition must not replace the persisted
+     * workflow. A version snapshot is still written so the run remains
+     * resumable after a restart.
+     */
+    public WorkflowExecution executeRunTransient(WorkflowDefinition def, String input, String user) {
+        de.augmentia.oc.engine.core.model.Principal principal =
+                (user == null || user.isBlank())
+                        ? de.augmentia.oc.engine.core.model.Principal.anonymous()
+                        : new de.augmentia.oc.engine.core.model.Principal(
+                                user, user, java.util.List.of(), java.util.List.of(), java.util.Map.of(), null);
+        return executeRun(def, input, principal, null, "", "", false);
+    }
+
+    public WorkflowExecution executeRun(WorkflowDefinition def, String input,
+                                        de.augmentia.oc.engine.core.model.Principal principal,
+                                        WorkflowContext providedContext, String parentRunId,
+                                        String parentNodeId, boolean persistDefinition) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         String workflowId = def.id();
         if (workflowId == null || workflowId.isBlank()) {
@@ -287,7 +309,7 @@ public class WorkflowExecutor {
                     def.nodes(), def.edges(), def.agents(), ownerId, def.systemPrompt(), def.inputSchema());
         }
 
-        WorkflowDefinition persisted = store.save(workflowId, def);
+        WorkflowDefinition persisted = persistDefinition ? store.save(workflowId, def) : def;
         WorkflowDefinition expanded = new SubWorkflowExpander(store).expand(persisted);
         String definitionVersion = WorkflowJson.versionId();
         String contentHash = WorkflowJson.contentHash(expanded);
@@ -383,6 +405,7 @@ public class WorkflowExecutor {
         if (!runControl.tryActivate(runId)) {
             throw new IllegalStateException("Workflow run is still active: " + runId);
         }
+        ClaimLease claimLease = null;
         try {
         WorkflowRunJournal journal = new WorkflowRunJournal(engine);
         WorkflowRunSnapshot snapshot = journal.load(session)
@@ -411,7 +434,19 @@ public class WorkflowExecutor {
         WorkflowContext ctx = new WorkflowContext();
         ctx.restore(snapshot.nodeOutputs(), snapshot.workflowState(), snapshot.currentNodeId(),
                 snapshot.input());
-        exposeRunWorkspace(ctx, resolveRunWorkspace(snapshot.input(), ctx));
+        java.nio.file.Path resumeWorkspace = resolveRunWorkspace(snapshot.input(), ctx);
+        if (resumeWorkspace == null) {
+            resumeWorkspace = engine.session(session)
+                    .map(info -> info.location().directory())
+                    .orElse(null);
+        }
+        exposeRunWorkspace(ctx, resumeWorkspace);
+        if (resumeWorkspace != null) {
+            ctx.setState("_toolSnapshot", engine.toolSnapshotForWorkspace(resumeWorkspace));
+            de.augmentia.oc.engine.runtime.context.ContextBuilder resumeCb =
+                    engine.contextBuilderForWorkspace(resumeWorkspace);
+            if (resumeCb != null) ctx.setState("_contextBuilder", resumeCb);
+        }
         // Loop/guard routing is transient. It must never override the resume
         // anchor; a stale value from a cycle before the pause would replay the
         // wrong graph segment.
@@ -426,11 +461,12 @@ public class WorkflowExecutor {
             }
         }
 
-        // A crashed process leaves a claim behind. It is released here because
-        // the journal proved that no coordinator is active for this session.
-        engine.stores().claims().release(session);
-
-        String resumeOwner = snapshot == null ? "" : "";
+        // A crashed process may leave a claim behind. Take it over only when it
+        // is demonstrably stale and only if no other instance won the atomic
+        // release/re-acquire race. A live claim is never deleted unconditionally.
+        claimLease = new ClaimLease(engine.stores().claims(), acquireResumeClaim(session),
+                engine.clock(), () -> runControl.terminate(runId));
+        String resumeOwner = "";
         try {
             de.augmentia.oc.engine.core.model.SessionInfo info = engine.session(session).orElse(null);
             if (info != null && info.ownerId() != null) resumeOwner = info.ownerId();
@@ -455,10 +491,34 @@ public class WorkflowExecutor {
         } catch (RuntimeException ignored) {
         }
         return run(session, runId, definition, ctx, snapshot.input(), sink, false,
-                resumePrincipal, snapshot.parentRunId());
+                resumePrincipal, snapshot.parentRunId(), true);
         } finally {
+            if (claimLease != null) claimLease.close();
             runControl.deactivate(runId);
         }
+    }
+
+    private de.augmentia.oc.engine.core.model.Claim acquireResumeClaim(SessionId session) {
+        var claims = engine.stores().claims();
+        var now = engine.clock().now();
+        var acquired = claims.acquire(session, now);
+        if (acquired.isPresent()) return acquired.orElseThrow();
+
+        var existing = claims.open().stream()
+                .filter(c -> c.sessionId().equals(session))
+                .findFirst().orElse(null);
+        // Without a heartbeat, a fixed stale window is a deliberate trade-off.
+        // Keep it conservative so long-running nodes are not stolen at the
+        // first opportunity; operators can still terminate and resume manually.
+        var staleBefore = now.minus(java.time.Duration.ofMinutes(30));
+        if (existing == null || existing.claimedAt().isAfter(staleBefore)) {
+            throw new IllegalStateException("Workflow run is still active: " + session.value());
+        }
+        if (!claims.releaseIfClaimedAt(session, existing.claimedAt())) {
+            throw new IllegalStateException("Workflow run is still active: " + session.value());
+        }
+        return claims.acquire(session, now).orElseThrow(
+                () -> new IllegalStateException("Workflow run is still active: " + session.value()));
     }
 
     private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
@@ -480,6 +540,14 @@ public class WorkflowExecutor {
                                   WorkflowEventSink sink, boolean storePrompt,
                                   de.augmentia.oc.engine.core.model.Principal principal,
                                   String parentRunId) {
+        return run(session, runId, definition, ctx, input, sink, storePrompt, principal, parentRunId, false);
+    }
+
+    private WorkflowExecution run(SessionId session, String runId, WorkflowDefinition definition,
+                                  WorkflowContext ctx, String input,
+                                  WorkflowEventSink sink, boolean storePrompt,
+                                  de.augmentia.oc.engine.core.model.Principal principal,
+                                  String parentRunId, boolean claimHeld) {
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         runControl.register(runId, parentRunId, session.value());
         ctx.setInitialPrompt(input == null ? "" : input);
@@ -490,8 +558,9 @@ public class WorkflowExecutor {
         if (ctx.getState("startedAtMillis") == null) {
             ctx.setState("startedAtMillis", engine.clock().now().toEpochMilli());
         }
-        NodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore,
-                principal, session.value(), defaultContextTask, catalog);
+        DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore,
+                principal, session.value(), defaultContextTask, catalog)
+                .withMaxNodeRepetitions(maxNodeRepetitions);
         WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
         WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
                 definition, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl);
@@ -499,7 +568,7 @@ public class WorkflowExecutor {
         try {
             EngineResult result = engine.runPrompt(
                     session, "workflow:" + definition.id(), input,
-                    workflowConfig(definition), storePrompt, provider, ctx, principal);
+                    workflowConfig(definition), storePrompt, provider, ctx, principal, null, claimHeld);
 
             // A terminate request wins over a late COMPLETED/FAILED result.
             if (isTerminated(runId)) {

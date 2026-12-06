@@ -47,6 +47,22 @@ class WorkspaceFileServiceTest {
     }
 
     @Test
+    void symlinksCannotEscapeTheWorkspace() throws Exception {
+        Path outside = Files.createTempFile("qoc-outside-", ".txt");
+        Files.writeString(outside, "secret");
+        Files.createSymbolicLink(temp.resolve("escape.txt"), outside);
+        WorkspaceFileService service = service();
+
+        assertThatThrownBy(() -> service.readFile("escape.txt"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("escapes workspace");
+        assertThatThrownBy(() -> service.writeFile("escape.txt", "changed".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("escapes workspace");
+        assertThat(Files.readString(outside)).isEqualTo("secret");
+    }
+
+    @Test
     void nonAdminIsConfinedToUserWorkspace() throws Exception {
         Path user = Files.createDirectories(temp.resolve("user-ws/alice"));
         Files.writeString(user.resolve("own.txt"), "own");

@@ -66,6 +66,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private final de.augmentia.oc.engine.core.model.Principal principal;
     private final String cacheKey;
     private final String defaultContextTask;
+    private int maxNodeRepetitions = 5;
 
     /** Node handlers by type (built-ins first, then contributed handlers). */
     private final Map<String, NodeHandler> handlers = new LinkedHashMap<>();
@@ -143,6 +144,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     /** The catalog snapshot in effect for this dispatcher. */
     public NodeTypeCatalog catalog() {
         return catalog;
+    }
+
+    /** Applies the parent run's node-repetition budget to nested workflows. */
+    public DefaultNodeDispatcher withMaxNodeRepetitions(int maxNodeRepetitions) {
+        this.maxNodeRepetitions = Math.max(1, maxNodeRepetitions);
+        return this;
     }
 
     private static NodeTypeCatalog loadCatalog() {
@@ -300,7 +307,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String agentRef = node.data().agentRef();
         WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
         if (agentDef != null && !agentAllowed(agentDef, principal)) {
-            return new NodeResult("Agent access denied: " + agentRef, null);
+            return nonRetryable("AGENT_ACCESS_DENIED", "Agent access denied: " + agentRef);
         }
         String prefixedName = prefixedName(agentDef, agentRef);
         QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName);
@@ -414,7 +421,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
         WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
         if (agentDef != null && !agentAllowed(agentDef, principal)) {
-            return new NodeResult("Agent access denied: " + agentRef, null);
+            return nonRetryable("AGENT_ACCESS_DENIED", "Agent access denied: " + agentRef);
         }
         String prefixedName = (agentDef != null) ? prefixedName(agentDef, agentRef) : "wf:followup:" + node.id();
         QocEngine.AgentConfig config = (agentDef != null)
@@ -437,7 +444,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String feedbackText = (feedbackOutput != null) ? feedbackOutput.toString() : "";
         String followUpPrompt = followUpTemplate;
         if (!feedbackText.isBlank()) {
-            followUpPrompt = followUpTemplate + "\\n\\n## Feedback / Errors\\n" + feedbackText;
+            followUpPrompt = followUpTemplate + "\n\n## Feedback / Errors\n" + feedbackText;
         }
         // Also include any additional context from contextRefs
         List<String> ctxRefs = node.data().contextRefs();
@@ -448,8 +455,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             String assembled = ContextAssembler.assemble(def, ctx,
                     ContextAssembler.Policy.CUSTOM, "followup", ctxRefs);
             if (assembled != null && !assembled.isBlank()) {
-                followUpPrompt = "## Previous context\\n" + assembled
-                        + "\\n\\n## Follow-up task\\n" + followUpPrompt;
+                followUpPrompt = "## Previous context\n" + assembled
+                        + "\n\n## Follow-up task\n" + followUpPrompt;
             }
         }
 
@@ -498,7 +505,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         String agentRef = node.data().agentRef();
         WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
         if (agentDef != null && !agentAllowed(agentDef, principal)) {
-            return new NodeResult("Agent access denied: " + agentRef, null);
+            return nonRetryable("AGENT_ACCESS_DENIED", "Agent access denied: " + agentRef);
         }
 
         // Own registry name per node so this node's system prompt
@@ -875,16 +882,36 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return java.util.Optional.empty();
     }
 
+    private java.util.Optional<WorkflowRunSnapshot> pausedChild(String workflowRef, String parentNodeId) {
+        if (engine == null || cacheKey == null || cacheKey.isBlank()
+                || workflowRef == null || workflowRef.isBlank()
+                || parentNodeId == null || parentNodeId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            for (WorkflowRunSnapshot snapshot : new WorkflowRunJournal(engine).scan(200)) {
+                if (!cacheKey.equals(snapshot.parentRunId())) continue;
+                if (!workflowRef.equals(snapshot.workflowId())) continue;
+                if (!parentNodeId.equals(snapshot.parentNodeId())) continue;
+                if (!"PAUSED".equalsIgnoreCase(snapshot.status())) continue;
+                return java.util.Optional.of(snapshot);
+            }
+        } catch (RuntimeException ignored) {
+            // A failed lookup may start a fresh child; it must not fail the parent.
+        }
+        return java.util.Optional.empty();
+    }
+
     NodeResult handleSubworkflow(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         String ref = node.data().workflowRef();
         if (store == null) {
             ctx.setNodeOutput(node.id(), "subworkflow (no store): " + ref);
-            return new NodeResult("subworkflow (no store): " + ref, null);
+            return nonRetryable("SUBWORKFLOW_NO_STORE", "subworkflow (no store): " + ref);
         }
         WorkflowDefinition subWf = store.get(ref);
         if (subWf == null) {
-            return new NodeResult("subworkflow not found: " + ref, null);
+            return nonRetryable("SUBWORKFLOW_NOT_FOUND", "subworkflow not found: " + ref);
         }
         WorkflowDefinition expanded = expander == null ? subWf : expander.expand(subWf);
 
@@ -898,7 +925,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         SUBWORKFLOW_DEPTH.set(previousDepth + 1);
         try {
             WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore,
-                    5, "start", null, null, catalog);
+                    maxNodeRepetitions, defaultContextTask, null, null, catalog);
             Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
 
             // A subworkflow node may define its own task via args.input. Without
@@ -936,6 +963,16 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             WorkflowContext subCtx = WorkflowContext.defaultsWithOverrides(nodeOpts);
             WorkflowExecution execution = completedChild(ref, node.id()).orElse(null);
             if (execution == null) {
+                WorkflowRunSnapshot paused = pausedChild(ref, node.id()).orElse(null);
+                if (paused != null) {
+                    String decision = str(ctx.getState("hitl_decision"), "");
+                    String feedback = str(ctx.getState("hitl_feedback"), "");
+                    execution = executor.resume(paused.runId(),
+                            decision.isBlank() ? null : decision,
+                            feedback.isBlank() ? null : feedback);
+                }
+            }
+            if (execution == null) {
                 execution = executor.executeRun(
                         expanded, subInput, principal, subCtx, cacheKey, node.id());
             }
@@ -970,11 +1007,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     NodeResult handleFork(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         List<String> targets = TopologicalSort.outgoingTargets(def, node.id());
-        Map<String, Object> forkResults = new HashMap<>();
+        if (targets.isEmpty()) {
+            return nonRetryable("FORK_NO_TARGETS", "fork node has no branch targets: " + node.id());
+        }
+        Map<String, Object> forkResults = new LinkedHashMap<>();
         for (String target : targets) {
             forkResults.put(target, "forked:" + target);
         }
         ctx.setState("forkResults", forkResults);
+        // The engine is a single-step loop. Execute branches sequentially in
+        // deterministic edge order; the join node advances the queue until all
+        // branches have run once.
+        ctx.setState("_forkQueue", new ArrayList<>(targets.subList(1, targets.size())));
+        ctx.setState("nextNode", targets.get(0));
         ctx.setNodeOutput(node.id(), forkResults);
         return new NodeResult("forked", forkResults);
     }
@@ -982,10 +1027,22 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     NodeResult handleJoin(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         List<String> sources = TopologicalSort.incomingSources(def, node.id());
-        Map<String, Object> merged = new HashMap<>();
+        Map<String, Object> merged = new LinkedHashMap<>();
         for (String src : sources) {
             Object out = ctx.getNodeOutput(src);
             if (out != null) merged.put(src, out);
+        }
+        Object queued = ctx.getState("_forkQueue");
+        if (queued instanceof List<?> list && !list.isEmpty()) {
+            java.util.ArrayDeque<String> remaining = new java.util.ArrayDeque<>();
+            for (Object item : list) {
+                if (item != null) remaining.add(String.valueOf(item));
+            }
+            if (!remaining.isEmpty()) {
+                String next = remaining.removeFirst();
+                ctx.setState("_forkQueue", new ArrayList<>(remaining));
+                ctx.setState("nextNode", next);
+            }
         }
         ctx.setNodeOutput(node.id(), merged);
         return new NodeResult("joined", merged);
@@ -1203,12 +1260,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
         if (mcpManager == null) {
             ctx.setNodeOutput(node.id(), "mcp_call (no mcp manager): " + server + "/" + tool);
-            return new NodeResult("mcp_call (no mcp manager)", null);
+            return nonRetryable("MCP_MANAGER_MISSING", "mcp_call (no mcp manager): " + server + "/" + tool);
         }
         McpClient client = mcpManager.client(server);
         if (client == null) {
             ctx.setNodeOutput(node.id(), "mcp server not found: " + server);
-            return new NodeResult("mcp server not found: " + server, null);
+            return nonRetryable("MCP_SERVER_NOT_FOUND", "mcp server not found: " + server);
         }
         de.augmentia.oc.engine.core.json.JsonValue jsonResult = client.call(tool, de.augmentia.oc.engine.core.json.JsonValues.fromJava(resolvedArgs));
         Object result = de.augmentia.oc.engine.core.json.JsonValues.toJava(jsonResult);
@@ -1237,7 +1294,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
         if (url == null || url.isBlank()) {
             ctx.setNodeOutput(node.id(), "rest_call: no url");
-            return new NodeResult("rest_call: no url", null);
+            return nonRetryable("REST_NO_URL", "rest_call: no url");
         }
 
         de.augmentia.qoc.workflowrunner.security.HttpEgressPolicy.Decision egress =
@@ -1248,11 +1305,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             blocked.put("reason", egress.reason());
             blocked.put("url", url);
             ctx.setNodeOutput(node.id(), blocked);
-            return new NodeResult("rest_call blocked by egress policy: " + egress.reason(),
-                    blocked, null, NodeResult.Status.COMPLETED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
-                    null, "egress:" + egress.reason());
+            return policyRejected("REST_EGRESS_BLOCKED",
+                    "rest_call blocked by egress policy: " + egress.reason());
         }
         try {
             java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
@@ -1277,7 +1331,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             return new NodeResult("rest_call " + resp.statusCode(), result);
         } catch (Exception e) {
             ctx.setNodeOutput(node.id(), "rest_call error: " + e.getMessage());
-            return new NodeResult("rest_call error: " + e.getMessage(), null);
+            return NodeResult.failed("REST_CALL_FAILED", "rest_call error: " + e.getMessage());
         }
     }
 
@@ -2502,6 +2556,26 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     /** RBAC: principal may use the agent? '*' in rolesAllowed means everyone. */
+    private static NodeResult policyRejected(String code, String message) {
+        return new NodeResult(message == null ? "" : message,
+                Map.of("status", "BLOCKED", "code", code == null ? "" : code),
+                null, NodeResult.Status.FAILED, null, null,
+                de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                de.augmentia.qoc.workflowrunner.model.ErrorCode.fromString(code),
+                code == null ? "" : code);
+    }
+
+    private static NodeResult nonRetryable(String code, String message) {
+        return new NodeResult(message == null ? "" : message,
+                Map.of("status", "FAILED", "code", code == null ? "" : code),
+                null, NodeResult.Status.FAILED, null, null,
+                de.augmentia.oc.engine.core.model.TokenCount.zero(),
+                de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE,
+                de.augmentia.qoc.workflowrunner.model.ErrorCode.fromString(code),
+                code == null ? "" : code);
+    }
+
     private static boolean agentAllowed(WorkflowDefinition.Agent a, Principal p) {
         if (a == null) return true;
         List<String> allowed = a.rolesAllowed();

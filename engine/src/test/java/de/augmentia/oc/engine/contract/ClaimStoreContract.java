@@ -53,6 +53,30 @@ class ClaimStoreContract {
 
     @ParameterizedTest
     @MethodSource("de.augmentia.oc.engine.contract.Contracts#claims")
+    void releaseOnlySucceedsForTheObservedClaim(Contracts.ClaimFixture fixture) {
+        Claim claim = fixture.claims().acquire(fixture.session(), Instant.ofEpochMilli(1)).orElseThrow();
+
+        assertThat(fixture.claims().releaseIfClaimedAt(fixture.session(), Instant.ofEpochMilli(2))).isFalse();
+        assertThat(fixture.claims().open()).extracting(Claim::sessionId).contains(fixture.session());
+
+        assertThat(fixture.claims().releaseIfClaimedAt(fixture.session(), claim.claimedAt())).isTrue();
+        assertThat(fixture.claims().open()).extracting(Claim::sessionId).doesNotContain(fixture.session());
+    }
+
+    @ParameterizedTest
+    @MethodSource("de.augmentia.oc.engine.contract.Contracts#claims")
+    void renewOnlySucceedsForTheObservedClaim(Contracts.ClaimFixture fixture) {
+        Instant first = Instant.ofEpochMilli(1);
+        Instant second = Instant.ofEpochMilli(2);
+        fixture.claims().acquire(fixture.session(), first);
+
+        assertThat(fixture.claims().renew(fixture.session(), second, second)).isFalse();
+        assertThat(fixture.claims().renew(fixture.session(), first, second)).isTrue();
+        assertThat(fixture.claims().open()).extracting(Claim::claimedAt).contains(second);
+    }
+
+    @ParameterizedTest
+    @MethodSource("de.augmentia.oc.engine.contract.Contracts#claims")
     void releasingAnUnknownSessionIsANoOp(Contracts.ClaimFixture fixture) {
         SessionId unknown = SessionId.create();
         fixture.claims().release(unknown);

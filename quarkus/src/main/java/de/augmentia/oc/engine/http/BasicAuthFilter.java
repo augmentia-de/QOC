@@ -46,7 +46,11 @@ public class BasicAuthFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext request) {
         String path = request.getUriInfo().getPath();
-        if ("health/live".equals(path) || "health/ready".equals(path)) return;
+        if (path != null && (path.equals("health/live") || path.equals("health/ready")
+                || path.endsWith("/health/live") || path.endsWith("/health/ready")
+                || path.startsWith("q/health/") || path.startsWith("/q/health/"))) {
+            return;
+        }
         if ("metrics".equals(path) || "audit".equals(path)) return;
         // The UI needs /config.js before login to discover the OIDC issuer.
         // getPath() may include a leading slash or the /api prefix, so match

@@ -319,8 +319,9 @@ public class WorkflowRecovery implements WorkflowLifecycle {
                     continue;
                 }
                 if (run.resumeCount() >= Math.max(1, maxResumeAttempts)) {
-                    LOG.warnf("Workflow run %s reached the resume limit (%d); skipping",
+                    LOG.warnf("Workflow run %s reached the resume limit (%d); marking failed",
                             run.runId(), maxResumeAttempts);
+                    markFailed(engineInstance, run, "workflow resume attempts exhausted");
                     continue;
                 }
                 try {
@@ -352,6 +353,19 @@ public class WorkflowRecovery implements WorkflowLifecycle {
             parent = ancestor.parentRunId();
         }
         return false;
+    }
+
+    private void markFailed(Engine engineInstance, WorkflowRunSnapshot run, String message) {
+        try {
+            SessionId session = SessionId.parse(run.runId());
+            new JournalWorkflowEventSink(
+                    engineInstance.qocEngine().stores().journal(),
+                    session, run.runId(), engineInstance.qocEngine().clock())
+                    .runFailed(new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                            "workflow-recovery", message));
+        } catch (RuntimeException e) {
+            LOG.debugf("Could not mark run %s as FAILED: %s", run.runId(), e.getMessage());
+        }
     }
 
     /** Best-effort durable terminal marker for a skipped child run. */

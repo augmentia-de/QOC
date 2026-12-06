@@ -191,6 +191,21 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                                 ? "hitl:" + nodeId : result.approvalId(),
                         result.approvalUrl() == null ? "" : result.approvalUrl());
             }
+            if (result.status() == NodeResult.Status.COMPLETED && !isSuccess(result.globalStatus())) {
+                String message = "Node '" + nodeId + "' returned non-success status "
+                        + result.globalStatus() + ": " + result.text();
+                sink.nodeFailed(nodeId, new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                        "workflow-node-status", message), attempt);
+                boolean nonRetryable = result.globalStatus() == de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED
+                        || result.globalStatus() == de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE
+                        || result.globalStatus() == de.augmentia.qoc.workflowrunner.model.GlobalStatus.CANCELLED;
+                de.augmentia.oc.engine.core.contract.provider.FailureKind failureKind = nonRetryable
+                        ? new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidRequest(
+                                de.augmentia.oc.engine.core.contract.provider.InvalidRequestClassification.OTHER)
+                        : new de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput(
+                                de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.UNKNOWN);
+                return new StepResult.Failed(failureKind, message);
+            }
             if (result.status() == NodeResult.Status.FAILED) {
                 String failureText = result.text().isBlank() ? "node failed" : result.text();
                 // Repeated-failure guard (Plan 0.4): the same normalized failure
@@ -331,7 +346,15 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
         if (outgoing.isEmpty()) { LOG.debug("No outgoing edges -> DONE"); return "DONE"; }
 
         if (outgoing.size() == 1) {
-            return outgoing.get(0).target();
+            WorkflowDefinition.Edge only = outgoing.get(0);
+            if (only.condition() == null || only.condition().isBlank()) {
+                return only.target();
+            }
+            if (ConditionEvaluator.matches(only.condition(), ctx)) {
+                return only.target();
+            }
+            throw new IllegalStateException("Conditional edge '" + currentId + "' -> '"
+                    + only.target() + "' did not match and has no explicit default");
         }
 
         for (WorkflowDefinition.Edge e : outgoing) {
@@ -351,7 +374,8 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
             }
         }
 
-        return outgoing.get(0).target();
+        throw new IllegalStateException("No outgoing edge of node '" + currentId
+                + "' matched and no unconditional default edge exists");
     }
 
     /**
@@ -359,6 +383,12 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
      * the envelope discriminator fields. Partial results (the common case) are
      * not validated against the envelope schema.
      */
+    private static boolean isSuccess(de.augmentia.qoc.workflowrunner.model.GlobalStatus status) {
+        return status == de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS
+                || status == de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES
+                || status == de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_NO_CHANGES;
+    }
+
     private static boolean isEnvelope(Map<String, Object> structured) {
         return structured.containsKey("workflow_type") || structured.containsKey("schema_version");
     }

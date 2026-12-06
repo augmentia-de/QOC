@@ -15,15 +15,6 @@ public final class TrustedProxy {
     private TrustedProxy() {
     }
 
-    /** Returns the first hop from an {@code X-Forwarded-For} header, or {@code null}. */
-    public static String clientIp(String xForwardedFor) {
-        if (xForwardedFor == null || xForwardedFor.isBlank()) {
-            return null;
-        }
-        String first = xForwardedFor.split(",")[0].trim();
-        return first.isBlank() ? null : first;
-    }
-
     /** Returns {@code true} when {@code ip} is covered by one of the trusted entries. */
     public static boolean isTrusted(List<String> trusted, String ip) {
         if (trusted == null || trusted.isEmpty() || ip == null || ip.isBlank()) {

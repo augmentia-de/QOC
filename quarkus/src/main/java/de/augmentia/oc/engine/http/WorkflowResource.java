@@ -178,7 +178,13 @@ public class WorkflowResource {
                         de.augmentia.qoc.workflowrunner.model.WorkflowDefinition.Agent inline =
                                 def.agents().stream().filter(a -> a.id().equals(ref)).findFirst().orElse(null);
                         if (inline != null) {
-                            agentStore.save(ref, inline);
+                            try {
+                                agentStore.save(ref, inline);
+                            } catch (IllegalArgumentException e) {
+                                return Response.status(Response.Status.BAD_REQUEST)
+                                        .entity(Map.of("valid", false,
+                                                "errors", List.of("invalid inline agent id: " + ref))).build();
+                            }
                             knownAgentIds.add(ref);
                         } else {
                             missingRefs.add(ref);
@@ -197,19 +203,6 @@ public class WorkflowResource {
             def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
                     def.nodes(), def.edges(), def.agents(), user == null ? "" : user,
                     def.systemPrompt(), def.inputSchema());
-        }
-        // Schutz gegen versehentlichen Node-Verlust beim Speichern (UI): fehlende
-        // Nodes aus der bestehenden Definition wiederherstellen.
-        if (existing != null && def != null && def.nodes() != null && existing.nodes() != null
-                && def.nodes().size() < existing.nodes().size()) {
-            java.util.Set<String> incomingIds = new java.util.HashSet<>();
-            for (WorkflowDefinition.Node n : def.nodes()) incomingIds.add(n.id());
-            java.util.List<WorkflowDefinition.Node> merged = new java.util.ArrayList<>(def.nodes());
-            for (WorkflowDefinition.Node n : existing.nodes()) {
-                if (!incomingIds.contains(n.id())) merged.add(n);
-            }
-            def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    merged, def.edges(), def.agents(), def.ownerId(), def.systemPrompt(), def.inputSchema());
         }
         WorkflowDefinition saved = store.save(id, def);
         return Response.ok(saved).build();
@@ -355,12 +348,24 @@ public class WorkflowResource {
     @GET
     @Path("/workflows/{id}/versions")
     public Response versions(@PathParam("id") String id) {
+        WorkflowDefinition current = store.get(id);
+        if (current == null) {
+            return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "not found")).build();
+        }
+        Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(current.ownerId());
+        if (denied != null) return denied;
         return Response.ok(Map.of("versions", store.versions(id))).build();
     }
 
     @GET
     @Path("/workflows/{id}/versions/{version}")
     public Response version(@PathParam("id") String id, @PathParam("version") String version) {
+        WorkflowDefinition current = store.get(id);
+        if (current == null) {
+            return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "not found")).build();
+        }
+        Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(current.ownerId());
+        if (denied != null) return denied;
         WorkflowDefinition def = store.version(id, version);
         if (def == null) return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "not found")).build();
         return Response.ok(def).build();
@@ -371,8 +376,13 @@ public class WorkflowResource {
     public Response run(Map<String, Object> request,
                         @HeaderParam("X-QOC-User") String user) {
         try {
-            WorkflowDefinition def = MAPPER.convertValue(request.get("workflow"), WorkflowDefinition.class);
-            Object rawInput = request == null ? "" : request.getOrDefault("input", "");
+            Object rawWorkflow = request == null ? null : request.get("workflow");
+            if (rawWorkflow == null) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of("valid", false, "errors", List.of("workflow is required"))).build();
+            }
+            WorkflowDefinition def = MAPPER.convertValue(rawWorkflow, WorkflowDefinition.class);
+            Object rawInput = request.getOrDefault("input", "");
             String input;
             if (rawInput instanceof String s) {
                 input = s;
@@ -387,19 +397,21 @@ public class WorkflowResource {
                     input = String.valueOf(rawInput);
                 }
             }
-            var validation = GraphCompiler.validateForExecution(def, knownAgentIds(), nodeTypeCatalogService.current());
-            if (!validation.valid()) {
+            java.util.List<String> validationErrors = validationErrors(def);
+            if (!validationErrors.isEmpty()) {
                 return Response.status(Response.Status.BAD_REQUEST)
-                        .entity(Map.of("valid", false, "errors", validation.errors())).build();
+                        .entity(Map.of("valid", false, "errors", validationErrors)).build();
             }
-            String principalUser = user;
-            if (principalUser == null || principalUser.isBlank()) {
-                principalUser = accessGuard == null ? null : accessGuard.currentUser();
+            if (def.id() != null && !def.id().isBlank()) {
+                WorkflowDefinition existing = store.get(def.id());
+                if (existing != null) {
+                    Response deniedExisting = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
+                    if (deniedExisting != null) return deniedExisting;
+                }
             }
+            String principalUser = accessGuard == null ? null : accessGuard.resolveUser(user);
             WorkflowExecutor executor = executor();
-            WorkflowExecution execution = principalUser == null || principalUser.isBlank()
-                    ? executor.executeRun(def, input)
-                    : executor.executeRun(def, input, principalUser);
+            WorkflowExecution execution = executor.executeRunTransient(def, input, principalUser);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
             body.put("valid", true);
@@ -436,19 +448,21 @@ public class WorkflowResource {
                     input = String.valueOf(rawInput);
                 }
             }
-            var validation = GraphCompiler.validateForExecution(def, knownAgentIds(), nodeTypeCatalogService.current());
-            if (!validation.valid()) {
+            java.util.List<String> validationErrors = validationErrors(def);
+            if (!validationErrors.isEmpty()) {
                 return Response.status(Response.Status.BAD_REQUEST)
-                        .entity(Map.of("valid", false, "errors", validation.errors())).build();
+                        .entity(Map.of("valid", false, "errors", validationErrors)).build();
             }
-            String principalUser = user;
-            if (principalUser == null || principalUser.isBlank()) {
-                principalUser = accessGuard == null ? null : accessGuard.currentUser();
+            if (def.id() != null && !def.id().isBlank()) {
+                WorkflowDefinition existing = store.get(def.id());
+                if (existing != null) {
+                    Response deniedExisting = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
+                    if (deniedExisting != null) return deniedExisting;
+                }
             }
+            String principalUser = accessGuard == null ? null : accessGuard.resolveUser(user);
             WorkflowExecutor executor = executor();
-            WorkflowExecution execution = principalUser == null || principalUser.isBlank()
-                    ? executor.executeRun(def, input)
-                    : executor.executeRun(def, input, principalUser);
+            WorkflowExecution execution = executor.executeRunTransient(def, input, principalUser);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
             body.put("valid", true);
@@ -783,6 +797,16 @@ public class WorkflowResource {
             if (nodeId.equals(node.id())) return node;
         }
         return null;
+    }
+
+    private java.util.List<String> validationErrors(WorkflowDefinition def) {
+        var catalog = nodeTypeCatalogService.current();
+        var validation = GraphCompiler.validateForExecution(def, knownAgentIds(), catalog);
+        java.util.List<String> errors = new java.util.ArrayList<>(validation.errors());
+        for (String finding : GraphSemanticsValidator.validate(def, catalog.registry())) {
+            if (!finding.startsWith("WARN:")) errors.add(finding);
+        }
+        return errors;
     }
 
     private WorkflowExecutor executor() {

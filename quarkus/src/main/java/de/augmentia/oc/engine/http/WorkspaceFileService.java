@@ -18,6 +18,9 @@ import java.util.function.Supplier;
  */
 public final class WorkspaceFileService {
 
+    public static final long MAX_READ_BYTES = 10L * 1024L * 1024L;
+    public static final long MAX_ZIP_BYTES = 64L * 1024L * 1024L;
+
     private final Path workspaceBase;
     private final Supplier<Path> workspaceRoot;
     private final FileSystem fileSystem;
@@ -35,8 +38,7 @@ public final class WorkspaceFileService {
         Path root = workspaceRoot.get();
         Path allowedBase = root;
         if (user != null && !user.isBlank() && !"opencode".equalsIgnoreCase(user)
-                && !"anonymous".equalsIgnoreCase(user) && !"local".equalsIgnoreCase(user)
-                && !"admin".equalsIgnoreCase(user)) {
+                && !"anonymous".equalsIgnoreCase(user) && !"local".equalsIgnoreCase(user)) {
             if (!isAdmin) {
                 Path userBase = workspaceBase.resolve("user-ws").resolve(user).normalize();
                 if (userBase.startsWith(workspaceBase)) {
@@ -65,15 +67,18 @@ public final class WorkspaceFileService {
             throw new IllegalArgumentException("path escapes workspace: " + path);
         }
         resolved = fileSystem.realPath(resolved);
+        ensureWithin(resolved, root, allowedBase);
         List<FileEntry> entries = new ArrayList<>();
         for (Path child : fileSystem.list(resolved)) {
             try {
-                FileSystem.FileStat stat = fileSystem.stat(child);
-                entries.add(new FileEntry(child.getFileName().toString(), child.toString(),
-                        root.relativize(child).toString().replace('\\', '/'),
+                Path realChild = fileSystem.realPath(child);
+                ensureWithin(realChild, root, allowedBase);
+                FileSystem.FileStat stat = fileSystem.stat(realChild);
+                entries.add(new FileEntry(realChild.getFileName().toString(), realChild.toString(),
+                        root.relativize(realChild).toString().replace('\\', '/'),
                         stat.directory(), stat.size()));
             } catch (RuntimeException ignored) {
-                // A disappearing entry must not fail the whole listing.
+                // A disappearing or escaping entry must not fail the whole listing.
             }
         }
         return entries;
@@ -88,6 +93,7 @@ public final class WorkspaceFileService {
         if (Files.isDirectory(resolved)) {
             throw new IllegalArgumentException("path is a directory: " + path);
         }
+        ensureReadableSize(resolved, path);
         return fileSystem.readText(resolved);
     }
 
@@ -100,6 +106,7 @@ public final class WorkspaceFileService {
         if (Files.isDirectory(resolved)) {
             throw new IllegalArgumentException("path is a directory: " + path);
         }
+        ensureReadableSize(resolved, path);
         return fileSystem.read(resolved);
     }
 
@@ -164,7 +171,15 @@ public final class WorkspaceFileService {
     }
 
     public byte[] zipDirectory(String path) {
+        return zipDirectory(path, null, false);
+    }
+
+    public byte[] zipDirectory(String path, String user, boolean isAdmin) {
+        Path root = workspaceRoot.get();
+        Path allowedBase = allowedBaseFor(user, isAdmin);
+        if (!root.startsWith(allowedBase) && !root.equals(allowedBase)) root = allowedBase;
         Path dir = fileSystem.realPath(resolvePath(path));
+        ensureWithin(dir, root, allowedBase);
         if (!Files.isDirectory(dir)) {
             throw new IllegalArgumentException("path is not a directory: " + path);
         }
@@ -182,6 +197,10 @@ public final class WorkspaceFileService {
                         zip.putNextEntry(new java.util.zip.ZipEntry(name));
                         Files.copy(entry, zip);
                         zip.closeEntry();
+                    }
+                    if (out.size() > MAX_ZIP_BYTES) {
+                        throw new IllegalArgumentException("directory exceeds maximum zip size of "
+                                + MAX_ZIP_BYTES + " bytes");
                     }
                 }
             }
@@ -202,7 +221,9 @@ public final class WorkspaceFileService {
         if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
             throw new IllegalArgumentException("path escapes workspace: " + path);
         }
-        return fileSystem.realPath(resolved);
+        Path real = fileSystem.realPath(resolved);
+        ensureWithin(real, root, allowedBase);
+        return real;
     }
 
     private Path resolveWrite(String path, String user, boolean isAdmin) {
@@ -215,7 +236,39 @@ public final class WorkspaceFileService {
         if (!resolved.startsWith(root) || !resolved.startsWith(allowedBase)) {
             throw new IllegalArgumentException("path escapes workspace: " + path);
         }
-        return resolved;
+        Path existing = resolved;
+        while (existing != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        if (existing == null) {
+            throw new IllegalArgumentException("path escapes workspace: " + path);
+        }
+        Path realExisting = fileSystem.realPath(existing);
+        ensureWithin(realExisting, root, allowedBase);
+        Path target = realExisting.resolve(existing.relativize(resolved)).normalize();
+        ensureWithin(target, root, allowedBase);
+        return target;
+    }
+
+    private void ensureReadableSize(Path path, String requested) {
+        try {
+            long size = fileSystem.stat(path).size();
+            if (size > MAX_READ_BYTES) {
+                throw new IllegalArgumentException("file exceeds maximum read size of "
+                        + MAX_READ_BYTES + " bytes: " + requested);
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("cannot read file: " + requested, e);
+        }
+    }
+
+    private static void ensureWithin(Path path, Path root, Path allowedBase) {
+        if (path == null || root == null || allowedBase == null
+                || !path.startsWith(root) || !path.startsWith(allowedBase)) {
+            throw new IllegalArgumentException("path escapes workspace: " + path);
+        }
     }
 
     private Path resolvePath(String path) {

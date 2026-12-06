@@ -99,6 +99,10 @@ public final class GraphSemanticsValidator {
                     findings.add("Node '" + src + "' has " + uncond.size()
                             + " unconditional outgoing edges (ambiguous routing)");
                 }
+                if (uncond.isEmpty()) {
+                    findings.add("Node '" + src + "' has only conditional outgoing edges "
+                            + "but no explicit default edge");
+                }
             }
         }
 

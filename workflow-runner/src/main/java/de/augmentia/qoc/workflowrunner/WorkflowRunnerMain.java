@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 
 /**
  * Standalone HTTP server for workflow execution using ReactFlow format.
@@ -51,14 +52,16 @@ import java.util.Map;
  */
 public final class WorkflowRunnerMain {
 
+    private static final Logger LOG = Logger.getLogger(WorkflowRunnerMain.class.getName());
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int PORT = 8097;
+    private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
     public static void main(String[] args) throws Exception {
         String storageDir = args.length > 0 ? args[0] : "./wf-data";
         Path dataDir = Paths.get(storageDir).toAbsolutePath().normalize();
 
-        System.out.println("Workflow storage: " + dataDir);
+        LOG.info("Workflow storage: " + dataDir);
 
         // Create QocEngine (in-memory)
         StorageConfig config = new StorageConfig(StorageKind.MEMORY);
@@ -83,13 +86,16 @@ public final class WorkflowRunnerMain {
         try {
             loadedCatalog = de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader.load();
         } catch (RuntimeException e) {
-            System.err.println("Node catalog not available: " + e.getMessage());
+            LOG.warning("Node catalog not available: " + e.getMessage());
             loadedCatalog = de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog.empty();
         }
         final de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog nodeCatalog = loadedCatalog;
         GraphCompiler.useNodeCatalog(nodeCatalog);
 
-        HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
+        // This is a development/embedded server. Never expose it on all
+        // interfaces by default; operators must opt in explicitly.
+        String bindHost = System.getenv().getOrDefault("QOC_RUNNER_HOST", "127.0.0.1");
+        HttpServer server = HttpServer.create(new InetSocketAddress(bindHost, PORT), 0);
 
         // Health
         server.createContext("/health", ex -> {
@@ -198,7 +204,8 @@ public final class WorkflowRunnerMain {
             String body = readBody(ex);
             Map<String, Object> req = MAPPER.readValue(body, Map.class);
             WorkflowDefinition def = MAPPER.convertValue(req.get("workflow"), WorkflowDefinition.class);
-            String input = (String) req.getOrDefault("input", "");
+            Object rawInput = req.getOrDefault("input", "");
+            String input = rawInput instanceof String s ? s : WorkflowJson.mapper().writeValueAsString(rawInput);
 
             var validation = GraphCompiler.validateForExecution(def, java.util.Set.of(), nodeCatalog);
             java.util.List<String> semRun = GraphSemanticsValidator.validate(def, nodeCatalog.registry());
@@ -214,7 +221,7 @@ public final class WorkflowRunnerMain {
             }
 
             WorkflowExecutor executor = new WorkflowExecutor(engine, store, null, agentStore, 5, "start", null, null, nodeCatalog);
-            String result = executor.execute(def, input);
+            String result = executor.executeRunTransient(def, input, "opencode").result();
             sendJson(ex, 200, Map.of("result", result, "valid", true));
         });
 
@@ -298,14 +305,18 @@ public final class WorkflowRunnerMain {
         server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(8));
         server.start();
 
-        System.out.println("Workflow Runner started on port " + PORT);
+        LOG.info("Workflow Runner started on " + bindHost + ":" + PORT);
 
         // Keep running
         Thread.currentThread().join();
     }
 
     private static String readBody(HttpExchange ex) throws IOException {
-        return new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        byte[] bytes = ex.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
+        if (bytes.length > MAX_BODY_BYTES) {
+            throw new IOException("request body exceeds " + MAX_BODY_BYTES + " bytes");
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private static void sendJson(HttpExchange ex, int status, Object data) throws IOException {

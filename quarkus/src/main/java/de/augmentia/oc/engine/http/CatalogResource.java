@@ -69,10 +69,12 @@ public class CatalogResource {
     @Path("/workspace")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response reloadWorkspace(Map<String, Object> body, @HeaderParam("X-QOC-User") String user) {
-        String normalizedUser = user;
-        if (normalizedUser == null || normalizedUser.isBlank()) {
-            normalizedUser = accessGuard.currentUser();
+        if (accessGuard == null || !accessGuard.isAdmin()) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("_tag", "Forbidden", "message", "requires role: admin"))
+                    .build();
         }
+        String normalizedUser = accessGuard.resolveUser(user);
         if (normalizedUser == null || normalizedUser.isBlank()) {
             normalizedUser = "anonymous";
         }
@@ -99,10 +101,7 @@ public class CatalogResource {
     public Response workspace(@HeaderParam("X-QOC-User") String user) {
         String ws = engine.config().workspace();
         String userWs = ws;
-        String effectiveUser = user;
-        if (effectiveUser == null || effectiveUser.isBlank()) {
-            effectiveUser = accessGuard.currentUser();
-        }
+        String effectiveUser = accessGuard.resolveUser(user);
         if (effectiveUser != null && !effectiveUser.isBlank() && !"opencode".equalsIgnoreCase(effectiveUser)
                 && !"anonymous".equalsIgnoreCase(effectiveUser) && !"local".equalsIgnoreCase(effectiveUser)) {
             java.nio.file.Path base = engine.workspaceBase() != null ? engine.workspaceBase() : java.nio.file.Path.of(ws);

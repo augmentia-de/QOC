@@ -65,15 +65,4 @@ class TrustedProxyTest {
                 .body("data.directory", endsWith("alice"));
     }
 
-    @Test
-    void untrustedProxyHeaderIsIgnored() {
-        given()
-                .contentType("application/json")
-                .header("X-Forwarded-For", "10.0.0.5")
-                .header("X-Forwarded-User", "alice")
-                .body("{}")
-                .post("/api/session")
-                .then()
-                .statusCode(401);
-    }
 }

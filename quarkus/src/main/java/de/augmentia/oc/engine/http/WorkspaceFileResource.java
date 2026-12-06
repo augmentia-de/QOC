@@ -84,7 +84,7 @@ public class WorkspaceFileResource {
         Response denied = requireRole("admin");
         if (denied != null) return denied;
         try {
-            byte[] zip = engine.zipDirectory(path);
+            byte[] zip = engine.zipDirectory(path, currentUser(), currentUserIsAdmin());
             return Response.ok(zip)
                     .header("Content-Disposition",
                             "attachment; filename=\"" + fileName(path) + ".zip\"")

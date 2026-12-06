@@ -11,7 +11,6 @@ import de.augmentia.oc.engine.core.contract.provider.ModelInfo;
 import de.augmentia.oc.engine.core.contract.provider.Modality;
 import de.augmentia.oc.engine.core.contract.provider.Choice;
 import de.augmentia.oc.engine.core.contract.tool.Hooks;
-import de.augmentia.oc.engine.core.contract.tool.ToolCall;
 import de.augmentia.oc.engine.core.contract.tool.ToolContext;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
 import de.augmentia.oc.engine.core.contract.tool.ToolCall;
@@ -21,7 +20,6 @@ import de.augmentia.oc.engine.core.contract.tool.ToolSnapshot;
 import de.augmentia.oc.engine.core.event.ContractCodec;
 import de.augmentia.oc.engine.core.json.Json;
 import de.augmentia.oc.engine.core.event.EventCodec;
-import de.augmentia.oc.engine.core.json.Json;
 import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.eval.PromptLoader;
@@ -129,7 +127,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import javax.sql.DataSource;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -2906,8 +2903,7 @@ commandLoader = new CommandLoader(workspacePath,
         // Regular user: can only switch within their own workspace.
         java.nio.file.Path allowedBase = workspaceBase;
         if (user != null && !user.isBlank() && !"opencode".equalsIgnoreCase(user)
-                && !"anonymous".equalsIgnoreCase(user) && !"local".equalsIgnoreCase(user)
-                && !"admin".equalsIgnoreCase(user)) {
+                && !"anonymous".equalsIgnoreCase(user) && !"local".equalsIgnoreCase(user)) {
             if (!isAdmin) {
                 // Regular user: base is their own workspace
                 java.nio.file.Path userBase = workspaceBase.resolve("user-ws").resolve(user).normalize();
@@ -3240,6 +3236,10 @@ commandLoader = new CommandLoader(workspacePath,
 
     public byte[] zipDirectory(String path) {
         return workspaceFileService.zipDirectory(path);
+    }
+
+    public byte[] zipDirectory(String path, String user, boolean isAdmin) {
+        return workspaceFileService.zipDirectory(path, user, isAdmin);
     }
 
     private SnapshotService snapshotService() {

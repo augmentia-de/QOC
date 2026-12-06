@@ -108,9 +108,24 @@ public class AgentStoreResource {
         // The edit form exposes the id; a changed id is a rename.
         String target = body.id();
         if (target != null && !target.isBlank() && !target.equals(id)) {
-            if (!valid(target)) return badRequest("invalid agent id");
-            store.delete(id);
-            Agent saved = store.save(target, withId(body, target));
+            if (!valid(target) || "build".equalsIgnoreCase(target) || "plan".equalsIgnoreCase(target)) {
+                return badRequest("invalid agent id");
+            }
+            Agent targetExisting = store.get(target);
+            if (targetExisting != null) {
+                Response denied = accessGuard == null ? null : accessGuard.requireAgentAccess(targetExisting.ownerId());
+                if (denied != null) return denied;
+            }
+            String owner = targetExisting != null
+                    ? targetExisting.ownerId()
+                    : (existing == null
+                            ? (accessGuard == null ? "" : accessGuard.currentUser())
+                            : existing.ownerId());
+            Agent saved = store.save(target, withId(body, target, owner));
+            if (!store.delete(id)) {
+                return Response.status(Response.Status.CONFLICT)
+                        .entity(Map.of("error", "agent rename could not remove the old id")).build();
+            }
             try { AgentMarkdownExporter.write(AgentMarkdownLoader.globalAgentDir(), saved); }
             catch (RuntimeException ignored) {}
             try { if (engineInstance != null && engineInstance.isResolvable()) engineInstance.get().reloadConfig(); }

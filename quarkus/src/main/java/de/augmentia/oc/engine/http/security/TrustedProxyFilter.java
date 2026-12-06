@@ -1,12 +1,11 @@
 package de.augmentia.oc.engine.http.security;
 
+import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.ext.Provider;
 
 import java.util.ArrayList;
@@ -25,6 +24,9 @@ public class TrustedProxyFilter implements ContainerRequestFilter {
     @Inject
     PrincipalContext principalContext;
 
+    @Inject
+    CurrentVertxRequest currentVertxRequest;
+
     @Override
     public void filter(ContainerRequestContext request) {
         AuthMode mode = securityConfig == null ? AuthMode.NONE : securityConfig.mode();
@@ -32,10 +34,12 @@ public class TrustedProxyFilter implements ContainerRequestFilter {
         if (mode != AuthMode.PROXY) {
             return;
         }
-        String remote = request.getHeaderString("X-Forwarded-For");
-        String clientIp = TrustedProxy.clientIp(remote);
-        if (!TrustedProxy.isTrusted(securityConfig.trustedProxies(), clientIp)) {
-            LOG.log(Level.FINE, "security.trusted_proxy_ignored ip={0}", clientIp);
+        // Trust must be anchored to the TCP peer, never to a client-supplied
+        // X-Forwarded-For value. The first XFF hop is attacker-controlled when
+        // a proxy appends to an existing header.
+        String remoteAddress = remoteAddress();
+        if (!TrustedProxy.isTrusted(securityConfig.trustedProxies(), remoteAddress)) {
+            LOG.log(Level.FINE, "security.trusted_proxy_ignored remote={0}", remoteAddress);
             return;
         }
         String user = firstNonBlank(request.getHeaderString("X-Forwarded-User"),
@@ -52,6 +56,18 @@ public class TrustedProxyFilter implements ContainerRequestFilter {
         LOG.log(Level.FINE, "security.trusted_proxy_accepted user={0} roles={1}", new Object[]{user, roles});
         principalContext.set(new Principal(user, user, roles, groups,
                 AuthMode.PROXY, "proxy", Map.of("email", email == null ? "" : email)));
+    }
+
+    private String remoteAddress() {
+        try {
+            var context = currentVertxRequest == null ? null : currentVertxRequest.getCurrent();
+            var address = context == null || context.request() == null
+                    ? null : context.request().remoteAddress();
+            return address == null ? null : address.hostAddress();
+        } catch (RuntimeException e) {
+            LOG.log(Level.FINE, "cannot read remote address: {0}", e.getMessage());
+            return null;
+        }
     }
 
     private List<String> parseGroups(String groupsHeader) {

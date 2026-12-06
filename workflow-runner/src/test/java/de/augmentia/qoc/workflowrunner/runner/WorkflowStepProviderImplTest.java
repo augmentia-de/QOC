@@ -216,6 +216,34 @@ class WorkflowStepProviderImplTest {
     }
 
     @Test
+    void singleConditionalEdgeMustMatchInsteadOfBeingIgnored() {
+        WorkflowDefinition def = new WorkflowDefinition("wf", "wf", "1.0.0", "draft",
+                List.of(node("start", "start"), node("end", "end")),
+                List.of(new WorkflowDefinition.Edge("e1", "start", "end", null, "status == 'PASS'")),
+                List.of(), "", "");
+        WorkflowContext ctx = new WorkflowContext();
+        ctx.setCurrentNodeId("start");
+        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(def, null, WorkflowEventSink.none());
+
+        assertThrows(IllegalStateException.class, () -> provider.getNextNodeId(def, ctx));
+    }
+
+    @Test
+    void conditionalEdgesWithoutDefaultFailInsteadOfTakingTheFirstEdge() {
+        WorkflowDefinition def = new WorkflowDefinition("wf", "wf", "1.0.0", "draft",
+                List.of(node("start", "start"), node("a", "end"), node("b", "end")),
+                List.of(new WorkflowDefinition.Edge("e1", "start", "a", null, "status == 'A'"),
+                        new WorkflowDefinition.Edge("e2", "start", "b", null, "status == 'B'")),
+                List.of(), "", "");
+        WorkflowContext ctx = new WorkflowContext();
+        ctx.setCurrentNodeId("start");
+        ctx.setState("lastStatus", "C");
+        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(def, null, WorkflowEventSink.none());
+
+        assertThrows(IllegalStateException.class, () -> provider.getNextNodeId(def, ctx));
+    }
+
+    @Test
     void budgetExhaustionAbortsBeforeTheNodeRuns() {
         WorkflowDefinition def = minimalDef();
         WorkflowContext ctx = new WorkflowContext();
@@ -242,6 +270,23 @@ class WorkflowStepProviderImplTest {
         assertInstanceOf(StepResult.Failed.class, result);
         assertFalse(dispatched[0], "the node must not be dispatched once the budget is exhausted");
         assertTrue(((StepResult.Failed) result).message().contains("budget"));
+    }
+
+    @Test
+    void completedNodeWithPolicyRejectionIsNotTreatedAsSuccess() {
+        WorkflowDefinition def = minimalDef();
+        WorkflowContext ctx = new WorkflowContext();
+        NodeDispatcher dispatcher = (node, d, c, input) ->
+                new NodeResult("blocked", Map.of("status", "BLOCKED"), null,
+                        NodeResult.Status.COMPLETED, null, null, TokenCount.zero(),
+                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
+                        null, "policy");
+        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
+                def, dispatcher, WorkflowEventSink.none());
+
+        StepResult result = provider.provideStep(1, ctx);
+
+        assertInstanceOf(StepResult.Failed.class, result);
     }
 
     @Test

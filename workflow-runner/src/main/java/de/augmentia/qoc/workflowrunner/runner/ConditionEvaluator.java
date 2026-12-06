@@ -120,9 +120,16 @@ public final class ConditionEvaluator {
             return java.util.List.of();
         }
         String c = condition.trim();
-        // Legacy string operators (no '=='/'!=') are always accepted.
+        // Known legacy string operators are valid; everything else must parse
+        // with the expression grammar. In particular a typo such as
+        // `status = 'PASS'` must not be accepted as an always-false legacy
+        // condition.
         if (!c.contains("==") && !c.contains("!=")) {
-            return java.util.List.of();
+            int colon = c.indexOf(':');
+            String op = (colon < 0 ? c : c.substring(0, colon)).trim().toLowerCase();
+            if (java.util.Set.of("contains", "notcontains", "starts", "equals", "truthy", "falsy").contains(op)) {
+                return java.util.List.of();
+            }
         }
         try {
             Parser vp = new Parser(c, null);
@@ -216,8 +223,11 @@ public final class ConditionEvaluator {
                 if (op.equals("==") || op.equals("!=")) {
                     boolean negated = op.equals("!=");
                     Boolean cmp = evalComparison(leftText, rightLit, ctx);
-                    boolean result = (cmp == null) ? false : cmp;
-                    return negated != result;
+                    // An unknown left-hand side is not a comparison result.
+                    // Treating it as false makes `!=` incorrectly true, which
+                    // silently routes a typo into the wrong branch.
+                    if (cmp == null) return false;
+                    return negated != cmp;
                 }
                 // ordering
                 return evalOrdering(leftText, op, rightLit, ctx);

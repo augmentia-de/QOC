@@ -26,7 +26,7 @@ public final class PendingApprovalSql {
              PreparedStatement statement = connection.prepareStatement(
                      "insert into pending_approval " +
                              "(id, session_id, action, context, created_at, deadline_at, state, token, channel) " +
-                             "values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                             "values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing")) {
             statement.setString(1, id);
             statement.setString(2, sessionId);
             statement.setString(3, action);
@@ -42,6 +42,10 @@ public final class PendingApprovalSql {
 
     public static String decision(DataSource dataSource, String requestId) throws SQLException {
         return readString(dataSource, "select decision from pending_approval where id = ?", requestId);
+    }
+
+    public static boolean exists(DataSource dataSource, String requestId) throws SQLException {
+        return readString(dataSource, "select id from pending_approval where id = ?", requestId) != null;
     }
 
     public static String feedback(DataSource dataSource, String requestId) throws SQLException {

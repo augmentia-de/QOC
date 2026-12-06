@@ -19,6 +19,7 @@ import de.augmentia.oc.engine.runtime.execution.Coordinator;
 import de.augmentia.oc.engine.runtime.execution.ExecutionRunner;
 import de.augmentia.oc.engine.runtime.execution.ExecutionScope;
 import de.augmentia.oc.engine.runtime.session.core.SessionService;
+import de.augmentia.oc.engine.runtime.claim.ClaimLease;
 import de.augmentia.oc.engine.runtime.callback.EventPublisher;
 import de.augmentia.oc.engine.runtime.callback.AgentResolver;
 import de.augmentia.oc.engine.runtime.callback.TracerProvider;
@@ -1123,6 +1124,23 @@ public static record EngineConfig(
             de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext workflowContext,
             de.augmentia.oc.engine.core.model.Principal principal,
             ExecutionOverrides overrides) {
+        return runPrompt(existingSession, agentName, prompt, config, storePrompt,
+                workflowStepProvider, workflowContext, principal, overrides, false);
+    }
+
+    /**
+     * Variant for callers that already hold a durable claim. The caller is
+     * responsible for releasing it; this prevents a resume from dropping a
+     * claim and racing another instance between release and re-acquire.
+     */
+    public de.augmentia.oc.engine.core.model.EngineResult runPrompt(
+            de.augmentia.oc.engine.core.model.SessionId existingSession,
+            String agentName, String prompt, AgentConfig config,
+            boolean storePrompt,
+            de.augmentia.oc.engine.runtime.workflow.WorkflowStepProvider workflowStepProvider,
+            de.augmentia.oc.engine.runtime.workflow.WorkflowStepContext workflowContext,
+            de.augmentia.oc.engine.core.model.Principal principal,
+            ExecutionOverrides overrides, boolean claimPreAcquired) {
         String name = (agentName == null || agentName.isBlank()) ? "build" : agentName;
         if (principal == null) principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
         AgentConfig resolved = resolveAgentConfig(name, config);
@@ -1144,11 +1162,16 @@ public static record EngineConfig(
 
         // Claim-based execution guard: at most one active execution per session.
         // A leftover claim after a crash is recovered by QocEngine.recover().
-        de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.model.Claim> claim =
-                stores.claims().acquire(session, clock.now());
-        if (claim.isEmpty()) {
-            return de.augmentia.oc.engine.core.model.EngineResult.failed(
-                    "session is already being executed: " + session.value(), false);
+        ClaimLease claimLease = null;
+        if (!claimPreAcquired) {
+            de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.model.Claim> claim =
+                    stores.claims().acquire(session, clock.now());
+            if (claim.isEmpty()) {
+                return de.augmentia.oc.engine.core.model.EngineResult.failed(
+                        "session is already being executed: " + session.value(), false);
+            }
+            claimLease = new ClaimLease(stores.claims(), claim.orElseThrow(), clock,
+                    Thread.currentThread(), () -> {});
         }
         directExecutions.add(session);
         try {
@@ -1787,7 +1810,7 @@ long totalOutputTokens = 0;
                             + " (prompt: " + normalizedPrompt + ")", retryable);
         }
         } finally {
-            stores.claims().release(session);
+            if (claimLease != null) claimLease.close();
             directExecutions.remove(session);
         }
     }

@@ -116,9 +116,9 @@ public class A2AAuthenticationMechanism implements HttpAuthenticationMechanism {
     }
 
     private Principal proxy(RoutingContext context) {
-        String remote = context.request().getHeader("X-Forwarded-For");
-        String clientIp = TrustedProxy.clientIp(remote);
-        if (!TrustedProxy.isTrusted(securityConfig.trustedProxies(), clientIp)) {
+        String remoteAddress = context.request().remoteAddress() == null
+                ? null : context.request().remoteAddress().hostAddress();
+        if (!TrustedProxy.isTrusted(securityConfig.trustedProxies(), remoteAddress)) {
             return null;
         }
         String user = firstNonBlank(

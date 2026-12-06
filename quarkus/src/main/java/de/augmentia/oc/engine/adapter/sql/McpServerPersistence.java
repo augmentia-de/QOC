@@ -2,8 +2,6 @@ package de.augmentia.oc.engine.adapter.sql;
 
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerConfig;
 
-import org.jboss.logging.Logger;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -16,8 +14,6 @@ import java.util.Map;
  * Survives restarts; works in all storage modes (memory/file/db).
  */
 public final class McpServerPersistence {
-
-    private static final Logger LOG = Logger.getLogger(McpServerPersistence.class.getName());
 
     private static final String DEFAULT_FILE = "./mcp-servers.json";
 
@@ -71,13 +67,13 @@ public final class McpServerPersistence {
                 }
             }
         } catch (Exception e) {
-            LOG.warnf("McpServerPersistence: load failed: %s", e.getMessage());
+            throw new IllegalStateException("McpServerPersistence: load failed: " + e.getMessage(), e);
         }
         return result;
     }
 
     /** Add a single server config to persistence (dedup by name). */
-    public static void addServer(McpServerConfig config) {
+    public static synchronized void addServer(McpServerConfig config) {
         if (dataSource != null) {
             new SqlMcpServerStore(dataSource).addServer(config);
             return;
@@ -89,7 +85,7 @@ public final class McpServerPersistence {
     }
 
     /** Remove a server by name from persistence. */
-    public static void removeServer(String name) {
+    public static synchronized void removeServer(String name) {
         if (dataSource != null) {
             new SqlMcpServerStore(dataSource).removeServer(name);
             return;
@@ -121,9 +117,19 @@ public final class McpServerPersistence {
                 entries.add(e);
             }
             String json = om.writerWithDefaultPrettyPrinter().writeValueAsString(entries);
-            Files.writeString(Paths.get(filePath()), json);
+            Path target = Paths.get(filePath()).toAbsolutePath().normalize();
+            Path parent = target.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Path temp = Files.createTempFile(parent, target.getFileName().toString(), ".tmp");
+            Files.writeString(temp, json);
+            try {
+                Files.move(temp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (Exception e) {
-            LOG.warnf("McpServerPersistence: save failed: %s", e.getMessage());
+            throw new IllegalStateException("McpServerPersistence: save failed: " + e.getMessage(), e);
         }
     }
 }

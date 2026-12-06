@@ -37,6 +37,24 @@ public class SessionAccessGuard {
         return principal == null ? null : principal.id();
     }
 
+    /**
+     * Resolves the effective user for a request.
+     *
+     * <p>The historical {@code X-QOC-User} header is only honoured in local
+     * no-auth mode. In every authenticated mode the principal is authoritative;
+     * accepting a client-controlled header there would allow owner and
+     * workspace spoofing.</p>
+     */
+    public String resolveUser(String header) {
+        var principal = principalContext == null ? null : principalContext.get();
+        if (principal != null
+                && principal.authMode() == de.augmentia.oc.engine.http.security.AuthMode.NONE
+                && header != null && !header.isBlank()) {
+            return header.trim();
+        }
+        return principal == null ? null : principal.id();
+    }
+
     /** Returns the current principal's roles, never {@code null}. */
     public List<String> currentRoles() {
         if (principalContext == null) return List.of();

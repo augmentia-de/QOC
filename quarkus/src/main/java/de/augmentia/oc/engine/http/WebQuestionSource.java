@@ -5,14 +5,15 @@ import de.augmentia.oc.engine.core.port.human.QuestionSource;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Human-in-the-loop questions for the web UI. {@link #ask} blocks until the UI
@@ -32,7 +33,7 @@ public class WebQuestionSource implements QuestionSource {
     private final Map<String, CompletableFuture<Answer>> futures = new ConcurrentHashMap<>();
     private final Map<String, Pending> pendingById = new ConcurrentHashMap<>();
     private final Map<String, String> sessionToQuestionId = new ConcurrentHashMap<>();
-    private final AtomicInteger sequence = new AtomicInteger();
+    private final SecureRandom random = new SecureRandom();
 
     @jakarta.inject.Inject
     EventBus eventBus;
@@ -43,21 +44,43 @@ public class WebQuestionSource implements QuestionSource {
      */
     public String registerExternalFuture(CompletableFuture<Answer> future, SessionId session,
                                          List<Question> questions) {
+        return registerExternalFuture(newQuestionId(), future, session, questions);
+    }
+
+    /**
+     * Registers an externally created future under a caller-supplied ID.
+     * Durable question sources use the database ID here so the email token,
+     * the persisted row and the waiting future all share one identity.
+     */
+    public String registerExternalFuture(String id, CompletableFuture<Answer> future, SessionId session,
+                                         List<Question> questions) {
         if (future == null || session == null || questions == null || questions.isEmpty()) {
             throw new IllegalArgumentException("future, session and questions must be set");
         }
-        String id = "q_" + sequence.incrementAndGet();
-        futures.put(id, future);
-        pendingById.put(id, new Pending(id, session, session == null ? "" : session.value(),
+        String effectiveId = id == null || id.isBlank() ? newQuestionId() : id.trim();
+        futures.put(effectiveId, future);
+        pendingById.put(effectiveId, new Pending(effectiveId, session, session.value(),
                 List.copyOf(questions), Instant.now()));
-        sessionToQuestionId.put(session.value(), id);
-        if (eventBus != null) {
-            try {
-                String json = "{\"type\":\"question_pending\",\"id\":\"" + id + "\",\"sessionId\":\"" + (session == null ? "" : session.value()) + "\"}";
-                eventBus.publishLive("questions", json);
-            } catch (Exception ignored) { }
+        sessionToQuestionId.put(session.value(), effectiveId);
+        publishPending(effectiveId, session);
+        return effectiveId;
+    }
+
+    private void publishPending(String id, SessionId session) {
+        if (eventBus == null) return;
+        try {
+            String json = "{\"type\":\"question_pending\",\"id\":\"" + id
+                    + "\",\"sessionId\":\"" + session.value() + "\"}";
+            eventBus.publishLive("questions", json);
+        } catch (RuntimeException e) {
+            // A live-event failure must not lose the durable question.
         }
-        return id;
+    }
+
+    private String newQuestionId() {
+        byte[] bytes = new byte[18];
+        random.nextBytes(bytes);
+        return "q_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     @Override
@@ -65,19 +88,13 @@ public class WebQuestionSource implements QuestionSource {
         if (session == null || questions == null || questions.isEmpty()) {
             throw new IllegalArgumentException("session and questions must be set");
         }
-        String id = "q_" + sequence.incrementAndGet();
+        String id = newQuestionId();
         CompletableFuture<Answer> future = new CompletableFuture<>();
         futures.put(id, future);
-        pendingById.put(id, new Pending(id, session, session == null ? "" : session.value(),
+        pendingById.put(id, new Pending(id, session, session.value(),
                 List.copyOf(questions), Instant.now()));
         sessionToQuestionId.put(session.value(), id);
-        // Publish SSE event for real-time UI update
-        if (eventBus != null) {
-            try {
-                String json = "{\"type\":\"question_pending\",\"id\":\"" + id + "\",\"sessionId\":\"" + (session == null ? "" : session.value()) + "\"}";
-                eventBus.publishLive("questions", json);
-            } catch (Exception ignored) { }
-        }
+        publishPending(id, session);
         try {
             return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -99,7 +116,10 @@ public class WebQuestionSource implements QuestionSource {
         if (session == null) return de.augmentia.oc.engine.core.model.Option.none();
         String id = sessionToQuestionId.get(session.value());
         if (id == null) return de.augmentia.oc.engine.core.model.Option.none();
-        return de.augmentia.oc.engine.core.model.Option.of(pendingById.get(id));
+        Pending pending = pendingById.get(id);
+        return pending == null
+                ? de.augmentia.oc.engine.core.model.Option.none()
+                : de.augmentia.oc.engine.core.model.Option.of(pending);
     }
 
     /** Resolves a pending question by its ID. Returns true when it was still open. */
@@ -122,6 +142,9 @@ public class WebQuestionSource implements QuestionSource {
 
     /** Resolves a pending question for a session. Returns true when it was still open. */
     public boolean resolve(SessionId session, String questionId, List<String> selected, String text) {
+        if (session == null || questionId == null) return false;
+        Pending pending = pendingById.get(questionId);
+        if (pending == null || !session.equals(pending.session())) return false;
         return resolve(questionId, selected, text);
     }
 

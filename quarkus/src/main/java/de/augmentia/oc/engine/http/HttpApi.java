@@ -58,6 +58,10 @@ public class HttpApi {
     @Path("/events")
     @Produces(MediaType.SERVER_SENT_EVENTS)
     public Multi<String> globalEvents() {
+        if (accessGuard == null || !accessGuard.isAdmin()) {
+            return Multi.createFrom().failure(
+                    new jakarta.ws.rs.ForbiddenException("global events require admin role"));
+        }
         return Multi.createFrom().emitter(emitter -> {
             Runnable unsubscribe = eventBus.subscribeLive("questions",
                     json -> emitter.emit(json));
@@ -92,16 +96,20 @@ public class HttpApi {
                     .entity(Map.of("_tag", "NotFound", "message", "approval not found or already decided")).build();
         }
         // If approved, wake the paused session (best-effort, async).
-        if ("approve".equalsIgnoreCase(decision) && durableApprovalSource != null) {
+        if (("approve".equalsIgnoreCase(decision) || "approved".equalsIgnoreCase(decision))
+                && durableApprovalSource != null) {
             String sessionId = durableApprovalSource.sessionIdForToken(token);
             if (sessionId != null && !sessionId.isBlank()) {
                 try {
                     SessionId sid = SessionId.parse(sessionId);
-                    new Thread(() -> {
-                        try { engine.resume(sid); } catch (RuntimeException e) {
-                            // logged
+                    Thread.ofVirtual().name("resume-" + sessionId).start(() -> {
+                        try {
+                            engine.resume(sid);
+                        } catch (RuntimeException e) {
+                            java.util.logging.Logger.getLogger(HttpApi.class.getName())
+                                    .warning("approval resume failed: " + e.getMessage());
                         }
-                    }, "resume-" + sessionId).start();
+                    });
                 } catch (IllegalArgumentException ignored) {}
             }
         }

@@ -99,6 +99,16 @@ class ConditionEvaluatorContextTest {
     }
 
     @Test
+    void unknownLeftSideNeverMatchesNotEqual() {
+        assertFalse(ConditionEvaluator.matches("statuss != 'FAILED'", context()));
+    }
+
+    @Test
+    void singleEqualsIsRejectedAsSyntaxError() {
+        assertFalse(ConditionEvaluator.validateSyntax("status = 'FAILED'").isEmpty());
+    }
+
+    @Test
     void blankConditionIsAlwaysTrue() {
         assertTrue(ConditionEvaluator.matches("", context()));
         assertTrue(ConditionEvaluator.matches(null, context()));

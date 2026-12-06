@@ -42,6 +42,16 @@ class WorkflowStoreContractTest {
         contract(new SqliteWorkflowStore(dataSource));
     }
 
+    @Test
+    void fileStoreRejectsPathTraversalIds() {
+        WorkflowStore store = new WorkflowStore(tempDir.resolve("safe").toString());
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> store.get("../../etc/passwd"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> store.save("../outside", definition("safe", "x", "draft")));
+    }
+
     private void contract(WorkflowDefinitionStore store) {
         WorkflowDefinition created = store.create("Demo / Workflow");
         String id = created.id();

@@ -76,6 +76,37 @@ public abstract class AbstractJdbcClaims implements ClaimStore {
     }
 
     @Override
+    public boolean releaseIfClaimedAt(SessionId session, Instant expectedClaimedAt) {
+        if (session == null || expectedClaimedAt == null) return false;
+        return dialect.transaction(dataSource, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "delete from session_claim where session_id = ? and claimed_at = ?")) {
+                statement.setString(1, session.value());
+                statement.setTimestamp(2, Timestamp.from(expectedClaimedAt));
+                return statement.executeUpdate() > 0;
+            } catch (SQLException e) {
+                throw new StoreFailure("cannot release claim", e);
+            }
+        });
+    }
+
+    @Override
+    public boolean renew(SessionId session, Instant expectedClaimedAt, Instant renewedAt) {
+        if (session == null || expectedClaimedAt == null || renewedAt == null) return false;
+        return dialect.transaction(dataSource, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "update session_claim set claimed_at = ? where session_id = ? and claimed_at = ?")) {
+                statement.setTimestamp(1, Timestamp.from(renewedAt));
+                statement.setString(2, session.value());
+                statement.setTimestamp(3, Timestamp.from(expectedClaimedAt));
+                return statement.executeUpdate() > 0;
+            } catch (SQLException e) {
+                throw new StoreFailure("cannot renew claim", e);
+            }
+        });
+    }
+
+    @Override
     public List<Claim> open() {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(

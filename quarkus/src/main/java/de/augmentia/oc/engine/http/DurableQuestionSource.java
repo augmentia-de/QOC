@@ -74,7 +74,7 @@ public class DurableQuestionSource implements QuestionSource {
         if (ds() == null) {
             return webQuestionSource.ask(session, questions);
         }
-        String id = "q_" + System.currentTimeMillis() + "_" + random.nextInt(1000);
+        String id = "q_" + java.util.UUID.randomUUID();
         long effectiveTimeout = timeoutSeconds <= 0 ? 259200L : Math.min(timeoutSeconds, 259200L);
         Instant now = Instant.now();
         Instant deadline = now.plus(effectiveTimeout, ChronoUnit.SECONDS);
@@ -102,10 +102,12 @@ public class DurableQuestionSource implements QuestionSource {
         // Use an external future so that both the UI (via REST) and the
         // email poller can resolve it, and the prompt thread unblocks.
         java.util.concurrent.CompletableFuture<Answer> future = new java.util.concurrent.CompletableFuture<>();
-        String webId = webQuestionSource.registerExternalFuture(future, session, questions);
+        // The DB row, email token and waiting future must share one identity;
+        // otherwise an email reply can never complete the future.
+        String webId = webQuestionSource.registerExternalFuture(id, future, session, questions);
 
-        // Start email polling in background
-        Thread emailPoller = new Thread(() -> {
+        // Start email polling in background.
+        Thread emailPoller = Thread.ofVirtual().name("email-poller-" + id).start(() -> {
             long pollMs = 2000;
             long deadlineMs = deadline.toEpochMilli();
             while (System.currentTimeMillis() < deadlineMs && !future.isDone()) {
@@ -123,9 +125,7 @@ public class DurableQuestionSource implements QuestionSource {
                 markExpired(id);
                 future.complete(new Answer(List.of(), ""));
             }
-        }, "email-poller-" + id);
-        emailPoller.setDaemon(true);
-        emailPoller.start();
+        });
 
         // Block on our own future (UI can answer via REST → webQuestionSource.resolve(webId, ...) )
         Answer result;
@@ -169,7 +169,15 @@ public class DurableQuestionSource implements QuestionSource {
     public boolean resolveByToken(String token, List<String> selected, String text) {
         String qid = findQuestionByToken(token);
         if (qid == null) return false;
-        return resolve(qid, selected, text);
+        boolean resolved = resolve(qid, selected, text);
+        if (resolved && ds() != null) {
+            try {
+                QuestionSql.updateAnswer(ds(), qid, String.join(",", selected), text == null ? "" : text);
+            } catch (Exception e) {
+                LOG.warning("update email answer failed: " + e.getMessage());
+            }
+        }
+        return resolved;
     }
 
     /** Resolves a pending question for a session. */
@@ -281,6 +289,23 @@ public class DurableQuestionSource implements QuestionSource {
 
     private String escape(String s) {
         if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\' -> out.append("\\\\");
+                case '"' -> out.append("\\\"");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                default -> {
+                    if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
+                    else out.append(c);
+                }
+            }
+        }
+        return out.toString();
     }
 }

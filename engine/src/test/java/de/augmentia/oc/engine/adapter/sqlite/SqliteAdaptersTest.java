@@ -361,6 +361,13 @@ class SqliteAdaptersTest {
                 .isEqualTo("s1");
         assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.requestIdForToken(dataSource, tokenHash))
                 .isEqualTo(id);
+        // Resuming an approval must be idempotent, not a primary-key failure.
+        de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.persistPending(
+                dataSource, id, "s1", "shell", "ctx", now, now.plusSeconds(60), "second-hash", "email");
+        assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.requestIdForToken(dataSource, tokenHash))
+                .isEqualTo(id);
+        assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.requestIdForToken(
+                dataSource, "second-hash")).isNull();
         assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.decision(dataSource, id)).isNull();
         assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.updateDecision(dataSource, id, "ONCE", "ok"))
                 .isTrue();
@@ -368,6 +375,18 @@ class SqliteAdaptersTest {
         de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.markState(dataSource, id, "EXPIRED");
         assertThat(de.augmentia.oc.engine.adapter.sql.PendingApprovalSql.deleteDecidedBefore(
                 dataSource, now.plusSeconds(120))).isZero();
+    }
+
+    @Test
+    void a2aTaskOwnershipIsDurableAndFirstWriterWins() throws Exception {
+        String taskId = "task-" + java.util.UUID.randomUUID();
+        de.augmentia.oc.engine.adapter.sql.A2ATaskOwnerSql.record(dataSource, taskId, "alice");
+        de.augmentia.oc.engine.adapter.sql.A2ATaskOwnerSql.record(dataSource, taskId, "bob");
+
+        assertThat(de.augmentia.oc.engine.adapter.sql.A2ATaskOwnerSql.owner(dataSource, taskId))
+                .contains("alice");
+        assertThat(de.augmentia.oc.engine.adapter.sql.A2ATaskOwnerSql.owner(dataSource, "missing"))
+                .isEmpty();
     }
 
     @Test

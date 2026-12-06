@@ -68,6 +68,8 @@ public class DurableApprovalSource implements ApprovalSource {
         if (ds() == null) {
             return new ApprovalResult.Denied(Option.some("approval store unavailable"));
         }
+        ApprovalResult existing = existingResult(requestId.value(), true);
+        if (existing != null) return existing;
         String token = generateToken();
         String tokenHash = sha256(token);
         Instant now = Instant.now();
@@ -97,6 +99,8 @@ public class DurableApprovalSource implements ApprovalSource {
         if (ds() == null) {
             return new ApprovalResult.Denied(Option.some("approval store unavailable"));
         }
+        ApprovalResult existing = existingResult(requestId.value(), false);
+        if (existing != null) return existing;
         String token = generateToken();
         String tokenHash = sha256(token);
         Instant now = Instant.now();
@@ -121,7 +125,7 @@ public class DurableApprovalSource implements ApprovalSource {
         while (Instant.now().isBefore(pollUntil)) {
             String decision = readDecision(requestId.value());
             if (decision != null) {
-                if ("approved".equalsIgnoreCase(decision)) {
+                if ("approved".equalsIgnoreCase(decision) || "approve".equalsIgnoreCase(decision)) {
                     markDecided(requestId.value());
                     return new ApprovalResult.Approved();
                 }
@@ -138,6 +142,28 @@ public class DurableApprovalSource implements ApprovalSource {
         }
         markExpired(requestId.value());
         return new ApprovalResult.Denied(Option.some("approval timed out"));
+    }
+
+    /** Returns the durable outcome for an existing request, if any. */
+    private ApprovalResult existingResult(String requestId, boolean pauseIfPending) {
+        DataSource ds = ds();
+        if (ds == null) return null;
+        try {
+            if (!PendingApprovalSql.exists(ds, requestId)) return null;
+            String decision = PendingApprovalSql.decision(ds, requestId);
+            if (decision == null || decision.isBlank()) {
+                return pauseIfPending ? new ApprovalResult.Paused(requestId, "") : null;
+            }
+            if ("approved".equalsIgnoreCase(decision) || "approve".equalsIgnoreCase(decision)) {
+                return new ApprovalResult.Approved();
+            }
+            String feedback = PendingApprovalSql.feedback(ds, requestId);
+            return new ApprovalResult.Denied(Option.some(
+                    feedback == null || feedback.isBlank() ? "denied" : feedback));
+        } catch (Exception e) {
+            LOG.warning("cannot inspect existing approval: " + e.getMessage());
+            return null;
+        }
     }
 
     /** Cancels pending approvals for a terminated run. */

@@ -32,6 +32,7 @@ public class AgentStore implements AgentStorePort {
     }
 
     public Agent get(String id) {
+        StoreIds.require(id);
         Agent cached = cache.get(id);
         if (cached != null) return cached;
         Path file = stateDir.resolve(id + ".json");
@@ -80,6 +81,7 @@ public class AgentStore implements AgentStorePort {
     }
 
     public Agent save(String id, Agent agent) {
+        StoreIds.require(id);
         cache.remove(id);
         Path file = stateDir.resolve(id + ".json");
         try {
@@ -95,7 +97,14 @@ public class AgentStore implements AgentStorePort {
                         agent.permissions() == null ? java.util.List.of() : agent.permissions(),
                         agent.dataPolicyRules() == null ? "" : agent.dataPolicyRules());
             }
-            mapper.writeValue(file.toFile(), agent);
+            Path temp = Files.createTempFile(stateDir, file.getFileName().toString(), ".tmp");
+            mapper.writeValue(temp.toFile(), agent);
+            try {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
             cache.put(id, agent);
             return agent;
         } catch (IOException e) {
@@ -113,6 +122,7 @@ public class AgentStore implements AgentStorePort {
     }
 
     public boolean delete(String id) {
+        StoreIds.require(id);
         cache.remove(id);
         Path file = stateDir.resolve(id + ".json");
         try {

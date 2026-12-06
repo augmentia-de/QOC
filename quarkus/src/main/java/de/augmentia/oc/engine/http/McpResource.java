@@ -53,7 +53,7 @@ public class McpResource {
                                 @QueryParam("code") String code,
                                 @QueryParam("redirectUri") String redirectUri,
                                 @QueryParam("clientId") String clientId,
-                                @QueryParam("clientSecret") String clientSecret) {
+                                @HeaderParam("X-MCP-Client-Secret") String clientSecret) {
         if (code == null || code.isBlank()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("error", "code is required")).build();

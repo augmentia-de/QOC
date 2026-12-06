@@ -45,6 +45,39 @@ public final class InMemoryClaimStore implements ClaimStore {
     }
 
     @Override
+    public boolean releaseIfClaimedAt(SessionId session, Instant expectedClaimedAt) {
+        if (session == null || expectedClaimedAt == null) return false;
+        ReentrantLock lock = state.lock(session);
+        lock.lock();
+        try {
+            Object value = state.claims.get(session);
+            if (!(value instanceof Claim claim) || !expectedClaimedAt.equals(claim.claimedAt())) {
+                return false;
+            }
+            return state.claims.remove(session, claim);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public boolean renew(SessionId session, Instant expectedClaimedAt, Instant renewedAt) {
+        if (session == null || expectedClaimedAt == null || renewedAt == null) return false;
+        ReentrantLock lock = state.lock(session);
+        lock.lock();
+        try {
+            Object value = state.claims.get(session);
+            if (!(value instanceof Claim claim) || !expectedClaimedAt.equals(claim.claimedAt())) {
+                return false;
+            }
+            state.claims.put(session, new Claim(session, renewedAt, claim.resumeAttempts()));
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
     public List<Claim> open() {
         List<Claim> result = new ArrayList<>();
         for (Object o : state.claims.values()) {

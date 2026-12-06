@@ -79,6 +79,28 @@ class WorkflowOwnershipTest {
     }
 
     @Test
+    void workflowVersionsAreOwnerProtected() {
+        String id = given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "alice")
+                .header("X-Forwarded-Roles", "user")
+                .contentType("application/json")
+                .body("{\"name\":\"alice-versioned\"}")
+                .post("/api/workflows")
+                .then()
+                .statusCode(201)
+                .extract().path("id");
+
+        given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "bob")
+                .header("X-Forwarded-Roles", "user")
+                .get("/api/workflows/" + id + "/versions")
+                .then()
+                .statusCode(403);
+    }
+
+    @Test
     void adminSeesAllWorkflows() {
         String id = given()
                 .header("X-Forwarded-For", "127.0.0.1")

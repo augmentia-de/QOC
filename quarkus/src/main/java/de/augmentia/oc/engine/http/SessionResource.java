@@ -41,10 +41,7 @@ public class SessionResource {
                                  @HeaderParam("X-QOC-User") String user) {
         Response blocked = ExecutionGuards.registryBlocked(engine);
         if (blocked != null) return blocked;
-        String principalUser = user;
-        if (principalUser == null || principalUser.isBlank()) {
-            principalUser = accessGuard.currentUser();
-        }
+        String principalUser = accessGuard.resolveUser(user);
         String mode = request == null ? null : request.mode();
         boolean retain = request != null && Boolean.TRUE.equals(request.retain());
         String agent = request == null ? null : request.agent();
@@ -159,7 +156,9 @@ public class SessionResource {
             Response agentDenied = accessGuard.requireAgent(request.agent());
             if (agentDenied != null) return agentDenied;
         }
-        SessionId id = engine.createSession(request.agent(), user == null ? "anonymous" : user, mode, retain,
+        String principalUser = accessGuard.resolveUser(user);
+        if (principalUser == null || principalUser.isBlank()) principalUser = "anonymous";
+        SessionId id = engine.createSession(request.agent(), principalUser, mode, retain,
                 accessGuard.currentRoles());
         try {
             Engine.PromptResult result = engine.prompt(id, request.prompt(), Option.none());

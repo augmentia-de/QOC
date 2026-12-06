@@ -24,6 +24,9 @@ public class AdminResource {
     de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
 
     @Inject
+    SessionAccessGuard accessGuard;
+
+    @Inject
     de.augmentia.oc.engine.http.EngineMetrics metrics;
 
     @Inject
@@ -124,7 +127,8 @@ public class AdminResource {
     public Response reloadConfig(@HeaderParam("X-QOC-User") String user) {
         Response denied = requireRole("admin");
         if (denied != null) return denied;
-        String normalized = (user == null || user.isBlank()) ? "opencode" : user.trim();
+        String normalized = accessGuard == null ? null : accessGuard.resolveUser(user);
+        if (normalized == null || normalized.isBlank()) normalized = "opencode";
         if (!"opencode".equalsIgnoreCase(normalized)) {
             return Response.status(Response.Status.FORBIDDEN)
                     .entity(Map.of("_tag", "Forbidden", "message", "config reload requires the opencode user"))
@@ -145,8 +149,10 @@ public class AdminResource {
     public Response llmTrace(@QueryParam("offset") @DefaultValue("-1") int offset,
                              @QueryParam("limit") @DefaultValue("8000") int limit,
                              @QueryParam("tail") @DefaultValue("-1") int tail) {
-        // LLM trace is read-only diagnostic data; any authenticated user may
-        // view it (admin-only gating hid traces behind a 403 in OIDC mode).
+        // Traces are global and can contain prompts and tool output from other
+        // users. Restrict them to administrators.
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
         try {
             java.nio.file.Path configured = java.nio.file.Path.of(llmLogPath).toAbsolutePath().normalize();
             java.util.List<java.nio.file.Path> files = traceFiles(configured.getParent());
@@ -244,6 +250,8 @@ public class AdminResource {
     @GET
     @Path("/permission/request")
     public Response openPermissions() {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
         List<Map<String, Object>> data = engine.allPendingPermissions().stream().map(PermissionDtos::toMap).toList();
         return Response.ok(Map.of("location", engine.location(), "data", data)).build();
     }

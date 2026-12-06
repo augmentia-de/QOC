@@ -51,7 +51,7 @@ public final class SqlMcpServerStore {
                 }
             }
         } catch (Exception e) {
-            // fall through
+            throw new IllegalStateException("cannot load MCP servers", e);
         }
         return result;
     }
@@ -59,31 +59,40 @@ public final class SqlMcpServerStore {
     public void save(List<McpServerConfig> servers) {
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(false);
-            try (PreparedStatement del = c.prepareStatement("delete from mcp_server")) {
-                del.executeUpdate();
-            }
-            try (PreparedStatement ins = c.prepareStatement(
-                    "insert into mcp_server (name, config, created_at, updated_at) values (?, ?, now(), now())")) {
-                for (McpServerConfig s : servers) {
-                    Map<String, Object> e = new java.util.LinkedHashMap<>();
-                    e.put("name", s.name());
-                    if (s instanceof McpServerConfig.Local l) {
-                        e.put("type", "local");
-                        e.put("command", l.command());
-                    } else if (s instanceof McpServerConfig.Remote r) {
-                        e.put("type", "remote");
-                        e.put("url", r.url());
-                    }
-                    String json = mapper.writeValueAsString(e);
-                    ins.setString(1, s.name());
-                    ins.setString(2, json);
-                    ins.addBatch();
+            try {
+                try (PreparedStatement del = c.prepareStatement("delete from mcp_server")) {
+                    del.executeUpdate();
                 }
-                ins.executeBatch();
+                try (PreparedStatement ins = c.prepareStatement(
+                        "insert into mcp_server (name, config, created_at, updated_at) values (?, ?, now(), now())")) {
+                    for (McpServerConfig s : servers) {
+                        Map<String, Object> e = new java.util.LinkedHashMap<>();
+                        e.put("name", s.name());
+                        if (s instanceof McpServerConfig.Local l) {
+                            e.put("type", "local");
+                            e.put("command", l.command());
+                        } else if (s instanceof McpServerConfig.Remote r) {
+                            e.put("type", "remote");
+                            e.put("url", r.url());
+                        }
+                        String json = mapper.writeValueAsString(e);
+                        ins.setString(1, s.name());
+                        ins.setString(2, json);
+                        ins.addBatch();
+                    }
+                    ins.executeBatch();
+                }
+                c.commit();
+            } catch (Exception e) {
+                try {
+                    c.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+                throw e;
             }
-            c.commit();
         } catch (Exception e) {
-            // fall through
+            throw new IllegalStateException("cannot save MCP servers", e);
         }
     }
 
@@ -100,7 +109,7 @@ public final class SqlMcpServerStore {
             ps.setString(1, name);
             ps.executeUpdate();
         } catch (SQLException e) {
-            // fall through
+            throw new IllegalStateException("cannot remove MCP server", e);
         }
     }
 }

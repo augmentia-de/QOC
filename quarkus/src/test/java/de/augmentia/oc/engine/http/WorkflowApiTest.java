@@ -102,6 +102,27 @@ class WorkflowApiTest {
     }
 
     @Test
+    void adHocRunDoesNotOverwriteStoredWorkflow() {
+        Map<String, Object> stored = workflow("wf-no-overwrite");
+        given().contentType(ContentType.JSON)
+                .body(stored)
+                .put("/api/workflows/wf-no-overwrite")
+                .then().statusCode(200);
+
+        Map<String, Object> inline = new HashMap<>(stored);
+        inline.put("name", "OVERWRITTEN BY RUN");
+        given().contentType(ContentType.JSON)
+                .body(Map.of("workflow", inline, "input", "hello"))
+                .post("/api/workflows/run")
+                .then().statusCode(200)
+                .body("valid", equalTo(true));
+
+        given().get("/api/workflows/wf-no-overwrite")
+                .then().statusCode(200)
+                .body("name", not(equalTo("OVERWRITTEN BY RUN")));
+    }
+
+    @Test
     void runsAgentNodeAndLinksTheChildSession() {
         Map<String, Object> workflow = workflowWithAgent("wf-agent-test");
 

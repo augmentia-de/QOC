@@ -329,7 +329,15 @@ public class GraphCompiler {
         // otherwise they end up unresolved in the LLM prompt.
         errors.addAll(validateTemplates(def, nodeIds));
 
-        // Check for at least one end node
+        // A runnable graph needs exactly one deterministic entry point. Multiple
+        // starts make the execution order dependent on list order; no start
+        // silently falls back to an arbitrary source node.
+        long startCount = def.nodes().stream().filter(n -> "start".equals(n.type())).count();
+        if (startCount == 0) {
+            errors.add("Workflow must have exactly one 'start' node (found 0)");
+        } else if (startCount > 1) {
+            errors.add("Workflow must have exactly one 'start' node (found " + startCount + ")");
+        }
         long endCount = def.nodes().stream().filter(n -> "end".equals(n.type())).count();
         if (endCount == 0) {
             errors.add("Workflow must have at least one 'end' node");

@@ -162,18 +162,36 @@ public final class RetentionService {
     private void purgeAuditLog() {
         if (auditRetentionDays <= 0) return;
         try {
-            Instant cutoff = clock.now().minus(Duration.ofDays(Math.max(1, auditRetentionDays)));
+            Instant cutoff = auditCutoff(clock.now(), auditRetentionDays, sessionRetentionDays);
             journal.deleteOlderThan(cutoff);
             if (dataSource != null) {
                 int d1 = de.augmentia.oc.engine.adapter.sql.AuditSql.deleteToolOutput(dataSource, cutoff);
                 if (d1 > 0) LOG.infof("audit cleanup: deleted %d tool_output entries", d1);
                 int d2 = de.augmentia.oc.engine.adapter.sql.AuditSql.deleteSnapshots(dataSource, cutoff);
                 if (d2 > 0) LOG.infof("audit cleanup: deleted %d snapshots", d2);
+                int d3 = de.augmentia.oc.engine.adapter.sql.A2ATaskOwnerSql
+                        .deleteCreatedBefore(dataSource, cutoff);
+                if (d3 > 0) LOG.infof("audit cleanup: deleted %d A2A task owners", d3);
             }
-            LOG.infof("audit cleanup: purged events older than %d days", auditRetentionDays);
+            LOG.infof("audit cleanup: purged events older than %d days", effectiveAuditDays(auditRetentionDays, sessionRetentionDays));
         } catch (RuntimeException e) {
             LOG.warn("audit cleanup failed: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * The audit log also carries workflow run state and HITL recovery anchors.
+     * It must therefore never be purged more aggressively than the session
+     * retention, otherwise a paused run can lose the events needed to resume
+     * before its own approval/question deadline expires.
+     */
+    static Instant auditCutoff(Instant now, int auditRetentionDays, int sessionRetentionDays) {
+        if (now == null) throw new IllegalArgumentException("now must not be null");
+        return now.minus(Duration.ofDays(effectiveAuditDays(auditRetentionDays, sessionRetentionDays)));
+    }
+
+    static int effectiveAuditDays(int auditRetentionDays, int sessionRetentionDays) {
+        return Math.max(1, Math.max(auditRetentionDays, sessionRetentionDays));
     }
 
     private void purgeDecidedApprovals() {

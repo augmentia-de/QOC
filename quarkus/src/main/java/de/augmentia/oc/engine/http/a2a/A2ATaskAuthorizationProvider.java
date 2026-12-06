@@ -9,9 +9,6 @@ import org.a2aproject.sdk.server.auth.TaskAuthorizationProvider;
 import org.a2aproject.sdk.server.auth.TaskOperation;
 import org.a2aproject.sdk.server.auth.User;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-
 /**
  * Enforces QOC's security mode and per-user task ownership for A2A requests.
  *
@@ -32,7 +29,8 @@ public class A2ATaskAuthorizationProvider implements TaskAuthorizationProvider {
     @Inject
     SecurityConfig security;
 
-    private final ConcurrentMap<String, String> owners = new ConcurrentHashMap<>();
+    @Inject
+    A2ATaskOwnershipStore ownership;
 
     @Override
     public boolean checkRead(ServerCallContext context, String taskId, TaskOperation operation) {
@@ -66,7 +64,7 @@ public class A2ATaskAuthorizationProvider implements TaskAuthorizationProvider {
 
     @Override
     public boolean isTaskRecorded(String taskId) {
-        return taskId != null && owners.containsKey(taskId);
+        return taskId != null && ownership.recorded(taskId);
     }
 
     @Override
@@ -78,18 +76,16 @@ public class A2ATaskAuthorizationProvider implements TaskAuthorizationProvider {
         if (owner == null) {
             owner = "anonymous";
         }
-        owners.putIfAbsent(taskId, owner);
+        ownership.record(taskId, owner);
     }
 
     private boolean owns(ServerCallContext context, String taskId) {
         if (taskId == null || taskId.isBlank()) {
             return false;
         }
-        String owner = owners.get(taskId);
-        if (owner == null) {
-            return false;
-        }
-        return owner.equals(username(context));
+        return ownership.owner(taskId)
+                .map(owner -> owner.equals(username(context)))
+                .orElse(false);
     }
 
     private static boolean authenticated(ServerCallContext context) {

@@ -54,11 +54,11 @@ public class A2ASessionRegistry {
             if (existing != null && engine.session(existing).isPresent()) {
                 return existing;
             }
-            // A2A is an authenticated server-to-server channel. Treat it as
-            // trusted for the built-in roles so existing A2A agents keep
-            // working, while custom-role-only agents remain restricted.
+            // A2A is an authenticated server-to-server channel, but it must not
+            // promote every caller to administrator. Admin-only agents require
+            // an explicit role granted by the identity provider.
             SessionId created = engine.createSession(config.agent(), user, "workspace", false,
-                    List.of("admin", "qoc-user", "mcp-user"));
+                    List.of("qoc-user", "mcp-user"));
             sessions.put(key, created);
             return created;
         }
