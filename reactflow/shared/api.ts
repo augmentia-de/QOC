@@ -136,6 +136,35 @@ export const QocApi = {
       body: '{}',
     }),
   },
+  memory: {
+    list: (params: { entity?: string; relation?: string; text?: string; includeRetired?: boolean; limit?: number } = {}) =>
+      request('/memory/facts' + query(params)),
+    create: (fact: unknown) => request('/memory/facts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fact),
+    }),
+    retire: (id: string, body: { reason?: string; supersededBy?: string } = {}) =>
+      request('/memory/facts/' + encodeURIComponent(id) + '/retire', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    delete: (id: string) => request('/memory/facts/' + encodeURIComponent(id), { method: 'DELETE' }),
+    purge: () => request('/memory/facts?confirm=true', { method: 'DELETE' }),
+    retirements: (limit = 100) => request('/memory/retirements' + query({ limit })),
+    exportFacts: () => request('/memory/export'),
+    importFacts: (facts: unknown[]) => request('/memory/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(facts),
+    }),
+    importMarkdown: (text: string, source = 'ui') => request('/memory/import-markdown', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, source }),
+    }),
+  },
   schema: {
     fromJava: (source: string) => request('/schema/from-java', {
       method: 'POST',

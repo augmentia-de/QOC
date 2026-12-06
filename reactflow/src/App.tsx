@@ -13,6 +13,7 @@ import Runs from './pages/Runs.tsx';
 import HITL from './pages/HITL.tsx';
 import Testbench from './pages/Testbench.tsx';
 import Settings from './pages/Settings.tsx';
+import Memory from './pages/Memory.tsx';
 import { isOidcEnabled, loginOrLogout, getToken } from '@shared/auth';
 import { useState, useEffect } from 'react';
 
@@ -28,6 +29,7 @@ const NAV = [
   { to: '/mcp-servers', label: 'MCP Servers' },
   { to: '/testbench', label: 'Testbench' },
   { to: '/hitl', label: 'HITL' },
+  { to: '/memory', label: 'Memory' },
   { to: '/settings', label: 'Settings' },
 ];
 
@@ -151,6 +153,7 @@ export default function App() {
           {generateEnabled && <Route path="/generate" element={<Generate />} />}
           {workflowsEnabled && <Route path="/testbench" element={<Testbench />} />}
           <Route path="/hitl" element={<HITL />} />
+          <Route path="/memory" element={<Memory />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/chat" replace />} />
         </Routes>

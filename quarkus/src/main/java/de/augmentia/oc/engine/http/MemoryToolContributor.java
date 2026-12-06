@@ -4,17 +4,14 @@ import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
 import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 
-import io.quarkus.arc.properties.IfBuildProperty;
-
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
-@IfBuildProperty(name = "engine.memory.enabled", stringValue = "true")
 public class MemoryToolContributor implements QuarkusToolContributor {
 
     @Override
     public void register(ToolRegistry registry, QuarkusToolContext context) {
-        if (!context.engine().memoryEnabled) return;
+        if (!context.engine().isMemoryEnabled()) return;
         de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore = context.engine().memoryStore();
         if (memoryStore == null) return;
 

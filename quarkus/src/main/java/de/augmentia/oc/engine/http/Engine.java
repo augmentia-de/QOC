@@ -697,8 +697,17 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
 
+    @ConfigProperty(name = "engine.memory.max-facts", defaultValue = "1000")
+    int memoryMaxFacts;
+
+    @ConfigProperty(name = "engine.memory.max-tier", defaultValue = "0")
+    int memoryMaxTier;
+
     @ConfigProperty(name = "engine.memory.injection-mode", defaultValue = "relevant")
     String memoryInjectionMode;
+
+    @ConfigProperty(name = "engine.memory.retrieval", defaultValue = "top-k")
+    String memoryRetrieval;
 
     @ConfigProperty(name = "engine.memory.inject-top-k", defaultValue = "5")
     int memoryInjectTopK;
@@ -730,6 +739,10 @@ public String generateText(String prompt) {
     double decisionPromptRelationThreshold;
 
     /** Shared memory store instance (lazily created, used by tools and extension ports). */
+    public boolean isMemoryEnabled() {
+        return memoryEnabled;
+    }
+
     public synchronized de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore() {
         if (sharedMemoryStore == null) sharedMemoryStore = createMemoryStore();
         return sharedMemoryStore;
@@ -741,27 +754,31 @@ public String generateText(String prompt) {
         if ("auto".equals(backend)) {
             backend = memoryMode ? "memory" : "sql";
         }
+        de.augmentia.oc.engine.core.port.store.MemoryStore store;
         if ("memory".equals(backend) || "inmemory".equals(backend)) {
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
-        }
-        if (dataSource == null) {
+            store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+        } else if (dataSource == null) {
             java.util.logging.Logger.getLogger(Engine.class.getName())
                     .warning("Memory backend 'sql' requested but no dataSource; falling back to in-memory");
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
-        }
-        try {
-            if (memoryMode) {
-                return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+            store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+        } else {
+            try {
+                if (memoryMode) {
+                    store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
+                } else if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
+                    store = new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(dataSource);
+                } else {
+                    store = new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(dataSource);
+                }
+            } catch (RuntimeException e) {
+                java.util.logging.Logger.getLogger(Engine.class.getName())
+                        .warning("Memory store creation failed: " + e.getMessage());
+                store = new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
             }
-            if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
-                return new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(dataSource);
-            }
-            return new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(dataSource);
-        } catch (RuntimeException e) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Memory store creation failed: " + e.getMessage());
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore();
         }
+        if (memoryMaxFacts <= 0 && memoryMaxTier < 0) return store;
+        return new de.augmentia.oc.engine.runtime.memory.BoundedMemoryStore(
+                store, memoryMaxFacts, memoryMaxTier);
     }
 
     public de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
@@ -1041,6 +1058,7 @@ commandLoader = new CommandLoader(workspacePath,
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
         if (contextBuilder != null) {
             contextBuilder.setMemoryInjectionMode(memoryInjectionMode);
+            contextBuilder.setMemoryRetrieval(memoryRetrieval);
             contextBuilder.setMemoryInjectTopK(memoryInjectTopK);
             contextBuilder.setMemoryInjectTokenBudget(memoryInjectTokenBudget);
             contextBuilder.setMemoryCacheEnabled(memoryCacheEnabled);
@@ -1213,7 +1231,10 @@ commandLoader = new CommandLoader(workspacePath,
                     de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
                     de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
             cb.setDecisionModel(qocEngine.decisionModel());
-            if (qocEngine.memoryStore() != null) cb.setMemoryStore(qocEngine.memoryStore());
+            if (qocEngine.memoryStore() != null
+                    && qocEngine.memoryStore() != de.augmentia.oc.engine.core.noop.NoOpMemoryStore.INSTANCE) {
+                cb.setMemoryStore(qocEngine.memoryStore());
+            }
             return cb;
         });
         // Workflow agent sessions must see the run workspace, not the host's
