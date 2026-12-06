@@ -4,44 +4,109 @@ import de.augmentia.oc.engine.core.model.AnswerabilityResult;
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryDiff;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryRetirement;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+/**
+ * In-memory memory store. Facts are keyed by {@link MemoryScope#storageId(String)}
+ * so the same logical fact id can exist in different scopes without collision.
+ */
 public class InMemoryMemoryStore implements MemoryStore {
+
     private final Map<String, Fact> facts = new ConcurrentHashMap<>();
+    private final java.util.List<MemoryRetirement> retirements =
+            java.util.Collections.synchronizedList(new ArrayList<>());
     private final java.util.concurrent.atomic.AtomicLong versionCounter = new java.util.concurrent.atomic.AtomicLong(0);
 
     @Override
     public void upsert(Fact fact) {
         if (fact == null) throw new IllegalArgumentException("fact must not be null");
-        // Retire-on-conflict: retire existing facts with same (entity, relation) but different value.
+        Instant now = Instant.now();
+        // Retire-on-conflict: retire existing facts with the same scope and
+        // (entity, relation) but a different value.
         for (Fact existing : new ArrayList<>(facts.values())) {
-            if (existing.entity().equalsIgnoreCase(fact.entity())
-                    && existing.relation().equalsIgnoreCase(fact.relation())
-                    && !existing.factId().equals(fact.factId())
-                    && !String.valueOf(existing.value()).equals(String.valueOf(fact.value()))) {
-                facts.put(existing.factId(), new Fact(existing.factId(), existing.entity(), existing.relation(),
-                        existing.value(), existing.eventTime(), existing.validFrom(), Instant.now(),
-                        existing.provenance(), existing.confidence(), existing.tier()));
-            }
+            if (!existing.scope().equals(fact.scope())) continue;
+            if (!existing.entity().equalsIgnoreCase(fact.entity())
+                    || !existing.relation().equalsIgnoreCase(fact.relation())) continue;
+            if (existing.scope().storageId(existing.factId())
+                    .equals(fact.scope().storageId(fact.factId()))) continue;
+            if (String.valueOf(existing.value()).equals(String.valueOf(fact.value()))) continue;
+            if (!isActive(existing, now)) continue;
+            facts.put(existing.scope().storageId(existing.factId()),
+                    new Fact(existing.factId(), existing.entity(), existing.relation(),
+                            existing.value(), existing.eventTime(), existing.validFrom(), now,
+                            existing.provenance(), existing.confidence(), existing.tier(), existing.scope()));
+            retirements.add(retirement(existing, "conflict", fact.factId(), now));
         }
-        facts.put(fact.factId(), fact);
+        facts.put(fact.scope().storageId(fact.factId()), fact);
         versionCounter.incrementAndGet();
     }
 
     @Override
     public void retire(String factId, String reason, String supersededBy) {
-        Fact f = facts.get(factId);
-        if (f != null) {
-            facts.put(factId, new Fact(f.factId(), f.entity(), f.relation(), f.value(),
-                    f.eventTime(), f.validFrom(), Instant.now(), f.provenance(), f.confidence(), f.tier()));
+        retire(factId, reason, supersededBy, MemoryScope.global());
+    }
+
+    @Override
+    public void retire(String factId, String reason, String supersededBy, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        Fact fact = facts.get(effectiveScope.storageId(factId));
+        if (fact == null) return;
+        Instant retiredAt = Instant.now();
+        facts.put(effectiveScope.storageId(factId),
+                new Fact(fact.factId(), fact.entity(), fact.relation(), fact.value(),
+                        fact.eventTime(), fact.validFrom(), retiredAt, fact.provenance(),
+                        fact.confidence(), fact.tier(), fact.scope()));
+        retirements.add(retirement(fact, reason, supersededBy, retiredAt));
+        versionCounter.incrementAndGet();
+    }
+
+    @Override
+    public void delete(String factId, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        if (facts.remove(effectiveScope.storageId(factId)) != null) {
             versionCounter.incrementAndGet();
+        }
+    }
+
+    @Override
+    public int deleteAll(MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        int removed = 0;
+        for (String key : new ArrayList<>(facts.keySet())) {
+            Fact fact = facts.get(key);
+            if (fact != null && fact.scope().equals(effectiveScope)) {
+                facts.remove(key);
+                removed++;
+            }
+        }
+        synchronized (retirements) {
+            retirements.removeIf(retirement -> retirement.scope().equals(effectiveScope));
+        }
+        if (removed > 0) versionCounter.incrementAndGet();
+        return removed;
+    }
+
+    @Override
+    public List<MemoryRetirement> retirements(MemoryScope scope, int limit) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        int effectiveLimit = limit <= 0 ? 100 : Math.min(limit, 1_000);
+        synchronized (retirements) {
+            return retirements.stream()
+                    .filter(retirement -> retirement.scope().equals(effectiveScope))
+                    .sorted(Comparator.comparing(MemoryRetirement::retiredAt).reversed()
+                            .thenComparing(MemoryRetirement::retirementId))
+                    .limit(effectiveLimit)
+                    .toList();
         }
     }
 
@@ -52,61 +117,111 @@ public class InMemoryMemoryStore implements MemoryStore {
 
     @Override
     public List<Fact> query(MemoryQuery query) {
+        MemoryQuery effective = query == null
+                ? new MemoryQuery(null, null, null, null, 20)
+                : query;
+        Instant now = Instant.now();
+        Instant asOf = effective.asOf();
         List<Fact> out = new ArrayList<>(facts.values());
-        if (query.entity() != null && !query.entity().isBlank()) {
-            out = out.stream().filter(f -> f.entity().equalsIgnoreCase(query.entity())).collect(Collectors.toList());
-        }
-        if (query.relation() != null && !query.relation().isBlank()) {
-            out = out.stream().filter(f -> f.relation().equalsIgnoreCase(query.relation())).collect(Collectors.toList());
-        }
-        if (query.asOf() != null) {
-            Instant asOf = query.asOf();
-            out = out.stream().filter(f -> !f.validFrom().isAfter(asOf) && !f.validTo().isBefore(asOf)).collect(Collectors.toList());
-        }
-        if (query.text() != null && !query.text().isBlank()) {
-            String t = query.text().toLowerCase();
-            out = out.stream().filter(f -> (f.entity() + " " + f.relation() + " " + f.value()).toLowerCase().contains(t)).collect(Collectors.toList());
-        }
-        int limit = query.limit() > 0 ? query.limit() : 20;
-        if (out.size() > limit) out = out.subList(0, limit);
+        out = out.stream()
+                .filter(fact -> fact.scope().equals(effective.scope()))
+                .filter(fact -> asOf != null
+                        ? isAt(fact, asOf)
+                        : (effective.includeRetired() || isActive(fact, now)))
+                .filter(fact -> effective.entity() == null || effective.entity().isBlank()
+                        || fact.entity().equalsIgnoreCase(effective.entity()))
+                .filter(fact -> effective.relation() == null || effective.relation().isBlank()
+                        || fact.relation().equalsIgnoreCase(effective.relation()))
+                .filter(fact -> effective.text() == null || effective.text().isBlank()
+                        || (fact.entity() + " " + fact.relation() + " " + fact.value())
+                        .toLowerCase().contains(effective.text().toLowerCase()))
+                .sorted(Comparator.comparing(Fact::eventTime).reversed().thenComparing(Fact::factId))
+                .limit(effective.limit())
+                .collect(Collectors.toList());
         return List.copyOf(out);
     }
 
     @Override
     public java.util.Optional<Fact> asOf(String entity, String relation, Instant instant) {
+        return asOf(entity, relation, instant, MemoryScope.global());
+    }
+
+    @Override
+    public java.util.Optional<Fact> asOf(String entity, String relation, Instant instant, MemoryScope scope) {
+        if (entity == null || relation == null || instant == null) return java.util.Optional.empty();
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         return facts.values().stream()
-                .filter(f -> f.entity().equalsIgnoreCase(entity) && f.relation().equalsIgnoreCase(relation))
-                .filter(f -> !f.validFrom().isAfter(instant) && !f.validTo().isBefore(instant))
+                .filter(fact -> fact.scope().equals(effectiveScope))
+                .filter(fact -> fact.entity().equalsIgnoreCase(entity)
+                        && fact.relation().equalsIgnoreCase(relation))
+                .filter(fact -> isAt(fact, instant))
+                .sorted(Comparator.comparing(Fact::validFrom).reversed()
+                        .thenComparing(Comparator.comparing(Fact::eventTime).reversed())
+                        .thenComparing(Fact::factId))
                 .findFirst();
     }
 
     @Override
     public MemoryDiff diff(Instant since) {
+        return diff(since, MemoryScope.global());
+    }
+
+    @Override
+    public MemoryDiff diff(Instant since, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        Instant now = Instant.now();
         List<Fact> added = new ArrayList<>();
         List<Fact> retired = new ArrayList<>();
-        for (Fact f : facts.values()) {
-            if (f.eventTime().isAfter(since)) added.add(f);
-            if (f.validTo() != null && f.validTo().isAfter(since) && f.validTo().isBefore(Instant.now())) retired.add(f);
+        for (Fact fact : facts.values()) {
+            if (!fact.scope().equals(effectiveScope)) continue;
+            if (fact.eventTime().isAfter(since)) added.add(fact);
+            if (fact.validTo() != null && !fact.validTo().equals(Instant.MAX)
+                    && fact.validTo().isAfter(since) && fact.validTo().isBefore(now)) {
+                retired.add(fact);
+            }
         }
         return new MemoryDiff(since, added, retired, List.of());
     }
 
     @Override
     public AnswerabilityResult checkAnswerable(String question) {
+        return checkAnswerable(question, MemoryScope.global());
+    }
+
+    @Override
+    public AnswerabilityResult checkAnswerable(String question, MemoryScope scope) {
         if (question == null || question.isBlank()) {
             return new AnswerabilityResult(true, List.of(), List.of(), "");
         }
-        // Simple heuristic: extract tokens and check entity coverage.
+        List<Fact> facts = query(new MemoryQuery(null, null, null, null, 1_000,
+                scope == null ? MemoryScope.global() : scope, false));
         String[] tokens = question.toLowerCase().split("\\W+");
-        List<String> entities = facts.values().stream().map(Fact::entity).distinct().collect(Collectors.toList());
+        List<String> entities = facts.stream().map(Fact::entity).distinct().collect(Collectors.toList());
         List<String> missing = new ArrayList<>();
-        for (String t : tokens) {
-            if (t.length() < 3) continue;
-            boolean found = entities.stream().anyMatch(e -> e.toLowerCase().contains(t));
-            if (!found) missing.add(t);
+        for (String token : tokens) {
+            if (token.length() < 3) continue;
+            boolean found = entities.stream().anyMatch(entity -> entity.toLowerCase().contains(token));
+            if (!found) missing.add(token);
         }
-        // Not strictly missing if no facts at all (can't judge).
         boolean answerable = !facts.isEmpty() && missing.size() < tokens.length;
-        return new AnswerabilityResult(answerable, missing, List.of(), answerable ? "" : "insufficient facts");
+        return new AnswerabilityResult(answerable, missing, List.of(),
+                answerable ? "" : "insufficient facts");
+    }
+
+    private static MemoryRetirement retirement(Fact fact, String reason, String supersededBy, Instant at) {
+        return new MemoryRetirement("ret_" + java.util.UUID.randomUUID().toString().replace("-", ""),
+                fact.factId(), fact.scope(), reason, supersededBy, at);
+    }
+
+    private static boolean isActive(Fact fact, Instant now) {
+        return !fact.validFrom().isAfter(now)
+                && (fact.validTo() == null || fact.validTo().equals(Instant.MAX)
+                || fact.validTo().isAfter(now));
+    }
+
+    private static boolean isAt(Fact fact, Instant instant) {
+        return !fact.validFrom().isAfter(instant)
+                && (fact.validTo() == null || fact.validTo().equals(Instant.MAX)
+                || !fact.validTo().isBefore(instant));
     }
 }

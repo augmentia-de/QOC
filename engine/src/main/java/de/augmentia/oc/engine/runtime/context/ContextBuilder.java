@@ -137,8 +137,11 @@ public final class ContextBuilder {
     private final List<Rule> defaultPermissions;
     private volatile de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel;
     private volatile de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore;
+    private volatile MemoryScope memoryScope = MemoryScope.global();
+    private volatile boolean memoryScopeExplicit;
     // Memory injection configuration (defaults = efficient relevant mode).
     private volatile String memoryInjectionMode = "relevant";
+    private volatile String memoryRetrieval = "top-k";
     private volatile int memoryInjectTopK = 5;
     private volatile int memoryInjectTokenBudget = 400;
     private volatile boolean memoryCacheEnabled = true;
@@ -200,6 +203,17 @@ public final class ContextBuilder {
         return memoryStore;
     }
 
+    /** Scope used for memory reads; changing it clears the memory block cache. */
+    public void setMemoryScope(MemoryScope scope) {
+        this.memoryScope = scope == null ? MemoryScope.global() : scope;
+        this.memoryScopeExplicit = true;
+        this.memoryBlockCache.clear();
+    }
+
+    public MemoryScope memoryScope() {
+        return memoryScope;
+    }
+
     /** Configure memory injection mode: none / relevant / recent. */
     public void setMemoryInjectionMode(String mode) {
         this.memoryInjectionMode = (mode == null || mode.isBlank()) ? "relevant" : mode.trim().toLowerCase();
@@ -207,6 +221,17 @@ public final class ContextBuilder {
     }
 
     public String memoryInjectionMode() { return memoryInjectionMode; }
+
+    /** Retrieval strategy: {@code top-k}, {@code all} or {@code none}. */
+    public void setMemoryRetrieval(String retrieval) {
+        this.memoryRetrieval = (retrieval == null || retrieval.isBlank())
+                ? "top-k" : retrieval.trim().toLowerCase();
+        this.memoryBlockCache.clear();
+    }
+
+    public String memoryRetrieval() {
+        return memoryRetrieval;
+    }
 
     public void setMemoryInjectTopK(int k) { this.memoryInjectTopK = Math.max(1, k); }
     public int memoryInjectTopK() { return memoryInjectTopK; }
@@ -224,34 +249,48 @@ public final class ContextBuilder {
 
     /** Build a memory block with explicit parameters. */
     public String memoryBlock(String queryText, String mode, int topK, int tokenBudget) {
+        return memoryBlock(queryText, mode, topK, tokenBudget, memoryScope);
+    }
+
+    private String memoryBlock(String queryText, String mode, int topK, int tokenBudget,
+                               MemoryScope scope) {
         if (memoryStore == null) return "";
         String m = (mode == null || mode.isBlank()) ? "relevant" : mode.trim().toLowerCase();
-        if ("none".equals(m)) return "";
+        if ("none".equals(m) || "none".equals(memoryRetrieval)) return "";
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         long storeVersion = memoryStore.version();
         String cacheKey = null;
         if (memoryCacheEnabled) {
-            cacheKey = (queryText == null ? "" : queryText) + "|" + m + "|" + topK + "|" + tokenBudget + "|" + storeVersion;
+            cacheKey = (queryText == null ? "" : queryText) + "|" + m + "|" + topK + "|"
+                    + tokenBudget + "|" + storeVersion + "|" + effectiveScope.key();
             String cached = memoryBlockCache.get(cacheKey);
             if (cached != null) return cached;
         }
-        String result = buildMemoryBlock(queryText, m, topK, tokenBudget);
+        String result = buildMemoryBlock(queryText, m, topK, tokenBudget, effectiveScope);
         if (memoryCacheEnabled && cacheKey != null) {
             memoryBlockCache.put(cacheKey, result);
         }
         return result;
     }
 
-    private String buildMemoryBlock(String queryText, String mode, int topK, int tokenBudget) {
+    private String buildMemoryBlock(String queryText, String mode, int topK, int tokenBudget,
+                                    MemoryScope scope) {
         try {
             java.util.List<de.augmentia.oc.engine.core.model.Fact> facts;
-            if ("recent".equals(mode)) {
-                facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(null, null, null, null, topK));
+            if ("all".equals(memoryRetrieval)) {
+                facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                        null, null, null, null, Integer.MAX_VALUE, scope, false));
+            } else if ("recent".equals(mode)) {
+                facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                        null, null, null, null, topK, scope, false));
             } else {
                 // relevant
                 if (queryText == null || queryText.isBlank()) {
-                    facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(null, null, null, null, topK));
+                    facts = memoryStore.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                        null, null, null, null, topK, scope, false));
                 } else {
-                    facts = de.augmentia.oc.engine.runtime.memory.RetrievalService.retrieve(memoryStore, queryText, topK);
+                    facts = de.augmentia.oc.engine.runtime.memory.RetrievalService.retrieve(
+                            memoryStore, queryText, topK, scope);
                 }
             }
             if (facts == null || facts.isEmpty()) return "";
@@ -272,11 +311,19 @@ public final class ContextBuilder {
         }
     }
 
+    private MemoryScope scopeFor(SessionInfo session) {
+        if (memoryScopeExplicit || session == null || session.ownerId() == null
+                || session.ownerId().isBlank()) {
+            return memoryScope;
+        }
+        return MemoryScope.workspace(session.location().directory(), session.ownerId());
+    }
+
     /** Check if the memory store considers the question answerable. Fail-open: true on error. */
     public boolean isMemoryAnswerable(String question) {
         if (memoryStore == null || question == null || question.isBlank()) return true;
         try {
-            return memoryStore.checkAnswerable(question).answerable();
+            return memoryStore.checkAnswerable(question, memoryScope).answerable();
         } catch (RuntimeException e) {
             return true;
         }
@@ -424,7 +471,8 @@ public final class ContextBuilder {
             boolean memoryAllowed = PermissionRules.evaluate(rules, "memory", "*") != Effect.DENY;
             if (memoryAllowed) {
                 String qText = (query != null && query.isPresent()) ? query.orElse(null) : null;
-                String mb = memoryBlock(qText);
+                String mb = memoryBlock(qText, memoryInjectionMode, memoryInjectTopK,
+                        memoryInjectTokenBudget, scopeFor(session));
                 if (!mb.isBlank()) system.add(mb);
                 // Hint for agents allowed to use memory tools.
                 system.add("Memory: use memory_query before answering when facts may help; " +

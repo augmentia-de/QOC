@@ -2,6 +2,7 @@ package de.augmentia.oc.engine.runtime.memory;
 
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 
 import java.util.*;
@@ -23,16 +24,23 @@ public final class RetrievalService {
      * Retrieve facts with BM25 scoring + graph traversal (entity/relation neighbors).
      */
     public static List<Fact> retrieve(MemoryStore store, String text, int topK) {
+        return retrieve(store, text, topK, MemoryScope.global());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, String text, int topK, MemoryScope scope) {
         if (store == null) return List.of();
         if (topK <= 0) topK = 20;
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         if (text == null || text.isBlank()) {
-            List<Fact> all = store.query(new MemoryQuery(null, null, null, null, topK));
+            List<Fact> all = store.query(new MemoryQuery(null, null, null, null, topK,
+                    effectiveScope, false));
             return new ArrayList<>(all);
         }
         // Bound the BM25 corpus. A full memory scan on every prompt is both
         // expensive and unnecessary when only the top-k facts are returned.
         int candidateLimit = Math.min(MAX_CANDIDATES, Math.max(100, topK * 20));
-        List<Fact> all = store.query(new MemoryQuery(null, null, null, null, candidateLimit));
+        List<Fact> all = store.query(new MemoryQuery(null, null, null, null, candidateLimit,
+                effectiveScope, false));
         if (all.isEmpty()) return List.of();
 
         String[] queryTerms = text.toLowerCase().split("\\W+");

@@ -2,6 +2,7 @@ package de.augmentia.oc.engine.runtime.tool.memory;
 
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 
 import java.time.Duration;
@@ -43,7 +44,13 @@ public final class MemoryRetrievalService {
 
     public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
                                       String text, int topK, boolean includeRetired) {
-        MemoryQuery query = new MemoryQuery(entity, relation, null, null, topK);
+        return retrieve(store, entity, relation, text, topK, includeRetired, MemoryScope.global());
+    }
+
+    public static List<Fact> retrieve(MemoryStore store, String entity, String relation,
+                                      String text, int topK, boolean includeRetired,
+                                      MemoryScope scope) {
+        MemoryQuery query = new MemoryQuery(entity, relation, null, null, topK, scope, false);
         return retrieve(store, query, text, topK, includeRetired, Instant.now());
     }
 
@@ -64,7 +71,9 @@ public final class MemoryRetrievalService {
                 query == null ? null : query.relation(),
                 query == null ? null : query.asOf(),
                 null,
-                candidateLimit);
+                candidateLimit,
+                query == null ? MemoryScope.global() : query.scope(),
+                true);
         List<Fact> candidates = store.query(candidateQuery);
         if (candidates == null || candidates.isEmpty()) return List.of();
 

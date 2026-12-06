@@ -3,6 +3,7 @@ package de.augmentia.oc.engine.adapter.sql;
 import de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore;
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +36,7 @@ class SqliteMemoryStoreTest {
     @BeforeEach
     void cleanup() throws Exception {
         try (var c = dataSource.getConnection(); var s = c.createStatement()) {
+            s.execute("delete from memory_retirement");
             s.execute("delete from memory_fact");
         }
     }
@@ -86,6 +88,104 @@ class SqliteMemoryStoreTest {
         store.upsert(new Fact("f5", "Java", "version", "21", Instant.now(), null, null, List.of(), 1.0, 0));
         var diff = store.diff(before);
         assertThat(diff.added()).isNotEmpty();
+    }
+
+    @Test
+    void retireRecordsAudit() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        store.upsert(new Fact("audit", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.retire("audit", "superseded", "newer");
+
+        var retirements = store.retirements(MemoryScope.global(), 10);
+        assertThat(retirements).hasSize(1);
+        assertThat(retirements.get(0).factId()).isEqualTo("audit");
+        assertThat(retirements.get(0).reason()).isEqualTo("superseded");
+        assertThat(retirements.get(0).supersededBy()).isEqualTo("newer");
+    }
+
+    @Test
+    void migrationPreservesExistingGlobalFacts() throws Exception {
+        java.nio.file.Path dbPath = java.nio.file.Files.createTempFile("qoc-migrate", ".db");
+        java.nio.file.Files.deleteIfExists(dbPath);
+        SQLiteDataSource source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + dbPath);
+        de.augmentia.oc.engine.adapter.sqlite.Sqlite.enableWal(source);
+        org.flywaydb.core.Flyway.configure().dataSource(source)
+                .locations("classpath:db/migration-sqlite")
+                .target(org.flywaydb.core.api.MigrationVersion.fromVersion("14"))
+                .load().migrate();
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("insert into memory_fact (fact_id, entity, relation, value_json, event_time, "
+                    + "valid_from, valid_to, provenance_json, confidence, tier) values "
+                    + "('legacy', 'Quarkus', 'version', '\"3.40\"', '2026-01-01T00:00:00Z', "
+                    + "'2026-01-01T00:00:00Z', null, '[]', 1.0, 0)");
+        }
+        org.flywaydb.core.Flyway.configure().dataSource(source)
+                .locations("classpath:db/migration-sqlite").load().migrate();
+        MemoryStore store = new SqliteMemoryStore(source);
+
+        List<Fact> facts = store.query(new MemoryQuery("Quarkus", null, null, null, 10));
+
+        assertThat(facts).extracting(Fact::factId).containsExactly("legacy");
+        assertThat(facts.get(0).scope()).isEqualTo(MemoryScope.global());
+    }
+
+    @Test
+    void deleteAllRemovesOnlyTheScope() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        MemoryScope alice = MemoryScope.project("qoc", "alice");
+        MemoryScope bob = MemoryScope.project("qoc", "bob");
+        store.upsert(new Fact("a", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, alice));
+        store.upsert(new Fact("b", "Quarkus", "version", "3.39",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, bob));
+
+        assertThat(store.deleteAll(alice)).isEqualTo(1);
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10, alice, false))).isEmpty();
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10, bob, false))).hasSize(1);
+    }
+
+    @Test
+    void deleteRemovesFact() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        store.upsert(new Fact("delete-me", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.delete("delete-me", MemoryScope.global());
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10))).isEmpty();
+    }
+
+    @Test
+    void scopeIsolation() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        MemoryScope alice = MemoryScope.project("qoc", "alice");
+        MemoryScope bob = MemoryScope.project("qoc", "bob");
+        store.upsert(new Fact("a", "Quarkus", "version", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, alice));
+        store.upsert(new Fact("b", "Quarkus", "version", "3.39",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0, bob));
+
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10, alice, false)))
+                .extracting(Fact::factId).containsExactly("a");
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10, bob, false)))
+                .extracting(Fact::factId).containsExactly("b");
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10)))
+                .isEmpty();
+    }
+
+    @Test
+    void retiredFactsHiddenByDefault() {
+        MemoryStore store = new SqliteMemoryStore(dataSource);
+        store.upsert(new Fact("active", "Quarkus", "state", "current",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.upsert(new Fact("old", "Quarkus", "old-state", "3.39",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.retire("old", "superseded", "active");
+
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10)))
+                .extracting(Fact::factId).containsExactly("active");
+        assertThat(store.query(new MemoryQuery(null, null, null, null, 10,
+                MemoryScope.global(), true))).hasSize(2);
     }
 
     @Test

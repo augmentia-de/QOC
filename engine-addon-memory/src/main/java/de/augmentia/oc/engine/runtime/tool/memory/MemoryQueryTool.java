@@ -42,7 +42,7 @@ public final class MemoryQueryTool {
                         PermissionRequest req = new PermissionRequest(
                                 de.augmentia.oc.engine.core.model.PermissionRequestId.create(),
                                 context.sessionId(),
-                                "memory",
+                                MemoryToolSupport.permissionAction(context, "memory.read"),
                                 List.of("memory"),
                                 List.of("memory"),
                                 Map.of("tool", "memory_query"),
@@ -58,7 +58,7 @@ public final class MemoryQueryTool {
                     int limit = MemoryToolSupport.limit(value, 20);
                     boolean includeRetired = MemoryToolSupport.includeRetired(value);
                     List<Fact> facts = MemoryRetrievalService.retrieve(
-                            store, entity, relation, text, limit, includeRetired);
+                            store, entity, relation, text, limit, includeRetired, context.memoryScope());
                     return new ToolOutcome.Ok(
                             de.augmentia.oc.engine.core.contract.tool.ToolResult.of(render(facts)));
                 },

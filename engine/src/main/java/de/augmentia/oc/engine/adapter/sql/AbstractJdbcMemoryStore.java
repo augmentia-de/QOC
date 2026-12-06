@@ -1,11 +1,12 @@
 package de.augmentia.oc.engine.adapter.sql;
 
 import de.augmentia.oc.engine.core.json.Json;
-import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.model.AnswerabilityResult;
 import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.MemoryDiff;
 import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryRetirement;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 
 import javax.sql.DataSource;
@@ -17,7 +18,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -40,37 +40,79 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
     @Override
     public void upsert(Fact fact) {
         if (fact == null) throw new IllegalArgumentException("fact must not be null");
+        MemoryScope scope = fact.scope();
+        String storageId = scope.storageId(fact.factId());
+        Instant now = Instant.now();
         dialect.transaction(dataSource, connection -> {
-            // Retire-on-conflict: retire existing facts with same (entity, relation) but different value.
+            // Retire-on-conflict: only within the same scope.
+            List<String> conflictIds = new ArrayList<>();
             try (PreparedStatement ps = connection.prepareStatement(
-                    "update memory_fact set valid_to = ? where lower(entity) = lower(?) and lower(relation) = lower(?) " +
-                            "and fact_id <> ? and (value_json is null or value_json <> ?)")) {
-                setInstant(ps, 1, Instant.now());
-                ps.setString(2, fact.entity());
-                ps.setString(3, fact.relation());
-                ps.setString(4, fact.factId());
-                ps.setString(5, toJson(fact.value()));
+                    "select fact_id from memory_fact where scope_tenant = ? and scope_project = ? "
+                            + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
+                            + "and storage_id <> ? and (value_json is null or value_json <> ?) "
+                            + "and (valid_to is null or valid_to > ?)")) {
+                ps.setString(1, scope.tenant());
+                ps.setString(2, scope.project());
+                ps.setString(3, scope.owner());
+                ps.setString(4, fact.entity());
+                ps.setString(5, fact.relation());
+                ps.setString(6, storageId);
+                ps.setString(7, toJson(fact.value()));
+                setInstant(ps, 8, now);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) conflictIds.add(rs.getString("fact_id"));
+                }
+            } catch (SQLException e) {
+                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot read conflicting facts", e);
+            }
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "update memory_fact set valid_to = ? where scope_tenant = ? and scope_project = ? "
+                            + "and scope_owner = ? and lower(entity) = lower(?) and lower(relation) = lower(?) "
+                            + "and storage_id <> ? and (value_json is null or value_json <> ?) "
+                            + "and (valid_to is null or valid_to > ?)")) {
+                setInstant(ps, 1, now);
+                ps.setString(2, scope.tenant());
+                ps.setString(3, scope.project());
+                ps.setString(4, scope.owner());
+                ps.setString(5, fact.entity());
+                ps.setString(6, fact.relation());
+                ps.setString(7, storageId);
+                ps.setString(8, toJson(fact.value()));
+                setInstant(ps, 9, now);
                 ps.executeUpdate();
             } catch (SQLException e) {
                 throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot retire conflicting facts", e);
             }
+            for (String conflictId : conflictIds) {
+                recordRetirement(connection, conflictId, scope, "conflict", fact.factId(), now);
+            }
             try (PreparedStatement ps = connection.prepareStatement(
-                    "insert into memory_fact (fact_id, entity, relation, value_json, event_time, valid_from, valid_to, provenance_json, confidence, tier) " +
-                            "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-                            "on conflict (fact_id) do update set entity=excluded.entity, relation=excluded.relation, " +
-                            "value_json=excluded.value_json, event_time=excluded.event_time, valid_from=excluded.valid_from, " +
-                            "valid_to=excluded.valid_to, provenance_json=excluded.provenance_json, confidence=excluded.confidence, tier=excluded.tier")) {
-                ps.setString(1, fact.factId());
-                ps.setString(2, fact.entity());
-                ps.setString(3, fact.relation());
-                ps.setString(4, toJson(fact.value()));
-                setInstant(ps, 5, fact.eventTime());
-                setInstant(ps, 6, fact.validFrom());
-                Instant vt = (fact.validTo() == null || fact.validTo().equals(Instant.MAX)) ? null : fact.validTo();
-                setInstant(ps, 7, vt);
-                ps.setString(8, toJson(fact.provenance()));
-                ps.setDouble(9, fact.confidence());
-                ps.setInt(10, fact.tier());
+                    "insert into memory_fact (storage_id, fact_id, scope_tenant, scope_project, scope_owner, "
+                            + "entity, relation, value_json, event_time, valid_from, valid_to, provenance_json, "
+                            + "confidence, tier) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                            + "on conflict (storage_id) do update set fact_id=excluded.fact_id, "
+                            + "scope_tenant=excluded.scope_tenant, scope_project=excluded.scope_project, "
+                            + "scope_owner=excluded.scope_owner, entity=excluded.entity, relation=excluded.relation, "
+                            + "value_json=excluded.value_json, event_time=excluded.event_time, "
+                            + "valid_from=excluded.valid_from, valid_to=excluded.valid_to, "
+                            + "provenance_json=excluded.provenance_json, confidence=excluded.confidence, "
+                            + "tier=excluded.tier")) {
+                ps.setString(1, storageId);
+                ps.setString(2, fact.factId());
+                ps.setString(3, scope.tenant());
+                ps.setString(4, scope.project());
+                ps.setString(5, scope.owner());
+                ps.setString(6, fact.entity());
+                ps.setString(7, fact.relation());
+                ps.setString(8, toJson(fact.value()));
+                setInstant(ps, 9, fact.eventTime());
+                setInstant(ps, 10, fact.validFrom());
+                Instant validTo = (fact.validTo() == null || fact.validTo().equals(Instant.MAX))
+                        ? null : fact.validTo();
+                setInstant(ps, 11, validTo);
+                ps.setString(12, toJson(fact.provenance()));
+                ps.setDouble(13, fact.confidence());
+                ps.setInt(14, fact.tier());
                 ps.executeUpdate();
             } catch (SQLException e) {
                 throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot upsert fact", e);
@@ -82,14 +124,100 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
 
     @Override
     public void retire(String factId, String reason, String supersededBy) {
+        retire(factId, reason, supersededBy, MemoryScope.global());
+    }
+
+    @Override
+    public void retire(String factId, String reason, String supersededBy, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         dialect.transaction(dataSource, connection -> {
+            Instant retiredAt = Instant.now();
+            int updated;
             try (PreparedStatement ps = connection.prepareStatement(
-                    "update memory_fact set valid_to = ? where fact_id = ?")) {
-                setInstant(ps, 1, Instant.now());
-                ps.setString(2, factId);
-                ps.executeUpdate();
+                    "update memory_fact set valid_to = ? where storage_id = ?")) {
+                setInstant(ps, 1, retiredAt);
+                ps.setString(2, effectiveScope.storageId(factId));
+                updated = ps.executeUpdate();
             } catch (SQLException e) {
                 throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot retire fact", e);
+            }
+            if (updated > 0) {
+                recordRetirement(connection, factId, effectiveScope, reason, supersededBy, retiredAt);
+            }
+            return null;
+        });
+        versionCounter.incrementAndGet();
+    }
+
+    @Override
+    public int deleteAll(MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        int deleted = dialect.transaction(dataSource, connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "delete from memory_retirement where scope_tenant = ? and scope_project = ? "
+                            + "and scope_owner = ?")) {
+                ps.setString(1, effectiveScope.tenant());
+                ps.setString(2, effectiveScope.project());
+                ps.setString(3, effectiveScope.owner());
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot purge retirements", e);
+            }
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "delete from memory_fact where scope_tenant = ? and scope_project = ? "
+                            + "and scope_owner = ?")) {
+                ps.setString(1, effectiveScope.tenant());
+                ps.setString(2, effectiveScope.project());
+                ps.setString(3, effectiveScope.owner());
+                return ps.executeUpdate();
+            } catch (SQLException e) {
+                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot purge facts", e);
+            }
+        });
+        if (deleted > 0) versionCounter.incrementAndGet();
+        return deleted;
+    }
+
+    @Override
+    public List<MemoryRetirement> retirements(MemoryScope scope, int limit) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        int effectiveLimit = limit <= 0 ? 100 : Math.min(limit, 1_000);
+        String sql = "select * from memory_retirement where scope_tenant = ? and scope_project = ? "
+                + "and scope_owner = ? order by retired_at desc limit " + effectiveLimit;
+        List<MemoryRetirement> out = new ArrayList<>();
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, effectiveScope.tenant());
+            ps.setString(2, effectiveScope.project());
+            ps.setString(3, effectiveScope.owner());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new MemoryRetirement(
+                            rs.getString("retirement_id"),
+                            rs.getString("fact_id"),
+                            new MemoryScope(rs.getString("scope_tenant"), rs.getString("scope_project"),
+                                    rs.getString("scope_owner")),
+                            rs.getString("reason"),
+                            rs.getString("superseded_by"),
+                            dialect.instant(rs, "retired_at")));
+                }
+            }
+        } catch (SQLException e) {
+            throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot read retirements", e);
+        }
+        return List.copyOf(out);
+    }
+
+    @Override
+    public void delete(String factId, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        dialect.transaction(dataSource, connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "delete from memory_fact where storage_id = ?")) {
+                ps.setString(1, effectiveScope.storageId(factId));
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot delete fact", e);
             }
             return null;
         });
@@ -102,51 +230,57 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
     }
 
     @Override
-    public java.util.List<Fact> query(MemoryQuery query) {
-        StringBuilder sql = new StringBuilder("select * from memory_fact where 1=1");
+    public List<Fact> query(MemoryQuery query) {
+        MemoryQuery effective = query == null
+                ? new MemoryQuery(null, null, null, null, 20)
+                : query;
+        MemoryScope scope = effective.scope();
+        StringBuilder sql = new StringBuilder(
+                "select * from memory_fact where scope_tenant = ? and scope_project = ? and scope_owner = ?");
         List<Object> params = new ArrayList<>();
-        if (query != null) {
-            if (query.entity() != null && !query.entity().isBlank()) {
-                sql.append(" and lower(entity) = lower(?)");
-                params.add(query.entity());
-            }
-            if (query.relation() != null && !query.relation().isBlank()) {
-                sql.append(" and lower(relation) = lower(?)");
-                params.add(query.relation());
-            }
-            if (query.asOf() != null) {
-                sql.append(" and valid_from <= ? and (valid_to is null or valid_to >= ?)");
-                params.add(query.asOf());
-                params.add(query.asOf());
-            }
-            if (query.text() != null && !query.text().isBlank()) {
-                sql.append(" and (lower(entity) like ? or lower(relation) like ? or lower(value_json) like ?)");
-                String like = "%" + query.text().toLowerCase() + "%";
-                params.add(like);
-                params.add(like);
-                params.add(like);
-            }
+        params.add(scope.tenant());
+        params.add(scope.project());
+        params.add(scope.owner());
+
+        if (effective.entity() != null && !effective.entity().isBlank()) {
+            sql.append(" and lower(entity) = lower(?)");
+            params.add(effective.entity());
         }
-        sql.append(" order by event_time desc");
-        int limit = (query != null && query.limit() > 0) ? query.limit() : 20;
-        sql.append(" limit ").append(limit);
+        if (effective.relation() != null && !effective.relation().isBlank()) {
+            sql.append(" and lower(relation) = lower(?)");
+            params.add(effective.relation());
+        }
+        if (effective.asOf() != null) {
+            sql.append(" and valid_from <= ? and (valid_to is null or valid_to >= ?)");
+            params.add(effective.asOf());
+            params.add(effective.asOf());
+        } else if (!effective.includeRetired()) {
+            sql.append(" and (valid_to is null or valid_to > ?)");
+            params.add(Instant.now());
+        }
+        if (effective.text() != null && !effective.text().isBlank()) {
+            sql.append(" and (lower(entity) like ? or lower(relation) like ? or lower(value_json) like ?)");
+            String like = "%" + effective.text().toLowerCase() + "%";
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
+        sql.append(" order by event_time desc limit ").append(effective.limit());
 
         List<Fact> out = new ArrayList<>();
         try (Connection connection = dataSource.getConnection();
              PreparedStatement ps = connection.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
-                Object p = params.get(i);
-                if (p instanceof Instant inst) setInstant(ps, i + 1, inst);
-                else if (p instanceof Timestamp t) ps.setTimestamp(i + 1, t);
-                else if (p instanceof String s) ps.setString(i + 1, s);
-                else if (p instanceof Integer n) ps.setInt(i + 1, n);
-                else if (p instanceof Double d) ps.setDouble(i + 1, d);
-                else ps.setObject(i + 1, p);
+                Object parameter = params.get(i);
+                if (parameter instanceof Instant instant) setInstant(ps, i + 1, instant);
+                else if (parameter instanceof Timestamp timestamp) ps.setTimestamp(i + 1, timestamp);
+                else if (parameter instanceof String text) ps.setString(i + 1, text);
+                else if (parameter instanceof Integer number) ps.setInt(i + 1, number);
+                else if (parameter instanceof Double number) ps.setDouble(i + 1, number);
+                else ps.setObject(i + 1, parameter);
             }
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    out.add(mapRow(rs));
-                }
+                while (rs.next()) out.add(mapRow(rs));
             }
         } catch (SQLException e) {
             throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot query facts", e);
@@ -156,15 +290,26 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
 
     @Override
     public java.util.Optional<Fact> asOf(String entity, String relation, Instant instant) {
+        return asOf(entity, relation, instant, MemoryScope.global());
+    }
+
+    @Override
+    public java.util.Optional<Fact> asOf(String entity, String relation, Instant instant, MemoryScope scope) {
         if (entity == null || relation == null || instant == null) return java.util.Optional.empty();
-        String sql = "select * from memory_fact where lower(entity)=lower(?) and lower(relation)=lower(?) " +
-                "and valid_from <= ? and (valid_to is null or valid_to >= ?) order by valid_from desc limit 1";
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
+        String sql = "select * from memory_fact where scope_tenant = ? and scope_project = ? and scope_owner = ? "
+                + "and lower(entity)=lower(?) and lower(relation)=lower(?) "
+                + "and valid_from <= ? and (valid_to is null or valid_to >= ?) "
+                + "order by valid_from desc, event_time desc limit 1";
         try (Connection connection = dataSource.getConnection();
              PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, entity);
-            ps.setString(2, relation);
-            setInstant(ps, 3, instant);
-            setInstant(ps, 4, instant);
+            ps.setString(1, effectiveScope.tenant());
+            ps.setString(2, effectiveScope.project());
+            ps.setString(3, effectiveScope.owner());
+            ps.setString(4, entity);
+            ps.setString(5, relation);
+            setInstant(ps, 6, instant);
+            setInstant(ps, 7, instant);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return java.util.Optional.of(mapRow(rs));
             }
@@ -176,42 +321,70 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
 
     @Override
     public MemoryDiff diff(Instant since) {
+        return diff(since, MemoryScope.global());
+    }
+
+    @Override
+    public MemoryDiff diff(Instant since, MemoryScope scope) {
+        MemoryScope effectiveScope = scope == null ? MemoryScope.global() : scope;
         List<Fact> added = new ArrayList<>();
         List<Fact> retired = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement ps = connection.prepareStatement("select * from memory_fact")) {
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Fact f = mapRow(rs);
-                    if (f.eventTime().isAfter(since)) added.add(f);
-                    if (f.validTo() != null && !f.validTo().equals(Instant.MAX)
-                            && f.validTo().isAfter(since) && f.validTo().isBefore(Instant.now())) {
-                        retired.add(f);
-                    }
-                }
+        Instant now = Instant.now();
+        for (Fact fact : query(new MemoryQuery(null, null, null, null, Integer.MAX_VALUE,
+                effectiveScope, true))) {
+            if (fact.eventTime().isAfter(since)) added.add(fact);
+            if (fact.validTo() != null && !fact.validTo().equals(Instant.MAX)
+                    && fact.validTo().isAfter(since) && fact.validTo().isBefore(now)) {
+                retired.add(fact);
             }
-        } catch (SQLException e) {
-            throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot diff facts", e);
         }
         return new MemoryDiff(since, added, retired, List.of());
     }
 
     @Override
     public AnswerabilityResult checkAnswerable(String question) {
+        return checkAnswerable(question, MemoryScope.global());
+    }
+
+    @Override
+    public AnswerabilityResult checkAnswerable(String question, MemoryScope scope) {
         if (question == null || question.isBlank()) {
             return new AnswerabilityResult(true, List.of(), List.of(), "");
         }
-        List<Fact> facts = query(new MemoryQuery(null, null, null, null, 1000));
+        List<Fact> facts = query(new MemoryQuery(null, null, null, null, 1_000,
+                scope == null ? MemoryScope.global() : scope, false));
         String[] tokens = question.toLowerCase().split("\\W+");
         List<String> entities = facts.stream().map(Fact::entity).distinct().collect(Collectors.toList());
         List<String> missing = new ArrayList<>();
-        for (String t : tokens) {
-            if (t.length() < 3) continue;
-            boolean found = entities.stream().anyMatch(e -> e.toLowerCase().contains(t));
-            if (!found) missing.add(t);
+        for (String token : tokens) {
+            if (token.length() < 3) continue;
+            boolean found = entities.stream().anyMatch(entity -> entity.toLowerCase().contains(token));
+            if (!found) missing.add(token);
         }
         boolean answerable = !facts.isEmpty() && missing.size() < tokens.length;
-        return new AnswerabilityResult(answerable, missing, List.of(), answerable ? "" : "insufficient facts");
+        return new AnswerabilityResult(answerable, missing, List.of(),
+                answerable ? "" : "insufficient facts");
+    }
+
+    private void recordRetirement(Connection connection, String factId, MemoryScope scope,
+                                  String reason, String supersededBy, Instant retiredAt) {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "insert into memory_retirement (retirement_id, storage_id, fact_id, scope_tenant, "
+                        + "scope_project, scope_owner, reason, superseded_by, retired_at) "
+                        + "values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            ps.setString(1, "ret_" + java.util.UUID.randomUUID().toString().replace("-", ""));
+            ps.setString(2, scope.storageId(factId));
+            ps.setString(3, factId);
+            ps.setString(4, scope.tenant());
+            ps.setString(5, scope.project());
+            ps.setString(6, scope.owner());
+            ps.setString(7, reason == null ? "" : reason);
+            ps.setString(8, supersededBy == null ? "" : supersededBy);
+            setInstant(ps, 9, retiredAt);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new de.augmentia.oc.engine.core.error.StoreFailure("cannot record retirement", e);
+        }
     }
 
     private void setInstant(PreparedStatement ps, int idx, Instant instant) throws SQLException {
@@ -231,7 +404,9 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
                 validTo,
                 fromJsonList(rs.getString("provenance_json")),
                 rs.getDouble("confidence"),
-                rs.getInt("tier"));
+                rs.getInt("tier"),
+                new MemoryScope(rs.getString("scope_tenant"), rs.getString("scope_project"),
+                        rs.getString("scope_owner")));
     }
 
     private static String toJson(Object value) {
@@ -248,7 +423,8 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
             de.augmentia.oc.engine.core.json.Result<de.augmentia.oc.engine.core.json.JsonValue> parsed =
                     de.augmentia.oc.engine.core.json.Json.parse(json);
             if (parsed instanceof de.augmentia.oc.engine.core.json.Result.Ok ok) {
-                return de.augmentia.oc.engine.core.json.JsonValues.toJava((de.augmentia.oc.engine.core.json.JsonValue) ok.value());
+                return de.augmentia.oc.engine.core.json.JsonValues.toJava(
+                        (de.augmentia.oc.engine.core.json.JsonValue) ok.value());
             }
             return json;
         } catch (Exception e) {
@@ -256,14 +432,14 @@ public abstract class AbstractJdbcMemoryStore implements MemoryStore {
         }
     }
 
-
-
     private static List<String> fromJsonList(String json) {
         if (json == null || json.isBlank()) return List.of();
         try {
             de.augmentia.oc.engine.core.json.Result<de.augmentia.oc.engine.core.json.JsonValue> parsed =
                     de.augmentia.oc.engine.core.json.Json.parse(json);
-            Object decoded = parsed.valueOrNull() == null ? null : de.augmentia.oc.engine.core.json.JsonValues.toJava((de.augmentia.oc.engine.core.json.JsonValue) parsed.valueOrNull());
+            Object decoded = parsed.valueOrNull() == null ? null
+                    : de.augmentia.oc.engine.core.json.JsonValues.toJava(
+                    (de.augmentia.oc.engine.core.json.JsonValue) parsed.valueOrNull());
             if (decoded instanceof List<?> list) {
                 return list.stream().map(String::valueOf).collect(Collectors.toList());
             }

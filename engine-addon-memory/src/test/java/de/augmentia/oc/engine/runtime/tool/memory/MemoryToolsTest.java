@@ -10,6 +10,9 @@ import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.contract.tool.ToolContext;
 import de.augmentia.oc.engine.core.model.Fact;
+import de.augmentia.oc.engine.core.model.MemoryScope;
+import de.augmentia.oc.engine.core.model.Effect;
+import de.augmentia.oc.engine.core.model.Rule;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -126,6 +130,51 @@ class MemoryToolsTest {
     }
 
     @Test
+    void toolsUseTheScopeFromTheToolContext() {
+        MemoryStore store = new InMemoryMemoryStore();
+        MemoryScope alice = MemoryScope.project("qoc", "alice");
+        MemoryScope bob = MemoryScope.project("qoc", "bob");
+        ToolDefinition write = MemoryWriteTool.definition(store, null);
+        ToolDefinition query = MemoryQueryTool.definition(store, null);
+        JsonValue input = JsonValue.of(Map.of(
+                "entity", JsonValue.of("Quarkus"),
+                "relation", JsonValue.of("version"),
+                "value", JsonValue.of("3.40")));
+
+        execute(write, input, alice);
+        String aliceResult = text(execute(query, JsonValue.of(Map.of("entity", JsonValue.of("Quarkus"))), alice));
+        String bobResult = text(execute(query, JsonValue.of(Map.of("entity", JsonValue.of("Quarkus"))), bob));
+
+        assertTrue(aliceResult.contains("3.40"));
+        assertFalse(bobResult.contains("3.40"));
+        assertEquals(alice, store.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                null, null, null, null, 10, alice, false)).get(0).scope());
+    }
+
+    @Test
+    void usesSpecificReadWritePermissionsWhenConfigured() {
+        MemoryStore store = new InMemoryMemoryStore();
+        AtomicReference<String> action = new AtomicReference<>();
+        PermissionGate gate = request -> action.set(request.action());
+        ToolDefinition write = MemoryWriteTool.definition(store, gate);
+        ToolDefinition query = MemoryQueryTool.definition(store, gate);
+        List<Rule> writeRules = List.of(new Rule("memory.write", "memory", Effect.ALLOW));
+        List<Rule> readRules = List.of(new Rule("memory.read", "memory", Effect.ALLOW));
+
+        write.execute().execute(JsonValue.of(Map.of(
+                "entity", JsonValue.of("Quarkus"),
+                "relation", JsonValue.of("version"),
+                "value", JsonValue.of("3.40"))), context(writeRules));
+
+        assertEquals("memory.write", action.get());
+
+        query.execute().execute(JsonValue.of(Map.of("entity", JsonValue.of("Quarkus"))),
+                context(readRules));
+
+        assertEquals("memory.read", action.get());
+    }
+
+    @Test
     void memoryWriteRequiresEntity() {
         MemoryStore store = new InMemoryMemoryStore();
         ToolDefinition def = MemoryWriteTool.definition(store, null);
@@ -133,11 +182,26 @@ class MemoryToolsTest {
         assertThrows(Exception.class, () -> def.execute().execute(input, new ToolContext(de.augmentia.oc.engine.core.model.SessionId.create(), de.augmentia.oc.engine.core.model.AgentId.create(), de.augmentia.oc.engine.core.model.MessageId.create(), de.augmentia.oc.engine.core.model.CallId.create())));
     }
     private static ToolOutcome execute(ToolDefinition definition, JsonValue input) {
-        return definition.execute().execute(input, new ToolContext(
+        return execute(definition, input, MemoryScope.global());
+    }
+
+    private static ToolOutcome execute(ToolDefinition definition, JsonValue input, MemoryScope scope) {
+        return definition.execute().execute(input, context(scope, List.of()));
+    }
+
+    private static ToolContext context(List<Rule> rules) {
+        return context(MemoryScope.global(), rules);
+    }
+
+    private static ToolContext context(MemoryScope scope, List<Rule> rules) {
+        return new ToolContext(
                 de.augmentia.oc.engine.core.model.SessionId.create(),
                 de.augmentia.oc.engine.core.model.AgentId.create(),
                 de.augmentia.oc.engine.core.model.MessageId.create(),
-                de.augmentia.oc.engine.core.model.CallId.create()));
+                de.augmentia.oc.engine.core.model.CallId.create(),
+                null, de.augmentia.oc.engine.core.model.Principal.anonymous(),
+                de.augmentia.oc.engine.core.port.world.ToolTokenService.disabled(),
+                rules, scope);
     }
 
     private static String text(ToolOutcome outcome) {

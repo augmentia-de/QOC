@@ -148,7 +148,8 @@ public final class UndoRuntime {
 
         CallId undoCallId = CallId.create();
         ToolContext derivedCtx = new ToolContext(sessionId, ctx.agentId(), ctx.messageId(), undoCallId,
-                IdempotencyKey.of(sessionId, undoCallId), ctx.principal(), ctx.toolTokenService());
+                IdempotencyKey.of(sessionId, undoCallId), ctx.principal(), ctx.toolTokenService(),
+                ctx.permissions(), ctx.memoryScope());
         ToolCall undoCall = new ToolCall(undoCallId, spec.compensatingToolName(), undoInput);
 
         ToolOutcome outcome;

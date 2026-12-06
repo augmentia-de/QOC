@@ -43,7 +43,7 @@ public final class MemoryWriteTool {
                         PermissionRequest req = new PermissionRequest(
                                 de.augmentia.oc.engine.core.model.PermissionRequestId.create(),
                                 context.sessionId(),
-                                "memory",
+                                MemoryToolSupport.permissionAction(context, "memory.write"),
                                 List.of("memory"),
                                 List.of("memory"),
                                 Map.of("tool", "memory_write"),
@@ -59,7 +59,7 @@ public final class MemoryWriteTool {
                     Instant now = Instant.now();
                     String factId = MemoryToolSupport.factId(entity, relation, factValue);
                     store.upsert(new Fact(factId, entity, relation, factValue, now, now, null,
-                            provenance, confidence, tier));
+                            provenance, confidence, tier, context.memoryScope()));
                     return new ToolOutcome.Ok(
                             de.augmentia.oc.engine.core.contract.tool.ToolResult.of(
                                     "stored fact " + factId));

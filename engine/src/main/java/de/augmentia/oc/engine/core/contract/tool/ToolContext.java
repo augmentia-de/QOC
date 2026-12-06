@@ -16,7 +16,7 @@ import java.util.List;
 public record ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId,
                           CallId callId, IdempotencyKey idempotencyKey,
                           Principal principal, ToolTokenService toolTokenService,
-                          List<Rule> permissions) {
+                          List<Rule> permissions, MemoryScope memoryScope) {
 
     public ToolContext {
         if (sessionId == null || agentId == null || messageId == null || callId == null) {
@@ -32,29 +32,38 @@ public record ToolContext(SessionId sessionId, AgentId agentId, MessageId messag
             toolTokenService = ToolTokenService.disabled();
         }
         permissions = permissions == null ? List.of() : List.copyOf(permissions);
+        if (memoryScope == null) memoryScope = MemoryScope.global();
+    }
+
+    /** Backwards-compatible constructor using the global memory scope. */
+    public ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId, CallId callId,
+                       IdempotencyKey idempotencyKey, Principal principal,
+                       ToolTokenService toolTokenService, List<Rule> permissions) {
+        this(sessionId, agentId, messageId, callId, idempotencyKey, principal,
+                toolTokenService, permissions, MemoryScope.global());
     }
 
     public ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId, CallId callId,
                        IdempotencyKey idempotencyKey, Principal principal,
                        ToolTokenService toolTokenService) {
         this(sessionId, agentId, messageId, callId, idempotencyKey, principal,
-                toolTokenService, List.of());
+                toolTokenService, List.of(), MemoryScope.global());
     }
 
     public ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId, CallId callId) {
         this(sessionId, agentId, messageId, callId, null, Principal.anonymous(),
-                ToolTokenService.disabled(), List.of());
+                ToolTokenService.disabled(), List.of(), MemoryScope.global());
     }
 
     public ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId, CallId callId,
                        IdempotencyKey idempotencyKey) {
         this(sessionId, agentId, messageId, callId, idempotencyKey, Principal.anonymous(),
-                ToolTokenService.disabled(), List.of());
+                ToolTokenService.disabled(), List.of(), MemoryScope.global());
     }
 
     public ToolContext(SessionId sessionId, AgentId agentId, MessageId messageId, CallId callId,
                        IdempotencyKey idempotencyKey, Principal principal) {
         this(sessionId, agentId, messageId, callId, idempotencyKey, principal,
-                ToolTokenService.disabled(), List.of());
+                ToolTokenService.disabled(), List.of(), MemoryScope.global());
     }
 }

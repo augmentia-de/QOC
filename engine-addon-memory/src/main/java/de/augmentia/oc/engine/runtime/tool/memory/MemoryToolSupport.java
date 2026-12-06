@@ -2,6 +2,9 @@ package de.augmentia.oc.engine.runtime.tool.memory;
 
 import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.model.Fact;
+import de.augmentia.oc.engine.core.model.Rule;
+import de.augmentia.oc.engine.core.contract.tool.ToolContext;
+import de.augmentia.oc.engine.core.eval.PermissionRules;
 import de.augmentia.oc.engine.runtime.tool.JsonArgs;
 
 import java.math.BigDecimal;
@@ -130,6 +133,19 @@ public final class MemoryToolSupport {
         String canonical = entity + "|" + relation + "|" + String.valueOf(value);
         return "fact_" + UUID.nameUUIDFromBytes(canonical.getBytes(StandardCharsets.UTF_8))
                 .toString().replace("-", "");
+    }
+
+    /**
+     * Uses the specific read/write action when the effective rule set mentions
+     * it; otherwise falls back to the legacy {@code memory} action so existing
+     * agent policies keep working.
+     */
+    public static String permissionAction(ToolContext context, String specific) {
+        if (context == null || context.permissions() == null) return "memory";
+        for (Rule rule : context.permissions()) {
+            if (PermissionRules.matches(rule, specific, "memory")) return specific;
+        }
+        return "memory";
     }
 
     /** Renders one fact compactly for the model, including its provenance. */

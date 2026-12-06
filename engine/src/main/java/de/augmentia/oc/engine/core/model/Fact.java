@@ -2,7 +2,6 @@ package de.augmentia.oc.engine.core.model;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -19,7 +18,15 @@ public record Fact(
         Instant validTo,
         List<String> provenance,
         double confidence,
-        int tier) {
+        int tier,
+        MemoryScope scope) {
+
+    /** Backwards-compatible constructor using the global memory scope. */
+    public Fact(String factId, String entity, String relation, Object value, Instant eventTime,
+                Instant validFrom, Instant validTo, List<String> provenance, double confidence, int tier) {
+        this(factId, entity, relation, value, eventTime, validFrom, validTo,
+                provenance, confidence, tier, MemoryScope.global());
+    }
 
     public Fact {
         Objects.requireNonNull(factId, "factId");
@@ -32,6 +39,7 @@ public record Fact(
         if (confidence < 0) confidence = 0;
         if (confidence > 1) confidence = 1;
         if (tier < 0) tier = 0;
+        if (scope == null) scope = MemoryScope.global();
     }
 
     public boolean isRetired() {

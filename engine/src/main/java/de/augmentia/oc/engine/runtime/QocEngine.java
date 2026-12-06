@@ -7,6 +7,7 @@ import de.augmentia.oc.engine.core.wiring.StorageKind;
 import de.augmentia.oc.engine.core.model.AgentId;
 import de.augmentia.oc.engine.core.model.EngineResult;
 import de.augmentia.oc.engine.core.model.Location;
+import de.augmentia.oc.engine.core.model.MemoryScope;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.ProjectId;
 import de.augmentia.oc.engine.core.model.SessionId;
@@ -749,6 +750,13 @@ public static record EngineConfig(
     public AgentResolver agentResolver() { return agentResolver; }
     public TracerProvider tracerProvider() { return tracerProvider; }
 
+    private static MemoryScope memoryScope(SessionInfo info) {
+        if (info == null || info.ownerId() == null || info.ownerId().isBlank()) {
+            return MemoryScope.global();
+        }
+        return MemoryScope.workspace(info.location().directory(), info.ownerId());
+    }
+
     public SessionId createSession(String agentName, String user, String mode) {
         return createSession(agentName, user, mode, null, null);
     }
@@ -1423,7 +1431,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService, effectivePermissions);
+                                    null, principal, toolTokenService, effectivePermissions, memoryScope(info));
 
                     result = runStep.run(prepared, toolContext, liveSink);
                 }
@@ -1456,7 +1464,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService, effectivePermissions);
+                                    null, principal, toolTokenService, effectivePermissions, memoryScope(info));
                     result = runStep.run(prepared, toolContext, liveSink);
                 }
 
@@ -1733,7 +1741,7 @@ long totalOutputTokens = 0;
                                     session, info.agent(),
                                     de.augmentia.oc.engine.core.model.MessageId.create(),
                                     de.augmentia.oc.engine.core.model.CallId.create(),
-                                    null, principal, toolTokenService, effectivePermissions);
+                                    null, principal, toolTokenService, effectivePermissions, memoryScope(info));
                     de.augmentia.oc.engine.runtime.step.StepResult finalResult =
                             runStep.run(finalPrepared, finalToolContext, liveSink);
                     if (finalResult instanceof de.augmentia.oc.engine.runtime.step.StepResult.Finished finalFinished) {
