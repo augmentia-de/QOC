@@ -47,4 +47,35 @@ class McpServerConfigTest {
         assertThatThrownBy(() -> new McpServerConfig.Remote("", "http://x", Map.of(), false, false, false, 1, 1, 1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void mcpFailure() {
+        McpFailure failure = new McpFailure("msg");
+        assertThat(failure.getMessage()).isEqualTo("msg");
+        McpFailure withCause = new McpFailure("msg2", new RuntimeException("cause"));
+        assertThat(withCause.getCause()).isNotNull();
+    }
+
+    @Test
+    void mcpNeedsAuth() {
+        McpNeedsAuth auth = new McpNeedsAuth("auth");
+        assertThat(auth).isInstanceOf(McpFailure.class);
+        assertThat(auth.getMessage()).isEqualTo("auth");
+    }
+
+    @Test
+    void mcpServerStatus() {
+        assertThat(McpServerStatus.values()).contains(McpServerStatus.CONNECTED, McpServerStatus.NEEDS_AUTH);
+    }
+
+    @Test
+    void mcpResourceRecordsNormalizeNulls() {
+        McpResource.Resource resource = new McpResource.Resource(null, null, null, null, null);
+        McpResource.Template template = new McpResource.Template(null, null, null, null, null);
+        McpResource.Content content = new McpResource.Content(null, null, null, null);
+
+        assertThat(resource.server()).isEmpty();
+        assertThat(template.uriTemplate()).isEmpty();
+        assertThat(content.text()).isEmpty();
+    }
 }

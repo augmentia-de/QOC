@@ -1,4 +1,5 @@
 package de.augmentia.oc.engine.core;
+import de.augmentia.oc.engine.core.contract.hook.HookContexts;
 import de.augmentia.oc.engine.core.contract.permission.*;
 import de.augmentia.oc.engine.core.contract.provider.*;
 import de.augmentia.oc.engine.core.contract.tool.*;
@@ -18,6 +19,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ContractTypesTest {
+
+    @Test
+    void hookContextsCarryTheirData() {
+        SessionId session = SessionId.create();
+        AgentId agent = AgentId.create();
+
+        assertThat(new HookContexts.BeforeAgent(session, agent, "prompt").prompt()).isEqualTo("prompt");
+        assertThat(new HookContexts.AfterAgent(session, agent, "answer").response()).isEqualTo("answer");
+    }
 
     @Test
     void toolDefinitionUsesEffectiveName() {

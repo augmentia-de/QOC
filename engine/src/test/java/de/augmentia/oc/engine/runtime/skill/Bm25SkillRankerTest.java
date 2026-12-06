@@ -41,4 +41,9 @@ class Bm25SkillRankerTest {
     void handlesEmptyCandidates() {
         assertThat(new Bm25SkillRanker().rank(List.of(), "query", SkillFilterOptions.defaults())).isEmpty();
     }
+
+    @Test
+    void noneRankerReturnsEmpty() {
+        assertThat(SkillRanker.none().rank(List.of(), "query", null)).isEmpty();
+    }
 }

@@ -45,6 +45,21 @@ class CompactionWindowTest {
     }
 
     @Test
+    void splitKeepsTheLastMessages() {
+        List<Message> history = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            history.add(new Message.UserMessage(MessageId.create(), "msg " + i,
+                    List.of(), List.of(), List.of(), Map.of(), Instant.EPOCH));
+        }
+
+        CompactionWindow.Window window = CompactionWindow.split(history, 3);
+
+        assertThat(window.toSummarize()).hasSize(7);
+        assertThat(window.toKeep()).hasSize(3);
+        assertThat(((Message.UserMessage) window.toKeep().getFirst()).text()).isEqualTo("msg 7");
+    }
+
+    @Test
     void emptyHistoryYieldsEmptyWindow() {
         CompactionWindow.Window window = CompactionWindow.split(List.of(), 8);
         assertThat(window.toSummarize()).isEmpty();

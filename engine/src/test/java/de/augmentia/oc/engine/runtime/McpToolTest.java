@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class McpToolTest {
 
@@ -80,6 +81,34 @@ class McpToolTest {
         assertThat(registrations).hasSize(2);
         assertThat(registry.list()).extracting(ToolDefinition::effectiveName)
                 .containsExactly("github_search", "github_issue");
+    }
+
+    @Test
+    void registerValidatesArguments() {
+        McpRegistrar registrar = new McpRegistrar();
+        assertThatThrownBy(() -> registrar.register(null, "srv", List.of(), (c, a) -> null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> registrar.register(new ToolRegistry(), "", List.of(), (c, a) -> null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> registrar.register(new ToolRegistry(), "srv", List.of(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void registerSkipsNullToolList() {
+        ToolRegistry registry = new ToolRegistry();
+        List<de.augmentia.oc.engine.runtime.tool.registry.Registration> registrations =
+                new McpRegistrar().register(registry, "srv", null, (c, a) -> null);
+        assertThat(registrations).isEmpty();
+        assertThat(registry.list()).isEmpty();
+    }
+
+    @Test
+    void mcpToolSpecValidates() {
+        assertThatThrownBy(() -> new McpRegistrar.McpToolSpec("", "d", Schema.str()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new McpRegistrar.McpToolSpec("t", "d", null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static ToolOutcome execute(ToolDefinition definition) {

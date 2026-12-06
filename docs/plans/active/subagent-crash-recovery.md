@@ -489,7 +489,7 @@ subagent resume when semantic dedupe is available.
   `SubagentRunner`.
 
 **Tests:**
-`SessionIdTest`, `QocEngineChildRecoveryTest`, `SubagentToolFailureTest`,
+`SessionIdTest`, `QocEngineChildRecoveryTest`, `SubagentToolTest`,
 `EngineSubagentOutcomeTest`, `DefaultNodeDispatcherParentSessionTest`,
 `EventCodecTest`.
 

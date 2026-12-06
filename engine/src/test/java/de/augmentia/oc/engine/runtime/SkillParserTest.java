@@ -5,8 +5,12 @@ import de.augmentia.oc.engine.runtime.skill.Skill;
 import de.augmentia.oc.engine.runtime.skill.SkillParser;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.file.Path;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -99,22 +103,19 @@ class SkillParserTest {
         assertThat(skill.name()).isEqualTo("review");
     }
 
-    @Test
-    void missingFrontmatterIsAnError() {
-        Result<Skill> result = parser.parse(Path.of("/work/flat.md"), "# no frontmatter");
+    @ParameterizedTest
+    @MethodSource("invalidSkills")
+    void invalidSkillIsRejected(String file, String content) {
+        Result<Skill> result = parser.parse(Path.of(file), content);
         assertThat(result).isInstanceOf(Result.Err.class);
     }
 
-    @Test
-    void unclosedFrontmatterIsAnError() {
-        Result<Skill> result = parser.parse(Path.of("/work/flat.md"), "---\ndescription: x\n");
-        assertThat(result).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void brokenFrontmatterLineIsAnError() {
-        Result<Skill> result = parser.parse(Path.of("/work/flat.md"), "---\nnot a key value\n---\nbody");
-        assertThat(result).isInstanceOf(Result.Err.class);
+    static Stream<Arguments> invalidSkills() {
+        return Stream.of(
+                Arguments.of("/work/flat.md", "# no frontmatter"),
+                Arguments.of("/work/flat.md", "---\ndescription: x\n"),
+                Arguments.of("/work/flat.md", "---\nnot a key value\n---\nbody"),
+                Arguments.of("/work/skill.txt", "---\ndescription: x\n---\nbody"));
     }
 
     @Test
@@ -157,13 +158,6 @@ class SkillParserTest {
         assertThat(skill.description().length()).isGreaterThan(SkillParser.MAX_DESCRIPTION_CHARS);
         assertThat(skill.description().codePointCount(0, skill.description().length()))
                 .isEqualTo(SkillParser.MAX_DESCRIPTION_CHARS);
-    }
-
-    @Test
-    void skillFileWithoutMarkdownNameIsAnError() {
-        Result<Skill> result = parser.parse(Path.of("/work/skill.txt"),
-                "---\ndescription: x\n---\nbody");
-        assertThat(result).isInstanceOf(Result.Err.class);
     }
 
     @Test

@@ -6,6 +6,11 @@ import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.json.Schema;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -116,68 +121,38 @@ class JsonSchemaTest {
         assertThat(parse("{\"type\":\"null\"}")).isInstanceOf(Schema.Opt.class);
     }
 
-    @Test
-    void unsupportedKeywordsAreRejected() {
-        assertError("{\"$ref\":\"#/x\"}", "$ref is not supported");
-        assertError("{\"allOf\":[]}", "allOf is not supported");
-        assertError("{\"not\":{}}", "not is not supported");
+    @ParameterizedTest
+    @MethodSource("invalidSchemas")
+    void invalidSchemaIsRejected(String schema, String message) {
+        assertError(schema, message);
     }
 
-    @Test
-    void nonObjectSchemaIsRejected() {
-        assertError("\"string\"", "schema must be an object");
-    }
-
-    @Test
-    void unsupportedTypeIsRejected() {
-        assertError("{\"type\":\"unknown\"}", "unsupported type: unknown");
-        assertError("{\"type\":42}", "type must be a string or an array of strings");
-    }
-
-    @Test
-    void malformedRequiredIsRejected() {
-        assertError("{\"type\":\"object\",\"required\":\"name\"}",
-                "required must be an array of strings");
-        assertError("{\"type\":\"object\",\"required\":[42]}",
-                "required entries must be strings");
-        assertError("{\"type\":\"object\",\"required\":[\"missing\"]}",
-                "required property is not defined: missing");
-    }
-
-    @Test
-    void malformedPropertiesAreRejected() {
-        assertError("{\"type\":\"object\",\"properties\":[]}",
-                "properties must be an object");
-    }
-
-    @Test
-    void malformedAdditionalPropertiesIsRejected() {
-        assertError("{\"type\":\"object\",\"additionalProperties\":{}}",
-                "only boolean additionalProperties is supported");
-    }
-
-    @Test
-    void tupleItemsAreRejected() {
-        assertError("{\"type\":\"array\",\"items\":[{\"type\":\"string\"}]}",
-                "tuple items are not supported");
-    }
-
-    @Test
-    void malformedEnumIsRejected() {
-        assertError("{\"enum\":[]}", "enum must not be empty");
-        assertError("{\"enum\":[42]}", "only string enum values are supported");
-    }
-
-    @Test
-    void malformedTypeArraysAreRejected() {
-        assertError("{\"type\":[]}", "type must not be empty");
-        assertError("{\"type\":[42]}", "type must be a string");
-        assertError("{\"type\":[\"unknown\"]}", "unsupported type: unknown");
-    }
-
-    @Test
-    void emptyUnionIsRejected() {
-        assertError("{\"anyOf\":[]}", "union must not be empty");
+    static Stream<Arguments> invalidSchemas() {
+        return Stream.of(
+                Arguments.of("{\"$ref\":\"#/x\"}", "$ref is not supported"),
+                Arguments.of("{\"allOf\":[]}", "allOf is not supported"),
+                Arguments.of("{\"not\":{}}", "not is not supported"),
+                Arguments.of("\"string\"", "schema must be an object"),
+                Arguments.of("{\"type\":\"unknown\"}", "unsupported type: unknown"),
+                Arguments.of("{\"type\":42}", "type must be a string or an array of strings"),
+                Arguments.of("{\"type\":\"object\",\"required\":\"name\"}",
+                        "required must be an array of strings"),
+                Arguments.of("{\"type\":\"object\",\"required\":[42]}",
+                        "required entries must be strings"),
+                Arguments.of("{\"type\":\"object\",\"required\":[\"missing\"]}",
+                        "required property is not defined: missing"),
+                Arguments.of("{\"type\":\"object\",\"properties\":[]}",
+                        "properties must be an object"),
+                Arguments.of("{\"type\":\"object\",\"additionalProperties\":{}}",
+                        "only boolean additionalProperties is supported"),
+                Arguments.of("{\"type\":\"array\",\"items\":[{\"type\":\"string\"}]}",
+                        "tuple items are not supported"),
+                Arguments.of("{\"enum\":[]}", "enum must not be empty"),
+                Arguments.of("{\"enum\":[42]}", "only string enum values are supported"),
+                Arguments.of("{\"type\":[]}", "type must not be empty"),
+                Arguments.of("{\"type\":[42]}", "type must be a string"),
+                Arguments.of("{\"type\":[\"unknown\"]}", "unsupported type: unknown"),
+                Arguments.of("{\"anyOf\":[]}", "union must not be empty"));
     }
 
     private static Schema parse(String text) {

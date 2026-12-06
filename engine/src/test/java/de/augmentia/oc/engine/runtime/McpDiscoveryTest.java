@@ -1,11 +1,12 @@
 package de.augmentia.oc.engine.runtime;
 
+import de.augmentia.oc.engine.core.contract.tool.ToolContext;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
-import de.augmentia.oc.engine.core.json.Json;
+import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
 import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.model.Effect;
 import de.augmentia.oc.engine.core.model.Rule;
-import de.augmentia.oc.engine.core.port.world.HttpTransport;
+import de.augmentia.oc.engine.core.model.ToolContent;
 import de.augmentia.oc.engine.core.port.world.ProcessRunner;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpDiscoveryClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpFailure;
@@ -13,6 +14,7 @@ import de.augmentia.oc.engine.runtime.tool.mcp.McpStdioClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpInstructions;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpRegistrar;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpResource;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpResourceTools;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerConfig;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerStatus;
@@ -220,6 +222,75 @@ class McpDiscoveryTest {
                 .containsExactly("search");
     }
 
+    @Test
+    void resourceToolListsResourcesAndTemplates() {
+        String resources = """
+                {"jsonrpc":"2.0","id":3,"result":{"resources":[
+                  {"uri":"file:///a","name":"a","mimeType":"text/plain"}]}}""";
+        String templates = """
+                {"jsonrpc":"2.0","id":3,"result":{"resourceTemplates":[
+                  {"uriTemplate":"file:///{x}","name":"t"}]}}""";
+        ScriptedHttp transport = resourceScript(INITIALIZE_RESPONSE, TOOLS_RESPONSE, resources, templates);
+        McpServerManager manager = resourceManager(transport);
+
+        ToolOutcome outcome = executeTool(McpResourceTools.list(manager), Map.of());
+
+        assertThat(toolText(outcome)).contains("file:///a").contains("file:///{x}");
+    }
+
+    @Test
+    void resourceToolReadsContent() {
+        String content = """
+                {"jsonrpc":"2.0","id":3,"result":{"contents":[
+                  {"uri":"file:///a","mimeType":"text/plain","text":"hello"}]}}""";
+        ScriptedHttp transport = resourceScript(INITIALIZE_RESPONSE, TOOLS_RESPONSE, content);
+        McpServerManager manager = resourceManager(transport);
+
+        ToolOutcome outcome = executeTool(McpResourceTools.read(manager), Map.of(
+                "server", JsonValue.of("github"),
+                "uri", JsonValue.of("file:///a")));
+
+        assertThat(toolText(outcome)).contains("hello");
+    }
+
+    @Test
+    void resourceToolUnknownServerIsAToolFailure() {
+        McpServerManager manager = new McpServerManager(new ToolRegistry(), null, null);
+
+        ToolOutcome outcome = executeTool(McpResourceTools.read(manager), Map.of(
+                "server", JsonValue.of("missing"),
+                "uri", JsonValue.of("file:///a")));
+
+        assertThat(outcome).isInstanceOf(ToolOutcome.Failed.class);
+    }
+
+    private static McpServerManager resourceManager(ScriptedHttp transport) {
+        McpServerManager manager = new McpServerManager(new ToolRegistry(), transport, null);
+        manager.add(new McpServerConfig.Remote("github", "https://example.test/mcp", Map.of(),
+                false, false, true, 5_000, 5_000, 5_000));
+        return manager;
+    }
+
+    private static ScriptedHttp resourceScript(String... bodies) {
+        ScriptedHttp.Response[] responses = new ScriptedHttp.Response[bodies.length];
+        for (int i = 0; i < bodies.length; i++) {
+            responses[i] = new ScriptedHttp.Response(200, Map.of(), bodies[i].getBytes());
+        }
+        return new ScriptedHttp(responses);
+    }
+
+    private static ToolOutcome executeTool(ToolDefinition definition, Map<String, JsonValue> input) {
+        ToolContext context = new ToolContext(
+                de.augmentia.oc.engine.core.model.SessionId.create(),
+                de.augmentia.oc.engine.core.model.AgentId.create(),
+                de.augmentia.oc.engine.core.model.MessageId.create(),
+                de.augmentia.oc.engine.core.model.CallId.create());
+        return definition.execute().execute(JsonValue.of(input), context);
+    }
+
+    private static String toolText(ToolOutcome outcome) {
+        return ((ToolContent.TextItem) ((ToolOutcome.Ok) outcome).result().content().getFirst()).text();
+    }
 
     private static final class Schema {
         static de.augmentia.oc.engine.core.json.Schema obj(Map<String, de.augmentia.oc.engine.core.json.Schema> fields) {

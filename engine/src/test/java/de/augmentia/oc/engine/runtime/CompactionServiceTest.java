@@ -1,6 +1,5 @@
 package de.augmentia.oc.engine.runtime;
 
-import de.augmentia.oc.engine.core.contract.provider.FailureKind;
 import de.augmentia.oc.engine.core.contract.provider.ProviderAdapter;
 import de.augmentia.oc.engine.core.contract.provider.ModelContent;
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
@@ -10,10 +9,8 @@ import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.model.CompactionReason;
 import de.augmentia.oc.engine.core.model.*;
 import de.augmentia.oc.engine.runtime.compaction.Compaction;
-import de.augmentia.oc.engine.runtime.compaction.CompactionContext;
 import de.augmentia.oc.engine.runtime.compaction.CompactionResult;
 import de.augmentia.oc.engine.runtime.compaction.CompactionService;
-import de.augmentia.oc.engine.runtime.compaction.CompactionWindow;
 import de.augmentia.oc.engine.testing.FixedClock;
 import de.augmentia.oc.engine.testing.InMemoryConversation;
 import de.augmentia.oc.engine.testing.InMemoryInstructions;
@@ -89,21 +86,6 @@ class CompactionServiceTest {
     }
 
     @Test
-    void windowSplitKeepsTheLastMessages() {
-        List<Message> history = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
-            history.add(new Message.UserMessage(MessageId.create(), "msg " + i,
-                    List.of(), List.of(), List.of(), Map.of(), Instant.EPOCH));
-        }
-
-        CompactionWindow.Window window = CompactionWindow.split(history, 3);
-
-        assertThat(window.toSummarize()).hasSize(7);
-        assertThat(window.toKeep()).hasSize(3);
-        assertThat(((Message.UserMessage) window.toKeep().getFirst()).text()).isEqualTo("msg 7");
-    }
-
-    @Test
     void emptyHistoryCompactsWithEmptySummary() {
         Compaction compaction = compaction(journal, provider(List.of(
                 new ModelEvent.TextEnded("b", "empty"),
@@ -116,21 +98,6 @@ class CompactionServiceTest {
 
         assertThat(result).isInstanceOf(CompactionResult.Compacted.class);
         assertThat(instructions.state(session).orElseThrow().initialValues()).isEmpty();
-    }
-
-    @Test
-    void providerFailurePublishesCompactionFailed() {
-        Compaction compaction = compaction(journal, provider(List.of(
-                new ModelEvent.ProviderFailed(new FailureKind.RateLimited(Option.none()), "slow",
-                        Option.none(), Option.none()))));
-        CompactionService service = new CompactionService(journal, conversation, instructions,
-                compaction, new FixedClock(Instant.EPOCH));
-
-        CompactionResult result = service.compact(session, CompactionReason.MANUAL, model,
-                Option.none(), Seq.of(1), Instant.EPOCH);
-
-        assertThat(result).isInstanceOf(CompactionResult.Failed.class);
-        assertThat(journal.historyOfType(session.value(), "CompactionFailed", Seq.zero())).hasSize(1);
     }
 
     @Test

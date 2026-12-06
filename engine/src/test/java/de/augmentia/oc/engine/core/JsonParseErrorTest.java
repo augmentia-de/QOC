@@ -3,6 +3,8 @@ import de.augmentia.oc.engine.core.json.*;
 import de.augmentia.oc.engine.core.pattern.Wildcard;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Map;
@@ -11,49 +13,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JsonParseErrorTest {
 
-    @Test
-    void unterminatedString() {
-        assertThat(Json.parse("\"abc")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void badEscape() {
-        assertThat(Json.parse("\"a\\q\"")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void badUnicode() {
-        assertThat(Json.parse("\"\\u12\"")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void badNumber() {
-        assertThat(Json.parse("1.2.3")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void missingColon() {
-        assertThat(Json.parse("{\"a\" 1}")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void missingCommaOrBrace() {
-        assertThat(Json.parse("{\"a\":1 \"b\":2}")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void missingArrayClose() {
-        assertThat(Json.parse("[1,2")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void trailingCharsObject() {
-        assertThat(Json.parse("{\"a\":1}x")).isInstanceOf(Result.Err.class);
-    }
-
-    @Test
-    void emptyInput() {
-        assertThat(Json.parse("   ")).isInstanceOf(Result.Err.class);
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"abc",
+            "\"a\\q\"",
+            "\"\\u12\"",
+            "1.2.3",
+            "{\"a\" 1}",
+            "{\"a\":1 \"b\":2}",
+            "[1,2",
+            "{\"a\":1}x",
+            "   "
+    })
+    void malformedInputIsRejected(String input) {
+        assertThat(Json.parse(input)).isInstanceOf(Result.Err.class);
     }
 
     @Test

@@ -33,4 +33,12 @@ class StorageFactoryTest {
         assertThat(stores.toolOutputs()).isNotNull();
         assertThat(stores.toolCache()).isNotNull();
     }
+
+    @Test
+    void toolFactoryCreatesDefaultDependencies() {
+        var dependencies = ToolFactory.create(null);
+        assertThat(dependencies.fileSystem()).isNotNull();
+        assertThat(dependencies.processRunner()).isNotNull();
+        assertThat(dependencies.httpTransport()).isNotNull();
+    }
 }

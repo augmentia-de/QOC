@@ -181,6 +181,35 @@ class SubagentToolTest {
         assertThat(outcome).isInstanceOf(ToolOutcome.Failed.class);
     }
 
+    @Test
+    void runnerFailureBecomesToolFailure() {
+        SubagentRunner runner = (parent, agentName, prompt, depth, principal) -> {
+            throw new IllegalStateException("child crashed");
+        };
+
+        ToolOutcome outcome = SubagentTool.execute(runner, null, null,
+                JsonValue.of(Map.of("agent", JsonValue.of("research"), "prompt", JsonValue.of("find something"))),
+                context());
+
+        assertThat(outcome).isInstanceOf(ToolOutcome.Failed.class);
+        assertThat(((ToolOutcome.Failed) outcome).error().message()).contains("child crashed");
+    }
+
+    @Test
+    void successfulRunnerBecomesToolResult() {
+        SubagentRunner runner = (parent, agentName, prompt, depth, principal) ->
+                new SubagentRunner.SubagentResult("done", TokenCount.zero(), null);
+
+        ToolOutcome outcome = SubagentTool.execute(runner, null, null,
+                JsonValue.of(Map.of("agent", JsonValue.of("research"), "prompt", JsonValue.of("find something"))),
+                context());
+
+        assertThat(outcome).isInstanceOf(ToolOutcome.Ok.class);
+        assertThat(((ToolOutcome.Ok) outcome).result().content())
+                .extracting(content -> content.toString())
+                .anySatisfy(text -> assertThat(text).contains("done"));
+    }
+
     private static ToolContext context() {
         return new ToolContext(SessionId.create(), AgentId.create(), MessageId.create(), CallId.create());
     }
