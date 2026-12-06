@@ -3,6 +3,7 @@ package de.augmentia.qoc.workflowrunner.validation;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.store.WorkflowJson;
 import org.junit.jupiter.api.Test;
 
@@ -57,16 +58,15 @@ class GreenfieldWorkflowValidationTest {
      * {@code node_audit_logger_and_pr_creator}, {@code node_telemetry_collector})
      * are reported as invalid even though they are wired and runnable.
      *
-     * @return {@code true} when a non-empty registry was installed
+     * @return the catalog, or {@code null} when no registry was found
      */
-    private boolean installRegistry() {
+    private NodeTypeCatalog installRegistry() {
         Path dir = findDataDir();
-        if (dir == null) return false;
+        if (dir == null) return null;
         NodeRegistry registry = NodeRegistryLoader.load(
                 de.augmentia.qoc.workflowrunner.config.FactoryData.of(dir));
-        if (registry.size() == 0) return false;
-        GraphCompiler.useNodeRegistry(registry);
-        return true;
+        if (registry.size() == 0) return null;
+        return new NodeTypeCatalog(registry);
     }
 
     @Test
@@ -122,14 +122,14 @@ class GreenfieldWorkflowValidationTest {
         Path file = findFile();
         assumeTrue(file != null);
         WorkflowDefinition def = WorkflowJson.read(Files.readString(file));
-        boolean registry = installRegistry();
+        NodeTypeCatalog catalog = installRegistry();
 
-        GraphCompiler.ValidationResult r = GraphCompiler.validate(def, java.util.Set.of());
+        GraphCompiler.ValidationResult r = GraphCompiler.validate(def, java.util.Set.of(), catalog);
         for (String e : r.errors()) {
             assertFalse(e.contains("invalid condition syntax"),
                     "Syntax error in condition: " + e);
         }
-        if (registry) {
+        if (catalog != null) {
             // With the registry installed there is no excuse for unresolved
             // node types or malformed conditions: the graph must be clean.
             // Agent refs resolve against the agent store in production; here we

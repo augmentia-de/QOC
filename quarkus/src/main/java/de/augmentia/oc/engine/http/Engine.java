@@ -515,6 +515,7 @@ public class Engine {
     private ConversationStore conversation;
     private SessionStore sessions;
     private SessionService sessionService;
+    private SessionTreeService sessionTreeService;
     private de.augmentia.oc.engine.runtime.QocEngine qocEngine;
 
     @jakarta.inject.Inject
@@ -995,6 +996,9 @@ public String generateText(String prompt) {
         SessionWake wake = session -> LOG.debugf("SessionWake: no-op for %s", session.value());
 
         sessionService = new SessionService(journal, sessions, wake, sessions::removeInbox);
+        sessionTreeService = new SessionTreeService(conversation, journal, sessions, sessionService,
+                clock, toolOutput, running::containsKey, this::resolveAgent,
+                () -> Path.of(config.workspace()));
         sessionRetention = new SessionRetention(sessions, journal, clock, sessionRetentionDays);
         ApprovalStore permissionApprovals = stores.approvals();
         de.augmentia.oc.engine.core.port.human.ApprovalSource effectiveApproval =
@@ -1064,11 +1068,10 @@ commandLoader = new CommandLoader(workspacePath,
                     .startSpan();
             try (Scope pscope = pspan.makeCurrent()) {
             PermissionCheck check = new PermissionCheck(request, agent, agentRules, sessionRules, List.of(), List.of());
-            if (asyncApprovalEnabled) {
-                permissionEngine.assertAllowedAsync(check);
-            } else {
-                permissionEngine.assertAllowed(check);
-            }
+            // HITL is always asynchronous: the prompt thread never waits for a
+            // human decision. The approval source persists the request and the
+            // run resumes when PermissionResource/HttpApi receives the reply.
+            permissionEngine.assertAllowedAsync(check);
             pspan.setAttribute("result", "checked");
             pspan.end();
             }
@@ -1684,6 +1687,17 @@ commandLoader = new CommandLoader(workspacePath,
             result = new ApprovalResult.Approved();
         }
         approvalSource.resolve(id.value(), requestId.value(), result);
+        // Async HITL: the prompt thread already returned. Wake the paused run
+        // after the decision has been stored so it can consume the approval.
+        Thread.ofVirtual().name("approval-resume-" + id.value()).start(() -> {
+            try {
+                resume(id);
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                // The run may already have been resumed or terminated.
+            } catch (RuntimeException e) {
+                LOG.warnf("approval resume failed for %s: %s", id.value(), e.getMessage());
+            }
+        });
     }
 
     private void purgeDecidedApprovals() {
@@ -1776,237 +1790,19 @@ commandLoader = new CommandLoader(workspacePath,
      * Message tree of a session. QOC sessions are linear; a fork creates a
      * separate session with copied messages up to the boundary.
      */
-    public SessionTree tree(SessionId id) {
-        if (id == null) throw new IllegalArgumentException("session id must not be null");
-        List<Message> messages = conversation.messages(id, Seq.zero());
-        List<SessionTreeEntry> entries = new ArrayList<>();
-        MessageId previous = null;
-        for (Message message : messages) {
-            Option<Seq> seq = conversation.seqOf(id, message.id());
-            String parent = conversation.parentOf(id, message.id())
-                    .map(MessageId::value)
-                    .orElse(previous == null ? "" : previous.value());
-            entries.add(new SessionTreeEntry(message.id().value(), parent,
-                    seq.map(Seq::value).orElse(0L),
-                    message.getClass().getSimpleName(), treeText(message)));
-            previous = message.id();
-        }
-        String leaf = messages.isEmpty() ? "" : messages.getLast().id().value();
-        String parentSession = parentSession(id);
-        return new SessionTree(id.value(), parentSession, leaf, entries);
+
+    /** Message tree of a session. */
+    public SessionTreeService.SessionTree tree(SessionId id) {
+        return sessionTreeService.tree(id);
     }
 
-    /**
-     * Creates a new session containing a copy of the parent messages through
-     * {@code boundary}. The child gets fresh message ids and its own parent
-     * chain; the parent is not mutated.
-     */
+    /** Creates a fork with copied messages through the boundary. */
     public SessionId fork(SessionId parentId, String boundary, String directory, String agentSelector) {
-        if (parentId == null || boundary == null || boundary.isBlank()) {
-            throw new IllegalArgumentException("session and boundary must be set");
-        }
-        if (running.containsKey(parentId)) {
-            throw new IllegalStateException("session is currently running");
-        }
-        SessionInfo parent = sessions.info(parentId)
-                .orElseThrow(() -> new IllegalArgumentException("unknown session: " + parentId));
-        MessageId boundaryId = MessageId.parse(boundary);
-        if (conversation.message(parentId, boundaryId).isEmpty()) {
-            throw new IllegalArgumentException("fork boundary not found: " + boundary);
-        }
-        List<Message> history = conversation.messages(parentId, Seq.zero());
-        int boundaryIndex = -1;
-        for (int i = 0; i < history.size(); i++) {
-            if (history.get(i).id().equals(boundaryId)) {
-                boundaryIndex = i;
-                break;
-            }
-        }
-        if (boundaryIndex < 0) throw new IllegalArgumentException("fork boundary not found: " + boundary);
-
-        AgentId agent = resolveAgent(agentSelector);
-        if (agent == null) agent = parent.agent();
-        Location location = forkLocation(parent.location(), directory);
-        Instant now = clock.now();
-        SessionId child = sessionService.create(location, agent, parent.model(), now);
-        sessions.put(new SessionInfo(child, location.projectId(), location,
-                "Fork of " + parent.title(), agent, parent.model(), parent.permissions(),
-                Money.zero(), TokenCount.zero(), now, now, Option.none(), Option.none(), 0, Option.none(), parent.ownerId()));
-
-        MessageId previous = null;
-        Map<String, String> copiedArtifacts = new java.util.HashMap<>();
-        for (int i = 0; i <= boundaryIndex; i++) {
-            Message copy = copyMessage(history.get(i), MessageId.create(), child, copiedArtifacts);
-            conversation.insertWithParent(child, Seq.of(i + 1), copy,
-                    previous == null ? Option.none() : Option.some(previous));
-            previous = copy.id();
-        }
-        journal.append(new EventDraft(child.value(), 1,
-                new SessionEvent.SessionForked(child, parentId, new ForkBoundary(boundaryId))));
-        return child;
+        return sessionTreeService.fork(parentId, boundary, directory, agentSelector);
     }
 
-    private Location forkLocation(Location parent, String directory) {
-        if (directory == null || directory.isBlank()) return parent;
-        Path target = Path.of(directory);
-        if (!target.isAbsolute()) target = Path.of(config.workspace()).resolve(directory);
-        return new Location(target.toAbsolutePath().normalize(), parent.projectId(), parent.workspaceId());
-    }
-
-    private String parentSession(SessionId id) {
-        return journal.historyOfType(id.value(), "SessionForked", Seq.zero()).stream()
-                .filter(event -> event.payload() instanceof SessionEvent.SessionForked)
-                .map(event -> ((SessionEvent.SessionForked) event.payload()).parentId().value())
-                .findFirst()
-                .orElse("");
-    }
-
-    private Message copyMessage(Message message, MessageId id, SessionId child,
-                                Map<String, String> copiedArtifacts) {
-        return switch (message) {
-            case Message.UserMessage user -> new Message.UserMessage(id, user.text(), user.files(),
-                    user.agents(), user.skills(), user.metadata(), user.time());
-            case Message.SyntheticMessage synthetic -> new Message.SyntheticMessage(id, synthetic.text(),
-                    synthetic.description(), synthetic.metadata(), synthetic.time());
-            case Message.SystemMessage system -> new Message.SystemMessage(id, system.text(),
-                    system.description(), system.metadata(), system.time());
-            case Message.SkillMessage skill -> new Message.SkillMessage(id, skill.skill(), skill.name(),
-                    skill.text(), skill.metadata(), skill.time());
-            case Message.ShellMessage shell -> new Message.ShellMessage(id, shell.shell(), shell.time());
-            case Message.AssistantMessage assistant -> new Message.AssistantMessage(id, assistant.agent(),
-                    assistant.model(), copyContent(assistant.content(), child, copiedArtifacts),
-                    assistant.finish(), assistant.error(), assistant.retry(), assistant.snapshot(),
-                    assistant.cost(), assistant.tokens(), assistant.assistantTime());
-            case Message.CompactionMessage compaction -> new Message.CompactionMessage(id,
-                    compaction.status(), compaction.reason(), compaction.summary(), compaction.error(),
-                    compaction.cost(), compaction.tokens(), compaction.time());
-            case Message.AgentSwitched switched -> new Message.AgentSwitched(id, switched.agent(),
-                    switched.previous(), switched.time());
-            case Message.ModelSwitched switched -> new Message.ModelSwitched(id, switched.model(),
-                    switched.previous(), switched.time());
-            case Message.LocationSwitched switched -> new Message.LocationSwitched(id, switched.location(),
-                    switched.previous(), switched.time());
-            case Message.IdleMessage idle -> new Message.IdleMessage(id, idle.outcome(), idle.error(),
-                    idle.time());
-        };
-    }
-
-    private List<Content> copyContent(List<Content> content, SessionId child,
-                                      Map<String, String> copiedArtifacts) {
-        List<Content> copied = new ArrayList<>();
-        for (Content item : content) {
-            if (item instanceof Content.ToolCardContent cardContent) {
-                copied.add(new Content.ToolCardContent(copyCard(cardContent.card(), child, copiedArtifacts)));
-            } else {
-                copied.add(item);
-            }
-        }
-        return copied;
-    }
-
-    private ToolCard copyCard(ToolCard card, SessionId child, Map<String, String> copiedArtifacts) {
-        ToolState state = switch (card.state()) {
-            case ToolState.Completed completed -> new ToolState.Completed(completed.input(),
-                    copyToolContent(completed.content(), child, copiedArtifacts),
-                    rewriteMetadata(completed.metadata(), child, copiedArtifacts));
-            case ToolState.Failed failed -> new ToolState.Failed(failed.input(), failed.error(),
-                    failed.content().map(items -> copyToolContent(items, child, copiedArtifacts)),
-                    rewriteMetadata(failed.metadata(), child, copiedArtifacts));
-            case ToolState.Running running -> new ToolState.Running(running.input(),
-                    rewriteMetadata(running.metadata(), child, copiedArtifacts));
-            case ToolState.Streaming ignored -> card.state();
-        };
-        return new ToolCard(card.id(), card.name(), card.input(), state, card.executed(), card.time());
-    }
-
-    private List<ToolContent> copyToolContent(List<ToolContent> content, SessionId child,
-                                              Map<String, String> copiedArtifacts) {
-        List<ToolContent> copied = new ArrayList<>();
-        for (ToolContent item : content) {
-            if (item instanceof ToolContent.FileItem file) {
-                copied.add(new ToolContent.FileItem(
-                        copyArtifactUri(file.uri(), child, copiedArtifacts), file.mime(), file.name()));
-            } else {
-                copied.add(item);
-            }
-        }
-        return copied;
-    }
-
-    private Map<String, Object> rewriteMetadata(Map<String, Object> metadata, SessionId child,
-                                                Map<String, String> copiedArtifacts) {
-        Map<String, Object> rewritten = new java.util.LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : metadata.entrySet()) {
-            Object value = entry.getValue();
-            if (value instanceof String text && text.startsWith(ArtifactRef.SCHEME)) {
-                rewritten.put(entry.getKey(), copyArtifactUri(text, child, copiedArtifacts));
-            } else {
-                rewritten.put(entry.getKey(), value);
-            }
-        }
-        return rewritten;
-    }
-
-    private String copyArtifactUri(String uri, SessionId child, Map<String, String> copiedArtifacts) {
-        if (!uri.startsWith(ArtifactRef.SCHEME) || toolOutput == null) return uri;
-        String cached = copiedArtifacts.get(uri);
-        if (cached != null) return cached;
-        try {
-            ArtifactRef.Parsed parsed = ArtifactRef.parse(uri);
-            if (parsed.session().equals(child)) return uri;
-            if (toolOutput.find(parsed.session(), parsed.id()).isEmpty()) return uri;
-            ArtifactRef copy = toolOutput.copy(parsed.session(), child, parsed.id());
-            copiedArtifacts.put(uri, copy.uri());
-            return copy.uri();
-        } catch (RuntimeException e) {
-            LOG.warnf("cannot copy artifact %s into fork %s: %s", uri, child.value(), e.getMessage());
-            return uri;
-        }
-    }
-
-    private static String treeText(Message message) {
-        return switch (message) {
-            case Message.UserMessage user -> user.text();
-            case Message.SyntheticMessage synthetic -> synthetic.text();
-            case Message.SystemMessage system -> system.text();
-            case Message.SkillMessage skill -> skill.text();
-            case Message.ShellMessage shell -> shell.shell().command();
-            case Message.AssistantMessage assistant -> assistant.content().stream()
-                    .filter(item -> item instanceof Content.TextContent)
-                    .map(item -> ((Content.TextContent) item).text())
-                    .reduce("", String::concat);
-            case Message.CompactionMessage compaction -> compaction.summary();
-            case Message.AgentSwitched switched -> "agent switched to " + switched.agent();
-            case Message.ModelSwitched switched -> "model switched to " + switched.model();
-            case Message.LocationSwitched ignored -> "location switched";
-            case Message.IdleMessage idle -> "idle: " + idle.outcome();
-        };
-    }
-
-    /** Latest non-blank assistant text for a session (used by STATUS routing). */
     private String latestAssistantText(SessionId id) {
-        List<Message> messages = conversation.messages(id, Seq.zero());
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            if (messages.get(i) instanceof Message.AssistantMessage assistant) {
-                String text = assistant.content().stream()
-                        .filter(item -> item instanceof Content.TextContent)
-                        .map(item -> ((Content.TextContent) item).text())
-                        .reduce("", String::concat);
-                if (!text.isBlank()) return text;
-            }
-        }
-        return "";
-    }
-
-    /** One message in the session tree projection. */
-    public record SessionTreeEntry(String id, String parentId, long seq, String type, String text) {}
-
-    /** Tree read model; a fork links to its parent session through the event log. */
-    public record SessionTree(String session, String parentSession, String leaf,
-                              List<SessionTreeEntry> entries) {
-        public SessionTree {
-            entries = entries == null ? List.of() : List.copyOf(entries);
-        }
+        return sessionTreeService.latestAssistantText(id);
     }
 
     /** Renames a session and records the event. */
@@ -3321,60 +3117,9 @@ commandLoader = new CommandLoader(workspacePath,
         journal.history(id.value(), Seq.of(Math.max(0, before))).forEach(eventBus::publish);
     }
 
-    public java.util.List<WorkspaceFileService.FileEntry> listFiles(String path) {
-        return workspaceFileService.listFiles(path);
-    }
-
-    public java.util.List<WorkspaceFileService.FileEntry> listFiles(String path, String user, boolean isAdmin) {
-        return workspaceFileService.listFiles(path, user, isAdmin);
-    }
-
-    public String readFile(String path) {
-        return workspaceFileService.readFile(path);
-    }
-
-    public String readFile(String path, String user, boolean isAdmin) {
-        return workspaceFileService.readFile(path, user, isAdmin);
-    }
-
-    public byte[] readFileBytes(String path) {
-        return workspaceFileService.readFileBytes(path);
-    }
-
-    public byte[] readFileBytes(String path, String user, boolean isAdmin) {
-        return workspaceFileService.readFileBytes(path, user, isAdmin);
-    }
-
-    public void writeFile(String path, byte[] content) {
-        workspaceFileService.writeFile(path, content);
-    }
-
-    public void writeFile(String path, byte[] content, String user, boolean isAdmin) {
-        workspaceFileService.writeFile(path, content, user, isAdmin);
-    }
-
-    public void createFile(String path, String content) {
-        workspaceFileService.createFile(path, content);
-    }
-
-    public void createFile(String path, String content, String user, boolean isAdmin) {
-        workspaceFileService.createFile(path, content, user, isAdmin);
-    }
-
-    public void deletePath(String path) {
-        workspaceFileService.deletePath(path);
-    }
-
-    public void deletePath(String path, String user, boolean isAdmin) {
-        workspaceFileService.deletePath(path, user, isAdmin);
-    }
-
-    public byte[] zipDirectory(String path) {
-        return workspaceFileService.zipDirectory(path);
-    }
-
-    public byte[] zipDirectory(String path, String user, boolean isAdmin) {
-        return workspaceFileService.zipDirectory(path, user, isAdmin);
+    /** Workspace file API; resources should use this service directly. */
+    public WorkspaceFileService workspaceFiles() {
+        return workspaceFileService;
     }
 
     private SnapshotService snapshotService() {

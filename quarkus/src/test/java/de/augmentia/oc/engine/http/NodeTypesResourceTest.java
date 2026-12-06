@@ -1,9 +1,7 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.qoc.workflowrunner.store.InMemoryWorkflowStore;
-import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 import jakarta.ws.rs.core.Response;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,11 +14,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NodeTypesResourceTest {
-
-    @AfterEach
-    void clearCatalog() {
-        GraphCompiler.useNodeCatalog(null);
-    }
 
     @Test
     void exposesDescriptorFieldsAndReloads(@TempDir Path dir) throws Exception {

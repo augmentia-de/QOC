@@ -135,8 +135,6 @@ public class WorkflowExecutor {
     }
 
     private static NodeTypeCatalog loadCatalog() {
-        NodeTypeCatalog installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeTypeCatalog();
-        if (installed != null && installed.size() > 0) return installed;
         try {
             return NodeTypeCatalogLoader.load();
         } catch (RuntimeException e) {

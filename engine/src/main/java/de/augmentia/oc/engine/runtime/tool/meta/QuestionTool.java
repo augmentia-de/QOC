@@ -51,11 +51,12 @@ public final class QuestionTool {
         return new ToolDefinition(new ToolName("question"),
                 "Ask the user questions when a decision or missing information blocks progress",
                 input, Option.none(),
-                (value, context) -> tool.executeWithRetry(context.sessionId(), value),
+                tool::executeWithRetry,
                 new ToolOptions(Option.none(), Option.of("question"), true, false));
     }
 
-    ToolOutcome executeWithRetry(de.augmentia.oc.engine.core.model.SessionId session, JsonValue value) {
+    ToolOutcome executeWithRetry(JsonValue value, de.augmentia.oc.engine.core.contract.tool.ToolContext context) {
+        var session = context.sessionId();
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
             ToolOutcome result = execute(session, value);
             if (result instanceof ToolOutcome.Ok) return result;
@@ -70,23 +71,44 @@ public final class QuestionTool {
         try {
             List<QuestionSource.Question> questions = questions(value);
             if (questions.isEmpty()) return ReadTool.failure("question", "questions must not be empty");
-            QuestionSource.Answer answer = source.ask(session, questions);
-            if (answer.selected().isEmpty() && answer.text().isBlank()) {
-                return ReadTool.failure("question", "question was not answered");
+
+            // Async-capable sources pause instead of blocking the worker thread.
+            // A pending question is session-scoped; it must be answered before
+            // the next question can be opened.
+            Option<QuestionSource.QuestionHandle> active = source.active(session);
+            if (active.isPresent()) {
+                QuestionSource.QuestionHandle handle = active.orElseThrow();
+                Option<QuestionSource.Answer> answer = source.consumeAnswer(session, handle.id());
+                if (answer.isPresent()) return answerOutcome(answer.orElseThrow());
+                throw new de.augmentia.oc.engine.core.error.PausedException(handle.id(), handle.url());
             }
-            StringBuilder text = new StringBuilder();
-            if (!answer.selected().isEmpty()) {
-                text.append("Selected: ").append(String.join(", ", answer.selected())).append('\n');
+
+            Option<QuestionSource.QuestionHandle> opened = source.open(session, questions);
+            if (opened.isPresent()) {
+                QuestionSource.QuestionHandle handle = opened.orElseThrow();
+                throw new de.augmentia.oc.engine.core.error.PausedException(handle.id(), handle.url());
             }
-            if (!answer.text().isBlank()) {
-                text.append("Answer: ").append(answer.text());
-            }
-            return new ToolOutcome.Ok(new ToolResult(Option.none(),
-                    List.of(new ToolContent.TextItem(text.toString().strip())),
-                    Map.of("selected", answer.selected().size())));
+
+            return answerOutcome(source.ask(session, questions));
         } catch (IllegalArgumentException e) {
             return ReadTool.failure("question", e.getMessage());
         }
+    }
+
+    private ToolOutcome answerOutcome(QuestionSource.Answer answer) {
+        if (answer.selected().isEmpty() && answer.text().isBlank()) {
+            return ReadTool.failure("question", "question was not answered");
+        }
+        StringBuilder text = new StringBuilder();
+        if (!answer.selected().isEmpty()) {
+            text.append("Selected: ").append(String.join(", ", answer.selected())).append('\n');
+        }
+        if (!answer.text().isBlank()) {
+            text.append("Answer: ").append(answer.text());
+        }
+        return new ToolOutcome.Ok(new ToolResult(Option.none(),
+                List.of(new ToolContent.TextItem(text.toString().strip())),
+                Map.of("selected", answer.selected().size())));
     }
 
     private static List<QuestionSource.Question> questions(JsonValue value) {

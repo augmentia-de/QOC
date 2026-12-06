@@ -43,16 +43,12 @@ class IdeaLoopConfigTest {
         WorkflowDefinition workflow = WorkflowJson.read(Files.readString(workflowFile));
         Set<String> agentIds = agentIds(agentsDir);
 
-        GraphCompiler.useNodeRegistry(registry);
-        try {
-            GraphCompiler.ValidationResult validation =
-                    GraphCompiler.validateForExecution(workflow, agentIds);
-            assertTrue(validation.valid(),
-                    workflowFile + " must be executable, but validation failed: "
-                            + validation.errors());
-        } finally {
-            GraphCompiler.useNodeRegistry(null);
-        }
+        GraphCompiler.ValidationResult validation = GraphCompiler.validateForExecution(
+                workflow, agentIds,
+                new de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog(registry));
+        assertTrue(validation.valid(),
+                workflowFile + " must be executable, but validation failed: "
+                        + validation.errors());
     }
 
     private static Set<String> agentIds(Path agentsDir) throws Exception {

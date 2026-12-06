@@ -65,7 +65,6 @@ public class WorkflowRecovery implements WorkflowLifecycle {
     int maxResumeAttempts;
 
     void onStart(@Observes StartupEvent event) {
-        installNodeRegistry();
         boolean memoryMode = "memory".equalsIgnoreCase(engineStorage);
         boolean fileMode = "file".equalsIgnoreCase(engineStorage);
         // In-memory/file mode: no database, no migration, no journal recovery.
@@ -93,29 +92,6 @@ public class WorkflowRecovery implements WorkflowLifecycle {
         // File-first: files are seed data; DB takes precedence for existing entries.
         importFileWorkflows();
         Thread.startVirtualThread(this::recover);
-    }
-
-    /**
-     * Installs the node registry used by {@code GraphCompiler} for node-type
-     * validation. Resolution follows the factory fallback chain (explicit path →
-     * {@code factory-data/registries} → classpath → none). When no registry is
-     * reachable the compiler keeps its built-in node types.
-     */
-    private void installNodeRegistry() {
-        try {
-            var catalog = nodeTypeCatalogService.current();
-            de.augmentia.qoc.workflowrunner.validation.GraphCompiler.useNodeCatalog(catalog);
-            if (catalog.size() > 0) {
-                LOG.infof("Node catalog loaded: %d node types (aliases: %d)",
-                        catalog.size(), catalog.aliasMap().size());
-            } else {
-                LOG.debug("No node catalog configured; using built-in node types");
-            }
-        } catch (RuntimeException e) {
-            // A broken catalog must not prevent startup; the built-in node
-            // types keep the engine operational.
-            LOG.warnf("Node catalog not installed: %s", e.getMessage());
-        }
     }
 
     @Override

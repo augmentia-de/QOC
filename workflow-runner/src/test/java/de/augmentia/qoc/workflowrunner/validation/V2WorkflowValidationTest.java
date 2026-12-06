@@ -71,7 +71,8 @@ class V2WorkflowValidationTest {
 
         NodeRegistry registry = NodeRegistryLoader.load(FactoryData.of(configDir));
         assumeTrue(registry.size() > 0, "node registry is empty");
-        GraphCompiler.useNodeRegistry(registry);
+        de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog catalog =
+                new de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog(registry);
 
         Set<String> agentIds = new HashSet<>();
         Path agentsDir = configDir.resolve("agents");
@@ -93,11 +94,11 @@ class V2WorkflowValidationTest {
             assertNotNull(def);
             assertTrue(def.id().endsWith("_v2"), "unexpected workflow id: " + def.id());
 
-            GraphCompiler.ValidationResult result = GraphCompiler.validateForExecution(def, agentIds);
+            GraphCompiler.ValidationResult result = GraphCompiler.validateForExecution(def, agentIds, catalog);
             assertTrue(result.valid(), () -> workflowName + ": " + result.errors());
 
             for (WorkflowDefinition.Node node : def.nodes()) {
-                assertTrue(GraphCompiler.validNodeTypes().contains(node.type()),
+                assertTrue(GraphCompiler.validNodeTypes(catalog).contains(node.type()),
                         "node type is not registered: " + node.type());
             }
         }

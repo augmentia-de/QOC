@@ -38,6 +38,12 @@ public class WebApprovalSource implements ApprovalSource {
 
     private final Map<String, CompletableFuture<ApprovalResult>> pending =
             new ConcurrentHashMap<>();
+    /** Requests opened through the non-blocking path. */
+    private final Map<String, PendingApprovalStore.PendingApproval> asyncPending =
+            new ConcurrentHashMap<>();
+    /** Decisions waiting to be consumed by a resumed run. */
+    private final Map<String, ApprovalResult> asyncDecisions =
+            new ConcurrentHashMap<>();
 
     @Inject
     Instance<DataSource> dataSource;
@@ -55,10 +61,77 @@ public class WebApprovalSource implements ApprovalSource {
         return dataSource.isResolvable() ? dataSource.get() : null;
     }
 
+    /**
+     * Non-blocking approval request. The prompt worker returns
+     * {@link ApprovalResult.Paused} immediately; the decision is stored here
+     * (and, when available, in the database) and consumed after resume.
+     */
+    @Override
+    public ApprovalResult requestAsync(PermissionRequestId requestId, SessionId sessionId,
+                                       String action, String context, String approvalUrl) {
+        String key = key(sessionId.value(), requestId.value());
+        ApprovalResult decided = asyncDecisions.remove(key);
+        if (decided != null) return decided;
+        if (asyncPending.containsKey(key)) {
+            return new ApprovalResult.Paused(requestId.value(), approvalUrl == null ? "" : approvalUrl);
+        }
+        ApprovalResult persisted = persistedResult(requestId.value());
+        if (persisted != null) return persisted;
+
+        Instant now = Instant.now();
+        Instant deadline = now.plusSeconds(Math.max(1, timeoutSeconds));
+        if (dataSourceOrNull() != null) {
+            try {
+                persistPending(requestId.value(), sessionId.value(), action, context, now, deadline);
+            } catch (Exception e) {
+                return new ApprovalResult.Denied(Option.some("approval store unavailable"));
+            }
+        }
+        asyncPending.put(key, new PendingApprovalStore.PendingApproval(
+                requestId.value(), sessionId.value(), action, context, now, deadline, PENDING));
+        startExpiry(key, requestId.value(), deadline);
+        return new ApprovalResult.Paused(requestId.value(), approvalUrl == null ? "" : approvalUrl);
+    }
+
+    private void startExpiry(String key, String requestId, Instant deadline) {
+        long delayMillis = Math.max(1, deadline.toEpochMilli() - System.currentTimeMillis());
+        Thread.ofVirtual().name("approval-expiry-" + requestId).start(() -> {
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (asyncPending.remove(key) != null) {
+                markExpired(requestId);
+                asyncDecisions.put(key, new ApprovalResult.Denied(
+                        Option.some("approval timed out")));
+            }
+        });
+    }
+
+    private ApprovalResult persistedResult(String requestId) {
+        DataSource ds = dataSourceOrNull();
+        if (ds == null) return null;
+        try {
+            String decision = PendingApprovalSql.decision(ds, requestId);
+            if (decision == null || decision.isBlank()) return null;
+            if ("approved".equalsIgnoreCase(decision) || "approve".equalsIgnoreCase(decision)) {
+                return new ApprovalResult.Approved();
+            }
+            String feedback = PendingApprovalSql.feedback(ds, requestId);
+            return new ApprovalResult.Denied(Option.some(
+                    feedback == null || feedback.isBlank() ? "denied" : feedback));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @Override
     public ApprovalResult request(PermissionRequestId requestId, SessionId sessionId,
                                   String action, String context) {
         String key = key(sessionId.value(), requestId.value());
+        ApprovalResult decided = asyncDecisions.remove(key);
+        if (decided != null) return decided;
         Instant now = Instant.now();
         Instant deadline = now.plusSeconds(Math.max(1, timeoutSeconds));
         if (dataSourceOrNull() != null) {
@@ -91,23 +164,37 @@ public class WebApprovalSource implements ApprovalSource {
         String key = key(sessionId, requestId);
         CompletableFuture<ApprovalResult> future = pending.remove(key);
         boolean completed = future != null && future.complete(result);
+        boolean async = asyncPending.remove(key) != null;
+        if (async) asyncDecisions.put(key, result);
         boolean persisted = markDecided(requestId);
-        return completed || persisted;
+        return completed || async || persisted;
     }
 
     public boolean hasPending(String sessionId, String requestId) {
-        return pending.containsKey(key(sessionId, requestId));
+        String key = key(sessionId, requestId);
+        return pending.containsKey(key) || asyncPending.containsKey(key);
     }
 
-    /** Pending rows, including orphaned rows from a previous process. */
+    /** Pending rows, including orphaned rows and in-memory async requests. */
     public List<PendingApprovalStore.PendingApproval> pending(String sessionId) {
-        DataSource ds = dataSourceOrNull();
-        if (ds == null) return List.of();
-        try {
-            return PendingApprovalSql.pending(ds, sessionId);
-        } catch (Exception e) {
-            return List.of();
+        List<PendingApprovalStore.PendingApproval> result = new ArrayList<>();
+        for (PendingApprovalStore.PendingApproval approval : asyncPending.values()) {
+            if (sessionId == null || sessionId.equals(approval.sessionId())) {
+                result.add(approval);
+            }
         }
+        DataSource ds = dataSourceOrNull();
+        if (ds == null) return List.copyOf(result);
+        try {
+            for (PendingApprovalStore.PendingApproval approval
+                    : PendingApprovalSql.pending(ds, sessionId)) {
+                boolean present = result.stream().anyMatch(p -> p.id().equals(approval.id()));
+                if (!present) result.add(approval);
+            }
+        } catch (Exception e) {
+            // Keep the in-memory view; a durable read failure must not hide it.
+        }
+        return List.copyOf(result);
     }
 
     private void persistPending(String requestId, String sessionId, String action,

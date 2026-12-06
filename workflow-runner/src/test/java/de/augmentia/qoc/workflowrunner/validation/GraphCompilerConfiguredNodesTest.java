@@ -5,7 +5,6 @@ import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeDescriptor;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,11 +14,6 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GraphCompilerConfiguredNodesTest {
-
-    @AfterEach
-    void clearCatalog() {
-        GraphCompiler.useNodeCatalog(null);
-    }
 
     private static NodeTypeCatalog catalog() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
@@ -59,7 +53,6 @@ class GraphCompilerConfiguredNodesTest {
     @Test
     void configuredTypeAndAliasValidate() throws Exception {
         NodeTypeCatalog catalog = catalog();
-        GraphCompiler.useNodeCatalog(catalog);
 
         var result = GraphCompiler.validate(definition("node_rest_preset",
                 Map.of("url", "https://example.test")), Set.of(), catalog);
@@ -90,5 +83,21 @@ class GraphCompilerConfiguredNodesTest {
                 Map.of("url", "${state.url}")), Set.of(), catalog);
 
         assertTrue(result.valid(), () -> String.join("; ", result.errors()));
+    }
+
+    @Test
+    void catalogIsPerCallAndNeverInstalledGlobally() throws Exception {
+        NodeTypeCatalog catalog = catalog();
+
+        assertTrue(GraphCompiler.validate(definition("node_rest_preset",
+                Map.of("url", "https://example.test")), Set.of(), catalog).valid());
+
+        // The same definition is invalid without the catalog. Proves that the
+        // previous call did not leak the catalog into a process-global slot.
+        var builtInOnly = GraphCompiler.validate(definition("node_rest_preset",
+                Map.of("url", "https://example.test")), Set.of(), null);
+        assertFalse(builtInOnly.valid());
+        assertTrue(builtInOnly.errors().stream()
+                .anyMatch(error -> error.contains("Invalid node type 'node_rest_preset'")));
     }
 }

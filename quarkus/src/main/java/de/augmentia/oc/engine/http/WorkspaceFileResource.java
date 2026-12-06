@@ -40,7 +40,7 @@ public class WorkspaceFileResource {
     @Path("/files")
     public Response files(@QueryParam("path") String path) {
         try {
-            return Response.ok(Map.of("data", engine.listFiles(path, currentUser(), currentUserIsAdmin()))).build();
+            return Response.ok(Map.of("data", engine.workspaceFiles().listFiles(path, currentUser(), currentUserIsAdmin()))).build();
         } catch (RuntimeException e) {
             return badRequest(e.getMessage());
         }
@@ -50,7 +50,7 @@ public class WorkspaceFileResource {
     @Path("/file")
     public Response file(@QueryParam("path") String path) {
         try {
-            String full = engine.readFile(path, currentUser(), currentUserIsAdmin());
+            String full = engine.workspaceFiles().readFile(path, currentUser(), currentUserIsAdmin());
             boolean truncated = full.length() > MAX_FILE_VIEW_CHARS;
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("path", path);
@@ -68,7 +68,7 @@ public class WorkspaceFileResource {
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     public Response downloadFile(@QueryParam("path") String path) {
         try {
-            byte[] content = engine.readFileBytes(path, currentUser(), currentUserIsAdmin());
+            byte[] content = engine.workspaceFiles().readFileBytes(path, currentUser(), currentUserIsAdmin());
             return Response.ok(content)
                     .header("Content-Disposition", attachment(path))
                     .build();
@@ -84,7 +84,7 @@ public class WorkspaceFileResource {
         Response denied = requireRole("admin");
         if (denied != null) return denied;
         try {
-            byte[] zip = engine.zipDirectory(path, currentUser(), currentUserIsAdmin());
+            byte[] zip = engine.workspaceFiles().zipDirectory(path, currentUser(), currentUserIsAdmin());
             return Response.ok(zip)
                     .header("Content-Disposition",
                             "attachment; filename=\"" + fileName(path) + ".zip\"")
@@ -115,7 +115,7 @@ public class WorkspaceFileResource {
             return badRequest("file type not editable: " + ext);
         }
         try {
-            engine.createFile(path, content, currentUser(), currentUserIsAdmin());
+            engine.workspaceFiles().createFile(path, content, currentUser(), currentUserIsAdmin());
             return Response.ok(Map.of("ok", true)).build();
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
@@ -132,7 +132,7 @@ public class WorkspaceFileResource {
             return badRequest("path must not be blank");
         }
         try {
-            engine.writeFile(path, body == null ? new byte[0] : body);
+            engine.workspaceFiles().writeFile(path, body == null ? new byte[0] : body);
             return Response.ok(Map.of("ok", true)).build();
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
@@ -143,7 +143,7 @@ public class WorkspaceFileResource {
     @Path("/file")
     public Response deleteFile(@QueryParam("path") String path) {
         try {
-            engine.deletePath(path, currentUser(), currentUserIsAdmin());
+            engine.workspaceFiles().deletePath(path, currentUser(), currentUserIsAdmin());
             return Response.ok(Map.of("ok", true)).build();
         } catch (RuntimeException e) {
             return badRequest(e.getMessage());

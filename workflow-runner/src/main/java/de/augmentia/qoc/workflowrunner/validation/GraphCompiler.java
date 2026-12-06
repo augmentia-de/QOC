@@ -55,24 +55,6 @@ public class GraphCompiler {
             "recovery_applier", "node_recovery_applier",
             "node_workflow_plan_build", "node_workflow_persist");
 
-    /**
-     * Registry supplied by the host. {@code null} means "not configured" and
-     * keeps only the built-in node types valid.
-     *
-     * <p>A configured registry is <em>additive</em>: the built-in node types
-     * stay valid so existing workflows keep working, and every canonical
-     * registry ID plus its aliases becomes valid as well. That is what lets a
-     * contributed factory node appear in a graph without weakening the
-     * validation of the built-in kinds.</p>
-     */
-    private static volatile NodeRegistry nodeRegistry;
-    /**
-     * Configured catalog installed by the host. It is the authoritative source
-     * for node descriptors and handler mappings; {@link #nodeRegistry} remains
-     * as a compatibility bridge for callers that only know the raw registry.
-     */
-    private static volatile NodeTypeCatalog nodeTypeCatalog;
-
     private static final ObjectMapper SCHEMA_MAPPER = new ObjectMapper();
 
     /** Node types that require an agent (agentRef). */
@@ -91,58 +73,9 @@ public class GraphCompiler {
 
     public record ValidationResult(boolean valid, List<String> errors, String summary) {}
 
-    /**
-     * Installs the node registry used for node-type validation.
-     *
-     * @param registry the registry, or {@code null} to fall back to the built-in
-     *                 node types
-     */
-    public static void useNodeRegistry(NodeRegistry registry) {
-        if (registry == null || registry.size() == 0) {
-            nodeRegistry = null;
-            nodeTypeCatalog = null;
-            return;
-        }
-        nodeRegistry = registry;
-        nodeTypeCatalog = new NodeTypeCatalog(registry);
-    }
-
-    /** Installs a per-host catalog snapshot. */
-    public static void useNodeCatalog(NodeTypeCatalog catalog) {
-        if (catalog == null || catalog.size() == 0) {
-            nodeRegistry = null;
-            nodeTypeCatalog = null;
-            return;
-        }
-        nodeTypeCatalog = catalog;
-        nodeRegistry = catalog.registry();
-    }
-
-    /**
-     * Register a dynamically loaded node type. Kept for host compatibility;
-     * dynamic JAR loading itself is not part of Weg A.
-     */
-    public static void registerDynamicNodeType(String id, String type, String displayName, String description) {
-        NodeRegistry registry = nodeRegistry();
-        if (registry != null) {
-            registry.registerDynamic(id, type, displayName, description);
-        }
-    }
-
-    /** The registry currently in effect, or {@code null} when none is configured. */
-    public static NodeRegistry nodeRegistry() {
-        NodeTypeCatalog catalog = nodeTypeCatalog;
-        return catalog == null ? nodeRegistry : catalog.registry();
-    }
-
-    /** The catalog currently installed by the host, or {@code null}. */
-    public static NodeTypeCatalog nodeTypeCatalog() {
-        return nodeTypeCatalog;
-    }
-
-    /** Node types accepted by the compiler (built-ins plus registry IDs/aliases). */
+    /** Node types accepted by the compiler when no host catalog is supplied. */
     public static Set<String> validNodeTypes() {
-        return validNodeTypes(nodeTypeCatalog());
+        return BUILT_IN_NODE_TYPES;
     }
 
     /** Node types accepted with an explicit catalog. Built-ins stay valid. */
@@ -154,17 +87,18 @@ public class GraphCompiler {
         return Collections.unmodifiableSet(types);
     }
 
-    /**
-     * Resolves a node type to its canonical form. Without a registry the input
-     * is returned unchanged.
-     */
-    public static String resolveNodeType(String type) {
-        NodeTypeCatalog catalog = nodeTypeCatalog();
+    /** Resolves a node type with an explicit catalog snapshot. */
+    public static String resolveNodeType(String type, NodeTypeCatalog catalog) {
         return catalog == null || type == null ? type : catalog.resolve(type);
     }
 
+    /** Without a host catalog the type is already canonical. */
+    public static String resolveNodeType(String type) {
+        return type;
+    }
+
     public static ValidationResult validateSemantics(WorkflowDefinition def) {
-        return validateSemantics(def, nodeTypeCatalog());
+        return validateSemantics(def, null);
     }
 
     public static ValidationResult validateSemantics(WorkflowDefinition def, NodeTypeCatalog catalog) {
@@ -191,7 +125,7 @@ public class GraphCompiler {
      * may be empty for self-contained definitions.
      */
     public static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds) {
-        return validate(def, externalAgentIds, true, nodeTypeCatalog());
+        return validate(def, externalAgentIds, true, null);
     }
 
     /** Validation with an explicit catalog snapshot. */
@@ -211,7 +145,7 @@ public class GraphCompiler {
      */
     public static ValidationResult validateForExecution(WorkflowDefinition def,
                                                         Set<String> externalAgentIds) {
-        return validate(def, externalAgentIds, false, nodeTypeCatalog());
+        return validate(def, externalAgentIds, false, null);
     }
 
     /** Execution validation with an explicit catalog snapshot. */
@@ -223,12 +157,17 @@ public class GraphCompiler {
 
     /** Strict validation with no external agents. */
     public static ValidationResult validate(WorkflowDefinition def) {
-        return validate(def, Set.of(), true, nodeTypeCatalog());
+        return validate(def, Set.of(), true, null);
+    }
+
+    /** Strict validation with an explicit host catalog and no external agents. */
+    public static ValidationResult validate(WorkflowDefinition def, NodeTypeCatalog catalog) {
+        return validate(def, Set.of(), true, catalog);
     }
 
     /** Execution validation with no external agents. */
     public static ValidationResult validateForExecution(WorkflowDefinition def) {
-        return validate(def, Set.of(), false, nodeTypeCatalog());
+        return validate(def, Set.of(), false, null);
     }
 
     private static ValidationResult validate(WorkflowDefinition def, Set<String> externalAgentIds,

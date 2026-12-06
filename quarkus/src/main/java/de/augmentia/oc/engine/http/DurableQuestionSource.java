@@ -1,7 +1,6 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.adapter.sql.QuestionSql;
-import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.port.human.NotificationChannel;
 import de.augmentia.oc.engine.core.port.human.QuestionSource;
@@ -71,83 +70,98 @@ public class DurableQuestionSource implements QuestionSource {
         if (session == null || questions == null || questions.isEmpty()) {
             throw new IllegalArgumentException("session and questions must be set");
         }
-        if (ds() == null) {
-            return webQuestionSource.ask(session, questions);
+        de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> opened = open(session, questions);
+        if (opened.isEmpty()) return new Answer(List.of(), "");
+        String id = opened.orElseThrow().id();
+        try {
+            return webQuestionSource.await(id, effectiveTimeoutSeconds());
+        } finally {
+            consumeAnswer(session, id);
         }
+    }
+
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> open(SessionId session, List<Question> questions) {
+        if (session == null || questions == null || questions.isEmpty()) return de.augmentia.oc.engine.core.model.Option.none();
+        if (ds() == null) return webQuestionSource.open(session, questions);
         String id = "q_" + java.util.UUID.randomUUID();
-        long effectiveTimeout = timeoutSeconds <= 0 ? 259200L : Math.min(timeoutSeconds, 259200L);
+        long effectiveTimeout = effectiveTimeoutSeconds();
         Instant now = Instant.now();
         Instant deadline = now.plus(effectiveTimeout, ChronoUnit.SECONDS);
         String token = generateToken();
         String tokenHash = sha256(token);
         String url = baseUrl + "/api/question/" + token;
 
-        // Persist to DB
         try {
             persistPending(id, session.value(), questions, now, deadline, tokenHash);
         } catch (Exception e) {
             LOG.warning("question store unavailable: " + e.getMessage());
-            // Fall back to web question source
-            return webQuestionSource.ask(session, questions);
+            return webQuestionSource.open(session, questions);
         }
 
-        // Send notification
         try {
-            String qText = questions.stream().map(QuestionSource.Question::question).reduce((a, b) -> a + "\n" + b).orElse("");
+            String qText = questions.stream().map(QuestionSource.Question::question)
+                    .reduce((a, b) -> a + "\n" + b).orElse("");
             notificationChannel.sendQuestion(id, session, qText, url);
         } catch (RuntimeException e) {
             LOG.warning("notification failed: " + e.getMessage());
         }
 
-        // Use an external future so that both the UI (via REST) and the
-        // email poller can resolve it, and the prompt thread unblocks.
-        java.util.concurrent.CompletableFuture<Answer> future = new java.util.concurrent.CompletableFuture<>();
-        // The DB row, email token and waiting future must share one identity;
-        // otherwise an email reply can never complete the future.
-        String webId = webQuestionSource.registerExternalFuture(id, future, session, questions);
+        de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> handle =
+                webQuestionSource.open(id, url, session, questions);
+        if (handle.isPresent()) startEmailPoller(id, deadline);
+        return handle;
+    }
 
-        // Start email polling in background.
-        Thread emailPoller = Thread.ofVirtual().name("email-poller-" + id).start(() -> {
-            long pollMs = 2000;
+    private void startEmailPoller(String id, Instant deadline) {
+        Thread.ofVirtual().name("email-poller-" + id).start(() -> {
             long deadlineMs = deadline.toEpochMilli();
-            while (System.currentTimeMillis() < deadlineMs && !future.isDone()) {
-                try { Thread.sleep(pollMs); } catch (InterruptedException e) { return; }
+            while (System.currentTimeMillis() < deadlineMs && webQuestionSource.isOpen(id)) {
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    return;
+                }
                 String[] answer = pollAnswer(id);
                 if (answer != null) {
                     markAnswered(id);
                     List<String> selected = answer[0] == null || answer[0].isBlank()
                             ? List.of() : List.of(answer[0].split(","));
-                    future.complete(new Answer(selected, answer[1] == null ? "" : answer[1]));
+                    webQuestionSource.resolve(id, selected, answer[1] == null ? "" : answer[1]);
                     return;
                 }
             }
-            if (!future.isDone()) {
+            if (webQuestionSource.isOpen(id)) {
                 markExpired(id);
-                future.complete(new Answer(List.of(), ""));
+                webQuestionSource.resolve(id, List.of(), "");
             }
         });
+    }
 
-        // Block on our own future (UI can answer via REST → webQuestionSource.resolve(webId, ...) )
-        Answer result;
-        try {
-            result = future.get(effectiveTimeout, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Exception e) {
-            result = new Answer(List.of(), "");
-        }
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> active(SessionId session) {
+        return webQuestionSource.active(session);
+    }
 
-        // Clean up
-        emailPoller.interrupt();
-        webQuestionSource.cleanupExternalFuture(webId);
-        // If answered via UI, update DB
-        if (result != null && (!result.selected().isEmpty() || !result.text().isBlank())) {
-            try {
-                QuestionSql.updateAnswer(ds(), id, String.join(",", result.selected()), result.text());
-            } catch (Exception e) {
-                LOG.warning("update answer failed: " + e.getMessage());
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<Answer> consumeAnswer(SessionId session, String questionId) {
+        de.augmentia.oc.engine.core.model.Option<Answer> answer = webQuestionSource.consumeAnswer(session, questionId);
+        if (answer.isPresent() && ds() != null) {
+            Answer value = answer.orElseThrow();
+            if (!value.selected().isEmpty() || !value.text().isBlank()) {
+                try {
+                    QuestionSql.updateAnswer(ds(), questionId,
+                            String.join(",", value.selected()), value.text());
+                } catch (Exception e) {
+                    LOG.warning("update answer failed: " + e.getMessage());
+                }
             }
         }
+        return answer;
+    }
 
-        return result;
+    private long effectiveTimeoutSeconds() {
+        return timeoutSeconds <= 0 ? 259200L : Math.min(timeoutSeconds, 259200L);
     }
 
     /** All currently pending questions (delegates to web source). */
@@ -157,7 +171,16 @@ public class DurableQuestionSource implements QuestionSource {
 
     /** Resolves a pending question (delegates to web source). */
     public boolean resolve(String questionId, java.util.List<String> selected, String text) {
-        return webQuestionSource.resolve(questionId, selected, text);
+        boolean resolved = webQuestionSource.resolve(questionId, selected, text);
+        if (resolved && ds() != null) {
+            try {
+                QuestionSql.updateAnswer(ds(), questionId, String.join(",", selected),
+                        text == null ? "" : text);
+            } catch (Exception e) {
+                LOG.warning("update answer failed: " + e.getMessage());
+            }
+        }
+        return resolved;
     }
 
     /** The current pending question for a session, if any. */
@@ -169,21 +192,22 @@ public class DurableQuestionSource implements QuestionSource {
     public boolean resolveByToken(String token, List<String> selected, String text) {
         String qid = findQuestionByToken(token);
         if (qid == null) return false;
-        boolean resolved = resolve(qid, selected, text);
-        if (resolved && ds() != null) {
-            try {
-                QuestionSql.updateAnswer(ds(), qid, String.join(",", selected), text == null ? "" : text);
-            } catch (Exception e) {
-                LOG.warning("update email answer failed: " + e.getMessage());
-            }
-        }
-        return resolved;
+        return resolve(qid, selected, text);
     }
 
     /** Resolves a pending question for a session. */
     public boolean resolve(de.augmentia.oc.engine.core.model.SessionId session, String questionId,
                           java.util.List<String> selected, String text) {
-        return webQuestionSource.resolve(session, questionId, selected, text);
+        boolean resolved = webQuestionSource.resolve(session, questionId, selected, text);
+        if (resolved && ds() != null) {
+            try {
+                QuestionSql.updateAnswer(ds(), questionId, String.join(",", selected),
+                        text == null ? "" : text);
+            } catch (Exception e) {
+                LOG.warning("update answer failed: " + e.getMessage());
+            }
+        }
+        return resolved;
     }
 
     /**

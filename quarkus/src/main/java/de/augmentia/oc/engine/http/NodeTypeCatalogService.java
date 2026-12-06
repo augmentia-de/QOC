@@ -48,7 +48,6 @@ public class NodeTypeCatalogService {
     public synchronized NodeTypeCatalog current() {
         if (current == null) {
             current = loadSafe();
-            GraphCompiler.useNodeCatalog(current);
         }
         return current;
     }
@@ -90,7 +89,6 @@ public class NodeTypeCatalogService {
 
         current = next;
         warnings = List.copyOf(nextWarnings);
-        GraphCompiler.useNodeCatalog(next);
         LOG.infof("Node type catalog reloaded: %d types, %d aliases, %d conflicts",
                 next.size(), next.aliasMap().size(), conflicts.size());
         return new ReloadResult(true, next.size(), next.aliasMap().size(),

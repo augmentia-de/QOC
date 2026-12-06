@@ -436,6 +436,10 @@
                 <configuration>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
+                        <!-- Keep Quarkus' test bootstrap anchored to this module.
+                             A stale absolute path (e.g. from a container build)
+                             makes @QuarkusTest look for an unrelated target. -->
+                        <quarkus.application.dir>${project.basedir}</quarkus.application.dir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

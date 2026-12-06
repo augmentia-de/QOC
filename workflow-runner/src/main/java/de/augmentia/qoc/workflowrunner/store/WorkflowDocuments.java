@@ -2,6 +2,7 @@ package de.augmentia.qoc.workflowrunner.store;
 
 import de.augmentia.qoc.workflowrunner.model.WorkflowDocument;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 
 import java.time.Instant;
@@ -53,6 +54,11 @@ public final class WorkflowDocuments {
     }
 
     public static List<String> validate(WorkflowDocument document) {
+        return validate(document, null);
+    }
+
+    /** Validation against an explicit host catalog snapshot. */
+    public static List<String> validate(WorkflowDocument document, NodeTypeCatalog catalog) {
         java.util.ArrayList<String> errors = new java.util.ArrayList<>();
         if (document == null) return List.of("document is null");
         if (!WorkflowDocument.FORMAT.equals(document.format())) {
@@ -65,7 +71,7 @@ public final class WorkflowDocuments {
         Set<String> agentIds = workflow.agents().stream()
                 .map(WorkflowDefinition.Agent::id)
                 .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
-        GraphCompiler.ValidationResult result = GraphCompiler.validateForExecution(workflow, agentIds);
+        GraphCompiler.ValidationResult result = GraphCompiler.validateForExecution(workflow, agentIds, catalog);
         if (!result.valid()) errors.addAll(result.errors());
         if (!document.contentHash().isBlank()
                 && !document.contentHash().equals(WorkflowJson.contentHash(workflow))) {

@@ -122,7 +122,7 @@ public class WorkflowResource {
     public Response importWorkflowDocument(
             de.augmentia.qoc.workflowrunner.model.WorkflowDocument document) {
         java.util.List<String> errors =
-                de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.validate(document);
+                de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.validate(document, nodeTypeCatalogService.current());
         if (!errors.isEmpty()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("valid", false, "errors", errors)).build();

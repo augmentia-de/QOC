@@ -69,6 +69,7 @@ public class QuestionResource {
             if (!resolved) {
                 return Response.status(404).entity(Map.of("message", "question not found")).build();
             }
+            resumeAfterAnswer(SessionId.parse(id));
             return Response.ok(Map.of("ok", true)).build();
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
@@ -163,9 +164,32 @@ public class QuestionResource {
             for (Object o : list) selected.add(String.valueOf(o));
         }
         String text = body == null ? "" : String.valueOf(body.getOrDefault("text", ""));
+        String questionId = webQuestionSource.findQuestionByToken(token);
+        String sessionId = webQuestionSource.getSessionIdForQuestion(questionId);
         boolean ok = webQuestionSource.resolveByToken(token, selected, text);
         if (!ok) return Response.status(Response.Status.NOT_FOUND).entity(Map.of("message", "question not found")).build();
+        if (sessionId != null && !sessionId.isBlank()) {
+            try {
+                resumeAfterAnswer(SessionId.parse(sessionId));
+            } catch (IllegalArgumentException ignored) {
+                // The answer is already stored; an invalid session id only skips resume.
+            }
+        }
         return Response.ok(Map.of("ok", true)).build();
+    }
+
+    private void resumeAfterAnswer(SessionId session) {
+        Thread.ofVirtual().name("question-resume-" + session.value()).start(() -> {
+            try {
+                engine.resume(session);
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                // The question may have been answered for a run that is no
+                // longer paused, or the result may already have been consumed.
+            } catch (RuntimeException e) {
+                java.util.logging.Logger.getLogger(QuestionResource.class.getName())
+                        .warning("question resume failed: " + e.getMessage());
+            }
+        });
     }
 
     private static Response badRequest(String message) {

@@ -151,7 +151,6 @@ public record WorkflowDefinition(
             if (title == null) title = "";
             if (agentRef == null) agentRef = "";
             if (assignee == null) assignee = "human";
-            if (maxIterations <= 0) maxIterations = 3;
             if (exitCondition == null) exitCondition = "";
             if (bodySteps == null) bodySteps = List.of();
             if (joinType == null) joinType = "all";
@@ -172,6 +171,15 @@ public record WorkflowDefinition(
             // Inline agent-config fields are kept verbatim so a load/save round trip
             // through the HTTP API does not silently drop them.
             extraFields = extraFields == null ? new LinkedHashMap<>() : new LinkedHashMap<>(extraFields);
+        }
+
+        /**
+         * Runtime budget for nodes that count iterations. {@code 0} means the
+         * workflow omitted the value; execution keeps the historic default of
+         * three, while validation can still report the omission.
+         */
+        public int effectiveMaxIterations() {
+            return maxIterations <= 0 ? 3 : maxIterations;
         }
 
         /** Jackson captures unknown node-data properties here instead of discarding them. */

@@ -2,6 +2,7 @@ package de.augmentia.qoc.workflowrunner.generate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 import de.augmentia.qoc.workflowrunner.validation.GraphSemanticsValidator;
 
@@ -40,10 +41,20 @@ public final class WorkflowPlanCompiler {
     }
 
     private final ObjectMapper mapper;
+    private final NodeTypeCatalog catalog;
 
     public WorkflowPlanCompiler(ObjectMapper mapper) {
+        this(mapper, null);
+    }
+
+    /**
+     * @param catalog optional host catalog; {@code null} validates against the
+     *                built-in node types only
+     */
+    public WorkflowPlanCompiler(ObjectMapper mapper, NodeTypeCatalog catalog) {
         if (mapper == null) throw new IllegalArgumentException("mapper must not be null");
         this.mapper = mapper;
+        this.catalog = catalog;
     }
 
     public BuildResult compile(String rawPlan, String workflowId) {
@@ -88,7 +99,7 @@ public final class WorkflowPlanCompiler {
         }
 
         try {
-            GraphCompiler.ValidationResult structural = GraphCompiler.validate(def);
+            GraphCompiler.ValidationResult structural = GraphCompiler.validate(def, catalog);
             if (!structural.valid()) errors.addAll(structural.errors());
         } catch (RuntimeException e) {
             errors.add("structural validation failed: " + e.getMessage());
@@ -96,7 +107,7 @@ public final class WorkflowPlanCompiler {
 
         try {
             List<String> semanticFindings = GraphSemanticsValidator.validate(
-                    def, GraphCompiler.nodeRegistry());
+                    def, catalog == null ? null : catalog.registry());
             for (String finding : semanticFindings) {
                 if (finding == null || finding.isBlank()) continue;
                 if (finding.startsWith("WARN:")) {

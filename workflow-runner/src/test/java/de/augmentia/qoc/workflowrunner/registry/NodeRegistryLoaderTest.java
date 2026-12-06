@@ -4,7 +4,6 @@ import de.augmentia.qoc.workflowrunner.config.FactoryData;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,11 +16,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NodeRegistryLoaderTest {
-
-    @AfterEach
-    void clearRegistry() {
-        GraphCompiler.useNodeRegistry(null);
-    }
 
     @Test
     void loadsClasspathRegistry(@TempDir Path dir) {
@@ -58,8 +52,6 @@ class NodeRegistryLoaderTest {
 
     @Test
     void graphCompilerKeepsBuiltInTypesWithoutRegistry() {
-        GraphCompiler.useNodeRegistry(null);
-
         assertTrue(GraphCompiler.validNodeTypes().contains("agent"));
         assertTrue(GraphCompiler.validNodeTypes().contains("context_agent_executor"));
         assertFalse(GraphCompiler.validNodeTypes().contains("node_gate_test_integrity"));
@@ -76,13 +68,15 @@ class NodeRegistryLoaderTest {
                   gate_test_integrity: node_gate_test_integrity
                 """, StandardCharsets.UTF_8);
 
-        GraphCompiler.useNodeRegistry(NodeRegistryLoader.load(FactoryData.of(dir)));
+        NodeTypeCatalog catalog = new NodeTypeCatalog(
+                NodeRegistryLoader.load(FactoryData.of(dir)));
 
-        assertEquals("node_gate_test_integrity", GraphCompiler.resolveNodeType("gate_test_integrity"));
-        assertTrue(GraphCompiler.validNodeTypes().contains("node_gate_test_integrity"));
-        assertTrue(GraphCompiler.validNodeTypes().contains("gate_test_integrity"));
+        assertEquals("node_gate_test_integrity",
+                GraphCompiler.resolveNodeType("gate_test_integrity", catalog));
+        assertTrue(GraphCompiler.validNodeTypes(catalog).contains("node_gate_test_integrity"));
+        assertTrue(GraphCompiler.validNodeTypes(catalog).contains("gate_test_integrity"));
         // built-ins stay valid so existing workflows do not break
-        assertTrue(GraphCompiler.validNodeTypes().contains("agent"));
+        assertTrue(GraphCompiler.validNodeTypes(catalog).contains("agent"));
     }
 
     @Test
@@ -94,7 +88,8 @@ class NodeRegistryLoaderTest {
                     type: deterministic
                 """, StandardCharsets.UTF_8);
 
-        GraphCompiler.useNodeRegistry(NodeRegistryLoader.load(FactoryData.of(dir)));
+        NodeTypeCatalog catalog = new NodeTypeCatalog(
+                NodeRegistryLoader.load(FactoryData.of(dir)));
 
         WorkflowDefinition.NodeData empty = new WorkflowDefinition.NodeData(
                 "", "", false, "human", 3, "", List.of(), "all", null,
@@ -112,16 +107,15 @@ class NodeRegistryLoaderTest {
                         new WorkflowDefinition.Edge("e2", "custom", "end", null, null)),
                 List.of(), "owner", "");
 
-        GraphCompiler.ValidationResult result = GraphCompiler.validate(def);
+        GraphCompiler.ValidationResult result = GraphCompiler.validate(def, catalog);
 
         assertTrue(result.valid(), () -> String.join("; ", result.errors()));
     }
 
     @Test
-    void emptyRegistryDoesNotReplaceBuiltInTypes() {
-        GraphCompiler.useNodeRegistry(NodeRegistry.empty());
+    void emptyCatalogDoesNotReplaceBuiltInTypes() {
+        NodeTypeCatalog catalog = new NodeTypeCatalog(NodeRegistry.empty());
 
-        assertNull(GraphCompiler.nodeRegistry());
-        assertTrue(GraphCompiler.validNodeTypes().contains("agent"));
+        assertTrue(GraphCompiler.validNodeTypes(catalog).contains("agent"));
     }
 }

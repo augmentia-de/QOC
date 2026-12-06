@@ -5,7 +5,6 @@ import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader;
 import de.augmentia.qoc.workflowrunner.runner.BuiltInNodeContributor;
 import de.augmentia.qoc.workflowrunner.runner.DefaultNodeDispatcher;
-import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -47,10 +46,9 @@ class AllNodesHandlerCoverageTest {
         assumeTrue(cfg != null, "qoc-config not found");
 
         NodeTypeCatalog catalog = NodeTypeCatalogLoader.load(FactoryData.of(cfg), null);
-        NodeTypeCatalog previous = GraphCompiler.nodeTypeCatalog();
-        GraphCompiler.useNodeCatalog(catalog);
         try {
-            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(null, null);
+            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(null, null, null, null,
+                    de.augmentia.oc.engine.core.model.Principal.anonymous(), null, "start", catalog);
             Set<String> expected = new LinkedHashSet<>(catalog.ids());
             expected.addAll(new BuiltInNodeContributor().contributedNodeIds());
 
@@ -66,7 +64,7 @@ class AllNodesHandlerCoverageTest {
             assertTrue(missingHandlers.isEmpty(),
                     "node descriptors reference missing handlers: " + missingHandlers);
         } finally {
-            GraphCompiler.useNodeCatalog(previous);
+            // no global state to restore
         }
     }
 }

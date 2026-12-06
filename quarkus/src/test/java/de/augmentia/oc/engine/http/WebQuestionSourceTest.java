@@ -26,6 +26,23 @@ class WebQuestionSourceTest {
     }
 
     @Test
+    void openPausesAndConsumesTheAnswerWithoutWaiting() {
+        WebQuestionSource source = new WebQuestionSource();
+        SessionId session = SessionId.create();
+
+        var handle = source.open(session,
+                List.of(new QuestionSource.Question("Q", "Continue?", List.of(), false))).orElseThrow();
+        assertTrue(handle.id().startsWith("q_"));
+        assertTrue(source.active(session).isPresent());
+
+        assertTrue(source.resolve(session, handle.id(), List.of("yes"), "go"));
+
+        var answer = source.consumeAnswer(session, handle.id()).orElseThrow();
+        assertTrue(answer.selected().contains("yes"));
+        assertTrue(source.active(session).isEmpty());
+    }
+
+    @Test
     void questionCannotBeResolvedFromAnotherSession() {
         WebQuestionSource source = new WebQuestionSource();
         SessionId owner = SessionId.create();

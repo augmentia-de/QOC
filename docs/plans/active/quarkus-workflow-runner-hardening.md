@@ -193,12 +193,12 @@ Artefakt-Roundtrip.
 | QW-02 | done | Transient-Runs speichern keine bestehende Definition; Owner-Check für inline Runs; Versions-Owner-Check; Semantikprüfung für Runs; kein stiller Node-Merge |
 | QW-03 | done | Audit-Purge nie aggressiver als Session-Retention; besitzgebundene Claim-Freigabe; normaler `QocEngine`-Lauf und Resume nutzen die gemeinsame 5-Minuten-`ClaimLease`; Recovery markiert erschöpfte Runs terminal |
 | QW-04 | done | Symlink-Escape-Schutz nach `realPath`; Read-/ZIP-Limits; `admin`-Sonderfall nur noch über Rolle |
-| QW-05 | partial | Frage-IDOR, XSS, E-Mail-ID-Mapping, virtuelle Poller, Entscheidungsvokabular; der blockierende `future.get`-Pfad bleibt bis zur Async-HITL-Überarbeitung |
+| QW-05 | done | Frage-IDOR, XSS, E-Mail-ID-Mapping, virtuelle Poller, Entscheidungsvokabular; Web- und Durable-Quellen öffnen Fragen/Approvals nicht-blockierend, pausieren den Run und resume konsumiert die Antwort; `future.get` bleibt nur als Legacy-`ask`-Kompatibilitätsmethode |
 | QW-06 | done | Globale Traces/Permissions nur noch Admin; A2A-Sessions ohne hartkodierte Admin-Rolle; MCP-Secret nicht mehr im Query-String; A2A-Task-Ownership ist durable (`a2a_task_owner`, V16) mit Memory-Fallback |
 | QW-07 | done | MCP-Persistenz atomar/fehlertolerant statt still; SQL-Rollback; Store-ID-Validierung; atomare Agent-/Workflow-Dateien; Rename-Zielprüfung; Standalone-Body-/Bind-Härtung |
-| QW-08 | partial | Infrastruktur-/Policy-Fehler werden nicht mehr als Erfolg geroutet; strikte Bedingungen und Default-Kanten; Startknoten exactly-one; Semantikfehler bei Executions; Fork/Join sequenziell statt dekorativ. Der statische GraphCompiler-Katalog und der `maxIterations`-Default bleiben offen |
+| QW-08 | done | Infrastruktur-/Policy-Fehler werden nicht mehr als Erfolg geroutet; strikte Bedingungen und Default-Kanten; Startknoten exactly-one; Semantikfehler bei Executions; Fork/Join sequenziell statt dekorativ; GraphCompiler-Catalog ist pro Aufruf/Host explizit, kein statischer Installationszustand; `NodeData.maxIterations` bleibt roh (0 = fehlend), Laufzeit nutzt `effectiveMaxIterations()` |
 | QW-09 | done | Fork/Join-Branches laufen deterministisch; Subworkflow übernimmt Budget/Default-Task; pausierte Child-Runs werden resümiert; Resume stellt Workspace/Tool-/Context-Snapshot wieder her |
-| QW-10 | partial | Tote Klassen entfernt, doppelte Imports bereinigt, Logging statt `System.out`; vollständiger God-Class-Split bleibt Folgeplan |
+| QW-10 | done (inkrementell) | Tote Klassen entfernt, doppelte Imports bereinigt, Logging statt `System.out`; inkrementeller Struktursplit: `FactoryNodeHandlers`, `WorkflowAuthoringHandlers`, `HitlNodeHandler`, `SessionTreeService`; Engine bleibt bewusst Composition Root für Konfiguration/Wiring |
 
 ## Reihenfolge und Gates
 
@@ -222,3 +222,26 @@ Artefakt-Roundtrip.
 Docs-Check (247 Markdown-Dateien), Testinventar und Catch-Guardrail.
 Testinventar: 357 Testdateien / 1.971 Tests. Kein Commit erstellt
 (nicht beauftragt).
+
+## Nachtrag – Restarbeiten abgeschlossen (2026-12-06 15:55)
+
+Umgesetzt und getestet:
+
+1. **Async-HITL:** `QuestionSource` hat einen nicht-blockierenden
+   `open`/`active`/`consumeAnswer`-Vertrag. `WebQuestionSource` und
+   `DurableQuestionSource` pausieren über `PausedException`; der Prompt-Thread
+   wartet nicht auf eine UI-/E-Mail-Antwort. `QuestionResource` und
+   `PermissionResource` wecken die Session nach der Antwort per Virtual Thread.
+   `WebApprovalSource.requestAsync` persistiert bzw. hält die Anfrage und
+   liefert sofort `Paused`; `Engine` nutzt immer `assertAllowedAsync`.
+2. **GraphCompiler:** Statische `useNodeRegistry`/`useNodeCatalog`-Felder
+   entfernt. Hosts übergeben `NodeTypeCatalog` explizit an Validierung,
+   Dispatcher und Executor. `maxIterations = 0` bleibt diagnostizierbar;
+   `effectiveMaxIterations()` liefert den Laufzeit-Default 3.
+3. **Struktursplit:** `DefaultNodeDispatcher` delegiert Factory-, Authoring-
+   und HITL-Knoten an eigene Klassen; `Engine` delegiert Session-Tree/Fork an
+   `SessionTreeService` und Workspace-Dateizugriffe an `WorkspaceFileService`.
+
+Verifikation: `mvn clean test` grün (362 Testdateien / 1.991 Tests), Details im
+Testinventar. Der dev-Container `qoc-dev` wurde gestoppt, weil er über den
+Bind-Mount stale `/app`-Quarkus-Modelle in `quarkus/target` schrieb.

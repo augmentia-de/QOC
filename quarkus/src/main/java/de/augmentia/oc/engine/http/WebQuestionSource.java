@@ -28,11 +28,17 @@ public class WebQuestionSource implements QuestionSource {
     private static final long TIMEOUT_SECONDS = 300;
 
     public record Pending(String id, SessionId session, String sessionTitle,
-                          List<Question> questions, Instant createdAt) {}
+                          List<Question> questions, Instant createdAt, String url) {
+        public Pending(String id, SessionId session, String sessionTitle,
+                       List<Question> questions, Instant createdAt) {
+            this(id, session, sessionTitle, questions, createdAt, "");
+        }
+    }
 
     private final Map<String, CompletableFuture<Answer>> futures = new ConcurrentHashMap<>();
     private final Map<String, Pending> pendingById = new ConcurrentHashMap<>();
     private final Map<String, String> sessionToQuestionId = new ConcurrentHashMap<>();
+    private final Map<String, Answer> answersById = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
     @jakarta.inject.Inject
@@ -54,16 +60,70 @@ public class WebQuestionSource implements QuestionSource {
      */
     public String registerExternalFuture(String id, CompletableFuture<Answer> future, SessionId session,
                                          List<Question> questions) {
+        return registerExternalFuture(id, future, session, questions, "");
+    }
+
+    public String registerExternalFuture(String id, CompletableFuture<Answer> future, SessionId session,
+                                         List<Question> questions, String url) {
         if (future == null || session == null || questions == null || questions.isEmpty()) {
             throw new IllegalArgumentException("future, session and questions must be set");
         }
         String effectiveId = id == null || id.isBlank() ? newQuestionId() : id.trim();
         futures.put(effectiveId, future);
         pendingById.put(effectiveId, new Pending(effectiveId, session, session.value(),
-                List.copyOf(questions), Instant.now()));
+                List.copyOf(questions), Instant.now(), url == null ? "" : url));
         sessionToQuestionId.put(session.value(), effectiveId);
         publishPending(effectiveId, session);
         return effectiveId;
+    }
+
+    /** Opens a question without waiting for the web/mobile user. */
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> open(SessionId session, List<Question> questions) {
+        if (session == null || questions == null || questions.isEmpty()) return de.augmentia.oc.engine.core.model.Option.none();
+        String id = newQuestionId();
+        CompletableFuture<Answer> future = new CompletableFuture<>();
+        registerExternalFuture(id, future, session, questions);
+        return de.augmentia.oc.engine.core.model.Option.some(new QuestionSource.QuestionHandle(id, ""));
+    }
+
+    public de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> open(String id, String url, SessionId session,
+                                                      List<Question> questions) {
+        if (id == null || id.isBlank() || session == null || questions == null || questions.isEmpty()) {
+            return de.augmentia.oc.engine.core.model.Option.none();
+        }
+        CompletableFuture<Answer> future = new CompletableFuture<>();
+        registerExternalFuture(id, future, session, questions, url);
+        return de.augmentia.oc.engine.core.model.Option.some(new QuestionSource.QuestionHandle(id, url));
+    }
+
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> active(SessionId session) {
+        de.augmentia.oc.engine.core.model.Option<Pending> pending = pending(session);
+        if (pending.isEmpty()) return de.augmentia.oc.engine.core.model.Option.none();
+        Pending value = pending.orElseThrow();
+        return de.augmentia.oc.engine.core.model.Option.some(new QuestionSource.QuestionHandle(value.id(), value.url()));
+    }
+
+    @Override
+    public de.augmentia.oc.engine.core.model.Option<Answer> consumeAnswer(SessionId session, String questionId) {
+        if (session == null || questionId == null) return de.augmentia.oc.engine.core.model.Option.none();
+        Pending pending = pendingById.get(questionId);
+        if (pending == null || !session.equals(pending.session())) return de.augmentia.oc.engine.core.model.Option.none();
+        Answer answer = answersById.remove(questionId);
+        cleanup(questionId);
+        return de.augmentia.oc.engine.core.model.Option.of(answer);
+    }
+
+    /** Waits for an answer; used by the blocking legacy adapter only. */
+    public Answer await(String questionId, long timeoutSeconds) {
+        CompletableFuture<Answer> future = futures.get(questionId);
+        if (future == null) return new Answer(List.of(), "");
+        try {
+            return future.get(Math.max(1, timeoutSeconds), TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return new Answer(List.of(), "");
+        }
     }
 
     private void publishPending(String id, SessionId session) {
@@ -88,27 +148,27 @@ public class WebQuestionSource implements QuestionSource {
         if (session == null || questions == null || questions.isEmpty()) {
             throw new IllegalArgumentException("session and questions must be set");
         }
-        String id = newQuestionId();
-        CompletableFuture<Answer> future = new CompletableFuture<>();
-        futures.put(id, future);
-        pendingById.put(id, new Pending(id, session, session.value(),
-                List.copyOf(questions), Instant.now()));
-        sessionToQuestionId.put(session.value(), id);
-        publishPending(id, session);
+        de.augmentia.oc.engine.core.model.Option<QuestionSource.QuestionHandle> opened = open(session, questions);
+        if (opened.isEmpty()) return new Answer(List.of(), "");
+        String id = opened.orElseThrow().id();
         try {
-            return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            return new Answer(List.of(), "");
+            return await(id, TIMEOUT_SECONDS);
         } finally {
-            futures.remove(id);
-            pendingById.remove(id);
-            sessionToQuestionId.remove(session.value(), id);
+            cleanup(id);
         }
     }
 
-    /** All currently pending questions (across all sessions). */
+    /** All currently pending, unanswered questions (across all sessions). */
     public List<Pending> listPending() {
-        return new ArrayList<>(pendingById.values());
+        return pendingById.values().stream()
+                .filter(pending -> !answersById.containsKey(pending.id()))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    /** True while the question is open and has no answer yet. */
+    public boolean isOpen(String questionId) {
+        return questionId != null && pendingById.containsKey(questionId)
+                && !answersById.containsKey(questionId);
     }
 
     /** The current pending question for a session, if any. */
@@ -125,18 +185,19 @@ public class WebQuestionSource implements QuestionSource {
     /** Resolves a pending question by its ID. Returns true when it was still open. */
     public boolean resolve(String questionId, List<String> selected, String text) {
         if (questionId == null) return false;
-        CompletableFuture<Answer> future = futures.remove(questionId);
-        if (future == null) return false;
-        Pending p = pendingById.remove(questionId);
-        if (p != null) sessionToQuestionId.remove(p.session().value(), questionId);
-        // Publish SSE event for real-time UI update
+        Pending pending = pendingById.get(questionId);
+        if (pending == null) return false;
+        Answer answer = new Answer(selected, text);
+        answersById.put(questionId, answer);
+        CompletableFuture<Answer> future = futures.get(questionId);
+        if (future != null) future.complete(answer);
+        // Publish SSE event for real-time UI update.
         if (eventBus != null) {
             try {
                 String json = "{\"type\":\"question_resolved\",\"id\":\"" + questionId + "\"}";
                 eventBus.publishLive("questions", json);
             } catch (Exception ignored) { }
         }
-        future.complete(new Answer(selected, text));
         return true;
     }
 
@@ -150,8 +211,13 @@ public class WebQuestionSource implements QuestionSource {
 
     /** Cleans up an externally registered future. */
     public void cleanupExternalFuture(String questionId) {
+        cleanup(questionId);
+    }
+
+    private void cleanup(String questionId) {
         if (questionId == null) return;
         futures.remove(questionId);
+        answersById.remove(questionId);
         Pending p = pendingById.remove(questionId);
         if (p != null) sessionToQuestionId.remove(p.session().value(), questionId);
     }

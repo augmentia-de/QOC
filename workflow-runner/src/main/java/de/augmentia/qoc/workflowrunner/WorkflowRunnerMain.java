@@ -90,7 +90,6 @@ public final class WorkflowRunnerMain {
             loadedCatalog = de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog.empty();
         }
         final de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog nodeCatalog = loadedCatalog;
-        GraphCompiler.useNodeCatalog(nodeCatalog);
 
         // This is a development/embedded server. Never expose it on all
         // interfaces by default; operators must opt in explicitly.

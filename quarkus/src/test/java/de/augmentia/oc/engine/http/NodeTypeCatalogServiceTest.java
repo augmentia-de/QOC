@@ -2,8 +2,6 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.store.InMemoryWorkflowStore;
-import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,11 +14,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NodeTypeCatalogServiceTest {
-
-    @AfterEach
-    void clearCatalog() {
-        GraphCompiler.useNodeCatalog(null);
-    }
 
     private static void writeRegistry(Path dir, String body) throws Exception {
         Path registries = Files.createDirectories(dir.resolve("registries"));

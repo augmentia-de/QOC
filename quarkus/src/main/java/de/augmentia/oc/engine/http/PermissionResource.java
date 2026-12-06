@@ -57,9 +57,11 @@ public class PermissionResource {
             String feedback = body == null ? null : (String) body.get("feedback");
             Option<String> feedbackOpt = feedback == null || feedback.isBlank()
                     ? Option.none() : Option.some(feedback);
+            boolean knownAsync = engine.pendingPermissions(session).stream()
+                    .anyMatch(request -> request.id().value().equals(reqId.value()));
             var outcome = engine.replyPermission(session, reqId, reply, feedbackOpt);
             engine.resolvePermission(session, reqId, reply, feedbackOpt);
-            if (outcome.isEmpty()) {
+            if (outcome.isEmpty() && !knownAsync) {
                 return Response.status(Response.Status.NOT_FOUND)
                         .entity(Map.of("_tag", "PermissionNotFoundError", "requestID", requestId,
                                 "message", "no open permission request")).build();

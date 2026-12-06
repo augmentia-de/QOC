@@ -4,6 +4,7 @@ import de.augmentia.qoc.workflowrunner.config.FactoryData;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
 import de.augmentia.qoc.workflowrunner.registry.NodeRegistryLoader;
+import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.runner.BuiltInNodeContributor;
 import de.augmentia.qoc.workflowrunner.runner.NodeDispatcher;
 import de.augmentia.qoc.workflowrunner.runner.NodeResult;
@@ -58,12 +59,11 @@ class AllNodesWorkflowTest {
         assumeTrue(Files.isRegularFile(workflowFile), "all-nodes workflow not found");
 
         NodeRegistry registry = NodeRegistryLoader.load(FactoryData.of(cfg));
-        NodeRegistry previous = GraphCompiler.nodeRegistry();
-        GraphCompiler.useNodeRegistry(registry);
+        NodeTypeCatalog catalog = new NodeTypeCatalog(registry);
         try {
             WorkflowDefinition def = WorkflowJson.read(Files.readString(workflowFile));
             Set<String> knownAgents = loadAgentIds(cfg);
-            GraphCompiler.ValidationResult validation = GraphCompiler.validate(def, knownAgents);
+            GraphCompiler.ValidationResult validation = GraphCompiler.validate(def, knownAgents, catalog);
             assertTrue(validation.valid(), () -> String.join("\n", validation.errors()));
 
             Set<String> expected = new LinkedHashSet<>(registry.ids());
@@ -71,7 +71,7 @@ class AllNodesWorkflowTest {
 
             Set<String> declared = new LinkedHashSet<>();
             for (WorkflowDefinition.Node node : def.nodes()) {
-                declared.add(GraphCompiler.resolveNodeType(node.type()));
+                declared.add(GraphCompiler.resolveNodeType(node.type(), catalog));
             }
 
             List<String> missingFromGraph = new ArrayList<>();
@@ -84,12 +84,12 @@ class AllNodesWorkflowTest {
             assertTrue(unknownInGraph.isEmpty(),
                     "all-nodes workflow declares unknown node types: " + unknownInGraph);
 
-            Set<String> visited = executeWithFakeDispatcher(def);
+            Set<String> visited = executeWithFakeDispatcher(def, catalog);
             List<String> notVisited = new ArrayList<>();
             for (String type : expected) if (!visited.contains(type)) notVisited.add(type);
             assertTrue(notVisited.isEmpty(), "nodes never dispatched: " + notVisited);
         } finally {
-            GraphCompiler.useNodeRegistry(previous);
+            // no global state to restore
         }
     }
 
@@ -105,11 +105,11 @@ class AllNodesWorkflowTest {
         return ids;
     }
 
-    private static Set<String> executeWithFakeDispatcher(WorkflowDefinition def) {
+    private static Set<String> executeWithFakeDispatcher(WorkflowDefinition def, NodeTypeCatalog catalog) {
         Set<String> visited = new LinkedHashSet<>();
         Map<String, Integer> loopVisits = new java.util.HashMap<>();
         NodeDispatcher fake = (node, d, ctx, input) -> {
-            visited.add(GraphCompiler.resolveNodeType(node.type()));
+            visited.add(GraphCompiler.resolveNodeType(node.type(), catalog));
             if ("guard".equals(node.type())) {
                 ctx.setState("all_tools", true);
             }

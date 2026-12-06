@@ -64,6 +64,9 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private final McpServerManager mcpManager;
     private final AgentStorePort agentStore;
     private final de.augmentia.oc.engine.core.model.Principal principal;
+    private final FactoryNodeHandlers factoryHandlers;
+    private final WorkflowAuthoringHandlers authoringHandlers;
+    private final HitlNodeHandler hitlHandler;
     private final String cacheKey;
     private final String defaultContextTask;
     private int maxNodeRepetitions = 5;
@@ -124,10 +127,13 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         this.mcpManager = mcpManager;
         this.agentStore = agentStore;
         this.principal = principal == null ? de.augmentia.oc.engine.core.model.Principal.anonymous() : principal;
+        this.factoryHandlers = new FactoryNodeHandlers(engine);
         this.cacheKey = cacheKey;
         this.defaultContextTask = (defaultContextTask == null || defaultContextTask.isBlank()) ? "start" : defaultContextTask;
 
         this.catalog = (catalog == null || catalog.size() == 0) ? loadCatalog() : catalog;
+        this.authoringHandlers = new WorkflowAuthoringHandlers(store, agentStore, this.catalog);
+        this.hitlHandler = new HitlNodeHandler(engine, cacheKey);
         this.nodeRegistry = this.catalog.registry();
         registerBuiltInHandlers();
         loadContributors();
@@ -153,14 +159,6 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private static NodeTypeCatalog loadCatalog() {
-        // Prefer the catalog the host installed in GraphCompiler: it is the
-        // exact set of node types the definition was validated against.
-        try {
-            NodeTypeCatalog installed = de.augmentia.qoc.workflowrunner.validation.GraphCompiler.nodeTypeCatalog();
-            if (installed != null && installed.size() > 0) return installed;
-        } catch (RuntimeException e) {
-            LOG.debug("Installed node catalog not readable: {}", e.getMessage());
-        }
         try {
             return NodeTypeCatalogLoader.load();
         } catch (RuntimeException e) {
@@ -590,6 +588,11 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return new NodeResult("decision -> " + target, Map.of("target", target));
     }
 
+    NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
+                       WorkflowContext ctx, String input) {
+        return hitlHandler.handleHitl(node, def, ctx, input);
+    }
+
     NodeResult handleStart(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
         String passed = (input == null || input.isBlank()) ? "started" : input;
@@ -612,233 +615,6 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         }
         ctx.setNodeOutput(node.id(), passed);
         return new NodeResult(passed, null);
-    }
-
-    private void upsertHumanTask(WorkflowDefinition.Node node, WorkflowDefinition def,
-                                 String approvalId, String title, String assignee,
-                                 java.time.Instant deadline) {
-        if (engine == null || cacheKey == null || cacheKey.isBlank()) return;
-        try {
-            if (engine.humanTasks().findOpen(cacheKey, node.id()).isPresent()) return;
-            de.augmentia.oc.engine.core.model.HumanTask task =
-                    new de.augmentia.oc.engine.core.model.HumanTask(
-                            approvalId, cacheKey, cacheKey, def.id(), node.id(), title, assignee,
-                            de.augmentia.oc.engine.core.model.HumanTask.Status.OPEN,
-                            engine.clock().now(), deadline == null ? java.time.Instant.EPOCH : deadline,
-                            "", "", "api", java.time.Instant.EPOCH);
-            engine.humanTasks().upsert(task);
-            engine.hitlChannels().taskOpened(task);
-        } catch (RuntimeException ignored) {
-            // The journal remains authoritative; the read model must not block the pause.
-        }
-    }
-
-    private void decideHumanTask(String approvalId, String decision, String feedback) {
-        if (engine == null || approvalId == null || approvalId.isBlank()) return;
-        try {
-            if (engine.humanTasks().decide(approvalId, decision, feedback, engine.clock().now())) {
-                engine.humanTasks().find(approvalId).ifPresent(
-                        task -> engine.hitlChannels().taskDecided(task));
-            }
-        } catch (RuntimeException ignored) {
-        }
-    }
-
-    private void expireHumanTask(String approvalId) {
-        if (engine == null || approvalId == null || approvalId.isBlank()) return;
-        try {
-            if (engine.humanTasks().expire(approvalId, engine.clock().now())) {
-                engine.humanTasks().find(approvalId).ifPresent(
-                        task -> engine.hitlChannels().taskExpired(task));
-            }
-        } catch (RuntimeException ignored) {
-        }
-    }
-
-    NodeResult handleHitl(WorkflowDefinition.Node node, WorkflowDefinition def,
-                       WorkflowContext ctx, String input) {
-        // HITL (SDW-08): suspend the run pending human approval, or resume
-        // with a stored decision (approve / rework / rejected / continue).
-        String runKey = (cacheKey == null || cacheKey.isBlank()) ? "" : cacheKey;
-        String approvalId = "hitl:" + node.id() + ":" + runKey;
-        String title = node.data() != null && node.data().title() != null
-                ? node.data().title() : node.id();
-        String assignee = node.data() != null ? node.data().assignee() : "human";
-        java.time.Instant deadline = engine == null || node.data() == null
-                ? null
-                : HitlDeadline.resolve(node.data().extraFields(), engine.clock().now()).orElse(null);
-
-        // A deadline is fail-closed: a late decision does not silently approve.
-        if (deadline != null && engine != null
-                && HitlDeadline.expired(deadline, engine.clock().now())) {
-            Map<String, Object> timeout = new LinkedHashMap<>();
-            timeout.put("status", "REJECTED");
-            timeout.put("outcome", "REJECTED");
-            timeout.put("approval", "expired");
-            timeout.put("node", node.id());
-            timeout.put("task_id", approvalId);
-            timeout.put("deadline", deadline.toString());
-            timeout.put("hitl_decision", "expired");
-            ctx.setNodeOutput(node.id(), timeout);
-            ctx.setState("status", "rejected");
-            expireHumanTask(approvalId);
-            return new NodeResult("hitl-timeout", timeout, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE,
-                    null, "HITL_TIMEOUT");
-        }
-
-        // Check if a decision was stored (resume path).
-        Object decisionObj = ctx.getState("hitl_decision");
-        String decision = decisionObj == null ? "" : String.valueOf(decisionObj).trim().toLowerCase();
-        Object feedbackObj = ctx.getState("hitl_feedback");
-        String feedback = feedbackObj == null ? "" : String.valueOf(feedbackObj).trim();
-
-        if ("approve".equals(decision) || "approved".equals(decision)) {
-            // Approved: continue along the outgoing edges.
-            Map<String, Object> state = new LinkedHashMap<>();
-            state.put("status", "APPROVED");
-            state.put("outcome", "APPROVED");
-            state.put("approval", "approved");
-            state.put("node", node.id());
-            state.put("task_id", approvalId);
-            state.put("hitl_decision", "approved");
-            state.put("hitl_feedback", feedback);
-            ctx.setNodeOutput(node.id(), state);
-            ctx.setState("rework_count", 0);
-            decideHumanTask(approvalId, "approved", feedback);
-            clearHitlDecision(ctx);
-            return new NodeResult("approved", state);
-        }
-
-        if ("continue".equals(decision) || "next".equals(decision)
-                || "resume".equals(decision) || "ack".equals(decision)
-                || "acknowledge".equals(decision)) {
-            // A continue gate (for example a file- or form-based gate) does
-            // not impose a semantic route; the next node decides what to do.
-            Map<String, Object> state = new LinkedHashMap<>();
-            state.put("status", "CONTINUED");
-            state.put("outcome", "CONTINUED");
-            state.put("approval", "continued");
-            state.put("node", node.id());
-            state.put("task_id", approvalId);
-            state.put("hitl_decision", "continued");
-            state.put("hitl_feedback", feedback);
-            ctx.setNodeOutput(node.id(), state);
-            decideHumanTask(approvalId, "continued", feedback);
-            clearHitlDecision(ctx);
-            return new NodeResult("continued", state);
-        }
-
-        if ("rework".equals(decision)) {
-            // Rework: route back to the configured target. Unknown node-data
-            // properties are captured by NodeData.extraFields(), which is the
-            // supported place for workflow-specific settings such as
-            // `reworkTarget`.
-            String reworkTarget = "";
-            if (node.data() != null) {
-                Object rt = node.data().extraFields().get("reworkTarget");
-                if (rt == null) rt = node.data().extraFields().get("rework_target");
-                if (rt != null) reworkTarget = String.valueOf(rt).trim();
-            }
-            if (reworkTarget.isBlank()) {
-                Object stateTarget = ctx.getState("rework_target");
-                reworkTarget = stateTarget == null ? "" : String.valueOf(stateTarget).trim();
-            }
-
-            // Track iteration count. maxIterations() is normalized to 3 by
-            // NodeData's compact constructor when the workflow omits it.
-            int reworkCount = 0;
-            Object rc = ctx.getState("rework_count");
-            if (rc instanceof Number n) reworkCount = n.intValue();
-            reworkCount++;
-            ctx.setState("rework_count", reworkCount);
-
-            int maxReworks = node.data() != null ? node.data().maxIterations() : 3;
-            if (maxReworks < 1) maxReworks = 1;
-            if (reworkCount > maxReworks) {
-                // Force approve if too many reworks.
-                Map<String, Object> state = new LinkedHashMap<>();
-                state.put("status", "APPROVED");
-                state.put("outcome", "APPROVED");
-                state.put("approval", "approved");
-                state.put("node", node.id());
-                state.put("task_id", approvalId);
-                state.put("hitl_decision", "approved");
-                state.put("hitl_feedback", "Max reworks (" + maxReworks + ") exceeded, forced approve");
-                state.put("rework_count", reworkCount);
-                ctx.setNodeOutput(node.id(), state);
-                decideHumanTask(approvalId, "approved", "Max reworks exceeded");
-                clearHitlDecision(ctx);
-                return new NodeResult("approved", state);
-            }
-
-            Map<String, Object> state = new LinkedHashMap<>();
-            state.put("status", "REWORK");
-            state.put("outcome", "REWORK");
-            state.put("approval", "rework");
-            state.put("node", node.id());
-            state.put("task_id", approvalId);
-            state.put("hitl_decision", "rework");
-            state.put("hitl_feedback", feedback);
-            state.put("rework_target", reworkTarget);
-            state.put("rework_count", reworkCount);
-            ctx.setNodeOutput(node.id(), state);
-            // Signal rework by setting status in context for edge condition evaluation.
-            ctx.setState("status", "rework");
-            decideHumanTask(approvalId, "rework", feedback);
-            clearHitlDecision(ctx);
-            return new NodeResult("rework", state);
-        }
-
-        if ("rejected".equals(decision) || "reject".equals(decision)
-                || "deny".equals(decision) || "denied".equals(decision)
-                || "stop".equals(decision)) {
-            // Rejected: end the run, trigger spec rework.
-            Map<String, Object> state = new LinkedHashMap<>();
-            state.put("status", "REJECTED");
-            state.put("outcome", "REJECTED");
-            state.put("approval", "rejected");
-            state.put("node", node.id());
-            state.put("task_id", approvalId);
-            state.put("hitl_decision", "rejected");
-            state.put("hitl_feedback", feedback);
-            state.put("spec_rework_required", true);
-            state.put("rejection_feedback", feedback);
-            ctx.setNodeOutput(node.id(), state);
-            ctx.setState("status", "rejected");
-            ctx.setState("spec_rework_required", true);
-            ctx.setState("rejection_feedback", feedback);
-            decideHumanTask(approvalId, "rejected", feedback);
-            clearHitlDecision(ctx);
-            return new NodeResult("rejected", state, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.NON_RETRYABLE_FAILURE,
-                    null, "HITL_REJECTED");
-        }
-
-        // No decision stored: pause for human approval.
-        Map<String, Object> state = new LinkedHashMap<>();
-        state.put("approval", "pending");
-        state.put("node", node.id());
-        state.put("task_id", approvalId);
-        state.put("title", title);
-        state.put("assignee", assignee);
-        if (deadline != null) state.put("deadline", deadline.toString());
-        upsertHumanTask(node, def, approvalId, title, assignee, deadline);
-        ctx.setNodeOutput(node.id(), state);
-        return NodeResult.paused(approvalId, state);
-    }
-
-    /**
-     * Clears a consumed decision so a later visit to the same HITL node in the
-     * same run pauses again instead of silently reusing the old answer.
-     */
-    private static void clearHitlDecision(WorkflowContext ctx) {
-        ctx.setState("hitl_decision", null);
-        ctx.setState("hitl_feedback", null);
     }
 
     /** Merges a subworkflow result (JSON string or Map) into the parent structured output. */
@@ -1052,7 +828,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                        WorkflowContext ctx, String input) {
         // Edge-based loop: the counter is incremented on each iteration
         // and passed as state to all following nodes.
-        int maxIter = Math.max(1, node.data().maxIterations());
+        int maxIter = Math.max(1, node.data().effectiveMaxIterations());
         Object maxOverride = ctx.getState("maxIterations:" + node.id());
         if (maxOverride instanceof Number n) maxIter = Math.max(1, n.intValue());
         String counterKey = "loopCounter:" + node.id();
@@ -1104,7 +880,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         boolean matched = condition.isBlank() || ConditionEvaluator.matches(condition, ctx);
 
         // Limit correction rounds: after MAX_CORRECTION_ROUNDS, do not re-enter the loop.
-        int maxRounds = Math.max(1, node.data().maxIterations());
+        int maxRounds = Math.max(1, node.data().effectiveMaxIterations());
         String condLower = condition.toLowerCase(java.util.Locale.ROOT);
         if (matched && condLower.contains("low_margin")) {
             int rounds = 0;
@@ -1337,17 +1113,17 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     public NodeResult handlePatchApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchPatchApplier(node, ctx, input);
+        return factoryHandlers.dispatchPatchApplier(node, ctx, input);
     }
 
     public NodeResult handleTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchTestIntegritySnapshot(node, ctx, input);
+        return factoryHandlers.dispatchTestIntegritySnapshot(node, ctx, input);
     }
 
     public NodeResult handleScaffolder(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchScaffolder(node, ctx, input);
+        return factoryHandlers.dispatchScaffolder(node, ctx, input);
     }
 
     public NodeResult handleProjectContextWriter(WorkflowDefinition.Node node, WorkflowDefinition def,
@@ -1357,27 +1133,27 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     public NodeResult handlePolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchPolicyIntakeValidator(node, ctx, input);
+        return factoryHandlers.dispatchPolicyIntakeValidator(node, ctx, input);
     }
 
     public NodeResult handleSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchSharedAssetDiscovery(node, ctx, input);
+        return factoryHandlers.dispatchSharedAssetDiscovery(node, ctx, input);
     }
 
     public NodeResult handleOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchOpenRewriteExecutor(node, ctx, input);
+        return factoryHandlers.dispatchOpenRewriteExecutor(node, ctx, input);
     }
 
     public NodeResult handleContractValidator(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchContractValidator(node, ctx, input);
+        return factoryHandlers.dispatchContractValidator(node, ctx, input);
     }
 
     public NodeResult handleIncrementDispatcher(WorkflowDefinition.Node node, WorkflowDefinition def,
                        WorkflowContext ctx, String input) {
-        return dispatchIncrementDispatcher(node, ctx, input);
+        return factoryHandlers.dispatchIncrementDispatcher(node, ctx, input);
     }
 
     public NodeResult handleRecoveryApplier(WorkflowDefinition.Node node, WorkflowDefinition def,
@@ -1451,783 +1227,15 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     NodeResult handleWorkflowPlanBuild(WorkflowDefinition.Node node, WorkflowDefinition def,
                                        WorkflowContext ctx, String input) {
-        String raw = input;
-        List<String> incoming = TopologicalSort.incomingSources(def, node.id());
-        if (incoming.size() == 1) {
-            Object pred = ctx.getNodeOutput(incoming.get(0));
-            if (pred != null) raw = asPlanText(pred);
-        }
-        if (raw == null || raw.isBlank()) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("status", "INVALID");
-            out.put("errors", List.of("planner reply is empty"));
-            out.put("warnings", List.of());
-            ctx.setNodeOutput(node.id(), out);
-            return new NodeResult("workflow plan invalid", out);
-        }
-
-        String workflowId = generatedWorkflowId(ctx);
-        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
-        String loopRef = str(opts.get("loopRef"), "");
-        if (!loopRef.isBlank()) {
-            int retries = GenerateConfig.maxRetries();
-            Object initial = ctx.getInitialInput();
-            if (initial instanceof Map<?, ?> map && map.get("max_retries") instanceof Number n) {
-                retries = Math.max(1, n.intValue());
-            }
-            ctx.setState("maxIterations:" + loopRef, retries);
-        }
-        WorkflowPlanCompiler.BuildResult result = new WorkflowPlanCompiler(WorkflowJson.mapper())
-                .compile(raw, workflowId, GenerateConfig.maxSteps());
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("status", result.status().name());
-        if (result.workflow() != null) out.put("workflow", result.workflow());
-        out.put("errors", result.errors());
-        out.put("warnings", result.warnings());
-        ctx.setNodeOutput(node.id(), out);
-        return new NodeResult(result.valid() ? "workflow plan valid" : "workflow plan invalid", out);
+        return authoringHandlers.handleWorkflowPlanBuild(node, def, ctx, input);
     }
 
     NodeResult handleWorkflowPersist(WorkflowDefinition.Node node, WorkflowDefinition def,
                                      WorkflowContext ctx, String input) {
-        Map<String, Object> opts = node.data().args() == null ? Map.of() : node.data().args();
-        String workflowRef = str(opts.get("workflowRef"), "n_plan_build");
-        String warningsRef = str(opts.get("warningsRef"), "");
-
-        Map<String, Object> plan = asMap(scopedNodeOutput(ctx, workflowRef));
-        if (plan.isEmpty()) plan = asMap(input);
-        String status = str(plan.get("status"), "");
-        if (!"VALID".equalsIgnoreCase(status)) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("status", "SKIPPED");
-            out.put("reason", "plan is not valid");
-            out.put("warnings", extractWarnings(plan));
-            ctx.setNodeOutput(node.id(), out);
-            return new NodeResult("workflow not persisted", out);
-        }
-
-        Object workflowValue = plan.get("workflow");
-        WorkflowDefinition generated;
-        try {
-            generated = WorkflowJson.mapper().convertValue(workflowValue, WorkflowDefinition.class);
-        } catch (RuntimeException e) {
-            return NodeResult.failed("WORKFLOW_BUILD_MISSING",
-                    "cannot read generated workflow: " + e.getMessage());
-        }
-        if (generated == null) {
-            return NodeResult.failed("WORKFLOW_BUILD_MISSING", "generated workflow is missing");
-        }
-
-        String workflowId = generatedWorkflowId(ctx);
-        if (!workflowId.equals(generated.id())) {
-            generated = new WorkflowDefinition(workflowId, generated.name(), generated.version(),
-                    generated.status(), generated.nodes(), generated.edges(), generated.agents(),
-                    generated.ownerId(), generated.systemPrompt(), generated.inputSchema());
-        }
-
-        boolean persist = true;
-        Object initial = ctx.getInitialInput();
-        if (initial instanceof Map<?, ?> initialMap && initialMap.get("persist") instanceof Boolean b) {
-            persist = b;
-        }
-
-        List<String> warnings = new ArrayList<>(extractWarnings(plan));
-        if (!warningsRef.isBlank()) {
-            warnings.addAll(extractWarnings(scopedNodeOutput(ctx, warningsRef)));
-        }
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        if (!persist) {
-            out.put("status", "SKIPPED");
-            out.put("workflowId", workflowId);
-            out.put("workflow", generated);
-            out.put("warnings", warnings);
-            ctx.setNodeOutput(node.id(), out);
-            return new NodeResult("workflow not persisted", out);
-        }
-
-        try {
-            WorkflowDefinition saved = new WorkflowPersistenceService(store, agentStore).persist(generated);
-            out.put("status", "PERSISTED");
-            out.put("workflowId", saved.id());
-            out.put("workflow", saved);
-            out.put("warnings", warnings);
-            ctx.setNodeOutput(node.id(), out);
-            return new NodeResult("workflow persisted", out);
-        } catch (RuntimeException e) {
-            return NodeResult.failed("WORKFLOW_PERSIST_FAILED",
-                    "cannot persist workflow: " + e.getMessage());
-        }
-    }
-
-    private static String generatedWorkflowId(WorkflowContext ctx) {
-        Object existing = ctx.getState("generatedWorkflowId");
-        if (existing != null && !existing.toString().isBlank()) return existing.toString();
-        String id = "";
-        Object initial = ctx.getInitialInput();
-        if (initial instanceof Map<?, ?> map) {
-            Object configured = map.get("workflow_id");
-            if (configured != null) id = configured.toString().trim();
-        }
-        if (id.isBlank()) id = "wf-" + UUID.randomUUID().toString().substring(0, 8);
-        ctx.setState("generatedWorkflowId", id);
-        return id;
-    }
-
-    private static String asPlanText(Object value) {
-        if (value == null) return "";
-        if (value instanceof Map<?, ?> || value instanceof java.util.Collection<?>) {
-            try {
-                return WorkflowJson.mapper().writeValueAsString(value);
-            } catch (Exception e) {
-                return String.valueOf(value);
-            }
-        }
-        return String.valueOf(value);
-    }
-
-    private static Map<String, Object> asMap(Object value) {
-        if (value instanceof Map<?, ?> map) return mapOpt(map);
-        if (value instanceof String text && text.strip().startsWith("{")) {
-            try {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> parsed = WorkflowJson.mapper().readValue(text, Map.class);
-                return parsed == null ? Map.of() : parsed;
-            } catch (Exception ignored) {
-                return Map.of();
-            }
-        }
-        return Map.of();
-    }
-
-    private static List<String> extractWarnings(Object value) {
-        if (value instanceof String text && text.strip().startsWith("{")) {
-            return extractWarnings(asMap(text));
-        }
-        Object warnings = value;
-        if (value instanceof Map<?, ?> map) warnings = map.get("warnings");
-        if (!(warnings instanceof java.util.Collection<?> collection)) return List.of();
-        List<String> result = new ArrayList<>();
-        for (Object item : collection) {
-            if (item != null && !item.toString().isBlank()) result.add(item.toString());
-        }
-        return result;
+        return authoringHandlers.handleWorkflowPersist(node, def, ctx, input);
     }
 
     // ==================== deterministic factory nodes ====================
-
-    private NodeResult dispatchPatchApplierContractBundle(WorkflowDefinition.Node node, WorkflowContext ctx,
-                       Map<String, Object> opts, Map<String, Object> structured) {
-        Path workspace = workspace(opts);
-        // Gather contract artifacts from opts, context, or initial input
-        List<String> artifactPaths = new ArrayList<>();
-        Object arts = optAny(opts, "contract_artifacts", "contractArtifacts");
-        if (arts == null) {
-            // Try context node output
-            Object no = scopedNodeOutput(ctx, "n_contracts");
-            if (no instanceof Map<?, ?> m) {
-                Object a = m.get("contract_artifacts");
-                if (a instanceof List<?> l) {
-                    for (Object o : l) {
-                        if (o instanceof String s) artifactPaths.add(s);
-                        else if (o instanceof Map<?, ?> am) {
-                            Object p = am.get("path");
-                            if (p != null) artifactPaths.add(String.valueOf(p));
-                        }
-                    }
-                }
-            }
-        } else if (arts instanceof List<?> l) {
-            for (Object o : l) {
-                if (o instanceof String s) artifactPaths.add(s);
-                else if (o instanceof Map<?, ?> am) {
-                    Object p = am.get("path");
-                    if (p != null) artifactPaths.add(String.valueOf(p));
-                }
-            }
-        }
-
-        List<String> appliedFiles = new ArrayList<>();
-        for (String artPath : artifactPaths) {
-            if (artPath.isBlank()) continue;
-            Path target = workspace.resolve(artPath).normalize();
-            if (!target.startsWith(workspace)) continue;
-            try {
-                Files.createDirectories(target.getParent());
-                if (!Files.exists(target)) {
-                    Files.writeString(target, "# Contract artifact\n# Generated by Greenfield workflow\n");
-                }
-                appliedFiles.add(artPath);
-            } catch (Exception e) {
-                // skip
-            }
-        }
-
-        // Offload context to files so the agent can read them on demand
-        // instead of receiving the full context in the prompt.
-        // Also copy the service spec to a generic path (docs/spec.md) so the
-        // agent prompt stays project-agnostic.
-        try {
-            Object input = ctx.getInitialInput();
-            String inlineSpec = null;
-            if (input instanceof Map<?, ?> m) {
-                Object sr = m.get("service_spec_ref");
-                if (sr != null) {
-                    String specPath = sr.toString();
-                    Path specFile = workspace.resolve(specPath).normalize();
-                    if (specFile.startsWith(workspace) && Files.exists(specFile)) {
-                        inlineSpec = Files.readString(specFile);
-                    }
-                }
-                if (inlineSpec == null) {
-                    for (String key : new String[]{"spec", "prompt", "input", "service_spec"}) {
-                        Object v = m.get(key);
-                        if (v != null && !String.valueOf(v).isBlank()) {
-                            inlineSpec = String.valueOf(v);
-                            break;
-                        }
-                    }
-                }
-            } else if (input != null && !String.valueOf(input).isBlank()) {
-                // A free-text run has no service_spec_ref; the text itself is
-                // the specification the builder agent expects at docs/spec.md.
-                inlineSpec = String.valueOf(input);
-            }
-            if (inlineSpec != null) {
-                Path genericSpec = workspace.resolve("docs/spec.md").normalize();
-                if (genericSpec.startsWith(workspace)) {
-                    Files.createDirectories(genericSpec.getParent());
-                    if (!Files.exists(genericSpec)) Files.writeString(genericSpec, inlineSpec);
-                    appliedFiles.add("docs/spec.md");
-                }
-            }
-        } catch (Exception e) {
-            // skip
-        }
-        try {
-            Object slicerOut = scopedNodeOutput(ctx, "n_slicer");
-            if (slicerOut != null) {
-                String json = WorkflowJson.mapper().writeValueAsString(slicerOut);
-                Path incPlan = workspace.resolve("docs/increment-plan.json").normalize();
-                if (incPlan.startsWith(workspace)) {
-                    Files.createDirectories(incPlan.getParent());
-                    if (!Files.exists(incPlan)) Files.writeString(incPlan, json);
-                    appliedFiles.add("docs/increment-plan.json");
-                }
-            }
-        } catch (Exception e) {
-            // skip
-        }
-        try {
-            Object assetsOut = scopedNodeOutput(ctx, "n_assets");
-            if (assetsOut != null) {
-                String json = WorkflowJson.mapper().writeValueAsString(assetsOut);
-                Path sharedAssets = workspace.resolve("docs/shared-assets.json").normalize();
-                if (sharedAssets.startsWith(workspace)) {
-                    Files.createDirectories(sharedAssets.getParent());
-                    if (!Files.exists(sharedAssets)) Files.writeString(sharedAssets, json);
-                    appliedFiles.add("docs/shared-assets.json");
-                }
-            }
-        } catch (Exception e) {
-            // skip
-        }
-        try {
-            Object contractsOut = scopedNodeOutput(ctx, "n_contracts");
-            if (contractsOut instanceof Map<?, ?> cm) {
-                Object tbp = cm.get("transaction_boundary_plan");
-                if (tbp != null) {
-                    String json = WorkflowJson.mapper().writeValueAsString(tbp);
-                    Path tbpFile = workspace.resolve("docs/transaction-boundary-plan.json").normalize();
-                    if (tbpFile.startsWith(workspace)) {
-                        Files.createDirectories(tbpFile.getParent());
-                        if (!Files.exists(tbpFile)) Files.writeString(tbpFile, json);
-                        appliedFiles.add("docs/transaction-boundary-plan.json");
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // skip
-        }
-
-        structured.put("outcome", "PATCH_APPLIED");
-        structured.put("patch_status", "APPLIED");
-        structured.put("applied_files", appliedFiles);
-        ctx.setNodeOutput(node.id(), structured);
-        return new NodeResult("PATCH_APPLIED", structured, null,
-                NodeResult.Status.COMPLETED, null, null,
-                de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
-                null, "");
-    }
-
-    private NodeResult dispatchPatchApplier(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            String mode = str(optAny(opts, "mode"), "UNIFIED_DIFF");
-            if ("CONTRACT_BUNDLE".equalsIgnoreCase(mode)) {
-                return dispatchPatchApplierContractBundle(node, ctx, opts, structured);
-            }
-            Path workspace = workspace(opts);
-            String patch = str(optAny(opts, "candidate_patch", "candidatePatch", "patch"), "");
-            if (patch.isBlank() && input != null) {
-                Object parsedInput = tryParseJson(input);
-                String fromInput = parsedInput instanceof String text ? text : input;
-                if (fromInput.contains("diff --git") || fromInput.contains("--- ")) {
-                    patch = fromInput;
-                }
-            }
-            // If the agent wrote files directly (no patch), just verify and report.
-            if (patch.isBlank()) {
-                structured.put("outcome", "PATCH_APPLIED");
-                structured.put("patch_status", "APPLIED");
-                structured.put("applied_files", List.of("agent-wrote-directly"));
-                ctx.setNodeOutput(node.id(), structured);
-                return new NodeResult("PATCH_APPLIED", structured, null,
-                        NodeResult.Status.COMPLETED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
-                        null, "");
-            }
-            List<String> allowlist = strList(optAny(opts, "path_allowlist", "pathAllowlist"));
-            PatchApplier.Result result = new PatchApplier().apply(workspace, patch, allowlist);
-
-            structured.put("outcome", result.outcome().name());
-            structured.put("patch_status", result.patchStatus());
-            structured.put("applied_files", result.appliedFiles());
-            if (!result.violatedPaths().isEmpty()) {
-                structured.put("violated_paths", result.violatedPaths());
-            }
-            if (result.conflictDetails() != null && !result.conflictDetails().isBlank()) {
-                structured.put("conflict_details", result.conflictDetails());
-            }
-            ctx.setNodeOutput(node.id(), structured);
-            return switch (result.outcome()) {
-                case PATCH_APPLIED -> new NodeResult("PATCH_APPLIED", structured, null,
-                        NodeResult.Status.COMPLETED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
-                        null, "");
-                case PATH_POLICY_VIOLATION -> new NodeResult("PATH_POLICY_VIOLATION", structured, null,
-                        NodeResult.Status.FAILED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
-                        de.augmentia.qoc.workflowrunner.model.ErrorCode.ERR_POLICY_VIOLATION,
-                        "PATH_POLICY_VIOLATION");
-                case PATCH_CONFLICT -> new NodeResult("PATCH_CONFLICT", structured, null,
-                        NodeResult.Status.FAILED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                        null, "PATCH_CONFLICT");
-            };
-        } catch (RuntimeException e) {
-            structured.put("outcome", PatchApplier.Outcome.PATCH_CONFLICT.name());
-            structured.put("patch_status", "CONFLICT");
-            structured.put("applied_files", List.of());
-            structured.put("conflict_details", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("PATCH_CONFLICT", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "PATCH_CONFLICT");
-        }
-    }
-
-    private NodeResult dispatchTestIntegritySnapshot(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Path workspace = workspace(opts);
-            List<String> sourceSets = strList(optAny(opts,
-                    "test_source_sets", "testSourceSets", "source_sets", "sourceSets"));
-            String baselinePath = str(optAny(opts,
-                    "baseline_path", "baselinePath", "output_path", "outputPath"),
-                    TestIntegritySnapshot.DEFAULT_BASELINE_FILE);
-            TestIntegritySnapshot.Result result = new TestIntegritySnapshot()
-                    .snapshot(workspace, sourceSets, Path.of(baselinePath));
-
-            structured.put("outcome", result.baseline().outcome());
-            structured.put("baseline_id", result.baseline().baselineId());
-            structured.put("aggregate_test_sha256", result.baseline().aggregateSha256());
-            structured.put("test_file_hashes", result.baseline().testFileHashes().stream()
-                    .map(file -> Map.<String, Object>of(
-                            "path", file.path(), "sha256", file.sha256()))
-                    .toList());
-            structured.put("build_test_excludes", result.baseline().buildTestExcludes().stream()
-                    .map(exclude -> Map.<String, Object>of(
-                            "build_file", exclude.buildFile(), "pattern", exclude.pattern()))
-                    .toList());
-            structured.put("active_test_count", result.baseline().activeTestCount());
-            structured.put("existing_disabled_count", result.baseline().existingDisabledCount());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("SNAPSHOT_CREATED", structured);
-        } catch (RuntimeException e) {
-            structured.put("outcome", "SNAPSHOT_FAILED");
-            structured.put("error", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("SNAPSHOT_FAILED", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "SNAPSHOT_FAILED");
-        }
-    }
-
-    private NodeResult dispatchScaffolder(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        // Resolve contextRefs: merge referenced node outputs into opts.
-        if (node.data() != null && node.data().contextRefs() != null) {
-            for (String ref : node.data().contextRefs()) {
-                Object out = ctx.getNodeOutput(ref);
-                if (out instanceof Map<?, ?> m) {
-                    for (Map.Entry<?, ?> e : m.entrySet()) {
-                        if (e.getKey() != null && !opts.containsKey(String.valueOf(e.getKey()))) {
-                            opts.put(String.valueOf(e.getKey()), e.getValue());
-                        }
-                    }
-                }
-            }
-        }
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Path workspace = workspace(opts);
-            String templateId = str(optAny(opts, "template_id", "templateId"), "");
-            String serviceName = str(optAny(opts, "service_name", "serviceName"), "");
-            String basePackage = str(optAny(opts, "base_package", "basePackage"), "");
-
-            // Fall back to the validated job descriptor from intake when the
-            // node did not supply explicit scaffold options.
-            Object vjd = opts.get("validated_job_descriptor");
-            if (vjd == null) vjd = ctx.getState("validated_job_descriptor");
-            if (vjd instanceof Map<?, ?> mm) { @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) mm;
-                if (templateId.isBlank()) templateId = String.valueOf(m.getOrDefault("architecture_template_id", "spring-boot-service"));
-                if (serviceName.isBlank()) serviceName = String.valueOf(m.getOrDefault("service_name", "order-service"));
-                if (basePackage.isBlank()) basePackage = String.valueOf(m.getOrDefault("base_package", "com.enterprise.payments.auth"));
-            }
-            // Initial input / context fallback.
-            if (templateId.isBlank()) templateId = "spring-boot-service";
-            if (serviceName.isBlank()) serviceName = "order-service";
-            if (basePackage.isBlank()) basePackage = "com.enterprise.payments.auth";
-            // Map logical template ids to physical template dirs.
-            if ("spring-boot-standard".equals(templateId) || "spring-boot".equals(templateId)) templateId = "spring-boot-service";
-            if ("quarkus-standard".equals(templateId) || "quarkus".equals(templateId)) templateId = "quarkus-service";
-            Map<String, String> bomVersions = stringMap(optAny(opts, "bom_versions", "bomVersions"));
-            String templateRootValue = str(optAny(opts,
-                    "template_root", "templateRoot", "templates_path", "templatesPath",
-                    "template_dir", "templateDir", "template_path", "templatePath",
-                    "templates_dir", "templatesDir"), "");
-            if (templateRootValue.isBlank()) {
-                String configured = System.getProperty("engine.scaffold.templates-dir", "").trim();
-                if (configured.isEmpty()) {
-                    configured = System.getenv().getOrDefault("ENGINE_SCAFFOLD_TEMPLATES_DIR", "").trim();
-                }
-                if (!configured.isEmpty()) {
-                    Path candidate = Path.of(configured);
-                    if (Files.isDirectory(candidate)) templateRootValue = candidate.toString();
-                }
-            }
-            if (templateRootValue.isBlank()) {
-                String dataDir = System.getProperty("engine.factory.data-dir", "").trim();
-                if (dataDir.isEmpty()) {
-                    dataDir = System.getenv().getOrDefault("ENGINE_FACTORY_DATA_DIR", "./qoc-config");
-                }
-                Path candidate = Path.of(dataDir, "templates");
-                if (!Files.isDirectory(candidate)) candidate = Path.of("./qoc-config/templates");
-                if (!Files.isDirectory(candidate)) candidate = Path.of("./factory-data/templates");
-                if (Files.isDirectory(candidate)) templateRootValue = candidate.toString();
-            }
-            Path templateRoot = templateRootValue.isBlank() ? null : Path.of(templateRootValue);
-
-            Scaffolder.Result result = new Scaffolder().scaffold(
-                    workspace, templateId, serviceName, basePackage, bomVersions, templateRoot);
-            structured.put("outcome", result.outcome().name());
-            structured.put("template_id", result.templateId());
-            structured.put("scaffolded_files", result.scaffoldedFiles());
-            structured.put("initial_archunit_rules", result.initialArchunitRules());
-            if (result.conflictDetails() != null && !result.conflictDetails().isBlank()) {
-                structured.put("conflict_details", result.conflictDetails());
-            }
-            ctx.setNodeOutput(node.id(), structured);
-            if (result.scaffolded()) {
-                return new NodeResult("SCAFFOLDED", structured, null,
-                        NodeResult.Status.COMPLETED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.SUCCESS_WITH_CHANGES,
-                        null, "");
-            }
-            return new NodeResult("TEMPLATE_CONFLICT", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "TEMPLATE_CONFLICT");
-        } catch (RuntimeException e) {
-            structured.put("outcome", Scaffolder.Outcome.TEMPLATE_CONFLICT.name());
-            structured.put("template_id", str(optAny(opts, "template_id", "templateId"), ""));
-            structured.put("scaffolded_files", List.of());
-            structured.put("initial_archunit_rules", List.of());
-            structured.put("conflict_details", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("TEMPLATE_CONFLICT", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "TEMPLATE_CONFLICT");
-        }
-    }
-
-    private NodeResult dispatchPolicyIntakeValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            if (!(parsed instanceof Map<?, ?>)) {
-                Object ii = ctx.getInitialInput();
-                if (ii == null) ii = ctx.getInitialPrompt();
-                if (ii instanceof Map<?, ?> m) parsed = m;
-                else if (ii instanceof String s2 && !s2.isBlank()) {
-                    // Free-text spec: build a default job descriptor.
-                    Map<String, Object> wrap = new LinkedHashMap<>();
-                    wrap.put("job_id", "job-" + System.currentTimeMillis());
-                    wrap.put("workflow_type", "GREENFIELD");
-                    wrap.put("target_repo", "generated");
-                    wrap.put("target_branch", "main");
-                    wrap.put("build_tool", "MAVEN");
-                    wrap.put("target_java_version", 21);
-                    wrap.put("runtime_stack", "SPRING_BOOT");
-                    wrap.put("architecture_template_id", "spring-boot-standard");
-                    wrap.put("service_spec_ref", "inline-spec");
-                    wrap.put("spec", s2);
-                    parsed = wrap;
-                }
-            }
-            // Node args carry the configured job descriptor. The routed input
-            // is usually the previous node's output, not a descriptor, so merge
-            // both: input values first, explicit node configuration second.
-            Map<String, Object> jobDesc = new LinkedHashMap<>();
-            if (parsed instanceof Map<?, ?> m) {
-                for (Map.Entry<?, ?> entry : m.entrySet()) {
-                    if (entry.getKey() != null) jobDesc.put(String.valueOf(entry.getKey()), entry.getValue());
-                }
-            }
-            for (Map.Entry<String, Object> entry : opts.entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null) {
-                    jobDesc.put(entry.getKey(), entry.getValue());
-                }
-            }
-            PolicyIntakeValidator.Result result = new PolicyIntakeValidator().validate(jobDesc);
-
-
-            structured.put("outcome", result.outcome());
-            structured.put("initial_risk_tier", result.initialRiskTier());
-            structured.put("validated_job_descriptor", result.validatedJobDescriptor());
-            structured.put("missing_fields", result.missingFields());
-            structured.put("policy_violations", result.policyViolations());
-            structured.put("rationale", result.rationale());
-            ctx.setNodeOutput(node.id(), structured);
-            // Publish the descriptor and its identifying fields as workflow
-            // state. Downstream deterministic nodes (scaffolder, context
-            // writer, contract bundle) otherwise fall back to hardcoded
-            // order-service / com.enterprise.payments.auth defaults.
-            if (result.validatedJobDescriptor() != null && !result.validatedJobDescriptor().isEmpty()) {
-                ctx.setState("validated_job_descriptor", result.validatedJobDescriptor());
-                for (String key : new String[]{"service_name", "base_package", "service_spec_ref",
-                        "architecture_template_id", "runtime_stack", "build_tool"}) {
-                    Object value = result.validatedJobDescriptor().get(key);
-                    if (value != null && !String.valueOf(value).isBlank()) {
-                        ctx.setState(key, value);
-                    }
-                }
-            }
-
-            return switch (result.outcome()) {
-                case "VALID" -> new NodeResult("VALID", structured);
-                case "MISSING_INPUT" -> new NodeResult("MISSING_INPUT", structured, null,
-                        NodeResult.Status.FAILED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.AWAITING_INPUT,
-                        null, "MISSING_INPUT");
-                default -> new NodeResult("REJECTED_POLICY", structured, null,
-                        NodeResult.Status.FAILED, null, null,
-                        de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                        de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
-                        null, "REJECTED_POLICY");
-            };
-        } catch (RuntimeException e) {
-            structured.put("outcome", "REJECTED_POLICY");
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("REJECTED_POLICY", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.POLICY_REJECTED,
-                    null, "REJECTED_POLICY");
-        }
-    }
-
-    private NodeResult dispatchSharedAssetDiscovery(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-            SharedAssetDiscovery.Result result = new SharedAssetDiscovery().discover(inputData);
-
-            structured.put("outcome", result.outcome());
-            structured.put("shared_libraries", result.sharedLibraries());
-            structured.put("bom_versions", result.bomVersions());
-            structured.put("reuse_candidates", result.reuseCandidates());
-            structured.put("rationale", result.rationale());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("ANALYZED", structured);
-        } catch (RuntimeException e) {
-            structured.put("outcome", "ANALYSIS_FAILED");
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("ANALYSIS_FAILED", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "ANALYSIS_FAILED");
-        }
-    }
-
-    private NodeResult dispatchOpenRewriteExecutor(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-            OpenRewriteExecutor.Result result = new OpenRewriteExecutor().execute(inputData);
-
-            structured.put("outcome", result.outcome());
-            structured.put("applied_recipes", result.appliedRecipes());
-            structured.put("changed_files", result.changedFiles());
-            structured.put("rationale", result.rationale());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("APPLIED_WITH_CHANGES", structured);
-        } catch (RuntimeException e) {
-            structured.put("outcome", "NO_CHANGES_NEEDED");
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("NO_CHANGES_NEEDED", structured);
-        }
-    }
-
-    private NodeResult dispatchContractValidator(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
-            // Fall back to the contract designer's node output when the routed
-            // input does not carry contract_artifacts / transaction_boundary_plan.
-            if (!inputData.containsKey("contract_artifacts") || !inputData.containsKey("transaction_boundary_plan")) {
-                Object no = scopedNodeOutput(ctx, "n_contracts");
-                if (no instanceof Map<?, ?> m) {
-                    if (m.containsKey("contract_artifacts")) inputData.put("contract_artifacts", m.get("contract_artifacts"));
-                    if (m.containsKey("transaction_boundary_plan")) inputData.put("transaction_boundary_plan", m.get("transaction_boundary_plan"));
-                }
-            }
-            ContractValidator.Result result = new ContractValidator().validate(inputData);
-
-            structured.put("status", result.status());
-            structured.put("outcome", result.outcome());
-            structured.put("errors", result.errors());
-            // Wiederholungszaehler des Vertrags-Loops. Der Runner erhoeht
-            // _nodeExecutionCounts bei jedem Betreten dieses Nodes; die
-            // Kanten `contract_retries < 2` / `>= 2` brauchen diesen Wert.
-            structured.put("contract_retries", Math.max(0, ctx.getNodeExecutionCount(node.id()) - 1));
-            structured.put("rationale", result.rationale());
-            ctx.setNodeOutput(node.id(), structured);
-
-            return "VALID".equals(result.status())
-                    ? new NodeResult("VALID", structured)
-                    : new NodeResult("INVALID", structured, null,
-                            NodeResult.Status.FAILED, null, null,
-                            de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                            de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                            null, "INVALID");
-        } catch (RuntimeException e) {
-            structured.put("status", "INVALID");
-            structured.put("outcome", "INVALID");
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("INVALID", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "INVALID");
-        }
-    }
-
-    private NodeResult dispatchIncrementDispatcher(WorkflowDefinition.Node node, WorkflowContext ctx, String input) {
-        Map<String, Object> opts = mcpOptions(node, input, ctx);
-        Map<String, Object> structured = new LinkedHashMap<>();
-        try {
-            Object parsed = tryParseJson(input);
-            Map<String, Object> inputData = parsed instanceof Map<?, ?> m
-                    ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
-            // Merge increment plan from n_slicer output (delivered via context).
-            if (!inputData.containsKey("increment_plan")) {
-                Object slicerOut = scopedNodeOutput(ctx, "n_slicer");
-                if (slicerOut instanceof Map<?, ?> sm) {
-                    Object plan = sm.get("increment_plan");
-                    if (plan != null) inputData.put("increment_plan", plan);
-                }
-            }
-
-            // Progress the plan: once the previous increment passed the fast
-            // probe (or its code was applied and tests were authored), record it
-            // as completed before dispatching the next one. Without this the
-            // dispatcher kept selecting INC-01 forever.
-            List<String> completed = new ArrayList<>();
-            Object completedState = ctx.getState("completed_increments");
-            if (completedState instanceof java.util.Collection<?> collection) {
-                for (Object item : collection) {
-                    if (item != null && !completed.contains(String.valueOf(item))) {
-                        completed.add(String.valueOf(item));
-                    }
-                }
-            }
-            String activeIncrement = str(ctx.getState("active_increment_id"), "");
-            Object lastStatus = ctx.getState("lastStatus");
-            String last = lastStatus == null ? "" : String.valueOf(lastStatus);
-            boolean previousFinished = "PASS".equalsIgnoreCase(last)
-                    || "PATCH_APPLIED".equalsIgnoreCase(last)
-                    || "TESTS_READY".equalsIgnoreCase(last);
-            if (!activeIncrement.isBlank() && previousFinished && !completed.contains(activeIncrement)) {
-                completed.add(activeIncrement);
-            }
-            ctx.setState("completed_increments", completed);
-            inputData.put("completed_increments", completed);
-
-            IncrementDispatcher.Result result = new IncrementDispatcher().dispatch(inputData);
-
-            structured.put("status", result.status());
-            structured.put("active_increment_id", result.activeIncrementId());
-            structured.put("outcome", result.outcome());
-            structured.put("rationale", result.rationale());
-            structured.put("completed_increments", completed);
-            ctx.setState("all_increments_completed", "ALL_COMPLETED".equals(result.status()));
-            if (!result.activeIncrementId().isBlank()) {
-                ctx.setState("active_increment_id", result.activeIncrementId());
-            }
-            ctx.setNodeOutput(node.id(), structured);
-
-            return new NodeResult(result.status(), structured);
-        } catch (RuntimeException e) {
-            structured.put("status", "FAILED");
-            structured.put("rationale", e.getMessage());
-            ctx.setNodeOutput(node.id(), structured);
-            return new NodeResult("FAILED", structured, null,
-                    NodeResult.Status.FAILED, null, null,
-                    de.augmentia.oc.engine.core.model.TokenCount.zero(),
-                    de.augmentia.qoc.workflowrunner.model.GlobalStatus.RETRYABLE_FAILURE,
-                    null, "FAILED");
-        }
-    }
 
     private static Map<String, Object> mcpOptions(WorkflowDefinition.Node node, String input) {
         return mcpOptions(node, input, null);
