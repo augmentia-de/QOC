@@ -136,6 +136,7 @@ Architecture and implementation notes for the workflow stack, security and stora
 Time-limited implementation plans (not operative spec):
 
 - `plans/active/async-approval.md` - async approvals (phases 1+2+3 implemented)
+- `plans/active/team-module-integration.md` - qoc-team module, workflow-node and Quarkus integration (design)
 - `plans/done/saga-undo-tools.md` - saga undo MVP M1–M4 (implemented)
 - `plans/active/saga-orchestration.md` - complete saga M5–M10 (planned; opt-in via `SagaPolicy`)
 - `plans/active/e2e-security-test.md` - E2E security test plan
