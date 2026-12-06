@@ -1,12 +1,22 @@
 package de.augmentia.oc.engine.runtime.tool.memory;
 
 import de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore;
+import de.augmentia.oc.engine.core.contract.permission.PermissionGate;
+import de.augmentia.oc.engine.core.contract.permission.PermissionRequest;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
 import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
+import de.augmentia.oc.engine.core.json.Json;
 import de.augmentia.oc.engine.core.json.JsonValue;
+import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.contract.tool.ToolContext;
+import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,10 +47,107 @@ class MemoryToolsTest {
     }
 
     @Test
+    void memoryWriteStoresProvenanceConfidenceAndTier() {
+        MemoryStore store = new InMemoryMemoryStore();
+        ToolDefinition def = MemoryWriteTool.definition(store, null);
+        JsonValue input = JsonValue.of(Map.of(
+                "entity", JsonValue.of("Quarkus"),
+                "relation", JsonValue.of("version"),
+                "value", JsonValue.of("3.40"),
+                "provenance", JsonValue.of(List.of(
+                        JsonValue.of("file:pom.xml#L21"),
+                        JsonValue.of("session:ses_1"))),
+                "confidence", JsonValue.of(0.42),
+                "tier", JsonValue.of(2)));
+
+        ToolOutcome outcome = execute(def, input);
+
+        assertInstanceOf(ToolOutcome.Ok.class, outcome);
+        Fact stored = store.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+                "Quarkus", "version", null, null, 10)).get(0);
+        assertEquals(List.of("file:pom.xml#L21", "session:ses_1"), stored.provenance());
+        assertEquals(0.42, stored.confidence());
+        assertEquals(2, stored.tier());
+    }
+
+    @Test
+    void memoryQueryHidesRetiredFactsByDefaultAndCanIncludeThem() {
+        MemoryStore store = new InMemoryMemoryStore();
+        store.upsert(new Fact("current", "Quarkus", "state_current", "3.40",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.upsert(new Fact("old", "Quarkus", "state_old", "3.39",
+                Instant.now(), Instant.now(), null, List.of(), 1.0, 0));
+        store.retire("old", "superseded", "current");
+        ToolDefinition def = MemoryQueryTool.definition(store, null);
+
+        String active = text(execute(def, JsonValue.of(Map.of("text", JsonValue.of("Quarkus")))));
+        String history = text(execute(def, JsonValue.of(Map.of(
+                "text", JsonValue.of("Quarkus"),
+                "includeRetired", JsonValue.of(true)))));
+
+        assertFalse(active.contains("[old]"));
+        assertTrue(active.contains("[current]"));
+        assertTrue(history.contains("[old]"));
+    }
+
+    @Test
+    void memoryToolsInvokePermissionGate() {
+        MemoryStore store = new InMemoryMemoryStore();
+        AtomicInteger checks = new AtomicInteger();
+        PermissionGate gate = new PermissionGate() {
+            @Override
+            public void assertAllowed(PermissionRequest request) {
+                checks.incrementAndGet();
+            }
+        };
+        ToolDefinition write = MemoryWriteTool.definition(store, gate);
+        ToolDefinition query = MemoryQueryTool.definition(store, gate);
+
+        execute(write, JsonValue.of(Map.of(
+                "entity", JsonValue.of("Quarkus"),
+                "relation", JsonValue.of("version"),
+                "value", JsonValue.of("3.40"))));
+        execute(query, JsonValue.of(Map.of("entity", JsonValue.of("Quarkus"))));
+
+        assertEquals(2, checks.get());
+    }
+
+    @Test
+    void memoryWriteSchemaAcceptsProvenanceAsStringOrArray() {
+        ToolDefinition def = MemoryWriteTool.definition(new InMemoryMemoryStore(), null);
+        String base = "{\"entity\":\"Quarkus\",\"relation\":\"version\",\"value\":\"3.40\"";
+
+        assertInstanceOf(Result.Ok.class, Json.decode(
+                base + ",\"provenance\":\"file:pom.xml\"}", def.inputSchema()));
+        assertInstanceOf(Result.Ok.class, Json.decode(
+                base + ",\"provenance\":[\"file:pom.xml\"]}", def.inputSchema()));
+        assertInstanceOf(Result.Err.class, Json.decode(
+                base + ",\"provenance\":42}", def.inputSchema()));
+    }
+
+    @Test
     void memoryWriteRequiresEntity() {
         MemoryStore store = new InMemoryMemoryStore();
         ToolDefinition def = MemoryWriteTool.definition(store, null);
         JsonValue input = JsonValue.of(java.util.Map.of("relation", JsonValue.of("version"), "value", JsonValue.of("3.40")));
         assertThrows(Exception.class, () -> def.execute().execute(input, new ToolContext(de.augmentia.oc.engine.core.model.SessionId.create(), de.augmentia.oc.engine.core.model.AgentId.create(), de.augmentia.oc.engine.core.model.MessageId.create(), de.augmentia.oc.engine.core.model.CallId.create())));
+    }
+    private static ToolOutcome execute(ToolDefinition definition, JsonValue input) {
+        return definition.execute().execute(input, new ToolContext(
+                de.augmentia.oc.engine.core.model.SessionId.create(),
+                de.augmentia.oc.engine.core.model.AgentId.create(),
+                de.augmentia.oc.engine.core.model.MessageId.create(),
+                de.augmentia.oc.engine.core.model.CallId.create()));
+    }
+
+    private static String text(ToolOutcome outcome) {
+        ToolOutcome.Ok ok = (ToolOutcome.Ok) outcome;
+        StringBuilder result = new StringBuilder();
+        for (var content : ok.result().content()) {
+            if (content instanceof de.augmentia.oc.engine.core.model.ToolContent.TextItem text) {
+                result.append(text.text());
+            }
+        }
+        return result.toString();
     }
 }

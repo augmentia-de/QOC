@@ -3,21 +3,17 @@ package de.augmentia.oc.engine.runtime.tool.memory;
 import de.augmentia.oc.engine.core.contract.permission.PermissionGate;
 import de.augmentia.oc.engine.core.contract.permission.PermissionRequest;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
-import de.augmentia.oc.engine.core.contract.tool.ToolOptions;
 import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
-import de.augmentia.oc.engine.core.contract.tool.ToolResult;
-import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Schema;
+import de.augmentia.oc.engine.core.model.Fact;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.ToolName;
 import de.augmentia.oc.engine.core.port.store.MemoryStore;
 import de.augmentia.oc.engine.runtime.tool.JsonArgs;
-import de.augmentia.oc.engine.core.model.Fact;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * {@code memory_write}: stores a fact in the semantic memory.
@@ -25,7 +21,8 @@ import java.util.UUID;
  */
 public final class MemoryWriteTool {
 
-    private MemoryWriteTool() {}
+    private MemoryWriteTool() {
+    }
 
     public static ToolDefinition definition(MemoryStore store, PermissionGate permissionGate) {
         if (store == null) throw new IllegalArgumentException("store must not be null");
@@ -33,9 +30,13 @@ public final class MemoryWriteTool {
                 "entity", Schema.str(),
                 "relation", Schema.str(),
                 "value", Schema.str(),
-                "provenance", Schema.opt(Schema.str())));
+                "provenance", Schema.opt(Schema.union(List.of(
+                        Schema.str(), Schema.arr(Schema.str())))),
+                "confidence", Schema.opt(Schema.num()),
+                "tier", Schema.opt(Schema.intg())));
         return new ToolDefinition(new ToolName("memory_write"),
-                "Store a fact in semantic memory. Requires permission 'memory'.",
+                "Store a fact in semantic memory. Optional provenance can be a string or string array; "
+                        + "confidence (0..1) and tier (>=0) refine the fact. Requires permission 'memory'.",
                 input, Option.none(),
                 (value, context) -> {
                     if (permissionGate != null) {
@@ -49,19 +50,21 @@ public final class MemoryWriteTool {
                                 null, null);
                         permissionGate.assertAllowed(req);
                     }
-                    String entity = JsonArgs.string(value, "entity");
-                    String relation = JsonArgs.string(value, "relation");
-                    String val = JsonArgs.string(value, "value");
-                    String prov = JsonArgs.string(value, "provenance");
-                    List<String> provenance = (prov == null || prov.isBlank())
-                            ? List.of() : List.of(prov);
-                    String factId = "fact_" + UUID.nameUUIDFromBytes(
-                            (entity + "|" + relation + "|" + val).getBytes()).toString().replace("-", "");
-                    Fact fact = new Fact(factId, entity, relation, val, Instant.now(),
-                            Instant.now(), null, provenance, 1.0, 0);
-                    store.upsert(fact);
-                    return new ToolOutcome.Ok(ToolResult.of("stored fact " + factId));
+                    String entity = MemoryToolSupport.entity(JsonArgs.string(value, "entity"));
+                    String relation = MemoryToolSupport.relation(JsonArgs.string(value, "relation"));
+                    String factValue = MemoryToolSupport.value(JsonArgs.string(value, "value"));
+                    List<String> provenance = MemoryToolSupport.provenance(value);
+                    double confidence = MemoryToolSupport.confidence(value);
+                    int tier = MemoryToolSupport.tier(value);
+                    Instant now = Instant.now();
+                    String factId = MemoryToolSupport.factId(entity, relation, factValue);
+                    store.upsert(new Fact(factId, entity, relation, factValue, now, now, null,
+                            provenance, confidence, tier));
+                    return new ToolOutcome.Ok(
+                            de.augmentia.oc.engine.core.contract.tool.ToolResult.of(
+                                    "stored fact " + factId));
                 },
-                new de.augmentia.oc.engine.core.contract.tool.ToolOptions(Option.none(), Option.of("memory"), true, false));
+                new de.augmentia.oc.engine.core.contract.tool.ToolOptions(
+                        Option.none(), Option.of("memory"), true, false));
     }
 }
