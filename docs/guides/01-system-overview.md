@@ -58,7 +58,7 @@ Root: `qoc/`.
 | **Native** | `-Pnative-core`, `-Pnative-standard`, `-Pnative-full` | Lower memory / faster startup |
 | **Tests** | `mvn test` / `mvn verify` | Unit, integration, ArchUnit, JaCoCo |
 
-Native profiles differ in the addons compiled into the image. Build-time gates (`engine.memory.enabled`, `engine.email.enabled`, `engine.addon.*.enabled`) must be set before the build, not only at runtime.
+Native profiles differ in the addons compiled into the image. Build-time gates (`engine.email.enabled`, `engine.addon.*.enabled`) must be set before the build. `engine.memory.enabled` is a runtime gate and can be changed without rebuilding.
 
 ---
 
@@ -159,7 +159,7 @@ Authentication modes: `none`, `basic`, `oidc`, `proxy`, `mcp-oauth`. Authenticat
 | App roots | `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`, `ENGINE_WORKSPACE`, `ENGINE_UI_DIR` | [02](02-build-and-run.md) |
 | Deployment mode | `ENGINE_MODE`, `ENGINE_ROLE` | [03](03-deployment-modes.md) |
 | Authentication | `engine.security.mode`, `engine.auth.password`, OIDC properties | [04](04-security.md) |
-| Addon gates | `engine.addon.*.enabled`, `engine.memory.enabled`, `engine.email.enabled` | [02](02-build-and-run.md) |
+| Addon gates | `engine.addon.*.enabled`, `engine.email.enabled`; memory runtime gate `engine.memory.enabled` | [02](02-build-and-run.md) |
 | Agents | `settings.json`, `.opencode/agents/*.md`, `qoc-config/agents/*.json`, agent store | [05](05-agent-configuration-and-reload.md), [06](06-agent-registry.md) |
 | Skills | `engine.skills.*`, per-agent `skills` block | [07](07-skill-loading.md) |
 | MCP | `settings.json` `mcp` block, `/api/mcp-client` | [02](02-build-and-run.md), [04](04-security.md) |

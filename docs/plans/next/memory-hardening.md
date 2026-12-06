@@ -1,6 +1,6 @@
 # Plan: Memory-Hardening und Addon-Grenze
 
-> **Status:** In Progress (2026-12-06) – Addon-only-Paket umgesetzt; Engine-Pakete offen
+> **Status:** In Progress (2026-12-06) – Addon, Engine, Config, Wiring, Audit, Import/Extraktion, Operator-API und UI umgesetzt; optionale Hybrid-Suche und vollständige GDPR-Blob-Purge offen
 > **Scope:** `engine-addon-memory`, `engine`, `quarkus`, Docs
 > **Ziel:** Den vorhandenen faktbasierten Memory von einem globalen,
 > lexikalischen Cache zu einem **gescopten, temporal korrekten und auditierbaren**
@@ -479,12 +479,12 @@ Regeln:
 
 | Paket | Status | Beleg |
 |---|---|---|
-| MH-00 Docs Truth | offen | `STATUS.md`/`ext-03` noch nicht bereinigt |
+| MH-00 Docs Truth | **done** | `STATUS.md`, `ext-03` und Build-/Runtime-Gate-Doku bereinigt |
 | MH-01 Addon-only Tool-Hardening | **done** | `MemoryToolSupport`, `MemoryRetrievalService`, erweiterte `MemoryWriteTool`/`MemoryQueryTool`; Addon-Tests grün |
-| MH-02 Engine Scope/Temporal/Config | offen | benötigt Engine-/Schema-Änderungen |
-| MH-03 Engine-/Quarkus-Wiring | offen | Prompt-Injection noch Engine-Pfad |
-| MH-04 Retrieval/Consolidation | offen | Engine-Retrieval und Store-Semantik |
-| MH-05 API/Import/GDPR | offen | Quarkus/Engine |
+| MH-02 Engine Scope/Temporal/Config | **done** | Scope, Storage-ID, Migrationen, Default-Retired-Filter, deterministisches `asOf`, `max-facts`/`max-tier`/`retrieval` und Engine-Wiring umgesetzt |
+| MH-03 Engine-/Quarkus-Wiring | **done (Basis)** | Scope aus Workspace/Owner in Prompt, ToolContext und Memory-API; NoOp-Hinweis entfernt; Read-/Write-Trennung bleibt offen |
+| MH-04 Retrieval/Consolidation | **partial** | Addon-Retrieval, Engine-Scope und Retirement-Audit aktiv; automatische Konfliktauflösung/Konsolidierung offen |
+| MH-05 API/Import/GDPR | **done (Basis)** | REST-API, Export, Delete, Purge, Import, Markdown-Importer, Tier-0-Extraktion, Retirement-Audit und Memory-UI umgesetzt; Blob-/Cache-Purge bleibt offen |
 | MH-06 Hybrid/Keywords | offen | optional, nach Messung |
 
 **Addon-only umgesetzt:**
@@ -499,11 +499,68 @@ Regeln:
 - Filter `entity`/`relation` vor dem Top-k.
 - Kompakte Ausgabe mit Fact-ID, Gültigkeit, Confidence, Tier und Provenienz.
 - Tests für Support, Retrieval, Tools und Permission-Gate.
-- `engine-addon-memory`: 19 Tests, `mvn -q -pl engine-addon-memory verify` grün.
+- `engine-addon-memory`: 20 Tests, `mvn -q -pl engine-addon-memory verify` grün.
+- Quarkus: `MemoryResourceTest` deckt Create/List/Export/Delete/Import ab.
 
-**Bewusste Grenze:** Der Prompt-Pfad (`ContextBuilder`) und die globale
-Store-Semantik bleiben unverändert. Diese Addon-Änderungen beheben daher noch
-**nicht** Cross-User-Leaks oder falsche Prompt-Injection.
+**Engine umgesetzt (MH-02, Scope/Temporal):**
+
+- `MemoryScope(tenant, project, owner)` mit stabilem Storage-Key.
+- `Fact` und `MemoryQuery` tragen einen Scope; alte Konstruktoren bleiben
+  kompatibel und verwenden den globalen Scope.
+- `MemoryQuery.includeRetired` mit Default `false`.
+- In-Memory- und JDBC-Adapter filtern Scope und standardmäßig retirierte Fakten.
+- `storage_id` trennt gleiche Fact-IDs in verschiedenen Scopes.
+- Migrationen `V17__memory_scope.sql` für PostgreSQL und SQLite.
+- Deterministisches `asOf` im In-Memory-Adapter.
+- `ContextBuilder` kann einen Scope setzen, nutzt ihn im Cache-Key und im
+  Engine-`RetrievalService`.
+- `max-facts`/`max-tier` werden über `BoundedMemoryStore` im Engine-Pfad
+  durchgesetzt; `retrieval` steuert `top-k`/`all`/`none` im ContextBuilder.
+- `ToolContext` trägt den Scope; `QocEngine`, `Step` und `UndoRuntime` geben
+  ihn weiter.
+- Tool- und Prompt-Scope werden aus Workspace + Owner abgeleitet.
+- Operator-API, Export, Delete und Import sind vorhanden.
+- Engine-Coverage: **81,16 %**; `mvn -q -pl engine verify` grün.
+
+**Engine-/Quarkus-Wiring (MH-03):**
+
+- `MemoryScope.workspace(...)` leitet einen stabilen Projekt-Scope aus dem
+  Workspace-Pfad ab; zufällige Session-`ProjectId` wird nicht mehr verwendet.
+- `ContextBuilder` leitet den Scope automatisch aus Session-Workspace und
+  Owner ab, wenn kein expliziter Scope gesetzt wurde.
+- `ToolContext` trägt den Scope; `QocEngine` setzt ihn aus `SessionInfo`.
+- `memory_write`/`memory_query` verwenden den ToolContext-Scope.
+- Workflow-Kontexte erhalten keinen Memory-Hinweis mehr, wenn der Store nur
+  ein `NoOpMemoryStore` ist.
+- `MemoryPortContributor` und `MemoryToolContributor` sind runtime-gated,
+  nicht mehr build-time-gated.
+- `max-facts`, `max-tier` und `retrieval` werden im Engine-Pfad verwendet.
+
+**Operator-API (MH-05):**
+
+- `GET /api/memory/facts`
+- `POST /api/memory/facts`
+- `POST /api/memory/facts/{id}/retire`
+- `DELETE /api/memory/facts/{id}`
+- `DELETE /api/memory/facts?confirm=true` (Scope-Purge)
+- `GET /api/memory/retirements`
+- `GET /api/memory/export`
+- `POST /api/memory/import`
+- `POST /api/memory/import-markdown`
+- `POST /api/memory/extract`
+- React-Seite `/memory` mit Liste, Filter, Anlegen, Retire, Delete, Export und Audit.
+
+**UI und Import:**
+
+- React-Seite `/memory` mit Filter, Anlegen, Retire, Delete, Export und Audit.
+- `reactflow/shared/api.ts` enthält die Memory-API-Methoden.
+- Markdown-Importer (`- entity: relation = value`) und tier-0-Extraktion.
+- Scope-Purge über `DELETE /api/memory/facts?confirm=true`.
+
+**Bewusste Grenze:** Die optionale Hybrid-/Keyword-Suche (MH-06) und die
+Löschung von Memory-Bezügen in Blobs/Caches/Provenienz bleiben offen. Die
+Tier-0-Extraktion ist deterministisch; LLM-Extraktion (Tier 1+) bleibt opt-in
+und nicht automatisch verdrahtet.
 
 ## 13. Definition of Done
 

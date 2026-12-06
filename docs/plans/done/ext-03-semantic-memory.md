@@ -1,6 +1,12 @@
 # Extension: semantic long-term memory (MemoryPort)
 
 > **Note:** This file lives in `done/`, even though integration work remains open (see "Still open"). The core components (domain, port, adapter, tools, services) are implemented and tested. The remaining points are wiring/integration, not new components.
+>
+> **Status update 2026-12-06:** Scope isolation (`MemoryScope`, V17), default
+> retired filtering, scoped tool/context wiring, config limits, retirement
+> audit, operator API, Markdown importer, deterministic tier-0 extraction and
+> the Memory UI are now implemented. LLM extraction (tier 1+) and full
+> blob/cache purge remain open. See `plans/next/memory-hardening.md`.
 
 **Purpose:** QOC has session history, instructions and compaction, but no cross-session, versioned knowledge. This extension introduces an optional `MemoryPort` that stores and queries facts with temporal validity, provenance and conflict rules. Autonomous extraction stays deliberately excluded; manual, curated memory comes first.
 
@@ -133,8 +139,8 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 
 **Still open (integration/wiring):**
 - Memory tools are registered in ToolRegistry (Engine.start), but only when memoryEnabled. Agent-level allow/deny is not checked.
-- MemoryImporter is present but not automatically invoked at startup.
-- ContextBuilder.memoryBlock() and isMemoryAnswerable() are present; the memory block is inserted in prepare(), but memoryStore must be set.
+- MemoryImporter/ExtractionService are deterministic tier-0 implementations; LLM extraction is not wired.
+- ContextBuilder.memoryBlock() is present and scoped; memoryStore must be set.
 - check_answerable preflight is available as a method but not integrated into the agent loop.
 - M3: StorageFactory does not create a MemoryStore (wiring in Engine.start, not in StorageFactory).
 - RetrievalService offers BM25+graph but is not automatically used by MemoryStore.query().
@@ -165,17 +171,17 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 - **How:** `memory_write(entity, relation, value, provenance?)` → `MemoryStore.upsert` with deterministic fact ID (e.g. hash of entity+relation+value). Permission `memory` (deny-by-default). `memory_query(entity?, relation?, text?, limit?)` → `MemoryStore.query`.
 - **Registration:** in `ToolRegistry` only when `qoc.memory.enabled` and the agent is allowed.
 
-### Todo M6 – ✅ IMPLEMENTED import from `RULES.md`/`AGENTS.md`
+### Todo M6 – ✅ IMPLEMENTED (deterministic) import from `RULES.md`/`AGENTS.md`
 - **What:** import Markdown rules as facts at startup (manually curated).
 - **Where:** `runtime/memory/MemoryImporter.java` (new) + Quarkus startup.
 - **How:** parser for simple fact syntax (e.g. `- entity: relation = value` or sections). Only import when `store.query(...)` is empty (DB data takes precedence, as with agents).
 
-### Todo M7 – ✅ IMPLEMENTED tiered extraction (phase 2)
+### Todo M7 – ✅ IMPLEMENTED (tier 0; LLM tiers open)
 - **What:** automatic fact extraction from sessions/tool outputs, deterministic default, LLM opt-in.
 - **Where:** `runtime/memory/ExtractionService.java`.
 - **How:** `max_tier=0` → manual only. `max_tier>=1` → deterministic extraction (regex/keywords) as tier 0. `max_tier>=2` → LLM-based extraction for undecided cases. Cost cap per turn.
 
-### Todo M8 – ✅ IMPLEMENTED `check_answerable` as preflight
+### Todo M8 – ⚠️ METHOD ONLY `check_answerable` as preflight
 - **What:** optional `PreflightCheck` rule: if knowledge is missing, ask or retrieve instead of hallucinating.
 - **Where:** `runtime/resilience/PreflightChecker` (new rule) or `runtime/context/ContextBuilder`.
 - **How:** if `memoryStore().checkAnswerable(question).answerable() == false`, either a synthetic "missing knowledge" message or a retrieval trigger. Fail-open on error/timeout.
@@ -185,7 +191,7 @@ Answer quality, tokens, latency, hallucinations, maintenance effort, data sovere
 - **Where:** `runtime/context/ContextBuilder.prepare()`.
 - **How:** if `memory.enabled` and the agent is allowed: `MemoryStore.query(...)` with entity/relation from context (or top-k over text), insert the memory block as a system block (token-budget aware). Pass provenance IDs (for ext-02).
 
-### Todo M10 – ✅ IMPLEMENTED retrieval (BM25 + graph)
+### Todo M10 – ⚠️ PARTIAL retrieval (BM25 + graph)
 - **What:** better retrieval quality than simple text search.
 - **Where:** `adapter/memory/Bm25MemoryRetriever.java` or `runtime/memory/RetrievalService.java`.
 - **How:** BM25 over fact text + graph traversal (entity/relation neighbourhood). No vector store in phase 1. Hybrid retrieval (RRF) can be retrofitted later without port change.

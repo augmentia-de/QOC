@@ -196,7 +196,6 @@ Some properties are fixed when the native image is built:
 | Property | Env | Why build-time |
 |---|---|---|
 | `engine.db.kind` | `ENGINE_DB_KIND` | Quarkus `quarkus.datasource.db-kind` is a build-time setting |
-| `engine.memory.enabled` | `ENGINE_MEMORY_ENABLED` | `@IfBuildProperty` on `MemoryToolContributor` |
 | `engine.email.enabled` | `ENGINE_EMAIL_ENABLED` | `@IfBuildProperty` on `EmailToolContributor` |
 | `engine.addon.*.enabled` | `ENGINE_ADDON_*_ENABLED` | `@IfBuildProperty` on Quarkus contributors |
 
@@ -410,7 +409,7 @@ are exposed via `GET /api/node-types` with `inputSchema`, `outputSchema` and
 |---|---|---|---|
 | Web tools | `engine.addon.web.enabled` (`ENGINE_ADDON_WEB_ENABLED`) | on | `enableIfMissing=true` |
 | Worktree tools | `engine.worktree.enabled` (`ENGINE_WORKTREE_ENABLED`) | bean on, tools require `true` | Also needs a git workspace |
-| Memory tools | `engine.memory.enabled` (`ENGINE_MEMORY_ENABLED`) | off | Build-time gate for the native/JVM contributor |
+| Memory tools | `engine.memory.enabled` (`ENGINE_MEMORY_ENABLED`) | off | Runtime gate; the addon classpath is checked reflectively |
 | Email tools | `engine.email.enabled` (`ENGINE_EMAIL_ENABLED`) | on | Requires IMAP/SMTP host; build-time gate |
 | Skills | `engine.addon.skills.enabled` (`ENGINE_ADDON_SKILLS_ENABLED`) | on | `enableIfMissing=true` |
 | Agent authoring | `engine.addon.agent-authoring.enabled` (`ENGINE_ADDON_AGENT_AUTHORING_ENABLED`) | on | `enableIfMissing=true` |
@@ -418,9 +417,10 @@ are exposed via `GET /api/node-types` with `inputSchema`, `outputSchema` and
 | MCP tools | `engine.addon.mcp.enabled` (`ENGINE_ADDON_MCP_ENABLED`) | off | Set to `true` to expose MCP tooling |
 | Session tools | `engine.addon.sessions.enabled` (`ENGINE_ADDON_SESSIONS_ENABLED`) | off | Set to `true` to expose session tooling |
 
-The `engine.addon.*` and `engine.memory/email.enabled` properties are
+The `engine.addon.*` and `engine.email.enabled` properties are
 `@IfBuildProperty` gates. In a packaged JVM/native image they must be set
-**before the build** (in dev mode: before startup).
+**before the build** (in dev mode: before startup). `engine.memory.enabled` is
+a runtime gate; the memory store can be enabled without rebuilding.
 
 ### 6.5 Extension ports
 
