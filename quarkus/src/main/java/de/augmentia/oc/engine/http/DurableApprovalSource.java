@@ -62,6 +62,15 @@ public class DurableApprovalSource implements ApprovalSource {
 
     private final SecureRandom random = new SecureRandom();
 
+    /** Removes durable approval rows for a deleted session. */
+    public void deleteBySession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        DataSource ds = ds();
+        if (ds == null) return;
+        try { PendingApprovalSql.deleteBySession(ds, sessionId); }
+        catch (Exception e) { LOG.warning("delete approvals failed for " + sessionId + ": " + e.getMessage()); }
+    }
+
     @Override
     public ApprovalResult requestAsync(PermissionRequestId requestId, SessionId sessionId, String action,
                                       String context, String approvalUrl) {

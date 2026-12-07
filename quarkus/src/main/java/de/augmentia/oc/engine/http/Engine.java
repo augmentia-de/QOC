@@ -1505,6 +1505,14 @@ commandLoader = new CommandLoader(workspacePath,
             try { questionSource.deleteBySession(id.value()); }
             catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         }
+        if (approvalSource != null) {
+            try { approvalSource.deleteBySession(id.value()); }
+            catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        }
+        if (durableApprovalSource != null) {
+            try { durableApprovalSource.deleteBySession(id.value()); }
+            catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        }
         try { humanTaskStore().deleteBySession(id.value()); }
         catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         boolean deleted = sessionRetention.delete(id);

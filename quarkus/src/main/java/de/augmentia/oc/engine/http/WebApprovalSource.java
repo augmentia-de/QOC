@@ -66,6 +66,20 @@ public class WebApprovalSource implements ApprovalSource {
      * {@link ApprovalResult.Paused} immediately; the decision is stored here
      * (and, when available, in the database) and consumed after resume.
      */
+    /** Removes all in-memory and durable approval rows for a deleted session. */
+    public void deleteBySession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        pending.keySet().removeIf(key -> key.startsWith(sessionId + ":"));
+        asyncPending.keySet().removeIf(key -> key.startsWith(sessionId + ":"));
+        asyncDecisions.keySet().removeIf(key -> key.startsWith(sessionId + ":"));
+        DataSource ds = dataSourceOrNull();
+        if (ds != null) {
+            try { PendingApprovalSql.deleteBySession(ds, sessionId); }
+            catch (Exception e) { java.util.logging.Logger.getLogger(WebApprovalSource.class.getName())
+                    .warning("delete approvals failed for " + sessionId + ": " + e.getMessage()); }
+        }
+    }
+
     @Override
     public ApprovalResult requestAsync(PermissionRequestId requestId, SessionId sessionId,
                                        String action, String context, String approvalUrl) {

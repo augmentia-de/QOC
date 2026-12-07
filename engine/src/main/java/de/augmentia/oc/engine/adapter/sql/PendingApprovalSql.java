@@ -75,6 +75,16 @@ public final class PendingApprovalSql {
         }
     }
 
+    public static void deleteBySession(DataSource dataSource, String sessionId) throws SQLException {
+        if (sessionId == null || sessionId.isBlank()) return;
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "delete from pending_approval where session_id = ?")) {
+            statement.setString(1, sessionId);
+            statement.executeUpdate();
+        }
+    }
+
     public static void markState(DataSource dataSource, String requestId, String state) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
