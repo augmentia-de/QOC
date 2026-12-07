@@ -56,6 +56,13 @@ public final class SnapshotService {
         this.running = running == null ? ignored -> false : running;
     }
 
+    /** Deletes the snapshot captured for a session, if any. */
+    public void deleteSession(SessionId session) {
+        if (session == null) return;
+        Captured previous = captured.remove(session);
+        if (previous != null) deleteQuietly(previous.id());
+    }
+
     public void capture(SessionId session) {
         if (session == null || snapshots == null || !enabled.getAsBoolean()) return;
         try {

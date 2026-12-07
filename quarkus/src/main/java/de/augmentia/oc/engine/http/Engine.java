@@ -1515,6 +1515,8 @@ commandLoader = new CommandLoader(workspacePath,
         }
         try { humanTaskStore().deleteBySession(id.value()); }
         catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        try { snapshotService().deleteSession(id); }
+        catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         boolean deleted = sessionRetention.delete(id);
         sessionRoles.remove(id);
         subagentRegistry.remove(id);

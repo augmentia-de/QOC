@@ -7,10 +7,14 @@ import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 import io.quarkus.arc.properties.IfBuildProperty;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 @ApplicationScoped
 @IfBuildProperty(name = "engine.email.enabled", stringValue = "true")
 public class EmailToolContributor implements QuarkusToolContributor {
+
+    @ConfigProperty(name = "engine.email.require-allowlist", defaultValue = "false")
+    boolean requireAllowlist;
 
     @Override
     public void register(ToolRegistry registry, QuarkusToolContext context) {
@@ -20,6 +24,12 @@ public class EmailToolContributor implements QuarkusToolContributor {
         String imapHost = engine.emailImapHost == null ? "" : engine.emailImapHost.orElse("");
         String smtpHost = engine.emailSmtpHost == null ? "" : engine.emailSmtpHost.orElse("");
         if (imapHost.isBlank() && smtpHost.isBlank()) return;
+        String configuredRecipients = engine.emailAllowedRecipients == null
+                ? "" : engine.emailAllowedRecipients.orElse("");
+        if (requireAllowlist && configuredRecipients.isBlank()) {
+            Engine.LOG.warn("Email disabled: engine.email.require-allowlist=true but no recipients configured");
+            return;
+        }
 
         try {
             Class<?> emailToolClass = Class.forName("de.augmentia.oc.engine.runtime.tool.email.EmailTool");
@@ -42,7 +52,7 @@ public class EmailToolContributor implements QuarkusToolContributor {
                     .newInstance(
                             engine.emailMaxRecipients, engine.emailMaxAttachments, engine.emailMaxAttachmentBytes,
                             engine.emailMaxBodyChars, engine.emailMaxSubjectChars,
-                            engine.splitCsv(engine.emailAllowedRecipients == null ? null : engine.emailAllowedRecipients.orElse("")),
+                            engine.splitCsv(configuredRecipients),
                             java.util.List.of(), engine.emailMaxPerHour, engine.emailAttachmentsEnabled);
 
             if (imapHost.isBlank() || smtpHost.isBlank()) {

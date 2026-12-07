@@ -61,10 +61,12 @@ public final class QuestionSql {
     public static void updateAnswer(DataSource dataSource, String id, String selected, String text) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "update question_request set answer_selected = ?, answer_text = ?, status = 'answered' where id = ?")) {
+                     "update question_request set answer_selected = ?, answer_text = ?, status = 'answered' " +
+                             "where id = ? and status = 'pending' and deadline_at > ?")) {
             statement.setString(1, selected);
             statement.setString(2, text);
             statement.setString(3, id);
+            statement.setTimestamp(4, Timestamp.from(Instant.now()));
             statement.executeUpdate();
         }
     }
