@@ -2034,6 +2034,15 @@ commandLoader = new CommandLoader(workspacePath,
 
     /** Resumes a paused session after an approval was granted. */
     public PromptResult resume(SessionId id) {
+        return resume(id, null);
+    }
+
+    /**
+     * Resumes a paused session with an explicit principal. Background callers
+     * (for example the question-reply thread) must pass the principal captured
+     * while the request scope was still active.
+     */
+    public PromptResult resume(SessionId id, de.augmentia.oc.engine.core.model.Principal principal) {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
         // Instance affinity / claim-based takeover.
         if (sessionWorkspaces != null) {
@@ -2060,7 +2069,7 @@ commandLoader = new CommandLoader(workspacePath,
         if (text == null || text.isBlank()) {
             throw new IllegalStateException("session is not paused: " + id.value());
         }
-        PromptResult result = runPrompt(id, text);
+        PromptResult result = runPrompt(id, text, null, Option.none(), principal);
         pausedPrompts.remove(id);
         if (sessionWorkspaces != null) {
             try { sessionWorkspaces.setPausedPrompt(id, null); } catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
@@ -2445,9 +2454,12 @@ commandLoader = new CommandLoader(workspacePath,
             generateTitle(id);
         }
 
-        // Clean up empty sessions (no assistant messages produced).
+        // Clean up empty sessions (no assistant messages produced). A paused
+        // session is not empty: it has a pending question or approval and must
+        // survive until the reply resumes it.
         try {
-            if (conversation.messages(id, Seq.zero()).size() <= 1) {  // only user message, no assistant response
+            if (!(outcome instanceof TurnOutcome.Paused)
+                    && conversation.messages(id, Seq.zero()).size() <= 1) {  // only user message, no assistant response
                 sessionRetention.delete(id);
                 LOG.infof("deleted empty session %s", id.value());
             }

@@ -29,9 +29,9 @@ services:
       ENGINE_DB_DRIVER: org.postgresql.Driver
       ENGINE_FLYWAY_LOCATIONS: classpath:db/migration
       QUARKUS_FLYWAY_LOCATIONS: classpath:db/migration
-      ENGINE_PERMISSION_DEFAULT: allow-all
+      ENGINE_PERMISSION_DEFAULT: least-privilege
       ENGINE_PERMISSION_ASK_MODE: interactive
-      ENGINE_SHELL_SANDBOX_ENABLED: "false"
+      ENGINE_SHELL_SANDBOX_ENABLED: "true"
       ENGINE_LOG_JSON: "false"
       ENGINE_LLM_LOG_PATH: /data/log/llm.log
       ENGINE_LLM_LOG_LIMIT_BYTES: "200000"

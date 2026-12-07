@@ -2,6 +2,7 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.port.human.QuestionSource;
+import de.augmentia.oc.engine.http.security.PrincipalContext;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -26,6 +27,9 @@ public class QuestionResource {
 
     @Inject
     SessionAccessGuard accessGuard;
+
+    @Inject
+    PrincipalContext principalContext;
 
     @GET
     @Path("/session/{id}/question")
@@ -69,7 +73,7 @@ public class QuestionResource {
             if (!resolved) {
                 return Response.status(404).entity(Map.of("message", "question not found")).build();
             }
-            resumeAfterAnswer(SessionId.parse(id));
+            resumeAfterAnswer(SessionId.parse(id), currentPrincipal());
             return Response.ok(Map.of("ok", true)).build();
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
@@ -170,7 +174,7 @@ public class QuestionResource {
         if (!ok) return Response.status(Response.Status.NOT_FOUND).entity(Map.of("message", "question not found")).build();
         if (sessionId != null && !sessionId.isBlank()) {
             try {
-                resumeAfterAnswer(SessionId.parse(sessionId));
+                resumeAfterAnswer(SessionId.parse(sessionId), currentPrincipal());
             } catch (IllegalArgumentException ignored) {
                 // The answer is already stored; an invalid session id only skips resume.
             }
@@ -178,18 +182,35 @@ public class QuestionResource {
         return Response.ok(Map.of("ok", true)).build();
     }
 
-    private void resumeAfterAnswer(SessionId session) {
+    private void resumeAfterAnswer(SessionId session,
+                                   de.augmentia.oc.engine.core.model.Principal principal) {
         Thread.ofVirtual().name("question-resume-" + session.value()).start(() -> {
             try {
-                engine.resume(session);
+                engine.resume(session, principal);
             } catch (IllegalStateException | IllegalArgumentException e) {
                 // The question may have been answered for a run that is no
                 // longer paused, or the result may already have been consumed.
             } catch (RuntimeException e) {
                 java.util.logging.Logger.getLogger(QuestionResource.class.getName())
-                        .warning("question resume failed: " + e.getMessage());
+                        .log(java.util.logging.Level.WARNING, "question resume failed", e);
             }
         });
+    }
+
+    /**
+     * Captures the request-scoped principal before the resume thread starts.
+     * The virtual thread has no active request context, so reading
+     * {@link PrincipalContext} there would fail.
+     */
+    private de.augmentia.oc.engine.core.model.Principal currentPrincipal() {
+        de.augmentia.oc.engine.http.security.Principal principal =
+                principalContext == null ? null : principalContext.get();
+        if (principal == null) {
+            return de.augmentia.oc.engine.core.model.Principal.anonymous();
+        }
+        return new de.augmentia.oc.engine.core.model.Principal(
+                principal.id(), principal.name(), principal.roles(), principal.groups(),
+                principal.claims(), principal.accessToken());
     }
 
     private static Response badRequest(String message) {
