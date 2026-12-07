@@ -1493,6 +1493,12 @@ commandLoader = new CommandLoader(workspacePath,
             var provenance = qocEngine == null ? null : qocEngine.provenanceStore();
             if (provenance != null) provenance.deleteBySession(id);
         } catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        if (questionSource != null) {
+            try { questionSource.deleteBySession(id.value()); }
+            catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        }
+        try { humanTaskStore().deleteBySession(id.value()); }
+        catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         boolean deleted = sessionRetention.delete(id);
         sessionRoles.remove(id);
         subagentRegistry.remove(id);

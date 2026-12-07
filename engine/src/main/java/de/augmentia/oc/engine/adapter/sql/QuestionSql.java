@@ -69,6 +69,15 @@ public final class QuestionSql {
         }
     }
 
+    public static void deleteBySession(DataSource dataSource, String sessionId) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "delete from question_request where session_id = ?")) {
+            statement.setString(1, sessionId);
+            statement.executeUpdate();
+        }
+    }
+
     public static String findIdByToken(DataSource dataSource, String tokenHash) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(

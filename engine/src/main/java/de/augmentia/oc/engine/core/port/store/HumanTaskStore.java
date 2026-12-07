@@ -27,4 +27,7 @@ public interface HumanTaskStore {
     void cancelForRun(String runId);
 
     int deleteResolvedBefore(Instant cutoff);
+
+    /** Removes all human tasks for a deleted session/run. */
+    default void deleteBySession(String sessionId) { }
 }

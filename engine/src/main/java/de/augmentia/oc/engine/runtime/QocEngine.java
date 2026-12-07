@@ -1817,8 +1817,8 @@ long totalOutputTokens = 0;
             LOG.log(java.util.logging.Level.WARNING,
                     "prompt execution failed for " + session.value() + ": " + e.getMessage(), e);
             return de.augmentia.oc.engine.core.model.EngineResult.failed(
-                    "Session " + session.value() + " created. Execution failed: " + e.getMessage()
-                            + " (prompt: " + normalizedPrompt + ")", retryable);
+                    "Session " + session.value() + " created. Execution failed: " + e.getMessage(),
+                    retryable);
         }
         } finally {
             if (claimLease != null) claimLease.close();

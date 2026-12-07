@@ -67,6 +67,21 @@ public abstract class AbstractJdbcHumanTasks implements HumanTaskStore {
     }
 
     @Override
+    public void deleteBySession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        dialect.transaction(dataSource, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "delete from human_task where session_id = ?")) {
+                statement.setString(1, sessionId);
+                statement.executeUpdate();
+            } catch (SQLException e) {
+                throw new StoreFailure("cannot delete human tasks for session", e);
+            }
+            return null;
+        });
+    }
+
+    @Override
     public Option<HumanTask> find(String id) {
         return readOne("select * from human_task where id = ?", id);
     }

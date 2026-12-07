@@ -183,6 +183,16 @@ public class DurableQuestionSource implements QuestionSource {
         return resolved;
     }
 
+    /** Removes all durable question rows for a deleted session. */
+    public void deleteBySession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank() || ds() == null) return;
+        try {
+            de.augmentia.oc.engine.adapter.sql.QuestionSql.deleteBySession(ds(), sessionId);
+        } catch (Exception e) {
+            LOG.warning("delete questions failed for " + sessionId + ": " + e.getMessage());
+        }
+    }
+
     /** The current pending question for a session, if any. */
     public de.augmentia.oc.engine.core.model.Option<WebQuestionSource.Pending> pending(SessionId session) {
         return webQuestionSource.pending(session);
