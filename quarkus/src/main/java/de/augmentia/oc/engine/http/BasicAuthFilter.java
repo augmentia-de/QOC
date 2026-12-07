@@ -14,6 +14,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +63,7 @@ public class BasicAuthFilter implements ContainerRequestFilter {
         if (systemTokenHeader != null && !systemTokenHeader.isBlank()
                 && systemToken != null && !systemToken.isBlank()
                 && !"disabled".equalsIgnoreCase(systemToken.trim())
-                && systemTokenHeader.trim().equals(systemToken.trim())) {
+                && constantTimeEquals(systemTokenHeader.trim(), systemToken.trim())) {
             List<String> roles = List.of(systemRoles.split(","));
             List<String> cleaned = new java.util.ArrayList<>();
             for (String r : roles) {
@@ -126,7 +127,7 @@ public class BasicAuthFilter implements ContainerRequestFilter {
             int colon = decoded.indexOf(':');
             if (colon < 0
                     || !"opencode".equals(decoded.substring(0, colon))
-                    || !password.equals(decoded.substring(colon + 1))) {
+                    || !constantTimeEquals(password, decoded.substring(colon + 1))) {
                 principalContext.set(Principal.anonymous());
                 abort(request);
                 return;
@@ -150,5 +151,11 @@ public class BasicAuthFilter implements ContainerRequestFilter {
                 .header(HttpHeaders.WWW_AUTHENTICATE, challenge)
                 .entity(Map.of("_tag", "UnauthorizedError", "message", "authentication required"))
                 .build());
+    }
+
+    private static boolean constantTimeEquals(String left, String right) {
+        if (left == null || right == null) return false;
+        return MessageDigest.isEqual(left.getBytes(StandardCharsets.UTF_8),
+                right.getBytes(StandardCharsets.UTF_8));
     }
 }

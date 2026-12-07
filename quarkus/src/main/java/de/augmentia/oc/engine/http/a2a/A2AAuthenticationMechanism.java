@@ -18,6 +18,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.HttpHeaders;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -106,7 +107,7 @@ public class A2AAuthenticationMechanism implements HttpAuthenticationMechanism {
             int colon = decoded.indexOf(':');
             if (colon < 0
                     || !BASIC_USER.equals(decoded.substring(0, colon))
-                    || !password.equals(decoded.substring(colon + 1))) {
+                    || !constantTimeEquals(password, decoded.substring(colon + 1))) {
                 return null;
             }
             return Principal.opencode();
@@ -163,5 +164,11 @@ public class A2AAuthenticationMechanism implements HttpAuthenticationMechanism {
             }
         }
         return groups;
+    }
+
+    private static boolean constantTimeEquals(String left, String right) {
+        if (left == null || right == null) return false;
+        return MessageDigest.isEqual(left.getBytes(StandardCharsets.UTF_8),
+                right.getBytes(StandardCharsets.UTF_8));
     }
 }

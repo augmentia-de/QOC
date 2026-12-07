@@ -38,6 +38,7 @@ public final class Sqlite {
                     connection.setAutoCommit(false);
                     try (Statement pragma = connection.createStatement()) {
                         pragma.execute("PRAGMA busy_timeout=5000");
+                        pragma.execute("PRAGMA foreign_keys=ON");
                     }
                     try {
                         T result = work.apply(connection);

@@ -5,12 +5,16 @@ import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
 import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 
 import io.quarkus.arc.properties.IfBuildProperty;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 @IfBuildProperty(name = "engine.addon.web.enabled", stringValue = "true", enableIfMissing = true)
 public class WebToolContributor implements QuarkusToolContributor {
+
+    @ConfigProperty(name = "engine.addon.web.securerest.enabled", defaultValue = "false")
+    boolean securerestEnabled;
 
     @Override
     public void register(ToolRegistry registry, QuarkusToolContext context) {
@@ -35,10 +39,12 @@ public class WebToolContributor implements QuarkusToolContributor {
             Object webFetchDefinition = webFetchClass.getMethod("definition", webFetchClass).invoke(null, webFetch);
             registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) webFetchDefinition);
 
-            Object transport3 = jdkTransportClass.getDeclaredConstructor().newInstance();
-            Object secureRest = secureRestClass.getConstructor(transportClass).newInstance(transport3);
-            Object secureRestDefinition = secureRestClass.getMethod("definition", secureRestClass).invoke(null, secureRest);
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) secureRestDefinition);
+            if (securerestEnabled) {
+                Object transport3 = jdkTransportClass.getDeclaredConstructor().newInstance();
+                Object secureRest = secureRestClass.getConstructor(transportClass).newInstance(transport3);
+                Object secureRestDefinition = secureRestClass.getMethod("definition", secureRestClass).invoke(null, secureRest);
+                registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) secureRestDefinition);
+            }
         } catch (ReflectiveOperationException | LinkageError ignored) {
             Engine.LOG.debugf("Web addon not available: %s", ignored);
         }
