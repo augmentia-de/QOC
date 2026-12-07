@@ -100,6 +100,21 @@ public class McpClientResource {
                     }
                 }
             }
+            try {
+                for (java.net.InetAddress address : java.net.InetAddress.getAllByName(h)) {
+                    if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                            || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                            || address.isMulticastAddress()) {
+                        return "destination is not allowed";
+                    }
+                    byte[] bytes = address.getAddress();
+                    if (bytes != null && bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc) {
+                        return "destination is not allowed";
+                    }
+                }
+            } catch (java.net.UnknownHostException e) {
+                return "cannot resolve destination host";
+            }
             return null;
         } catch (RuntimeException e) {
             return "invalid url";
