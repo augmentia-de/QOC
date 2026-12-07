@@ -81,13 +81,16 @@ public final class RetentionService {
     }
 
     public void start() {
-        if (sessionRetentionDays <= 0) return;
         retentionExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "qoc-session-retention");
             thread.setDaemon(true);
             return thread;
         });
-        retentionExecutor.scheduleWithFixedDelay(this::purgeExpiredSessions, 0, 1, TimeUnit.HOURS);
+        // Session retention is optional; audit/approval/cache housekeeping must
+        // still run when session retention is disabled (0 days).
+        if (sessionRetentionDays > 0) {
+            retentionExecutor.scheduleWithFixedDelay(this::purgeExpiredSessions, 0, 1, TimeUnit.HOURS);
+        }
         retentionExecutor.scheduleWithFixedDelay(this::sweepEphemeralOrphans, 0, 1, TimeUnit.HOURS);
         retentionExecutor.scheduleWithFixedDelay(this::sweepPausedSessions, 0, 1, TimeUnit.HOURS);
         retentionExecutor.scheduleWithFixedDelay(this::purgeAuditLog, 0, 1, TimeUnit.HOURS);
