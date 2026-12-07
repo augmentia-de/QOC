@@ -131,25 +131,36 @@ public final class JdkProcessRunner implements ProcessRunner {
 
     private static final class JdkHandle implements Handle {
 
+        private static final int MAX_CAPTURED_CHARS = 1_048_576;
+
         private final Process process;
         private final StringBuilder output = new StringBuilder();
         private final StringBuilder error = new StringBuilder();
+        private boolean outputTruncated;
+        private boolean errorTruncated;
         private boolean closed;
 
         private JdkHandle(Process process, Option<String> stdin) {
             this.process = process;
-            Thread.ofVirtual().start(() -> pump(process.getInputStream(), output));
-            Thread.ofVirtual().start(() -> pump(process.getErrorStream(), error));
+            Thread.ofVirtual().start(() -> pump(process.getInputStream(), output, true));
+            Thread.ofVirtual().start(() -> pump(process.getErrorStream(), error, false));
             stdin.ifPresent(this::write);
         }
 
-        private static void pump(InputStream stream, StringBuilder target) {
+        private void pump(InputStream stream, StringBuilder target, boolean stdout) {
             try (InputStream in = stream) {
                 byte[] buffer = new byte[4096];
                 int read;
                 while ((read = in.read(buffer)) >= 0) {
                     synchronized (target) {
-                        target.append(new String(buffer, 0, read, StandardCharsets.UTF_8));
+                        int remaining = MAX_CAPTURED_CHARS - target.length();
+                        if (remaining > 0) {
+                            String chunk = new String(buffer, 0, read, StandardCharsets.UTF_8);
+                            target.append(chunk, 0, Math.min(chunk.length(), remaining));
+                        } else if (stdout ? !outputTruncated : !errorTruncated) {
+                            target.append("[output truncated]");
+                            if (stdout) outputTruncated = true; else errorTruncated = true;
+                        }
                         target.notifyAll();
                     }
                 }
