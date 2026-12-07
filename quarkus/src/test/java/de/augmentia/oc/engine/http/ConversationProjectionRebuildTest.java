@@ -49,6 +49,12 @@ class ConversationProjectionRebuildTest {
                     new SessionEvent.StepEnded(session, message, FinishReason.NORMAL,
                             Money.zero(), TokenCount.zero())));
 
+            ConversationProjectionService.Verification before =
+                    engine.verifyConversationProjection(session);
+            assertThat(before.consistent()).isFalse();
+            assertThat(before.expectedMessages()).isEqualTo(2);
+            assertThat(before.actualMessages()).isZero();
+
             ConversationProjectionService.RebuildResult result =
                     engine.rebuildConversationProjection(session);
 
@@ -63,6 +69,11 @@ class ConversationProjectionRebuildTest {
             assertThat(assistant.content()).hasSize(2);
             assertThat(assistant.content().get(1))
                     .isInstanceOf(de.augmentia.oc.engine.core.model.Content.ToolCardContent.class);
+
+            ConversationProjectionService.Verification after =
+                    engine.verifyConversationProjection(session);
+            assertThat(after.consistent()).isTrue();
+            assertThat(after.differences()).isEmpty();
         } finally {
             conversation.deleteFrom(session, Seq.zero());
             engine.deleteSession(session);

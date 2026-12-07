@@ -1704,6 +1704,11 @@ commandLoader = new CommandLoader(workspacePath,
         return new ConversationProjectionService(journal, conversation, sessions).rebuild(id);
     }
 
+    /** Compares the journal-derived messages with the stored projection. */
+    public ConversationProjectionService.Verification verifyConversationProjection(SessionId id) {
+        return new ConversationProjectionService(journal, conversation, sessions).verify(id);
+    }
+
     public List<PermissionRequest> pendingPermissions(SessionId id) {
         List<PermissionRequest> inMemory = permissionEngine.pending().list(id);
         if (approvalSource == null) return inMemory;

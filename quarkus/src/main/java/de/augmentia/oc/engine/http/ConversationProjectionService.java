@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rebuilds the conversation read-model from the append-only journal.
+ * Rebuilds and verifies the conversation read-model from the append-only
+ * journal.
  *
  * <p>The journal is the source of truth for prompts, steps and tool outcomes.
  * A rebuild deletes the session's {@code session_message} rows and replays the
@@ -40,7 +41,50 @@ public final class ConversationProjectionService {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
         List<StoredEvent> events = journal.history(id.value(), Seq.zero());
         conversation.deleteFrom(id, Seq.zero());
+        List<Message> messages = new ArrayList<>();
+        replay(id, events, messages::add);
+        for (Message message : messages) {
+            conversation.insert(id, conversation.nextSeq(id), message);
+        }
+        int users = 0;
+        int assistants = 0;
+        int synthetics = 0;
+        for (Message message : messages) {
+            if (message instanceof Message.UserMessage) users++;
+            else if (message instanceof Message.AssistantMessage) assistants++;
+            else if (message instanceof Message.SyntheticMessage) synthetics++;
+        }
+        return new RebuildResult(events.size(), users, assistants, synthetics);
+    }
 
+    /**
+     * Compares the journal-derived message sequence with the stored
+     * projection. A non-empty difference list means an admin should rebuild.
+     */
+    public Verification verify(SessionId id) {
+        if (id == null) throw new IllegalArgumentException("session id must not be null");
+        List<StoredEvent> events = journal.history(id.value(), Seq.zero());
+        List<Message> expected = new ArrayList<>();
+        replay(id, events, expected::add);
+        List<Message> actual = conversation.messages(id, Seq.zero());
+
+        List<String> differences = new ArrayList<>();
+        int max = Math.max(expected.size(), actual.size());
+        for (int i = 0; i < max; i++) {
+            if (i >= expected.size()) {
+                differences.add("extra actual message at index " + i + " (" + type(actual.get(i)) + ")");
+            } else if (i >= actual.size()) {
+                differences.add("missing actual message at index " + i + " (" + type(expected.get(i)) + ")");
+            } else if (!same(expected.get(i), actual.get(i))) {
+                differences.add("message mismatch at index " + i
+                        + " (expected " + type(expected.get(i))
+                        + ", actual " + type(actual.get(i)) + ")");
+            }
+        }
+        return new Verification(expected.size(), actual.size(), List.copyOf(differences));
+    }
+
+    private void replay(SessionId id, List<StoredEvent> events, MessageSink sink) {
         SessionInfo info = sessions == null ? null : sessions.info(id).orElse(null);
         AgentId fallbackAgent = info == null ? AgentId.create() : info.agent();
         ModelRef fallbackModel = info == null || info.model().isEmpty()
@@ -49,9 +93,6 @@ public final class ConversationProjectionService {
 
         Map<String, InboxItem> inbox = new LinkedHashMap<>();
         Map<String, StepBuilder> steps = new LinkedHashMap<>();
-        int users = 0;
-        int assistants = 0;
-        int synthetics = 0;
 
         for (StoredEvent stored : events) {
             if (!(stored.payload() instanceof SessionEvent event)) continue;
@@ -60,21 +101,17 @@ public final class ConversationProjectionService {
             } else if (event instanceof SessionEvent.InboxDelivered delivered) {
                 InboxItem item = inbox.get(delivered.inboxId().value());
                 if (item instanceof InboxItem.UserItem user) {
-                    conversation.insert(id, conversation.nextSeq(id), new Message.UserMessage(
-                            MessageId.create(), user.text(), user.files(), user.agents(),
-                            user.skills(), user.metadata(), stored.time()));
-                    users++;
+                    sink.accept(new Message.UserMessage(MessageId.create(), user.text(),
+                            user.files(), user.agents(), user.skills(), user.metadata(),
+                            stored.time()));
                 } else if (item instanceof InboxItem.SyntheticItem synthetic) {
-                    conversation.insert(id, conversation.nextSeq(id), new Message.SyntheticMessage(
-                            MessageId.create(), synthetic.text(), synthetic.description(),
-                            synthetic.metadata(), stored.time()));
-                    synthetics++;
+                    sink.accept(new Message.SyntheticMessage(MessageId.create(),
+                            synthetic.text(), synthetic.description(), synthetic.metadata(),
+                            stored.time()));
                 }
             } else if (event instanceof SessionEvent.SyntheticRaised raised) {
-                conversation.insert(id, conversation.nextSeq(id), new Message.SyntheticMessage(
-                        MessageId.create(), raised.text(), raised.description(),
-                        raised.metadata(), stored.time()));
-                synthetics++;
+                sink.accept(new Message.SyntheticMessage(MessageId.create(), raised.text(),
+                        raised.description(), raised.metadata(), stored.time()));
             } else if (event instanceof SessionEvent.StepStarted started) {
                 steps.put(started.assistantMessageId().value(),
                         new StepBuilder(started, stored.time()));
@@ -119,26 +156,91 @@ public final class ConversationProjectionService {
             } else if (event instanceof SessionEvent.StepEnded ended) {
                 StepBuilder step = steps.remove(ended.assistantMessageId().value());
                 if (step != null) {
-                    insertAssistant(id, step, fallbackAgent, fallbackModel,
+                    emitAssistant(step, fallbackAgent, fallbackModel,
                             Option.some(ended.finish()), Option.none(),
-                            ended.cost(), ended.tokens(), stored.time());
-                    assistants++;
+                            ended.cost(), ended.tokens(), stored.time(), sink);
                 }
             } else if (event instanceof SessionEvent.StepFailed failed) {
                 StepBuilder step = steps.remove(failed.assistantMessageId().value());
                 if (step != null) {
-                    insertAssistant(id, step, fallbackAgent, fallbackModel,
+                    emitAssistant(step, fallbackAgent, fallbackModel,
                             Option.some(FinishReason.ABORTED), Option.some(failed.error()),
-                            failed.cost(), failed.tokens(), stored.time());
-                    assistants++;
+                            failed.cost(), failed.tokens(), stored.time(), sink);
                 }
             }
         }
-        return new RebuildResult(events.size(), users, assistants, synthetics);
+    }
+
+    private void emitAssistant(StepBuilder step, AgentId fallbackAgent, ModelRef fallbackModel,
+                               Option<FinishReason> finish, Option<SessionError> error,
+                               Money cost, TokenCount tokens, Instant time, MessageSink sink) {
+        List<Content> content = new ArrayList<>();
+        if (!step.text.isBlank()) content.add(new Content.TextContent(step.text, step.started));
+        if (!step.reasoning.isBlank()) {
+            content.add(new Content.ReasoningContent(step.reasoning, step.started));
+        }
+        for (ToolCard card : step.tools.values()) {
+            content.add(new Content.ToolCardContent(card));
+        }
+        if (content.isEmpty()) return;
+        sink.accept(new Message.AssistantMessage(
+                step.id,
+                step.agent == null ? fallbackAgent : step.agent,
+                step.model == null ? fallbackModel : step.model,
+                content, finish, error, Option.none(), Option.none(),
+                cost == null ? Money.zero() : cost,
+                tokens == null ? TokenCount.zero() : tokens,
+                AssistantTime.started(step.started).completed(time)));
+    }
+
+    private static boolean same(Message expected, Message actual) {
+        if (expected == null || actual == null) return expected == actual;
+        if (expected.getClass() != actual.getClass()) return false;
+        if (expected instanceof Message.UserMessage left
+                && actual instanceof Message.UserMessage right) {
+            return left.text().equals(right.text());
+        }
+        if (expected instanceof Message.SyntheticMessage left
+                && actual instanceof Message.SyntheticMessage right) {
+            return left.text().equals(right.text());
+        }
+        if (expected instanceof Message.AssistantMessage left
+                && actual instanceof Message.AssistantMessage right) {
+            return left.id().equals(right.id()) && assistantText(left).equals(assistantText(right));
+        }
+        return expected.equals(actual);
+    }
+
+    private static String assistantText(Message.AssistantMessage message) {
+        StringBuilder text = new StringBuilder();
+        for (Content content : message.content()) {
+            if (content instanceof Content.TextContent value) text.append(value.text());
+        }
+        return text.toString();
+    }
+
+    private static String type(Message message) {
+        return message == null ? "null" : message.getClass().getSimpleName();
     }
 
     public record RebuildResult(int events, int userMessages, int assistantMessages,
                                 int syntheticMessages) {
+    }
+
+    public record Verification(int expectedMessages, int actualMessages,
+                               List<String> differences) {
+        public Verification {
+            differences = differences == null ? List.of() : List.copyOf(differences);
+        }
+
+        public boolean consistent() {
+            return differences.isEmpty();
+        }
+    }
+
+    @FunctionalInterface
+    private interface MessageSink {
+        void accept(Message message);
     }
 
     private static final class StepBuilder {
@@ -156,28 +258,5 @@ public final class ConversationProjectionService {
             this.model = started.model();
             this.started = time;
         }
-    }
-
-    private void insertAssistant(SessionId session, StepBuilder step,
-                                 AgentId fallbackAgent, ModelRef fallbackModel,
-                                 Option<FinishReason> finish, Option<SessionError> error,
-                                 Money cost, TokenCount tokens, Instant time) {
-        List<Content> content = new ArrayList<>();
-        if (!step.text.isBlank()) content.add(new Content.TextContent(step.text, step.started));
-        if (!step.reasoning.isBlank()) {
-            content.add(new Content.ReasoningContent(step.reasoning, step.started));
-        }
-        for (ToolCard card : step.tools.values()) {
-            content.add(new Content.ToolCardContent(card));
-        }
-        if (content.isEmpty()) return;
-        conversation.insert(session, conversation.nextSeq(session), new Message.AssistantMessage(
-                step.id,
-                step.agent == null ? fallbackAgent : step.agent,
-                step.model == null ? fallbackModel : step.model,
-                content, finish, error, Option.none(), Option.none(),
-                cost == null ? Money.zero() : cost,
-                tokens == null ? TokenCount.zero() : tokens,
-                AssistantTime.started(step.started).completed(time)));
     }
 }

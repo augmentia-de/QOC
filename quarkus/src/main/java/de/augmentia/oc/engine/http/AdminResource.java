@@ -128,6 +128,19 @@ public class AdminResource {
         }
     }
 
+    /** Reports whether the stored conversation matches the journal replay. */
+    @GET
+    @Path("/sessions/{id}/projection-status")
+    public Response projectionStatus(@PathParam("id") String id) {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        try {
+            return Response.ok(engine.verifyConversationProjection(SessionId.parse(id))).build();
+        } catch (IllegalArgumentException e) {
+            return badRequest("invalid session id");
+        }
+    }
+
     @GET
     @Path("/config")
     public Response config() {
