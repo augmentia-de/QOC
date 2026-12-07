@@ -78,20 +78,27 @@ public abstract class AbstractJdbcAgentStore implements AgentStorePort {
 
     @Override
     public List<Agent> listAll(String userId, boolean isAdmin) {
-        List<Agent> agents = new ArrayList<>();
-        for (String id : list()) {
-            Agent a = get(id);
-            if (a == null) continue;
-            if (isAdmin || userId == null || userId.isBlank()) {
-                agents.add(a);
-            } else {
-                String owner = a.ownerId();
-                if (owner == null || owner.isBlank() || owner.equals(userId)) {
-                    agents.add(a);
+        return dialect.transaction(dataSource, connection -> {
+            boolean unrestricted = isAdmin || userId == null || userId.isBlank();
+            String sql = unrestricted
+                    ? "select agent from agent_definition order by updated_at desc, id asc limit ?"
+                    : "select agent from agent_definition where owner_id = '' or owner_id = ? "
+                    + "order by updated_at desc, id asc limit ?";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                int index = 1;
+                if (!unrestricted) statement.setString(index++, userId);
+                statement.setInt(index, 500);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    List<Agent> agents = new ArrayList<>();
+                    while (resultSet.next()) {
+                        agents.add(mapper.readValue(resultSet.getString(1), Agent.class));
+                    }
+                    return List.copyOf(agents);
                 }
+            } catch (SQLException | java.io.IOException e) {
+                throw new IllegalStateException("Cannot list agents", e);
             }
-        }
-        return agents;
+        });
     }
 
     @Override
@@ -120,15 +127,17 @@ public abstract class AbstractJdbcAgentStore implements AgentStorePort {
         }
         String now = dialect.nowExpression();
         String sql = "insert into agent_definition "
-                + "(id, name, agent, created_at, updated_at) "
-                + "values (?, ?, " + dialect.jsonParameter() + ", " + now + ", " + now + ") "
+                + "(id, name, agent, owner_id, created_at, updated_at) "
+                + "values (?, ?, " + dialect.jsonParameter() + ", ?, " + now + ", " + now + ") "
                 + "on conflict (id) do update set "
-                + "name = excluded.name, agent = excluded.agent, updated_at = " + now;
+                + "name = excluded.name, agent = excluded.agent, "
+                + "owner_id = excluded.owner_id, updated_at = " + now;
         dialect.transaction(dataSource, connection -> {
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, id);
                 statement.setString(2, toSave.name());
                 statement.setString(3, json);
+                statement.setString(4, toSave.ownerId() == null ? "" : toSave.ownerId());
                 statement.executeUpdate();
                 return null;
             } catch (SQLException e) {

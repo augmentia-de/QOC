@@ -24,6 +24,22 @@ public interface WorkflowDefinitionStore {
     List<String> list();
 
     /**
+     * Lists workflow IDs visible to a user. Admins and local/no-auth callers
+     * see everything; everyone else sees unowned workflows and their own.
+     * Backends with an ownership column should override this with a query.
+     */
+    default List<String> listVisible(String userId, boolean isAdmin) {
+        if (isAdmin || userId == null || userId.isBlank()) return list();
+        return list().stream()
+                .filter(id -> {
+                    WorkflowDefinition definition = get(id);
+                    String owner = definition == null ? "" : definition.ownerId();
+                    return owner == null || owner.isBlank() || owner.equals(userId);
+                })
+                .toList();
+    }
+
+    /**
      * Saves a new current definition. If the content changed, the previous
      * current definition is kept as a version snapshot.
      */

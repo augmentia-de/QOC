@@ -58,6 +58,30 @@ public class WorkflowResource {
         return null;
     }
 
+    /**
+     * Non-admins can create workflows but cannot transfer an existing
+     * workflow to another owner. Admins may set an explicit owner.
+     */
+    private String resolveOwner(WorkflowDefinition existing, String requested) {
+        String user = accessGuard == null ? null : accessGuard.currentUser();
+        boolean admin = accessGuard != null && accessGuard.isAdmin();
+        if (existing == null) {
+            if (admin && requested != null && !requested.isBlank()) return requested;
+            return user == null ? "" : user;
+        }
+        if (admin && requested != null && !requested.isBlank()
+                && !requested.equals(existing.ownerId())) {
+            return requested;
+        }
+        return existing.ownerId() == null ? "" : existing.ownerId();
+    }
+
+    private static WorkflowDefinition withOwner(WorkflowDefinition def, String owner) {
+        return new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
+                def.nodes(), def.edges(), def.agents(), owner == null ? "" : owner,
+                def.systemPrompt(), def.inputSchema());
+    }
+
     @Inject
     NodeTypeCatalogService nodeTypeCatalogService;
 
@@ -76,19 +100,7 @@ public class WorkflowResource {
     public Response listWorkflows() {
         String user = accessGuard == null ? null : accessGuard.currentUser();
         boolean admin = accessGuard != null && accessGuard.isAdmin();
-        List<String> all = store.list();
-        if (admin || user == null || user.isBlank()) {
-            return Response.ok(Map.of("workflows", all)).build();
-        }
-        List<String> filtered = new ArrayList<>();
-        for (String id : all) {
-            WorkflowDefinition def = store.get(id);
-            String owner = def == null ? "" : def.ownerId();
-            if (owner == null || owner.isBlank() || owner.equals(user)) {
-                filtered.add(id);
-            }
-        }
-        return Response.ok(Map.of("workflows", filtered)).build();
+        return Response.ok(Map.of("workflows", store.listVisible(user, admin))).build();
     }
 
     @POST
@@ -149,11 +161,7 @@ public class WorkflowResource {
             Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
             if (denied != null) return denied;
         }
-        String user = accessGuard == null ? null : accessGuard.currentUser();
-        if ((def.ownerId() == null || def.ownerId().isBlank()) && user != null && !user.isBlank()) {
-            def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    def.nodes(), def.edges(), def.agents(), user, def.systemPrompt(), def.inputSchema());
-        }
+        def = withOwner(def, resolveOwner(existing, def.ownerId()));
         WorkflowDefinition saved = store.save(def.id(), def);
         return Response.status(existing == null ? Response.Status.CREATED : Response.Status.OK)
                 .entity(de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.create(saved))
@@ -215,13 +223,8 @@ public class WorkflowResource {
             }
         }
 
-        // Stamp ownerId on save if not set.
-        if (def != null && (def.ownerId() == null || def.ownerId().isBlank())) {
-            String user = accessGuard == null ? null : accessGuard.currentUser();
-            def = new WorkflowDefinition(def.id(), def.name(), def.version(), def.status(),
-                    def.nodes(), def.edges(), def.agents(), user == null ? "" : user,
-                    def.systemPrompt(), def.inputSchema());
-        }
+        // Keep the existing owner on updates; only admins may transfer it.
+        def = withOwner(def, resolveOwner(existing, def.ownerId()));
         WorkflowDefinition saved = store.save(id, def);
         return Response.ok(saved).build();
     }

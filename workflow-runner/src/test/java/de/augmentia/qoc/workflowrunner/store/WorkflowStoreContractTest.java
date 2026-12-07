@@ -87,6 +87,14 @@ class WorkflowStoreContractTest {
         assertTrue(store.delete(id));
         assertNull(store.get(id));
         assertTrue(store.versions(id).isEmpty());
+
+        WorkflowDefinition owned = new WorkflowDefinition("owned-" + Math.abs(System.nanoTime()),
+                "Owned", "1.0.0", "draft", List.of(), List.of(), List.of(), "alice", "");
+        store.save(owned.id(), owned);
+        assertTrue(store.listVisible("alice", false).contains(owned.id()));
+        assertFalse(store.listVisible("bob", false).contains(owned.id()));
+        assertTrue(store.listVisible("bob", true).contains(owned.id()));
+        assertTrue(store.delete(owned.id()));
     }
 
     private static WorkflowDefinition definition(String id, String name, String status) {
@@ -102,6 +110,7 @@ class WorkflowStoreContractTest {
                     status text not null,
                     definition text not null,
                     content_hash text not null,
+                    owner_id text not null default '',
                     created_at text not null default (datetime('now')),
                     updated_at text not null default (datetime('now'))
                 );

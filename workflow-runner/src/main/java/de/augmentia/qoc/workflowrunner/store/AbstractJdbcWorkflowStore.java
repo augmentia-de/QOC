@@ -80,6 +80,25 @@ public abstract class AbstractJdbcWorkflowStore implements WorkflowDefinitionSto
     }
 
     @Override
+    public List<String> listVisible(String userId, boolean isAdmin) {
+        if (isAdmin || userId == null || userId.isBlank()) return list();
+        return dialect.transaction(dataSource, connection -> {
+            List<String> ids = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "select id from workflow_definition where owner_id = '' or owner_id = ? "
+                            + "order by name asc, id asc limit 500")) {
+                statement.setString(1, userId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    while (resultSet.next()) ids.add(resultSet.getString(1));
+                }
+                return List.copyOf(ids);
+            } catch (SQLException e) {
+                throw new IllegalStateException("Cannot list workflows", e);
+            }
+        });
+    }
+
+    @Override
     public WorkflowDefinition save(String id, WorkflowDefinition definition) {
         WorkflowDefinition normalized = WorkflowDefaults.withId(id, definition);
         String json = WorkflowJson.write(normalized);
@@ -191,12 +210,12 @@ public abstract class AbstractJdbcWorkflowStore implements WorkflowDefinitionSto
                         String json, String hash) {
         String now = dialect.nowExpression();
         String sql = "insert into workflow_definition "
-                + "(id, name, version, status, definition, content_hash, created_at, updated_at) "
-                + "values (?, ?, ?, ?, " + dialect.jsonParameter() + ", ?, " + now + ", " + now + ") "
+                + "(id, name, version, status, definition, content_hash, owner_id, created_at, updated_at) "
+                + "values (?, ?, ?, ?, " + dialect.jsonParameter() + ", ?, ?, " + now + ", " + now + ") "
                 + "on conflict (id) do update set "
                 + "name = excluded.name, version = excluded.version, status = excluded.status, "
                 + "definition = excluded.definition, content_hash = excluded.content_hash, "
-                + "updated_at = " + now;
+                + "owner_id = excluded.owner_id, updated_at = " + now;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, definition.id());
             statement.setString(2, definition.name());
@@ -204,6 +223,7 @@ public abstract class AbstractJdbcWorkflowStore implements WorkflowDefinitionSto
             statement.setString(4, definition.status());
             statement.setString(5, json);
             statement.setString(6, hash);
+            statement.setString(7, definition.ownerId() == null ? "" : definition.ownerId());
             statement.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Cannot save workflow: " + definition.id(), e);

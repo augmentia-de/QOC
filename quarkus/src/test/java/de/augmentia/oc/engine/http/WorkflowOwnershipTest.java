@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 
 /**
@@ -157,6 +158,60 @@ class WorkflowOwnershipTest {
                 .get("/api/agents/" + id)
                 .then()
                 .statusCode(403);
+    }
+
+    @Test
+    void nonAdminCannotTransferAgentOwner() {
+        Map<String, Object> created = given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "alice")
+                .header("X-Forwarded-Roles", "user")
+                .contentType("application/json")
+                .body("{\"name\":\"alice-agent-transfer\"}")
+                .post("/api/agents")
+                .then()
+                .statusCode(201)
+                .extract().jsonPath().getMap("$");
+        String id = String.valueOf(created.get("id"));
+        created.put("ownerId", "bob");
+
+        given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "alice")
+                .header("X-Forwarded-Roles", "user")
+                .contentType("application/json")
+                .body(created)
+                .put("/api/agents/" + id)
+                .then()
+                .statusCode(200)
+                .body("ownerId", equalTo("alice"));
+    }
+
+    @Test
+    void nonAdminCannotTransferWorkflowOwner() {
+        Map<String, Object> created = given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "alice")
+                .header("X-Forwarded-Roles", "user")
+                .contentType("application/json")
+                .body("{\"name\":\"alice-transfer\"}")
+                .post("/api/workflows")
+                .then()
+                .statusCode(201)
+                .extract().jsonPath().getMap("$");
+        String id = String.valueOf(created.get("id"));
+        created.put("ownerId", "bob");
+
+        given()
+                .header("X-Forwarded-For", "127.0.0.1")
+                .header("X-Forwarded-User", "alice")
+                .header("X-Forwarded-Roles", "user")
+                .contentType("application/json")
+                .body(created)
+                .put("/api/workflows/" + id)
+                .then()
+                .statusCode(200)
+                .body("ownerId", equalTo("alice"));
     }
 
     @Test

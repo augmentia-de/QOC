@@ -145,7 +145,7 @@ public class AgentStoreResource {
             catch (RuntimeException ignored) {}
             return Response.ok(saved).build();
         }
-        String owner = existing == null ? (accessGuard == null ? null : accessGuard.currentUser()) : null;
+        String owner = resolveOwner(existing, body);
         Agent saved = store.save(id, withId(body, id, owner));
         // SSOT: best-effort export to OpenCode-compatible Markdown.
         try { AgentMarkdownExporter.write(AgentMarkdownLoader.globalAgentDir(), saved); }
@@ -216,8 +216,27 @@ public class AgentStoreResource {
         return withId(a, id, a.ownerId());
     }
 
+    /**
+     * Non-admins can create their own agents but cannot transfer an existing
+     * agent to another owner. Admins may set an explicit owner.
+     */
+    private String resolveOwner(Agent existing, Agent body) {
+        String requested = body == null ? null : body.ownerId();
+        String user = accessGuard == null ? null : accessGuard.currentUser();
+        boolean admin = accessGuard != null && accessGuard.isAdmin();
+        if (existing == null) {
+            if (admin && requested != null && !requested.isBlank()) return requested;
+            return user == null ? "" : user;
+        }
+        if (admin && requested != null && !requested.isBlank()
+                && !requested.equals(existing.ownerId())) {
+            return requested;
+        }
+        return existing.ownerId() == null ? "" : existing.ownerId();
+    }
+
     private static Agent withId(Agent a, String id, String owner) {
-        String ownerId = (owner == null || owner.isBlank()) ? a.ownerId() : owner;
+        String ownerId = owner == null ? a.ownerId() : owner;
         return new Agent(id, a.name(), a.version(), a.category(), a.model(), a.temperature(),
                 a.maxTokens(), a.topP(), a.tools(), a.guardrailsInput(), a.guardrailsOutput(),
                 a.hooks(), a.jsonOutput(), a.active(), a.systemPrompt(), a.responseSchema(),
