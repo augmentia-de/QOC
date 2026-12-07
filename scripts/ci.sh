@@ -20,6 +20,9 @@ else
     echo "reactflow/node_modules missing; skipping frontend checks"
 fi
 
+echo "==> DB backup/restore smoke test"
+./scripts/test-db-backup.sh
+
 echo "==> Coverage floor"
 ./scripts/check-coverage.sh
 
