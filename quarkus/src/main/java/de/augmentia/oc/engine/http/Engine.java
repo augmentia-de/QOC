@@ -3175,7 +3175,7 @@ commandLoader = new CommandLoader(workspacePath,
 
     /** Lists sessions visible to the given user (admins see all). */
     public List<SessionInfo> listSessions(String user, boolean isAdmin) {
-        return sessions.list().stream()
+        return sessions.list(200).stream()
                 .filter(info -> isAdmin || isOwner(info, user))
                 .sorted(java.util.Comparator.comparing(SessionInfo::updated).reversed())
                 .limit(25)

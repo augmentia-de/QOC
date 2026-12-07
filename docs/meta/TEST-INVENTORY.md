@@ -7,7 +7,7 @@
 <!-- test-inventory:start -->
 | Module | Test files | Tests | Disabled |
 |---|---:|---:|---:|
-| `engine` | 206 | 1295 | 0 |
+| `engine` | 208 | 1299 | 0 |
 | `workflow-runner` | 92 | 480 | 0 |
 | `quarkus` | 64 | 204 | 0 |
 | `cli` | 2 | 17 | 0 |
@@ -21,5 +21,5 @@
 | `engine-addon-provenance` | 2 | 7 | 0 |
 | `engine-addon-agent-authoring` | 1 | 4 | 0 |
 | `workflow-runner-utils` | 4 | 16 | 0 |
-| **Total** | **391** | **2178** | **0** |
+| **Total** | **393** | **2182** | **0** |
 <!-- test-inventory:end -->

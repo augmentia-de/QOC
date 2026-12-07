@@ -22,6 +22,12 @@ public interface SessionStore extends SessionReader {
 
     List<SessionInfo> list();
 
+    /** Lists at most {@code limit} sessions, newest first where supported. */
+    default List<SessionInfo> list(int limit) {
+        if (limit <= 0) return List.of();
+        return list().stream().limit(limit).toList();
+    }
+
     /** Lists sessions whose title starts with the given prefix. */
     default List<SessionInfo> listByTitlePrefix(String prefix) {
         if (prefix == null || prefix.isBlank()) return list();

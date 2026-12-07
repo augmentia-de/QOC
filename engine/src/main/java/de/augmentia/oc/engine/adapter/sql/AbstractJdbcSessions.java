@@ -236,6 +236,23 @@ public abstract class AbstractJdbcSessions implements SessionStore, de.augmentia
     }
 
     @Override
+    public List<SessionInfo> list(int limit) {
+        if (limit <= 0) return List.of();
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select * from session order by time_updated desc limit ?")) {
+            statement.setInt(1, limit);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<SessionInfo> sessions = new ArrayList<>();
+                while (resultSet.next()) sessions.add(readInfo(resultSet));
+                return List.copyOf(sessions);
+            }
+        } catch (SQLException e) {
+            throw new StoreFailure("cannot list sessions", e);
+        }
+    }
+
+    @Override
     public List<SessionInfo> listByTitlePrefix(String prefix) {
         if (prefix == null || prefix.isBlank()) return list();
         try (Connection connection = dataSource.getConnection();
