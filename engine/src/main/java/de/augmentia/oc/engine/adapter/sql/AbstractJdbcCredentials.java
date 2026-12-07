@@ -68,7 +68,7 @@ public abstract class AbstractJdbcCredentials implements CredentialStore {
             Sql.execute(connection,
                     "insert into credential (id, integration, kind, secret, active, created_at) " +
                             "values (?, ?, ?, ?, true, ?)",
-                    id, input.integration(), input.kind(), input.secret(),
+                    id, input.integration(), input.kind(), CredentialCipher.encrypt(input.secret()),
                     java.sql.Timestamp.from(created));
             return new Credential(id, input.integration(), input.kind(),
                     Option.some(input.secret()), true, created);
@@ -106,7 +106,7 @@ public abstract class AbstractJdbcCredentials implements CredentialStore {
 
     private Credential read(ResultSet resultSet) throws SQLException {
         return new Credential(resultSet.getString("id"), resultSet.getString("integration"),
-                resultSet.getString("kind"), Option.of(resultSet.getString("secret")),
+                resultSet.getString("kind"), Option.of(CredentialCipher.decrypt(resultSet.getString("secret"))),
                 resultSet.getBoolean("active"), dialect.instant(resultSet, "created_at"));
     }
 }

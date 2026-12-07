@@ -1554,7 +1554,7 @@ commandLoader = new CommandLoader(workspacePath,
                 }
             }
         }
-        Location location = new Location(directory, ProjectId.create(), Option.none());
+        Location location = new Location(directory, projectIdFor(directory), Option.none());
         AgentId selected = resolveAgent(agentName);
         if (selected == null && (agentName == null || agentName.isBlank())
                 && "guest".equalsIgnoreCase(normalizedUser)) {
@@ -2707,7 +2707,9 @@ commandLoader = new CommandLoader(workspacePath,
 
         try {
             Path directory = Path.of(config.workspace()).toAbsolutePath().normalize();
-            Location location = new Location(directory, ProjectId.create(), Option.none());
+            SessionInfo parentInfo = sessions.info(parent).orElse(null);
+            ProjectId childProject = parentInfo == null ? projectIdFor(directory) : parentInfo.projectId();
+            Location location = new Location(directory, childProject, Option.none());
             AgentProfile agent = agentProfile(agentId, agentName, agentCatalogue.config(agentName));
 
             SessionId child = sessionService.create(location, agentId, Option.none(), clock.now(), parent);
@@ -3175,6 +3177,17 @@ commandLoader = new CommandLoader(workspacePath,
         }
         java.nio.file.Path sessionDir = info.location().directory().toAbsolutePath().normalize();
         return sessionDir.startsWith(userBase);
+    }
+
+    private static ProjectId projectIdFor(Path directory) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(directory.toAbsolutePath().normalize().toString()
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return ProjectId.parse("prj_" + java.util.HexFormat.of().formatHex(hash));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return ProjectId.create();
+        }
     }
 
     private void assertSessionAccess(SessionId id,
