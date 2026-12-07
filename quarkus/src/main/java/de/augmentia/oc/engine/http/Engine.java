@@ -345,6 +345,9 @@ public class Engine {
     java.util.Optional<String> emailSmtpPassword;
 
     @Inject
+    @ConfigProperty(name = "engine.instance.mode", defaultValue = "single")
+    String instanceMode;
+
     @ConfigProperty(name = "engine.session.retention-days", defaultValue = "7")
     long sessionRetentionDays;
 
@@ -940,6 +943,8 @@ public String generateText(String prompt) {
 
     @PostConstruct
     void wire() {
+        InstanceMode mode = InstanceMode.parse(instanceMode);
+        LOG.infof("Instance mode: %s", mode.name().toLowerCase(java.util.Locale.ROOT));
         effectiveAuthorizer = new SkillAuthorizer(toolAuthorizer == null ? ToolAuthorizer.defaultAuthorizer() : toolAuthorizer);
         // Bridge Quarkus config → system properties for CacheAffinity and FactoryData (engine module)
         System.setProperty("engine.cache.session-id-header", cacheSessionIdHeaderProperty);
@@ -1662,16 +1667,34 @@ commandLoader = new CommandLoader(workspacePath,
         for (StoredEvent event : events) {
             String type = event.type();
             if (!type.startsWith("Tool") && !type.startsWith("Compaction")
-                    && !type.startsWith("Execution") && !type.startsWith("Step")) {
+                    && !type.startsWith("Execution") && !type.startsWith("Step")
+                    && !type.startsWith("Permission") && !type.startsWith("Question")) {
                 continue;
             }
-            entries.add(new AuditEntry(event.seq().value(), type, event.time().toString()));
+            entries.add(new AuditEntry(event.seq().value(), type, event.time().toString(),
+                    auditDetail(event.payload())));
         }
         int from = Math.max(0, entries.size() - max);
         return List.copyOf(entries.subList(from, entries.size()));
     }
 
-    public record AuditEntry(long seq, String type, String time) {}
+    private static String auditDetail(Payload payload) {
+        if (payload instanceof SessionEvent.ToolCalled event) return event.toolName().value();
+        if (payload instanceof SessionEvent.ToolSucceeded event) return event.callId().value();
+        if (payload instanceof SessionEvent.ToolFailed event) return event.callId().value();
+        if (payload instanceof SessionEvent.PermissionDecided event) {
+            return (event.action() == null || event.action().isBlank() ? "" : event.action() + " ")
+                    + event.decision();
+        }
+        if (payload instanceof SessionEvent.QuestionAnswered event) {
+            return event.questionId() + (event.answered() ? " answered" : " cancelled");
+        }
+        if (payload instanceof SessionEvent.StepStarted event) return event.agent().value();
+        if (payload instanceof SessionEvent.ExecutionFailed event) return event.error().message();
+        return "";
+    }
+
+    public record AuditEntry(long seq, String type, String time, String detail) {}
 
     public List<PermissionRequest> pendingPermissions(SessionId id) {
         List<PermissionRequest> inMemory = permissionEngine.pending().list(id);
@@ -1727,7 +1750,32 @@ commandLoader = new CommandLoader(workspacePath,
     public Option<ReplyOutcome> replyPermission(SessionId id, PermissionRequestId requestId,
                                                 Reply reply, Option<String> feedback) {
         ProjectId project = sessions.info(id).map(SessionInfo::projectId).orElse(ProjectId.create());
-        return permissionEngine.reply(id, requestId, reply, feedback, project);
+        Option<ReplyOutcome> outcome = permissionEngine.reply(id, requestId, reply, feedback, project);
+        if (outcome.isPresent()) {
+            ReplyOutcome value = outcome.orElseThrow();
+            String action = switch (value) {
+                case ReplyOutcome.Once once -> once.request().action();
+                case ReplyOutcome.Always always -> always.request().action();
+                case ReplyOutcome.Reject reject -> reject.requests().isEmpty()
+                        ? "" : reject.requests().get(0).action();
+            };
+            String decision = switch (value) {
+                case ReplyOutcome.Once ignored -> "ONCE";
+                case ReplyOutcome.Always ignored -> "ALWAYS";
+                case ReplyOutcome.Reject ignored -> "REJECT";
+            };
+            appendAudit(id, new SessionEvent.PermissionDecided(
+                    id, requestId.value(), action, decision));
+        }
+        return outcome;
+    }
+
+    private void appendAudit(SessionId session, SessionEvent event) {
+        try {
+            journal.append(new EventDraft(session.value(), 1, event));
+        } catch (RuntimeException e) {
+            LOG.warnf("audit event append failed for %s: %s", session.value(), e.getMessage());
+        }
     }
     public void resolvePermission(SessionId id, PermissionRequestId requestId, Reply reply, Option<String> feedback) {
         LOG.infof("permission reply session=%s request=%s reply=%s", id.value(), requestId.value(), reply);        ApprovalResult result;
@@ -1737,6 +1785,8 @@ commandLoader = new CommandLoader(workspacePath,
             result = new ApprovalResult.Approved();
         }
         approvalSource.resolve(id.value(), requestId.value(), result);
+        appendAudit(id, new SessionEvent.PermissionDecided(
+                id, requestId.value(), "", reply == Reply.REJECT ? "REJECT" : "ONCE"));
         // Async HITL: the prompt thread already returned. Wake the paused run
         // after the decision has been stored so it can consume the approval.
         Thread.ofVirtual().name("approval-resume-" + id.value()).start(() -> {
@@ -1899,7 +1949,11 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     public boolean replyQuestion(SessionId id, String questionId, List<String> selected, String text) {
-        return questionSource.resolve(id, questionId, selected, text);
+        boolean resolved = questionSource.resolve(id, questionId, selected, text);
+        if (resolved) {
+            appendAudit(id, new SessionEvent.QuestionAnswered(id, questionId, true));
+        }
+        return resolved;
     }
 
     /** Liveness is process-local; readiness also checks DB and workspace. */

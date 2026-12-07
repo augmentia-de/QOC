@@ -24,6 +24,14 @@ public sealed interface SessionEvent extends Payload {
 
     record SessionPermissions(SessionId sessionId, List<Rule> permissions) implements SessionEvent {}
 
+    /** A human approved or rejected a pending tool permission. */
+    record PermissionDecided(SessionId sessionId, String requestId, String action,
+                             String decision) implements SessionEvent {}
+
+    /** A human answered (or the system cancelled) a pending question. */
+    record QuestionAnswered(SessionId sessionId, String questionId,
+                            boolean answered) implements SessionEvent {}
+
     record SessionAgentSelected(SessionId sessionId, AgentId agent, Option<AgentId> previous) implements SessionEvent {}
 
     record SessionModelSelected(SessionId sessionId, ModelRef model, Option<ModelRef> previous) implements SessionEvent {}

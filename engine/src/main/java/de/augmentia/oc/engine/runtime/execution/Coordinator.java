@@ -90,16 +90,21 @@ public final class Coordinator implements ExecutionControlPort {
 
         journal.append(new EventDraft(session.value(), 1, new SessionEvent.ExecutionStarted(session)));
 
+        boolean terminalPublished = false;
         try {
             ExecutionOutcome terminal = runner.run(session, execution, initialScope);
             if (execution.stopped()) {
                 terminal = new ExecutionOutcome.Interrupted(execution.reason().orElse(InterruptReason.USER));
             }
             publishTerminal(session, terminal);
-        } catch (RuntimeException e) {
-            try { claims.release(session); } catch (RuntimeException ignored) { }
-            throw e;
+            terminalPublished = true;
         } finally {
+            // A throwing runner, a failed terminal append or an Error must not
+            // leave the durable claim behind. Shutdown is the only path that
+            // intentionally keeps it (and publishTerminal handles that).
+            if (!terminalPublished) {
+                try { claims.release(session); } catch (RuntimeException ignored) { }
+            }
             active.remove(session);
         }
 

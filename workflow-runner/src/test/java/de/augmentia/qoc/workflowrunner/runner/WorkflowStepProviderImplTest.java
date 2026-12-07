@@ -326,6 +326,26 @@ class WorkflowStepProviderImplTest {
         assertFalse(dispatched[0], "a terminated run must not dispatch another node");
     }
 
+    @Test
+    void durableTerminationProbeAbortsBeforeDispatch() {
+        WorkflowDefinition def = minimalDef();
+        WorkflowContext ctx = new WorkflowContext();
+        boolean[] dispatched = {false};
+        NodeDispatcher dispatcher = (node, d, c, input) -> {
+            dispatched[0] = true;
+            return new NodeResult("ok", Map.of());
+        };
+        WorkflowRunControl control = new WorkflowRunControl();
+        control.register("run-2", "", "run-2");
+        WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
+                def, dispatcher, WorkflowEventSink.none(), 5, null, "run-2", control,
+                runId -> true);
+
+        assertThrows(de.augmentia.oc.engine.core.error.Aborted.class,
+                () -> provider.provideStep(1, ctx));
+        assertFalse(dispatched[0], "a run terminated on another instance must not dispatch");
+    }
+
     private static WorkflowDefinition.Node node(String id, String type) {
         return new WorkflowDefinition.Node(id, type, new WorkflowDefinition.Point(0, 0),
                 new WorkflowDefinition.NodeData(id, "", false, "human", 3, "",

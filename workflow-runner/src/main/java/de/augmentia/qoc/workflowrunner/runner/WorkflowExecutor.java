@@ -560,8 +560,18 @@ public class WorkflowExecutor {
                 principal, session.value(), defaultContextTask, catalog)
                 .withMaxNodeRepetitions(maxNodeRepetitions);
         WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
+        RunTerminationProbe terminationProbe = id -> {
+            try {
+                return new WorkflowRunJournal(engine).load(id)
+                        .map(snapshot -> "TERMINATED".equalsIgnoreCase(snapshot.status()))
+                        .orElse(false);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        };
         WorkflowStepProviderImpl provider = new WorkflowStepProviderImpl(
-                definition, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl);
+                definition, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl,
+                terminationProbe);
 
         try {
             EngineResult result = engine.runPrompt(

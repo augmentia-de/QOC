@@ -41,6 +41,9 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
     private final WorkflowPolicyGate policyGate;
     private final String runId;
     private final WorkflowRunControl runControl;
+    private final RunTerminationProbe terminationProbe;
+    private long lastProbeAt;
+    private boolean lastProbeResult;
 
     public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher) {
         this(def, dispatcher, WorkflowEventSink.none(), 5);
@@ -74,6 +77,19 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
                                     WorkflowEventSink sink, int maxNodeRepetitions,
                                     WorkflowPolicyGate policyGate,
                                     String runId, WorkflowRunControl runControl) {
+        this(def, dispatcher, sink, maxNodeRepetitions, policyGate, runId, runControl,
+                RunTerminationProbe.NONE);
+    }
+
+    /**
+     * @param terminationProbe durable termination lookup for runs owned by
+     *                         another instance; may be {@link RunTerminationProbe#NONE}
+     */
+    public WorkflowStepProviderImpl(WorkflowDefinition def, NodeDispatcher dispatcher,
+                                    WorkflowEventSink sink, int maxNodeRepetitions,
+                                    WorkflowPolicyGate policyGate,
+                                    String runId, WorkflowRunControl runControl,
+                                    RunTerminationProbe terminationProbe) {
         this.def = def;
         this.dispatcher = dispatcher;
         this.sink = sink == null ? WorkflowEventSink.none() : sink;
@@ -81,6 +97,25 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
         this.policyGate = policyGate;
         this.runId = runId;
         this.runControl = runControl;
+        this.terminationProbe = terminationProbe == null ? RunTerminationProbe.NONE : terminationProbe;
+    }
+
+    /**
+     * Process-local termination is authoritative; the durable probe covers a
+     * terminate request handled by another instance. The one-second cache
+     * keeps the per-node journal read off the hot path.
+     */
+    private boolean isTerminated() {
+        if (runControl != null && runId != null && !runId.isBlank()
+                && runControl.isTerminated(runId)) {
+            return true;
+        }
+        if (runId == null || runId.isBlank()) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastProbeAt < 1000L) return lastProbeResult;
+        lastProbeAt = now;
+        lastProbeResult = terminationProbe.isTerminated(runId);
+        return lastProbeResult;
     }
 
     @Override
@@ -92,8 +127,7 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
         // Cooperative termination: checked before any further node is
         // dispatched. Thread interrupts are only a fast path for blocking I/O
         // and may be swallowed by a provider or tool.
-        if (runControl != null && runId != null && !runId.isBlank()
-                && runControl.isTerminated(runId)) {
+        if (isTerminated()) {
             throw new Aborted("workflow run terminated: " + runId);
         }
         if (Thread.currentThread().isInterrupted()) {
@@ -167,8 +201,7 @@ public class WorkflowStepProviderImpl implements WorkflowStepProvider {
 
             // A terminate request may arrive while the node is running. Do not
             // publish a completion or advance the graph for a terminated run.
-            if (runControl != null && runId != null && !runId.isBlank()
-                    && runControl.isTerminated(runId)) {
+            if (isTerminated()) {
                 throw new Aborted("workflow run terminated: " + runId);
             }
 

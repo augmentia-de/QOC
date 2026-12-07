@@ -85,6 +85,8 @@ class EventCodecTest {
                 new SessionEvent.SessionUnarchived(session),
                 new SessionEvent.SessionMetadataUpdated(session, Map.of("key", "value")),
                 new SessionEvent.SessionPermissions(session, List.of(new Rule("read", "*", Effect.ALLOW))),
+                new SessionEvent.PermissionDecided(session, "request-1", "shell", "ONCE"),
+                new SessionEvent.QuestionAnswered(session, "question-1", true),
                 new SessionEvent.SessionAgentSelected(session, agent, Option.none()),
                 new SessionEvent.SessionModelSelected(session, model, Option.some(model)),
                 new SessionEvent.SessionViewed(session, Instant.EPOCH),
