@@ -212,12 +212,10 @@ public class EngineConfig {
         // user-level (global) settings.json defines agents and permissions.
         if (workspaceSettingsEnabled) {
             // Project/workspace settings override non-security keys (workspace,
-            // skills, mcp, guardrails, model, provider, ...) field by field.
-            // Agents and permissions are still allowed from the project file for
-            // backward compatibility; set engine.settings.workspace-enabled=false
-            // to disable project-level settings entirely (agents/permissions then
-            // come only from the global settings.json).
-            merge(merged, read(projectFile()));
+            // skills, guardrails, model, provider, ...) field by field. Security
+            // keys (auth, security, mcp, agents, permissions) are only accepted
+            // from the global/admin settings file.
+            merge(merged, projectSecurityView(read(projectFile())));
         } else {
             LOG.info("workspace settings disabled: settings/agents/permissions come only from the global settings.json");
         }
@@ -656,6 +654,17 @@ public String workspace() { return workspace; }
 
     private Path projectFile() {
         return Path.of(workspace).resolve("settings.json");
+    }
+
+    private static JsonValue projectSecurityView(JsonValue source) {
+        if (!(source instanceof JsonValue.Obj object)) return source;
+        Map<String, JsonValue> filtered = new LinkedHashMap<>(object.values());
+        filtered.remove("auth");
+        filtered.remove("security");
+        filtered.remove("mcp");
+        filtered.remove("agents");
+        filtered.remove("permissions");
+        return JsonValue.of(filtered);
     }
 
     private static void merge(Map<String, JsonValue> target, JsonValue source) {

@@ -65,10 +65,12 @@ public final class PendingApprovalSql {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "update pending_approval set decision = ?, feedback = ?, state = 'DECIDED' " +
-                             "where id = ? and state in ('PENDING','ORPHANED')")) {
+                             "where id = ? and state in ('PENDING','ORPHANED') " +
+                             "and deadline_at > ?")) {
             statement.setString(1, decision);
             statement.setString(2, feedback);
             statement.setString(3, requestId);
+            statement.setTimestamp(4, Timestamp.from(Instant.now()));
             return statement.executeUpdate() > 0;
         }
     }

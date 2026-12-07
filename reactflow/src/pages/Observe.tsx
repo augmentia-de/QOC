@@ -1,3 +1,4 @@
+import { apiFetch } from '../../shared/auth'
 import { useEffect, useState } from 'react';
 
 export default function Observe() {
@@ -7,7 +8,7 @@ export default function Observe() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/workflows/runs?limit=100', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+      const res = await apiFetch('/api/workflows/runs?limit=100', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await res.json();
       setRuns(Array.isArray(data.runs) ? data.runs : []);
     } catch (e) { console.error(e); }

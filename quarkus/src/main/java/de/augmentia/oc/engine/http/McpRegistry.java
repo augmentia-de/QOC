@@ -2,8 +2,8 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.adapter.sql.McpServerPersistence;
 
-import de.augmentia.oc.engine.adapter.net.JdkHttpTransport;
-import de.augmentia.oc.engine.adapter.process.JdkProcessRunner;
+import de.augmentia.oc.engine.core.port.world.HttpTransport;
+import de.augmentia.oc.engine.core.port.world.ProcessRunner;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.port.store.CredentialStore;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpResourceTools;
@@ -26,8 +26,8 @@ public final class McpRegistry {
 
     private final McpServerManager mcp;
 
-    public McpRegistry(ToolRegistry registry, JdkHttpTransport http,
-                       JdkProcessRunner processRunner,
+    public McpRegistry(ToolRegistry registry, HttpTransport http,
+                       ProcessRunner processRunner,
                        Option<CredentialStore> credentialStore) {
         this.mcp = new McpServerManager(registry, http, processRunner, credentialStore);
     }

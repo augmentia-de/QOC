@@ -197,11 +197,17 @@ public final class GateOptions {
      */
     public static Path resolveAgainstWorkspaceRoot(Path path) {
         if (path == null) return null;
+        String root = System.getProperty("engine.workspace", "").trim();
+        if (root.isBlank()) root = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
         Path resolved = path;
         if (!resolved.isAbsolute()) {
-            String root = System.getProperty("engine.workspace", "").trim();
-            if (root.isBlank()) root = System.getenv().getOrDefault("ENGINE_WORKSPACE", "").trim();
             if (!root.isBlank()) resolved = Path.of(root).resolve(resolved);
+        } else if (!root.isBlank()) {
+            Path workspaceRoot = Path.of(root).toAbsolutePath().normalize();
+            Path normalized = resolved.toAbsolutePath().normalize();
+            if (!normalized.startsWith(workspaceRoot)) {
+                throw new IllegalArgumentException("workspace path is outside the engine workspace: " + path);
+            }
         }
         return resolved.toAbsolutePath().normalize();
     }

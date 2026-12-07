@@ -9,7 +9,17 @@
 |---|---:|---:|---:|
 | `engine` | 206 | 1295 | 0 |
 | `workflow-runner` | 92 | 480 | 0 |
-| `quarkus` | 62 | 199 | 0 |
+| `quarkus` | 64 | 204 | 0 |
 | `cli` | 2 | 17 | 0 |
-| **Total** | **362** | **1991** | **0** |
+| `engine-addon-web` | 5 | 35 | 0 |
+| `engine-addon-undo` | 4 | 32 | 0 |
+| `engine-addon-worktree` | 3 | 8 | 0 |
+| `engine-addon-memory` | 3 | 23 | 0 |
+| `engine-addon-email` | 2 | 19 | 0 |
+| `engine-addon-guardrails` | 2 | 9 | 0 |
+| `engine-addon-decision` | 1 | 29 | 0 |
+| `engine-addon-provenance` | 2 | 7 | 0 |
+| `engine-addon-agent-authoring` | 1 | 4 | 0 |
+| `workflow-runner-utils` | 4 | 16 | 0 |
+| **Total** | **391** | **2178** | **0** |
 <!-- test-inventory:end -->

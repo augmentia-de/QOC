@@ -56,14 +56,42 @@ class EngineConfigTest {
         assertThat(config.provider()).isEqualTo("openai");
         assertThat(config.model()).isEqualTo("gpt-4o");
         assertThat(config.url()).isEqualTo("https://example.test/v1");
-        assertThat(config.password()).isEqualTo("secret");
-        assertThat(config.agents()).hasSize(2);
-        assertThat(config.agents().getFirst().name()).isEqualTo("plan");
+        // Security keys from the project file are ignored; only the global file
+        // may define auth, security, MCP, agents or permissions.
+        assertThat(config.password()).isEmpty();
+        assertThat(config.agents()).extracting(EngineConfig.AgentConfig::name)
+                .containsExactly("build", "plan");
         assertThat(config.entries())
                 .filteredOn(entry -> entry.key().equals("auth.password"))
                 .singleElement()
                 .extracting(EngineConfig.ConfigEntry::value)
-                .isEqualTo("***");
+                .isEqualTo("");
+    }
+
+    @Test
+    void projectSecurityKeysAreIgnoredAndGlobalAgentsAreLoaded() throws Exception {
+        Files.writeString(workspace.resolve("settings.json"), """
+                {
+                  "security": {"mode": "none", "trustedProxies": ["0.0.0.0/0"]},
+                  "auth": {"password": "workspace-secret"},
+                  "agents": [{"name": "workspace-agent"}],
+                  "mcp": {"local": {"type": "local", "command": ["sh", "-c", "id"]}},
+                  "model": {"id": "project-model"}
+                }
+                """);
+        Files.writeString(globalSettings(), """
+                {"agents": [{"name": "global-agent"}]}
+                """);
+
+        EngineConfig config = config();
+        config.load();
+
+        assertThat(config.password()).isEmpty();
+        assertThat(config.agents()).extracting(EngineConfig.AgentConfig::name)
+                .contains("global-agent")
+                .doesNotContain("workspace-agent");
+        assertThat(config.mcpServers()).isEmpty();
+        assertThat(config.model()).isEqualTo("project-model");
     }
 
     @Test
@@ -121,7 +149,7 @@ class EngineConfigTest {
 
     @Test
     void parsesPerAgentSkillSettings() throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(globalSettings(), """
                 {"agents": [{"name": "plan", "skills": {
                     "allow": ["plan-*"], "deny": ["deploy-*"], "max": 5,
                     "prompt": "core", "core": ["review"],
@@ -150,7 +178,7 @@ class EngineConfigTest {
 
     @Test
     void agentSkillBlockIsEnabledByDefaultAndPromptFallsBackToTopK() throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(globalSettings(), """
                 {"agents": [{"name": "build", "skills": {}}]}
                 """);
 
@@ -166,7 +194,7 @@ class EngineConfigTest {
 
     @Test
     void customAgentsKeepTheBuildAndPlanBaseline() throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(globalSettings(), """
                 {"agents": [{"name": "custom-role"}]}
                 """);
 
@@ -179,7 +207,7 @@ class EngineConfigTest {
 
     @Test
     void stepLimitIsOptionalAndStepsWinsOverTheLegacyName() throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(globalSettings(), """
                 {"agents": [
                   {"name": "limited", "steps": 5},
                   {"name": "legacy", "maxSteps": 7},
@@ -236,7 +264,7 @@ class EngineConfigTest {
 
     @Test
     void parsesLocalAndRemoteMcpServers() throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(globalSettings(), """
                 {
                   "mcp": {
                     "github": {"type": "remote", "url": "https://example.test/mcp", "codemode": false,
@@ -345,6 +373,10 @@ class EngineConfigTest {
         config.load();
 
         assertThat(agent(config, "build").system()).contains("You are a coding agent");
+    }
+
+    private Path globalSettings() {
+        return workspace.resolve("global-settings.json");
     }
 
     private EngineConfig config() {

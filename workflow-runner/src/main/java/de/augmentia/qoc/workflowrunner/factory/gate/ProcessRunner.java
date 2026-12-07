@@ -26,6 +26,10 @@ public final class ProcessRunner {
         if (command == null || command.isBlank()) {
             return new Result(-1, "no command configured", false, 0L);
         }
+        String rejection = CommandPolicy.rejection(command);
+        if (rejection != null) {
+            return new Result(-1, rejection, false, 0L);
+        }
         if (timeoutSeconds <= 0) timeoutSeconds = 300;
         List<String> parts;
         if (System.getProperty("os.name", "").toLowerCase().contains("windows")) {
@@ -68,6 +72,10 @@ public final class ProcessRunner {
     public static Result run(Path workDir, List<String> command, int timeoutSeconds) {
         if (command == null || command.isEmpty()) {
             return new Result(-1, "no command configured", false, 0L);
+        }
+        String rejection = CommandPolicy.rejection(command);
+        if (rejection != null) {
+            return new Result(-1, rejection, false, 0L);
         }
         if (timeoutSeconds <= 0) timeoutSeconds = 300;
         long started = System.currentTimeMillis();

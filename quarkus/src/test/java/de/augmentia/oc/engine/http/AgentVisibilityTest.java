@@ -31,9 +31,8 @@ class AgentVisibilityTest {
                     });
                 }
                 Files.createDirectories(WORKSPACE.resolve("alice"));
-                Files.writeString(WORKSPACE.resolve("settings.json"), """
+                Files.writeString(WORKSPACE.resolve("global-settings.json"), """
                         {
-                          "security": { "mode": "proxy", "trustedProxies": ["127.0.0.1/32"] },
                           "agents": [
                             { "name": "research", "roles": ["qoc-user"] },
                             { "name": "secret" }
@@ -48,6 +47,9 @@ class AgentVisibilityTest {
         public Map<String, String> getConfigOverrides() {
             Map<String, String> overrides = new HashMap<>();
             overrides.put("engine.workspace", WORKSPACE.toString());
+            overrides.put("engine.settings.global", WORKSPACE.resolve("global-settings.json").toString());
+            overrides.put("engine.security.mode", "proxy");
+            overrides.put("engine.security.trusted-proxies", "127.0.0.1/32");
             return overrides;
         }
     }

@@ -1,3 +1,4 @@
+import { apiFetch } from '../../shared/auth'
 import { useEffect, useState } from 'react';
 import { HITL_TASKS_CHANGED_EVENT } from '../hooks/useHitlTaskCount.ts';
 
@@ -85,7 +86,7 @@ export default function HITL() {
   const loadQuestions = async () => {
     setQuestionsLoading(true);
     try {
-      const res = await fetch('/api/questions', { headers: userHeaders() });
+      const res = await apiFetch('/api/questions', { headers: userHeaders() });
       const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'Fragen konnten nicht geladen werden');
       setQuestions(Array.isArray(data.data) ? data.data : []);
@@ -100,7 +101,7 @@ export default function HITL() {
   const loadPermissions = async () => {
     setPermissionsLoading(true);
     try {
-      const res = await fetch('/api/hitl/permissions', { headers: userHeaders() });
+      const res = await apiFetch('/api/hitl/permissions', { headers: userHeaders() });
       const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'Permissions konnten nicht geladen werden');
       setPermissions(Array.isArray(data.data) ? data.data : []);
@@ -116,7 +117,7 @@ export default function HITL() {
     if (!workflowsEnabled) return;
     setTasksLoading(true);
     try {
-      const res = await fetch('/api/hitl/tasks?limit=100', { headers: userHeaders() });
+      const res = await apiFetch('/api/hitl/tasks?limit=100', { headers: userHeaders() });
       const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'HITL tasks konnten nicht geladen werden');
       setTasks(Array.isArray(data.tasks) ? data.tasks : []);
@@ -140,7 +141,7 @@ export default function HITL() {
     try {
       const selected = (q.questions || []).flatMap((_, index) => questionSelected[`${q.id}:${index}`] || []);
       const text = questionText[q.id] || '';
-      const res = await fetch(`/api/session/${encodeURIComponent(q.sessionId)}/question/${encodeURIComponent(q.id)}/reply`, {
+      const res = await apiFetch(`/api/session/${encodeURIComponent(q.sessionId)}/question/${encodeURIComponent(q.id)}/reply`, {
         method: 'POST',
         headers: jsonHeaders(),
         body: JSON.stringify({ selected, text }),
@@ -168,7 +169,7 @@ export default function HITL() {
   const decidePermission = async (p: Permission, reply: 'ONCE' | 'ALWAYS' | 'REJECT') => {
     setPermissionBusy(p.id);
     try {
-      const res = await fetch(`/api/session/${encodeURIComponent(p.sessionId)}/permission/${encodeURIComponent(p.id)}/reply`, {
+      const res = await apiFetch(`/api/session/${encodeURIComponent(p.sessionId)}/permission/${encodeURIComponent(p.id)}/reply`, {
         method: 'POST',
         headers: jsonHeaders(),
         body: JSON.stringify({ reply, feedback: permissionFeedback[p.id] || '' }),
@@ -192,7 +193,7 @@ export default function HITL() {
     if (!selectedTask) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/hitl/tasks/${encodeURIComponent(selectedTask.runId)}/decision`, {
+      const res = await apiFetch(`/api/hitl/tasks/${encodeURIComponent(selectedTask.runId)}/decision`, {
         method: 'POST',
         headers: jsonHeaders(),
         body: JSON.stringify({ decision, feedback }),

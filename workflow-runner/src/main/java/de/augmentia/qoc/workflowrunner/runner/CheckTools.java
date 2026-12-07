@@ -290,6 +290,10 @@ public final class CheckTools {
     }
 
     static ProcessResult runCommand(Path workDir, String command, int timeoutSeconds) {
+        String rejection = de.augmentia.qoc.workflowrunner.factory.gate.CommandPolicy.rejection(command);
+        if (rejection != null) {
+            return new ProcessResult(-1, rejection);
+        }
         List<String> parts;
         if (System.getProperty("os.name", "").toLowerCase().contains("windows")) {
             parts = List.of("cmd.exe", "/c", command);

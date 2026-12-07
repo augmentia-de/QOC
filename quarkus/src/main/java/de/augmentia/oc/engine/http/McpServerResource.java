@@ -47,6 +47,9 @@ public class McpServerResource {
     @Inject
     PrincipalContext principalContext;
 
+    @Inject
+    SessionAccessGuard accessGuard;
+
     @POST
     public Response handle(Map<String, Object> request) {
         if (!enabled) {
@@ -211,6 +214,9 @@ public class McpServerResource {
         String transientAgentName = null;
         boolean agentCreated = false;
         if ("qoc_run_agent_with_config".equals(name)) {
+            if (accessGuard != null && !accessGuard.isAdmin()) {
+                throw new IllegalArgumentException("admin role required for inline agent configuration");
+            }
             Object agentConfig = arguments.get("agentConfig");
             if (agentConfig == null) {
                 throw new IllegalArgumentException("agentConfig is required");

@@ -24,11 +24,13 @@ class CheckToolsTest {
     @org.junit.jupiter.api.BeforeEach
     void allowChecksOutsideBuild() {
         System.setProperty("qoc.checktools.inside-build", "false");
+        System.setProperty("engine.workflow.command-policy.enabled", "false");
     }
 
     @org.junit.jupiter.api.AfterEach
     void clearOverride() {
         System.clearProperty("qoc.checktools.inside-build");
+        System.clearProperty("engine.workflow.command-policy.enabled");
     }
 
     // ------------------------------------------------------------------
@@ -222,6 +224,7 @@ class CheckToolsTest {
     void testRunnerRefusesToRunInsideABuild() {
         // Restore the real (detected) state: surefire parent chain present.
         System.clearProperty("qoc.checktools.inside-build");
+        System.clearProperty("engine.workflow.command-policy.enabled");
         CheckTool tool = CheckTools.byName("test_runner");
         Map<String, Object> result = tool.execute(workDir,
                 Map.of("command", "true"), new WorkflowContext());
@@ -235,6 +238,7 @@ class CheckToolsTest {
     @Test
     void recursionGuardDetectsSurefireProperty() {
         System.clearProperty("qoc.checktools.inside-build");
+        System.clearProperty("engine.workflow.command-policy.enabled");
         assertTrue(CheckTools.runningInsideBuild(),
                 "this JVM runs under surefire");
     }
@@ -252,6 +256,7 @@ class CheckToolsTest {
     @Test
     void recursionGuardOverrideFalseAllowsExecution() {
         System.setProperty("qoc.checktools.inside-build", "false");
+        System.setProperty("engine.workflow.command-policy.enabled", "false");
         assertFalse(CheckTools.runningInsideBuild());
     }
 }

@@ -41,6 +41,8 @@ class TrustedProxyTest {
         public Map<String, String> getConfigOverrides() {
             Map<String, String> overrides = new HashMap<>();
             overrides.put("engine.workspace", WORKSPACE.toString());
+            overrides.put("engine.security.mode", "proxy");
+            overrides.put("engine.security.trusted-proxies", "127.0.0.1/32");
             return overrides;
         }
     }

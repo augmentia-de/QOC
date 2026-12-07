@@ -41,6 +41,10 @@ class WorkflowOwnershipTest {
             Map<String, String> overrides = new HashMap<>();
             overrides.put("engine.workspace", WORKSPACE.toString());
             overrides.put("engine.security.mode", "proxy");
+            overrides.put("engine.security.trusted-proxies", "127.0.0.1/32");
+            // This test exercises ownership, not the admin-only authoring gate.
+            overrides.put("engine.workflow.authoring.admin-only", "false");
+            overrides.put("engine.agents.store.admin-only", "false");
             return overrides;
         }
     }

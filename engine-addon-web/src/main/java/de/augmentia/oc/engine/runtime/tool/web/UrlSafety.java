@@ -1,5 +1,6 @@
 package de.augmentia.oc.engine.runtime.tool.web;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.Locale;
 
@@ -55,6 +56,30 @@ public final class UrlSafety {
                 }
             }
         }
+        // Resolve the host and block private / loopback / link-local targets.
+        // This is a best-effort check; a rebinding between resolution and the
+        // actual connect would still require an egress proxy to be fully safe.
+        try {
+            for (InetAddress address : InetAddress.getAllByName(normalized)) {
+                if (isBlockedAddress(address)) {
+                    throw new IllegalArgumentException("destination is not allowed");
+                }
+            }
+        } catch (java.net.UnknownHostException e) {
+            throw new IllegalArgumentException("cannot resolve destination host");
+        }
+    }
+
+    private static boolean isBlockedAddress(InetAddress address) {
+        if (address == null) return true;
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] bytes = address.getAddress();
+        // IPv6 unique local addresses (fc00::/7).
+        return bytes != null && bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
     }
 
     /** Convenience for tools that always fetch: scheme and destination. */

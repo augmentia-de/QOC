@@ -72,8 +72,10 @@ public final class QuestionSql {
     public static String findIdByToken(DataSource dataSource, String tokenHash) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select id from question_request where token_hash = ? and status = 'pending'")) {
+                     "select id from question_request where token_hash = ? and status = 'pending' " +
+                             "and deadline_at > ?")) {
             statement.setString(1, tokenHash);
+            statement.setTimestamp(2, Timestamp.from(Instant.now()));
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? resultSet.getString("id") : null;
             }

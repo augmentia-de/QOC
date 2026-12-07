@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -48,6 +49,13 @@ public class AgentStoreResource {
     @Inject
     SessionAccessGuard accessGuard;
 
+    @ConfigProperty(name = "engine.agents.store.admin-only", defaultValue = "true")
+    boolean adminOnlyStore;
+
+    private boolean storeAdminDenied() {
+        return adminOnlyStore && accessGuard != null && !accessGuard.isAdmin();
+    }
+
     @Inject
     jakarta.enterprise.inject.Instance<Engine> engineInstance;
 
@@ -72,6 +80,11 @@ public class AgentStoreResource {
 
     @POST
     public Response create(Agent body) {
+        if (storeAdminDenied()) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("_tag", "Forbidden", "message", "admin role required"))
+                    .build();
+        }
         if (body == null) return badRequest("agent must not be null");
         String id = body.id();
         if (id == null || id.isBlank()) id = slug(body.name());
@@ -170,6 +183,11 @@ public class AgentStoreResource {
     @DELETE
     @Path("/{id}")
     public Response delete(@PathParam("id") String id) {
+        if (storeAdminDenied()) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("_tag", "Forbidden", "message", "admin role required"))
+                    .build();
+        }
         if (!valid(id)) return badRequest("invalid agent id");
         if ("build".equalsIgnoreCase(id) || "plan".equalsIgnoreCase(id)) {
             return Response.status(Response.Status.FORBIDDEN)

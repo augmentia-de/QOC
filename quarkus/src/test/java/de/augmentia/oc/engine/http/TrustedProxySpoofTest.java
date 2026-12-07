@@ -39,6 +39,7 @@ class TrustedProxySpoofTest {
             Map<String, String> overrides = new HashMap<>();
             overrides.put("engine.workspace", WORKSPACE.toString());
             overrides.put("engine.security.mode", "proxy");
+            overrides.put("engine.security.trusted-proxies", "10.0.0.0/8");
             return overrides;
         }
     }

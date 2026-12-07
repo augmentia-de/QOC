@@ -146,7 +146,7 @@ public final class SnapshotService {
         for (Path part : relative) {
             String name = part.toString();
             if (name.startsWith(".") || name.equals("node_modules") || name.equals("target")
-                    || name.equals("data")) {
+                    || name.equals("data") || name.equals("settings.json")) {
                 return true;
             }
         }

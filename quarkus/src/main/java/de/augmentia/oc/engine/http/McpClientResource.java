@@ -8,6 +8,7 @@ import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerStatus;
 
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -25,13 +26,93 @@ public class McpClientResource {
     @Inject
     Engine engine;
 
+    @Inject
+    SessionAccessGuard accessGuard;
+
+    @ConfigProperty(name = "engine.mcp.client.enabled", defaultValue = "false")
+    boolean clientEnabled;
+
+    @ConfigProperty(name = "engine.mcp.client.allowed-commands")
+    java.util.Optional<String> allowedCommands;
+
     private McpServerManager manager() {
         return engine.mcp().manager();
+    }
+
+    private Response requireAdmin() {
+        if (accessGuard != null && !accessGuard.isAdmin()) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("_tag", "Forbidden", "message", "admin role required"))
+                    .build();
+        }
+        return null;
+    }
+
+    private Response requireEnabled() {
+        if (!clientEnabled) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .entity(Map.of("error", "MCP client management is disabled"))
+                    .build();
+        }
+        return null;
+    }
+
+    private boolean allowedLocalCommand(List<String> command) {
+        if (command == null || command.isEmpty()) return false;
+        String first = java.nio.file.Path.of(command.getFirst()).getFileName().toString().toLowerCase();
+        if (first.equals("sh") || first.equals("bash") || first.equals("zsh")
+                || first.equals("cmd") || first.equals("cmd.exe") || first.equals("powershell")) {
+            return false;
+        }
+        String configured = allowedCommands == null ? "" : allowedCommands.orElse("").trim();
+        if (configured.isEmpty()) return false;
+        for (String entry : configured.split(",")) {
+            String allowed = entry.trim().toLowerCase();
+            if (!allowed.isEmpty() && (allowed.equals(first) || allowed.equals("*"))) return true;
+        }
+        return false;
+    }
+
+    private static String validateRemoteUrl(String url) {
+        if (url == null || url.isBlank()) return "url required";
+        try {
+            java.net.URI uri = java.net.URI.create(url.trim());
+            String scheme = uri.getScheme();
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                return "url must use http or https";
+            }
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) return "url must contain a host";
+            String h = host.toLowerCase(java.util.Locale.ROOT);
+            if (h.equals("localhost") || h.equals("metadata") || h.equals("metadata.google.internal")
+                    || h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.")
+                    || h.startsWith("169.254.") || h.startsWith("0.") || h.equals("::1")
+                    || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) {
+                return "destination is not allowed";
+            }
+            if (h.startsWith("172.")) {
+                String[] parts = h.split("\\.");
+                if (parts.length > 1) {
+                    try {
+                        int second = Integer.parseInt(parts[1]);
+                        if (second >= 16 && second <= 31) return "destination is not allowed";
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+            return null;
+        } catch (RuntimeException e) {
+            return "invalid url";
+        }
     }
 
     @GET
     @Path("/tools")
     public Response listTools() {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         McpServerManager mgr = manager();
         List<Map<String, Object>> tools = new ArrayList<>();
         for (String serverName : mgr.serverNames()) {
@@ -60,6 +141,10 @@ public class McpClientResource {
     @GET
     @Path("/servers")
     public Response listServers() {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         McpServerManager mgr = manager();
         List<Map<String, Object>> servers = new ArrayList<>();
         for (String name : mgr.serverNames()) {
@@ -76,6 +161,10 @@ public class McpClientResource {
     @GET
     @Path("/servers/{name}/tools")
     public Response serverTools(@PathParam("name") String name) {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         McpServerManager mgr = manager();
         List<McpRegistrar.McpToolSpec> tools = mgr.discovered(name);
         List<Map<String, Object>> result = new ArrayList<>();
@@ -92,6 +181,10 @@ public class McpClientResource {
     @POST
     @Path("/servers/{name}/reload")
     public Response reloadServer(@PathParam("name") String name) {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         McpServerManager mgr = manager();
         mgr.reload(name);
         return Response.ok(Map.of(
@@ -104,6 +197,10 @@ public class McpClientResource {
     @POST
     @Path("/servers")
     public Response addServer(Map<String, Object> body) {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         if (body == null) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("error", "body required")).build();
@@ -121,9 +218,19 @@ public class McpClientResource {
             if (cmdObj instanceof List<?> list) {
                 for (Object o : list) command.add(String.valueOf(o));
             }
+            if (!allowedLocalCommand(command)) {
+                return Response.status(Response.Status.FORBIDDEN)
+                        .entity(Map.of("error", "local MCP command is not allowed"))
+                        .build();
+            }
             config = new McpServerConfig.Local(name, command, "", Map.of(), false, false, 0, 0, 0);
         } else {
             String url = String.valueOf(body.getOrDefault("url", ""));
+            String urlError = validateRemoteUrl(url);
+            if (urlError != null) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of("error", urlError)).build();
+            }
             config = new McpServerConfig.Remote(name, url, Map.of(), false, false, false, 0, 0, 0);
         }
         manager().add(config);
@@ -138,6 +245,10 @@ public class McpClientResource {
     @DELETE
     @Path("/servers/{name}")
     public Response removeServer(@PathParam("name") String name) {
+        Response denied = requireAdmin();
+        if (denied != null) return denied;
+        Response disabled = requireEnabled();
+        if (disabled != null) return disabled;
         manager().remove(name);
         McpServerPersistence.removeServer(name);
         return Response.ok(Map.of("deleted", true)).build();

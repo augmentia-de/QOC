@@ -36,10 +36,10 @@ class AgentCatalogueTest {
 
     @Test
     void workspaceSwitchDropsPreviousWorkspaceAgentsButKeepsRuntimeAgents() throws Exception {
-        Files.writeString(workspaceA.resolve("settings.json"), """
+        Files.writeString(workspaceA.resolve("global-settings.json"), """
                 {"agents": [{"name": "alpha"}]}
                 """);
-        Files.writeString(workspaceB.resolve("settings.json"), """
+        Files.writeString(workspaceB.resolve("global-settings.json"), """
                 {"agents": [{"name": "beta"}]}
                 """);
 
@@ -56,6 +56,7 @@ class AgentCatalogueTest {
                 new EngineConfig.AgentConfig("runtime-agent", null, false), null);
 
         config.setWorkspace(workspaceB.toString());
+        config.globalSettingsFileProperty = Optional.of(workspaceB.resolve("global-settings.json").toString());
         config.load();
         catalogue.reload();
 

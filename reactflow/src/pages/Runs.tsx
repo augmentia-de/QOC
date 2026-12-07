@@ -1,3 +1,5 @@
+import { apiFetch } from '../../shared/auth'
+import { openSse } from '../../shared/sse'
 import { useEffect, useRef, useState } from 'react';
 
 interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; resumable?: boolean; nodeSessions?: Record<string, string>; nodeOutputs?: Record<string, any>; }
@@ -34,7 +36,7 @@ export default function Runs() {
   const [detailAnswer, setDetailAnswer] = useState('');
   const [detailSelected, setDetailSelected] = useState<string[]>([]);
   const [streaming, setStreaming] = useState(false);
-  const streamRef = useRef<EventSource | null>(null);
+  const streamRef = useRef<{ close: () => void } | null>(null);
 
   const safeJson = async (res: Response) => {
     const text = await res.text();
@@ -45,11 +47,11 @@ export default function Runs() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/workflows/runs?limit=50', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+      const res = await apiFetch('/api/workflows/runs?limit=50', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
       setRuns(Array.isArray(data.runs) ? data.runs : []);
       try {
-        const qRes = await fetch('/api/questions', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const qRes = await apiFetch('/api/questions', { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
         const qData = await safeJson(qRes);
         const list = Array.isArray(qData.data) ? qData.data : [];
         const map: Record<string, any> = {};
@@ -81,7 +83,7 @@ export default function Runs() {
       await Promise.all(runs.map(async (r) => {
         if (map[r.runId]) return;
         try {
-          const res = await fetch(`/api/workflows/runs/${encodeURIComponent(r.runId)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+          const res = await apiFetch(`/api/workflows/runs/${encodeURIComponent(r.runId)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
           const data = await safeJson(res);
           if (!cancelled) map[r.runId] = data;
         } catch { /* ignore */ }
@@ -103,23 +105,23 @@ export default function Runs() {
     try {
       if (entry.kind === 'agent') {
         const sid = entry.sessionId || entry.id;
-        const res = await fetch(`/api/session/${encodeURIComponent(sid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const res = await apiFetch(`/api/session/${encodeURIComponent(sid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
         const data = await safeJson(res);
         setDetail({ kind: 'agent', sessionId: sid, ...data });
         try {
-          const qRes = await fetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+          const qRes = await apiFetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
           const qData = await safeJson(qRes);
           if (qData && qData.id) setDetailQuestion(qData);
         } catch { /* ignore */ }
       } else {
         const rid = entry.runId || entry.id;
-        const res = await fetch(`/api/workflows/runs/${encodeURIComponent(rid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+        const res = await apiFetch(`/api/workflows/runs/${encodeURIComponent(rid)}`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
         const data = await safeJson(res);
         setDetail({ kind: entry.kind, ...data });
         const sid = (data as any)?.sessionId;
         if (sid) {
           try {
-            const qRes = await fetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+            const qRes = await apiFetch(`/api/session/${encodeURIComponent(sid)}/question`, { headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
             const qData = await safeJson(qRes);
             if (qData && qData.id) setDetailQuestion(qData);
           } catch { /* ignore */ }
@@ -141,10 +143,11 @@ export default function Runs() {
     if (!sid) return;
     streamRef.current?.close();
     setStreamEvents([]); setStreaming(true);
-    const es = new EventSource(`/api/event?session=${encodeURIComponent(sid)}`);
-    streamRef.current = es;
-    es.onmessage = (ev) => { try { setStreamEvents((p) => [...p, JSON.parse(ev.data)]); } catch { setStreamEvents((p) => [...p, { raw: ev.data }]); } };
-    es.onerror = () => { es.close(); setStreaming(false); };
+    const conn = openSse(`/api/event?session=${encodeURIComponent(sid)}`, {
+      onEvent: (ev) => { try { setStreamEvents((p) => [...p, ev]); } catch { setStreamEvents((p) => [...p, { raw: ev }]); } },
+      onError: () => { setStreaming(false); },
+    });
+    streamRef.current = conn;
     return;
   };
   const stopStream = () => { streamRef.current?.close(); streamRef.current = null; setStreaming(false); };
@@ -154,11 +157,11 @@ export default function Runs() {
     if (!window.confirm(`Run ${runId} wirklich beenden?`)) return;
     const headers = { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') };
     try {
-      const res = await fetch(`/api/workflows/runs/${encodeURIComponent(runId)}/terminate`, { method: 'POST', headers });
+      const res = await apiFetch(`/api/workflows/runs/${encodeURIComponent(runId)}/terminate`, { method: 'POST', headers });
       if (!res.ok && sessionId) {
         // Backward-compatible fallback for older servers without the
         // workflow-level terminate endpoint.
-        await fetch(`/api/session/${encodeURIComponent(sessionId)}/interrupt`, { method: 'POST', headers });
+        await apiFetch(`/api/session/${encodeURIComponent(sessionId)}/interrupt`, { method: 'POST', headers });
       }
       load();
     } catch (e) { console.error(e); alert('Beenden fehlgeschlagen'); }
@@ -170,7 +173,7 @@ export default function Runs() {
     if (!sessionId) return;
     if (!window.confirm(`Session ${sessionId} wirklich stoppen?`)) return;
     try {
-      await fetch(`/api/session/${encodeURIComponent(sessionId)}/interrupt`, {
+      await apiFetch(`/api/session/${encodeURIComponent(sessionId)}/interrupt`, {
         method: 'POST',
         headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') },
       });
@@ -188,7 +191,7 @@ export default function Runs() {
     if (resumingRunId === run.runId) return;
     setResumingRunId(run.runId);
     try {
-      const res = await fetch(`/api/workflows/runs/${encodeURIComponent(run.runId)}/resume`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
+      const res = await apiFetch(`/api/workflows/runs/${encodeURIComponent(run.runId)}/resume`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Resume fehlgeschlagen');
       alert('Run fortgesetzt: ' + (data.result || 'OK'));
@@ -319,7 +322,7 @@ export default function Runs() {
                     ))}
                     <button onClick={async () => {
                       try {
-                        await fetch(`/api/session/${encodeURIComponent(detail.sessionId)}/question/${encodeURIComponent(detailQuestion.id)}/reply`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev'), 'Content-Type': 'application/json' }, body: JSON.stringify({ selected: detailSelected, text: detailAnswer }) });
+                        await apiFetch(`/api/session/${encodeURIComponent(detail.sessionId)}/question/${encodeURIComponent(detailQuestion.id)}/reply`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev'), 'Content-Type': 'application/json' }, body: JSON.stringify({ selected: detailSelected, text: detailAnswer }) });
                         setDetailQuestion(null);
                         load();
                       } catch (e) { console.error(e); }

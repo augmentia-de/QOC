@@ -46,6 +46,18 @@ public class WorkflowResource {
     @Inject
     SessionAccessGuard accessGuard;
 
+    @ConfigProperty(name = "engine.workflow.authoring.admin-only", defaultValue = "true")
+    boolean adminOnlyAuthoring;
+
+    private Response requireAdmin() {
+        if (adminOnlyAuthoring && accessGuard != null && !accessGuard.isAdmin()) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("_tag", "Forbidden", "message", "admin role required"))
+                    .build();
+        }
+        return null;
+    }
+
     @Inject
     NodeTypeCatalogService nodeTypeCatalogService;
 
@@ -82,6 +94,8 @@ public class WorkflowResource {
     @POST
     @Path("/workflows")
     public Response createWorkflow(Map<String, Object> request) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         String name = request == null ? "Untitled" : String.valueOf(request.getOrDefault("name", "Untitled"));
         WorkflowDefinition def = store.create(name);
         String user = accessGuard == null ? null : accessGuard.currentUser();
@@ -121,6 +135,8 @@ public class WorkflowResource {
     @Consumes(MediaType.APPLICATION_JSON)
     public Response importWorkflowDocument(
             de.augmentia.qoc.workflowrunner.model.WorkflowDocument document) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         java.util.List<String> errors =
                 de.augmentia.qoc.workflowrunner.store.WorkflowDocuments.validate(document, nodeTypeCatalogService.current());
         if (!errors.isEmpty()) {
@@ -147,6 +163,8 @@ public class WorkflowResource {
     @PUT
     @Path("/workflows/{id}")
     public Response saveWorkflow(@PathParam("id") String id, WorkflowDefinition def) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         WorkflowDefinition existing = store.get(id);
         if (existing != null) {
             Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
@@ -211,6 +229,8 @@ public class WorkflowResource {
     @DELETE
     @Path("/workflows/{id}")
     public Response deleteWorkflow(@PathParam("id") String id) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         WorkflowDefinition existing = store.get(id);
         if (existing != null) {
             Response denied = accessGuard == null ? null : accessGuard.requireWorkflowAccess(existing.ownerId());
@@ -254,6 +274,8 @@ public class WorkflowResource {
     @POST
     @Path("/workflows/generate")
     public Response generate(Map<String, Object> request) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         String prompt = request == null ? null : String.valueOf(request.get("prompt"));
         if (prompt == null || prompt.isBlank() || "null".equals(prompt)) {
             return Response.status(Response.Status.BAD_REQUEST)
@@ -375,6 +397,8 @@ public class WorkflowResource {
     @Path("/workflows/run")
     public Response run(Map<String, Object> request,
                         @HeaderParam("X-QOC-User") String user) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         try {
             Object rawWorkflow = request == null ? null : request.get("workflow");
             if (rawWorkflow == null) {
@@ -427,6 +451,8 @@ public class WorkflowResource {
     @Path("/workflows/{id}/run")
     public Response runById(@PathParam("id") String id, Map<String, Object> request,
                             @HeaderParam("X-QOC-User") String user) {
+        Response adminDenied = requireAdmin();
+        if (adminDenied != null) return adminDenied;
         WorkflowDefinition def = store.get(id);
         if (def == null) return Response.status(Response.Status.NOT_FOUND)
                 .entity(Map.of("error", "not found")).build();

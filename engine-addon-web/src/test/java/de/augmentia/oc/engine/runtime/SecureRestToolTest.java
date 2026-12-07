@@ -37,14 +37,14 @@ class SecureRestToolTest {
     }
 
     @Test
-    void sendsBearerTokenFromPrincipal() {
+    void doesNotSendRawPrincipalTokenByDefault() {
         FakeTransport transport = new FakeTransport(200, "application/json", "{\"ok\":true}");
         Principal p = new Principal("alice", "Alice", List.of("admin"), List.of(), Map.of(), "raw-oidc-token");
 
         ToolOutcome outcome = execute(transport, Map.of("url", JsonValue.of("http://example.com/api/admin/ping")), p, ToolTokenService.disabled());
 
         assertThat(outcome).isInstanceOf(ToolOutcome.Ok.class);
-        assertThat(transport.lastHeaders.get("Authorization")).isEqualTo("Bearer raw-oidc-token");
+        assertThat(transport.lastHeaders).doesNotContainKey("Authorization");
     }
 
     @Test

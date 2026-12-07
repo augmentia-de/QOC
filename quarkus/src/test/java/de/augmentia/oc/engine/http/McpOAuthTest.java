@@ -33,6 +33,7 @@ class McpOAuthTest {
         public Map<String, String> getConfigOverrides() {
             Map<String, String> overrides = new HashMap<>();
             overrides.put("engine.workspace", WORKSPACE.toString());
+            overrides.put("engine.security.mode", "mcp-oauth");
             overrides.put("engine.mcp.server.enabled", "true");
             overrides.put("engine.mcp.server.oauth.enabled", "true");
             return overrides;

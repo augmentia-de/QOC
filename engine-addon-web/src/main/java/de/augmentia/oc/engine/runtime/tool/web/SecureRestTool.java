@@ -55,17 +55,14 @@ public final class SecureRestTool {
             raw = JsonArgs.requiredString(value, "url");
             URI uri = URI.create(raw);
             UrlSafety.validateHttpUrl(uri);
-            boolean useIssued = JsonArgs.boolOr(value, "useIssuedToken", false);
+            boolean useIssued = JsonArgs.boolOr(value, "useIssuedToken", true);
 
             String token = null;
-            if (context != null) {
-                if (useIssued && context.toolTokenService() != null && context.toolTokenService().isEnabled()
-                        && context.principal() != null && !"anonymous".equals(context.principal().id())) {
-                    token = context.toolTokenService().issue(context.principal(), "securerest",
-                            context.sessionId().value(), java.util.List.of(), 60);
-                } else if (context.principal() != null) {
-                    token = context.principal().accessToken();
-                }
+            if (useIssued && context != null
+                    && context.toolTokenService() != null && context.toolTokenService().isEnabled()
+                    && context.principal() != null && !"anonymous".equals(context.principal().id())) {
+                token = context.toolTokenService().issue(context.principal(), "securerest",
+                        context.sessionId().value(), java.util.List.of(), 60);
             }
 
             java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();

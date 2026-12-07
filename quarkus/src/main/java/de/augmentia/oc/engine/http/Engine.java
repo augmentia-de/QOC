@@ -652,6 +652,12 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.turn.max.tool-calls", defaultValue = "64")
     int maxTurnToolCalls;
 
+    @ConfigProperty(name = "engine.workflow.command-policy.enabled", defaultValue = "true")
+    boolean workflowCommandPolicyEnabled;
+
+    @ConfigProperty(name = "engine.workflow.command-allowlist")
+    java.util.Optional<String> workflowCommandAllowlist;
+
     /** Cumulative turn token budget; 0 disables the limit. */
     @ConfigProperty(name = "engine.turn.max.tokens", defaultValue = "0")
     long maxTurnTokens;
@@ -927,6 +933,12 @@ public String generateText(String prompt) {
         // Bridge Quarkus config → system properties for CacheAffinity and FactoryData (engine module)
         System.setProperty("engine.cache.session-id-header", cacheSessionIdHeaderProperty);
         System.setProperty("engine.factory.data-dir", config.factoryDataDir());
+        System.setProperty("engine.workflow.command-policy.enabled",
+                String.valueOf(workflowCommandPolicyEnabled));
+        if (workflowCommandAllowlist != null && workflowCommandAllowlist.isPresent()
+                && !workflowCommandAllowlist.orElse("").isBlank()) {
+            System.setProperty("engine.workflow.command-allowlist", workflowCommandAllowlist.orElse(""));
+        }
         clock = new SystemClock();
         promptSlots = new java.util.concurrent.Semaphore(Math.max(1, maxConcurrentPrompts));
 
@@ -1067,7 +1079,10 @@ commandLoader = new CommandLoader(workspacePath,
                     .setAttribute("action", request.action())
                     .startSpan();
             try (Scope pscope = pspan.makeCurrent()) {
-            PermissionCheck check = new PermissionCheck(request, agent, agentRules, sessionRules, List.of(), List.of());
+            java.util.List<de.augmentia.oc.engine.core.model.SavedApproval> savedApprovals =
+                    info == null ? java.util.List.of() : storesField.approvals().list(info.projectId());
+            PermissionCheck check = new PermissionCheck(request, agent, agentRules, sessionRules,
+                    savedApprovals, List.of());
             // HITL is always asynchronous: the prompt thread never waits for a
             // human decision. The approval source persists the request and the
             // run resumes when PermissionResource/HttpApi receives the reply.
@@ -1113,7 +1128,7 @@ commandLoader = new CommandLoader(workspacePath,
         allowAll = List.of(new Rule("*", "*", Effect.ALLOW));
         // Wire DataSource for DB-backed MCP server persistence (postgres/sqlite).
         McpServerPersistence.setDataSource(dataSource);
-        mcp = new McpRegistry(registry, new JdkHttpTransport(), new JdkProcessRunner(),
+        mcp = new McpRegistry(registry, new JdkHttpTransport(), processRunner,
                 Option.some(credentialStore));
         mcp.setup(registry, config, a2aConfig);
 
@@ -1467,6 +1482,13 @@ commandLoader = new CommandLoader(workspacePath,
         if (toolResultCache != null) {
             try { toolResultCache.deleteBySession(id.value()); } catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         }
+        if (toolOutput != null) {
+            try { toolOutput.deleteBySession(id); } catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
+        }
+        try {
+            var provenance = qocEngine == null ? null : qocEngine.provenanceStore();
+            if (provenance != null) provenance.deleteBySession(id);
+        } catch (RuntimeException e) { LOG.debugf("ignored: %s", e.getMessage()); }
         boolean deleted = sessionRetention.delete(id);
         sessionRoles.remove(id);
         subagentRegistry.remove(id);
@@ -2047,6 +2069,7 @@ commandLoader = new CommandLoader(workspacePath,
                 principal = de.augmentia.oc.engine.core.model.Principal.anonymous();
             }
         }
+        assertSessionAccess(id, principal);
         Schema resultSchema = responseSchema.orElse(null);
 
         // Validate the reserved result-tool name before touching the inbox so a
@@ -2054,16 +2077,24 @@ commandLoader = new CommandLoader(workspacePath,
         ToolSnapshot runSnapshot = toolSnapshot;
         Step runStep = step;
         Path ephemeralRoot = null;
-        if (sessionWorkspaces != null && "ephemeral".equals(sessionWorkspaces.executionMode(id))) {
+        if (sessionWorkspaces != null && id != null
+                && "ephemeral".equals(sessionWorkspaces.executionMode(id))) {
             String root = sessionWorkspaces.workspaceRoot(id);
             if (root != null && !root.isBlank()) ephemeralRoot = Path.of(root);
         }
+        Path sessionRoot = ephemeralRoot;
+        if (sessionRoot == null && id != null) {
+            SessionInfo sessionInfo = sessions.info(id).orElse(null);
+            if (sessionInfo != null && sessionInfo.location() != null) {
+                sessionRoot = sessionInfo.location().directory();
+            }
+        }
+        if (sessionRoot != null && (ephemeralRoot != null
+                || workspacePath == null || !sessionRoot.equals(workspacePath))) {
+            runSnapshot = buildEphemeralBaseSnapshot(sessionRoot);
+        }
         if (resultSchema != null) {
-            ToolSnapshot base = ephemeralRoot == null ? toolSnapshot
-                    : buildEphemeralBaseSnapshot(ephemeralRoot);
-            runSnapshot = SubmitResult.withTool(base, resultSchema);
-        } else if (ephemeralRoot != null) {
-            runSnapshot = buildEphemeralBaseSnapshot(ephemeralRoot);
+            runSnapshot = SubmitResult.withTool(runSnapshot, resultSchema);
         }
 
         // Optional prompt-relation routing (ext-04, opt-in, fail-open). Only
@@ -2313,30 +2344,58 @@ commandLoader = new CommandLoader(workspacePath,
                         new de.augmentia.oc.engine.runtime.QocEngine.ExecutionOverrides(
                                 agent, model, runStep, agentToolSnapshot, contextBuilder, skillSelection));
 
-        // Map EngineResult to Quarkus types
-        String qocFinalText = qocResult.text();
+        // Map EngineResult to Quarkus types. The sealed result is the source of
+        // truth; the finish string alone cannot distinguish Failed, Cancelled
+        // and Paused.
         String qocFinish = qocResult.finish();
-        long qocInputTokens = qocResult.inputTokens();
-        long qocOutputTokens = qocResult.outputTokens();
-        FinishReason qocFinishReason = FinishReason.NORMAL;
-        if ("FAILED".equals(qocFinish)) qocFinishReason = FinishReason.ABORTED;
-        TokenCount qocUsage = TokenCount.of(qocInputTokens, qocOutputTokens);
-        de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.JsonValue> qocStructured = qocResult.structured();
-        // Assign to existing variables
-        finalText = qocFinalText;
-        finishReason = qocFinishReason;
-        usage = qocUsage;
-        structured = qocStructured;
-
-
-        TurnOutcome outcome = switch (finishReason) {
-            case CONTENT_FILTER -> new TurnOutcome.Refused("content_filter",
-                    "provider stopped the turn because of a content filter");
-            case ABORTED -> new TurnOutcome.Cancelled();
-            default -> new TurnOutcome.Completed(finishReason.name(), usage.input(),
-                    usage.output(), finalText, structured);
+        FinishReason mappedFinish = switch (qocFinish == null ? "" : qocFinish) {
+            case "LENGTH_LIMIT" -> FinishReason.LENGTH_LIMIT;
+            case "CONTENT_FILTER" -> FinishReason.CONTENT_FILTER;
+            case "ABORTED", "FAILED" -> FinishReason.ABORTED;
+            case "UNKNOWN" -> FinishReason.UNKNOWN;
+            default -> FinishReason.NORMAL;
         };
-        PromptResult promptResult = new PromptResult(outcome, finishReason.name(),
+
+        TurnOutcome outcome;
+        if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Completed completed) {
+            outcome = switch (mappedFinish) {
+                case CONTENT_FILTER -> new TurnOutcome.Refused("content_filter",
+                        "provider stopped the turn because of a content filter");
+                case ABORTED -> new TurnOutcome.Cancelled();
+                default -> new TurnOutcome.Completed(completed.finish(),
+                        completed.inputTokens(), completed.outputTokens(),
+                        completed.text(), completed.structured());
+            };
+        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Failed failed) {
+            outcome = new TurnOutcome.Failed(
+                    new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                            "engine", failed.errorMessage()),
+                    failed.retryable());
+        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Cancelled) {
+            outcome = new TurnOutcome.Cancelled();
+        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Paused paused) {
+            pausedPrompts.put(id, text);
+            if (sessionWorkspaces != null) {
+                try { sessionWorkspaces.setPausedPrompt(id, text); }
+                catch (RuntimeException e) { LOG.debugf("cannot persist paused prompt: %s", e.getMessage()); }
+            }
+            outcome = new TurnOutcome.Paused(paused.approvalId(), paused.approvalUrl(), paused.text());
+        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Busy busy) {
+            outcome = new TurnOutcome.Busy(busy.errorMessage());
+        } else {
+            outcome = new TurnOutcome.Failed(
+                    new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                            "engine", "unknown EngineResult variant"),
+                    false);
+        }
+
+        finalText = outcome instanceof TurnOutcome.Completed c ? c.text() : qocResult.text();
+        finishReason = mappedFinish;
+        usage = TokenCount.of(qocResult.inputTokens(), qocResult.outputTokens());
+        structured = qocResult.structured();
+        String promptFinish = outcome instanceof TurnOutcome.Completed
+                ? mappedFinish.name() : qocFinish;
+        PromptResult promptResult = new PromptResult(outcome, promptFinish,
                 usage.input(), usage.output(), finalText, structured);
 
         // Persist idle outcome so the session is marked as completed/cancelled/...
@@ -3106,6 +3165,20 @@ commandLoader = new CommandLoader(workspacePath,
         }
         java.nio.file.Path sessionDir = info.location().directory().toAbsolutePath().normalize();
         return sessionDir.startsWith(userBase);
+    }
+
+    private void assertSessionAccess(SessionId id,
+                                     de.augmentia.oc.engine.core.model.Principal principal) {
+        if (id == null || principal == null || principal.id() == null
+                || principal.id().isBlank() || "anonymous".equalsIgnoreCase(principal.id())) {
+            return;
+        }
+        SessionInfo info = sessions.info(id).orElse(null);
+        if (info == null) return;
+        boolean admin = AgentAccess.hasRole(principal.roles(), "admin");
+        if (!admin && !isOwner(info, principal.id())) {
+            throw new jakarta.ws.rs.ForbiddenException("session access denied: " + id.value());
+        }
     }
 
     public record LocationDto(String directory, ProjectDto project) {}

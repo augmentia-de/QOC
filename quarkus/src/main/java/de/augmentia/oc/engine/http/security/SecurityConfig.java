@@ -18,6 +18,9 @@ public class SecurityConfig {
     @ConfigProperty(name = "engine.security.mode")
     Optional<String> configuredMode;
 
+    @ConfigProperty(name = "engine.security.trusted-proxies")
+    Optional<String> configuredTrustedProxies;
+
     public AuthMode mode() {
         if (config == null) {
             return AuthMode.NONE;
@@ -37,14 +40,18 @@ public class SecurityConfig {
     }
 
     public List<String> trustedProxies() {
+        if (configuredTrustedProxies != null && configuredTrustedProxies.isPresent()
+                && !configuredTrustedProxies.get().isBlank()) {
+            List<String> configured = new java.util.ArrayList<>();
+            for (String part : configuredTrustedProxies.get().split(",")) {
+                String value = part.trim();
+                if (!value.isEmpty()) configured.add(value);
+            }
+            if (!configured.isEmpty()) return List.copyOf(configured);
+        }
         try {
             java.nio.file.Path global = java.nio.file.Path.of(System.getProperty("user.home", "."), ".config", "opencode", "settings.json");
-            java.nio.file.Path project = java.nio.file.Path.of(config.workspace() == null ? "." : config.workspace()).resolve("settings.json");
             List<String> fromGlobal = readStringList(global, "security.trustedProxies");
-            List<String> fromProject = readStringList(project, "security.trustedProxies");
-            if (fromProject != null && !fromProject.isEmpty()) {
-                return fromProject;
-            }
             return fromGlobal == null ? List.of() : fromGlobal;
         } catch (Exception e) {
             return List.of();
@@ -96,12 +103,7 @@ public class SecurityConfig {
     private String readFromSettings(String key) {
         try {
             java.nio.file.Path global = java.nio.file.Path.of(System.getProperty("user.home", "."), ".config", "opencode", "settings.json");
-            java.nio.file.Path project = java.nio.file.Path.of(config.workspace() == null ? "." : config.workspace()).resolve("settings.json");
-            String value = readValue(global, key);
-            if (value != null) {
-                return value;
-            }
-            return readValue(project, key);
+            return readValue(global, key);
         } catch (Exception e) {
             return null;
         }

@@ -77,7 +77,7 @@ class EngineAgentProfileTest {
 
     @Test
     void perAgentSkillAllowAndDenyBecomePermissionRules(@TempDir Path workspace) throws Exception {
-        Files.writeString(workspace.resolve("settings.json"), """
+        Files.writeString(workspace.resolve("global-settings.json"), """
                 {"agents": [{"name": "plan", "skills": {
                     "allow": ["plan-*"], "deny": ["plan-secret"]}}]}
                 """);
@@ -92,6 +92,7 @@ class EngineAgentProfileTest {
         config.agentSourceUrlProperty = Optional.empty();
         config.agentAuthoringEnabledProperty = true;
         config.agentSourceTokenProperty = Optional.empty();
+        config.globalSettingsFileProperty = Optional.of(workspace.resolve("global-settings.json").toString());
         config.load();
 
         Engine engine = new Engine();

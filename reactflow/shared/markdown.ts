@@ -1,3 +1,17 @@
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+function safeHref(value: string): string {
+  const href = value.trim()
+  if (/^(https?:|mailto:|\/|#)/i.test(href)) return escapeAttribute(href)
+  return '#'
+}
+
 export function renderMarkdown(text: string): string {
   if (!text) return ''
   let result = text
@@ -15,7 +29,9 @@ export function renderMarkdown(text: string): string {
   result = result.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
   result = result.replace(/\*(.+?)\*/g, '<em>$1</em>')
   result = result.replace(/`([^`]+)`/g, '<code>$1</code>')
-  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+  result = result.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, href: string) => {
+    return `<a href="${safeHref(href)}" target="_blank" rel="noreferrer">${label}</a>`
+  })
   result = result.replace(/(?:^|\n)((?:- .+\n?)+)/g, (match) => {
     const items = match.trim().split('\n').map((line) => '<li>' + line.replace(/^- /, '') + '</li>').join('')
     return '<ul>' + items + '</ul>'
