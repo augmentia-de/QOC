@@ -12,6 +12,10 @@ export default defineConfig({
     outDir: resolve(process.cwd(), 'dist/app'),
     emptyOutDir: true,
   },
+  test: {
+    // Playwright specs live in e2e/ and must not be collected by Vitest.
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+  },
   resolve: {
     alias: {
       '@shared': resolve(process.cwd(), 'shared'),
