@@ -6,6 +6,11 @@ backend/node_modules/
 dist/
 backend/data/
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
 # Logs
 *.log
 npm-debug.log*
