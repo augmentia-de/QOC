@@ -1,0 +1,71 @@
+package de.augmentia.oc.engine.http;
+
+import de.augmentia.oc.engine.core.model.*;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@QuarkusTest
+class ConversationProjectionRebuildTest {
+
+    @Inject
+    Engine engine;
+
+    @Test
+    void rebuildsUserAndAssistantMessagesFromTheJournal() {
+        SessionId session = engine.createSession();
+        var journal = engine.qocEngine().stores().journal();
+        var conversation = engine.qocEngine().stores().conversation();
+        try {
+            InboxId inbox = InboxId.create();
+            journal.append(new EventDraft(session.value(), 1, new SessionEvent.InboxEnqueued(
+                    session, inbox, new InboxItem.UserItem("hello", List.of(), List.of(),
+                    List.of(), Map.of()), Seq.of(1))));
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.InboxDelivered(session, inbox)));
+
+            MessageId message = MessageId.create();
+            AgentId agent = AgentId.create();
+            ModelRef model = ModelRef.of(ProviderId.create(), ModelId.create());
+            Instant now = Instant.now();
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.StepStarted(session, message, agent, model, now)));
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.TextEnded(session, message, "answer")));
+            CallId call = CallId.create();
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.ToolCalled(session, message, call, ToolName.of("read"),
+                            de.augmentia.oc.engine.core.json.JsonValue.ofNull(), true)));
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.ToolSucceeded(session, message, call,
+                            List.of(new ToolContent.TextItem("ok")), Map.of(), true)));
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.StepEnded(session, message, FinishReason.NORMAL,
+                            Money.zero(), TokenCount.zero())));
+
+            Engine.RebuildResult result = engine.rebuildConversationProjection(session);
+
+            assertThat(result.userMessages()).isEqualTo(1);
+            assertThat(result.assistantMessages()).isEqualTo(1);
+            List<Message> messages = conversation.messages(session, Seq.zero());
+            assertThat(messages).hasSize(2);
+            assertThat(messages.get(0)).isInstanceOf(Message.UserMessage.class);
+            assertThat(((Message.UserMessage) messages.get(0)).text()).isEqualTo("hello");
+            assertThat(messages.get(1)).isInstanceOf(Message.AssistantMessage.class);
+            Message.AssistantMessage assistant = (Message.AssistantMessage) messages.get(1);
+            assertThat(assistant.content()).hasSize(2);
+            assertThat(assistant.content().get(1))
+                    .isInstanceOf(de.augmentia.oc.engine.core.model.Content.ToolCardContent.class);
+        } finally {
+            conversation.deleteFrom(session, Seq.zero());
+            engine.deleteSession(session);
+            journal.deleteAggregate(session.value());
+        }
+    }
+}

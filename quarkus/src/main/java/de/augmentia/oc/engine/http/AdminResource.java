@@ -115,6 +115,19 @@ public class AdminResource {
         }
     }
 
+    /** Rebuilds the conversation read-model for one session from its journal. */
+    @POST
+    @Path("/sessions/{id}/rebuild-projection")
+    public Response rebuildProjection(@PathParam("id") String id) {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        try {
+            return Response.ok(engine.rebuildConversationProjection(SessionId.parse(id))).build();
+        } catch (IllegalArgumentException e) {
+            return badRequest("invalid session id");
+        }
+    }
+
     @GET
     @Path("/config")
     public Response config() {
