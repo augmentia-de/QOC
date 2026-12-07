@@ -72,7 +72,7 @@ export QUARKUS_FLYWAY_LOCATIONS="${QUARKUS_FLYWAY_LOCATIONS:-classpath:db/migrat
 export ENGINE_PERMISSION_DEFAULT="${ENGINE_PERMISSION_DEFAULT:-allow-all}"
 export ENGINE_PERMISSION_ASK_MODE="${ENGINE_PERMISSION_ASK_MODE:-interactive}"
 # This host lacks unprivileged user namespaces, so bwrap cannot run.
-export ENGINE_SHELL_SANDBOX_ENABLED="${ENGINE_SHELL_SANDBOX_ENABLED:-false}"
+export ENGINE_SHELL_SANDBOX_ENABLED="${ENGINE_SHELL_SANDBOX_ENABLED:-true}"
 
 # Workflow HTTP egress guard (rest_call / node_http_request). Public HTTP(S)
 # stays allowed. Private/loopback targets need an explicit allowlist or the

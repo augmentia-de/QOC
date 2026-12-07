@@ -54,7 +54,7 @@ export QUARKUS_FLYWAY_LOCATIONS="${QUARKUS_FLYWAY_LOCATIONS:-classpath:db/migrat
 # SECURE MODE: least-privilege (not allow-all)
 export ENGINE_PERMISSION_DEFAULT="deny"
 export ENGINE_PERMISSION_ASK_MODE="interactive"
-export ENGINE_SHELL_SANDBOX_ENABLED="false"
+export ENGINE_SHELL_SANDBOX_ENABLED="${ENGINE_SHELL_SANDBOX_ENABLED:-true}"
 
 # Enable addons
 export ENGINE_ADDON_WEB_ENABLED="true"

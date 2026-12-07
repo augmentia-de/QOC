@@ -19,4 +19,10 @@ public record Credential(String id, String integration, String kind, Option<Stri
                       boolean active, Instant created) {
         this(id, integration, kind, secret, active, created, Map.of());
     }
+
+    @Override
+    public String toString() {
+        return "Credential[id=" + id + ", integration=" + integration + ", kind=" + kind
+                + ", secret=***, active=" + active + ", created=" + created + "]";
+    }
 }
