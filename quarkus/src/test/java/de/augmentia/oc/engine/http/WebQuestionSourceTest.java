@@ -58,4 +58,18 @@ class WebQuestionSourceTest {
         assertTrue(future.isDone());
         assertTrue(source.listPending().isEmpty());
     }
+
+    @Test
+    void firstAnswerWinsAndSecondIsRejected() {
+        WebQuestionSource source = new WebQuestionSource();
+        SessionId session = SessionId.create();
+        String id = source.open(session, List.of(new QuestionSource.Question(
+                "header", "question", List.of(), false))).orElseThrow().id();
+
+        assertTrue(source.resolve(id, List.of("a"), "first"));
+        assertFalse(source.resolve(id, List.of("b"), "second"));
+        assertFalse(source.isOpen(id));
+        assertTrue(source.consumeAnswer(session, id).orElseThrow().selected()
+                .contains("a"));
+    }
 }

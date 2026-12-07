@@ -7,12 +7,19 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * JDBC persistence for {@code question_request}. Kept in the adapter layer so
  * the Quarkus wiring/services stay free of java.sql.
  */
 public final class QuestionSql {
+
+    /** One still-pending durable question, as stored in the database. */
+    public record PendingQuestion(String id, String sessionId, String questionsJson,
+                                  Instant createdAt, Instant deadlineAt) {
+    }
 
     private QuestionSql() {
     }
@@ -58,7 +65,12 @@ public final class QuestionSql {
         markStatus(dataSource, id, "expired");
     }
 
-    public static void updateAnswer(DataSource dataSource, String id, String selected, String text) throws SQLException {
+    /**
+     * Atomically stores the first answer for a question. Returns the number of
+     * updated rows: {@code 0} means the question was already answered, expired
+     * or unknown, and the caller must not treat the reply as accepted.
+     */
+    public static int updateAnswer(DataSource dataSource, String id, String selected, String text) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "update question_request set answer_selected = ?, answer_text = ?, status = 'answered' " +
@@ -67,7 +79,60 @@ public final class QuestionSql {
             statement.setString(2, text);
             statement.setString(3, id);
             statement.setTimestamp(4, Timestamp.from(Instant.now()));
-            statement.executeUpdate();
+            return statement.executeUpdate();
+        }
+    }
+
+    /** All questions that are still open and not past their deadline. */
+    public static List<PendingQuestion> findPending(DataSource dataSource) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select id, session_id, questions_json, created_at, deadline_at " +
+                             "from question_request where status = 'pending' and deadline_at > ? " +
+                             "order by created_at asc")) {
+            statement.setTimestamp(1, Timestamp.from(Instant.now()));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<PendingQuestion> pending = new ArrayList<>();
+                while (resultSet.next()) pending.add(readPending(resultSet));
+                return List.copyOf(pending);
+            }
+        }
+    }
+
+    /** One open question by id, or {@code null} when it is answered/expired. */
+    public static PendingQuestion findPendingById(DataSource dataSource, String id) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select id, session_id, questions_json, created_at, deadline_at " +
+                             "from question_request where id = ? and status = 'pending' and deadline_at > ?")) {
+            statement.setString(1, id);
+            statement.setTimestamp(2, Timestamp.from(Instant.now()));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? readPending(resultSet) : null;
+            }
+        }
+    }
+
+    private static PendingQuestion readPending(ResultSet resultSet) throws SQLException {
+        return new PendingQuestion(
+                resultSet.getString("id"),
+                resultSet.getString("session_id"),
+                resultSet.getString("questions_json"),
+                instant(resultSet, "created_at"),
+                instant(resultSet, "deadline_at"));
+    }
+
+    /**
+     * PostgreSQL returns a timestamp; SQLite stores epoch millis. Accept both
+     * so the same adapter works for every supported backend.
+     */
+    private static Instant instant(ResultSet resultSet, String column) throws SQLException {
+        try {
+            Timestamp timestamp = resultSet.getTimestamp(column);
+            return timestamp == null ? null : timestamp.toInstant();
+        } catch (SQLException e) {
+            long value = resultSet.getLong(column);
+            return resultSet.wasNull() ? null : Instant.ofEpochMilli(value);
         }
     }
 

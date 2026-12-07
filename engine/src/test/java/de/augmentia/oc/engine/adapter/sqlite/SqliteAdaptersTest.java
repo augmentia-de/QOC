@@ -399,10 +399,27 @@ class SqliteAdaptersTest {
         de.augmentia.oc.engine.adapter.sql.QuestionSql.persistPending(
                 dataSource, id, "s1", "[]", now, now.plusSeconds(60), tokenHash);
         assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.pollAnswer(dataSource, id)).isNull();
-        de.augmentia.oc.engine.adapter.sql.QuestionSql.updateAnswer(dataSource, id, "a", "text");
+        assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.findPending(dataSource))
+                .extracting(de.augmentia.oc.engine.adapter.sql.QuestionSql.PendingQuestion::id)
+                .contains(id);
+        assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.updateAnswer(dataSource, id, "a", "text"))
+                .isEqualTo(1);
+        // Single-use: a second answer must not overwrite the first one.
+        assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.updateAnswer(dataSource, id, "b", "later"))
+                .isZero();
         String[] answer = de.augmentia.oc.engine.adapter.sql.QuestionSql.pollAnswer(dataSource, id);
         assertThat(answer).containsExactly("a", "text");
         assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.sessionIdForQuestion(dataSource, id)).isEqualTo("s1");
+
+        String expiredId = "q-" + java.util.UUID.randomUUID();
+        String expiredHash = "expired-" + java.util.UUID.randomUUID();
+        de.augmentia.oc.engine.adapter.sql.QuestionSql.persistPending(
+                dataSource, expiredId, "s2", "[]", now.minusSeconds(120),
+                now.minusSeconds(60), expiredHash);
+        assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.findIdByToken(dataSource, expiredHash))
+                .isNull();
+        assertThat(de.augmentia.oc.engine.adapter.sql.QuestionSql.updateAnswer(
+                dataSource, expiredId, "a", "late")).isZero();
     }
 
     @Test

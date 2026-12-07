@@ -1,11 +1,15 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.adapter.sql.QuestionSql;
+import de.augmentia.oc.engine.core.json.Json;
+import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.port.human.NotificationChannel;
 import de.augmentia.oc.engine.core.port.human.QuestionSource;
 
+import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
@@ -15,6 +19,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -113,6 +118,103 @@ public class DurableQuestionSource implements QuestionSource {
         return handle;
     }
 
+    /**
+     * Re-registers durable pending questions after a restart. Without this the
+     * DB row and the e-mail token survive, but the UI cannot show the question
+     * and a reply cannot resolve the waiting run.
+     */
+    void rehydrate(@Observes StartupEvent event) {
+        DataSource dataSource = ds();
+        if (dataSource == null) return;
+        try {
+            List<QuestionSql.PendingQuestion> pending = QuestionSql.findPending(dataSource);
+            int restored = 0;
+            for (QuestionSql.PendingQuestion row : pending) {
+                if (webQuestionSource.isOpen(row.id())) continue;
+                if (!register(row)) {
+                    LOG.warning("cannot rehydrate question " + row.id());
+                    continue;
+                }
+                restored++;
+                startEmailPoller(row.id(), row.deadlineAt());
+            }
+            if (restored > 0) {
+                LOG.info("rehydrated " + restored + " pending question(s)");
+            }
+        } catch (Exception e) {
+            LOG.warning("question rehydration failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Lazily loads one durable question into the in-memory source. This covers
+     * a reply that arrives before the startup observer ran, and questions that
+     * were created by another instance.
+     */
+    private boolean ensurePendingLoaded(String questionId) {
+        if (questionId == null || questionId.isBlank()) return false;
+        if (webQuestionSource.isOpen(questionId)) return true;
+        DataSource dataSource = ds();
+        if (dataSource == null) return false;
+        try {
+            QuestionSql.PendingQuestion row = QuestionSql.findPendingById(dataSource, questionId);
+            if (row == null) return false;
+            if (!register(row)) return false;
+            startEmailPoller(row.id(), row.deadlineAt());
+            return true;
+        } catch (Exception e) {
+            LOG.warning("cannot load question " + questionId + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean register(QuestionSql.PendingQuestion row) {
+        SessionId session;
+        try {
+            session = SessionId.parse(row.sessionId());
+        } catch (IllegalArgumentException e) {
+            LOG.warning("invalid session id on question " + row.id());
+            return false;
+        }
+        List<Question> questions = parseQuestions(row.questionsJson());
+        if (questions.isEmpty()) return false;
+        webQuestionSource.registerExternalFuture(row.id(), new CompletableFuture<>(),
+                session, questions);
+        return true;
+    }
+
+    private List<Question> parseQuestions(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        JsonValue parsed = Json.parse(json).valueOrNull();
+        if (!(parsed instanceof JsonValue.Arr array)) return List.of();
+        List<Question> questions = new ArrayList<>();
+        for (JsonValue value : array.values()) {
+            if (!(value instanceof JsonValue.Obj object)) continue;
+            String header = stringValue(object, "header");
+            String question = stringValue(object, "question");
+            boolean multiple = booleanValue(object, "multiple");
+            List<Option> options = new ArrayList<>();
+            if (object.values().get("options") instanceof JsonValue.Arr optionArray) {
+                for (JsonValue option : optionArray.values()) {
+                    if (option instanceof JsonValue.Obj optionObject) {
+                        options.add(new Option(stringValue(optionObject, "label"),
+                                stringValue(optionObject, "description")));
+                    }
+                }
+            }
+            questions.add(new Question(header, question, options, multiple));
+        }
+        return List.copyOf(questions);
+    }
+
+    private static String stringValue(JsonValue.Obj object, String key) {
+        return object.values().get(key) instanceof JsonValue.Str value ? value.value() : "";
+    }
+
+    private static boolean booleanValue(JsonValue.Obj object, String key) {
+        return object.values().get(key) instanceof JsonValue.Bool value && value.value();
+    }
+
     private void startEmailPoller(String id, Instant deadline) {
         Thread.ofVirtual().name("email-poller-" + id).start(() -> {
             long deadlineMs = deadline.toEpochMilli();
@@ -171,16 +273,23 @@ public class DurableQuestionSource implements QuestionSource {
 
     /** Resolves a pending question (delegates to web source). */
     public boolean resolve(String questionId, java.util.List<String> selected, String text) {
-        boolean resolved = webQuestionSource.resolve(questionId, selected, text);
-        if (resolved && ds() != null) {
+        if (!ensurePendingLoaded(questionId)) return false;
+        DataSource dataSource = ds();
+        if (dataSource != null) {
             try {
-                QuestionSql.updateAnswer(ds(), questionId, String.join(",", selected),
-                        text == null ? "" : text);
+                // Questions registered only in memory (tests, non-durable
+                // callers) have no row; durable rows must still be pending.
+                if (QuestionSql.sessionIdForQuestion(dataSource, questionId) != null
+                        && QuestionSql.updateAnswer(dataSource, questionId,
+                        String.join(",", selected), text == null ? "" : text) == 0) {
+                    return false;
+                }
             } catch (Exception e) {
                 LOG.warning("update answer failed: " + e.getMessage());
+                return false;
             }
         }
-        return resolved;
+        return webQuestionSource.resolve(questionId, selected, text);
     }
 
     /** Removes all durable question rows for a deleted session. */
@@ -208,16 +317,27 @@ public class DurableQuestionSource implements QuestionSource {
     /** Resolves a pending question for a session. */
     public boolean resolve(de.augmentia.oc.engine.core.model.SessionId session, String questionId,
                           java.util.List<String> selected, String text) {
-        boolean resolved = webQuestionSource.resolve(session, questionId, selected, text);
-        if (resolved && ds() != null) {
+        if (session == null || questionId == null) return false;
+        if (!ensurePendingLoaded(questionId)) return false;
+        WebQuestionSource.Pending pending = webQuestionSource.pending(session).orElse(null);
+        if (pending == null || !questionId.equals(pending.id())) return false;
+        DataSource dataSource = ds();
+        if (dataSource != null) {
             try {
-                QuestionSql.updateAnswer(ds(), questionId, String.join(",", selected),
-                        text == null ? "" : text);
+                String durableSession = QuestionSql.sessionIdForQuestion(dataSource, questionId);
+                if (durableSession != null) {
+                    if (!session.value().equals(durableSession)) return false;
+                    if (QuestionSql.updateAnswer(dataSource, questionId,
+                            String.join(",", selected), text == null ? "" : text) == 0) {
+                        return false;
+                    }
+                }
             } catch (Exception e) {
                 LOG.warning("update answer failed: " + e.getMessage());
+                return false;
             }
         }
-        return resolved;
+        return webQuestionSource.resolve(session, questionId, selected, text);
     }
 
     /**
@@ -245,10 +365,20 @@ public class DurableQuestionSource implements QuestionSource {
         // Serialize questions to JSON
         StringBuilder json = new StringBuilder("[");
         for (int i = 0; i < questions.size(); i++) {
+            Question question = questions.get(i);
             if (i > 0) json.append(",");
-            json.append("{\"header\":\"").append(escape(questions.get(i).header()))
-                    .append("\",\"question\":\"").append(escape(questions.get(i).question()))
-                    .append("\",\"multiple\":").append(questions.get(i).multiple()).append("}");
+            json.append("{\"header\":\"").append(escape(question.header()))
+                    .append("\",\"question\":\"").append(escape(question.question()))
+                    .append("\",\"multiple\":").append(question.multiple())
+                    .append(",\"options\":[");
+            List<Option> options = question.options();
+            for (int j = 0; j < options.size(); j++) {
+                if (j > 0) json.append(",");
+                json.append("{\"label\":\"").append(escape(options.get(j).label()))
+                        .append("\",\"description\":\"").append(escape(options.get(j).description()))
+                        .append("\"}");
+            }
+            json.append("]}");
         }
         json.append("]");
 

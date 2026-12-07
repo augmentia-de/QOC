@@ -188,7 +188,9 @@ public class WebQuestionSource implements QuestionSource {
         Pending pending = pendingById.get(questionId);
         if (pending == null) return false;
         Answer answer = new Answer(selected, text);
-        answersById.put(questionId, answer);
+        // Single-use: the first answer wins. A second reply (double click,
+        // retried mail, two browser tabs) must not trigger a second resume.
+        if (answersById.putIfAbsent(questionId, answer) != null) return false;
         CompletableFuture<Answer> future = futures.get(questionId);
         if (future != null) future.complete(answer);
         // Publish SSE event for real-time UI update.
