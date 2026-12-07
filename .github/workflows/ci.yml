@@ -85,3 +85,31 @@ jobs:
         run: docker build -f deploy/aws-ecs-minimal/Dockerfile.jvm -t qoc:ci .
       - name: Container smoke test
         run: docker run --rm --entrypoint java qoc:ci -version
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Generate CycloneDX SBOM
+        run: mvn -B -P sbom -DskipTests verify
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: qoc-sbom
+          path: target/qoc-sbom.json
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: reactflow/package-lock.json
+      - name: Audit frontend production dependencies
+        working-directory: reactflow
+        run: npm audit --omit=dev --audit-level=high
