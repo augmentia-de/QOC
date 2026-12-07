@@ -2911,6 +2911,18 @@ commandLoader = new CommandLoader(workspacePath,
         return journal.history(id.value(), Seq.of(Math.max(0, after)));
     }
 
+    /**
+     * Bounded replay: returns the oldest events after the cursor, up to the
+     * limit. A client with a larger backlog pages by reconnecting with the
+     * sequence of the last received event.
+     */
+    public List<StoredEvent> events(SessionId id, long after, int limit) {
+        int max = Math.max(1, Math.min(limit, 10_000));
+        List<StoredEvent> all = journal.history(id.value(), Seq.of(Math.max(0, after)));
+        if (all.size() <= max) return all;
+        return List.copyOf(all.subList(0, max));
+    }
+
     public List<Message> messages(SessionId id) {
         return conversation.messages(id, Seq.zero());
     }
