@@ -1,9 +1,12 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.model.AgentId;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentProvider;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentView;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
 import java.nio.charset.StandardCharsets;
@@ -21,8 +24,19 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApplicationScoped
 public class AgentCatalogue {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(AgentCatalogue.class.getName());
+
     @Inject
     EngineConfig config;
+
+    /**
+     * Optional bridge to the workflow agent store. In the full app this makes
+     * DB-authored agents visible to chat/session code as well; in engine-only
+     * builds the instance is empty.
+     */
+    @Inject
+    Instance<WorkflowAgentProvider> workflowAgentProvider;
 
     private final List<Agent> agents = new ArrayList<>();
     private final java.util.Map<String, EngineConfig.AgentConfig> configs = new java.util.LinkedHashMap<>();
@@ -59,6 +73,7 @@ public class AgentCatalogue {
             this.agents.add(new Agent(id, agent.name(), agent.hidden()));
             configs.put(agent.name().toLowerCase(), agent);
         }
+        mergeWorkflowAgents();
         // Re-apply runtime-defined agents that are not on disk.
         for (String name : persistedNames) {
             if (configs.containsKey(name)) continue;
@@ -87,6 +102,44 @@ public class AgentCatalogue {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 not available", e);
         }
+    }
+
+    /**
+     * Adds agents from the workflow store that are not already defined by the
+     * configuration or Markdown. Config definitions win; the DB store fills
+     * the gap so an API-authored agent is usable in chat sessions too.
+     */
+    private void mergeWorkflowAgents() {
+        if (workflowAgentProvider == null || !workflowAgentProvider.isResolvable()) return;
+        try {
+            for (WorkflowAgentView view : workflowAgentProvider.get().list()) {
+                if (view == null || view.name() == null || view.name().isBlank()) continue;
+                String key = view.name().toLowerCase(Locale.ROOT);
+                if (configs.containsKey(key)) continue;
+                EngineConfig.AgentConfig cfg = workflowAgentConfig(view);
+                agents.add(new Agent(stableId(view.name()), view.name(), !view.active()));
+                configs.put(key, cfg);
+            }
+        } catch (RuntimeException e) {
+            LOG.warning("cannot merge workflow agents: " + e.getMessage());
+        }
+    }
+
+    private static EngineConfig.AgentConfig workflowAgentConfig(WorkflowAgentView view) {
+        return new EngineConfig.AgentConfig(
+                view.name(),
+                view.systemPrompt(),
+                !view.active(),
+                view.mode(),
+                view.model(),
+                view.maxTurns(),
+                view.tools(),
+                List.of(),
+                view.permissions(),
+                List.of("*"),
+                view.rolesAllowed(),
+                List.of(),
+                view.dataPolicyRules());
     }
 
     public void reload() {
