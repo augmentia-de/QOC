@@ -49,7 +49,8 @@ class ConversationProjectionRebuildTest {
                     new SessionEvent.StepEnded(session, message, FinishReason.NORMAL,
                             Money.zero(), TokenCount.zero())));
 
-            Engine.RebuildResult result = engine.rebuildConversationProjection(session);
+            ConversationProjectionService.RebuildResult result =
+                    engine.rebuildConversationProjection(session);
 
             assertThat(result.userMessages()).isEqualTo(1);
             assertThat(result.assistantMessages()).isEqualTo(1);
