@@ -28,7 +28,9 @@ public class EventBus {
         registered.add(listener);
         return () -> {
             registered.remove(listener);
-            if (registered.isEmpty()) listeners.remove(aggregateId, registered);
+            if (registered.isEmpty()) {
+                listeners.computeIfPresent(aggregateId, (key, current) -> current == registered ? null : current);
+            }
         };
     }
 
@@ -47,7 +49,9 @@ public class EventBus {
         registered.add(listener);
         return () -> {
             registered.remove(listener);
-            if (registered.isEmpty()) live.remove(aggregateId, registered);
+            if (registered.isEmpty()) {
+                live.computeIfPresent(aggregateId, (key, current) -> current == registered ? null : current);
+            }
         };
     }
 

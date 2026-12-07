@@ -655,6 +655,9 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.workflow.command-policy.enabled", defaultValue = "true")
     boolean workflowCommandPolicyEnabled;
 
+    @ConfigProperty(name = "engine.factory.enabled", defaultValue = "true")
+    boolean factoryEnabled;
+
     @ConfigProperty(name = "engine.workflow.command-allowlist")
     java.util.Optional<String> workflowCommandAllowlist;
 
@@ -935,6 +938,7 @@ public String generateText(String prompt) {
         System.setProperty("engine.factory.data-dir", config.factoryDataDir());
         System.setProperty("engine.workflow.command-policy.enabled",
                 String.valueOf(workflowCommandPolicyEnabled));
+        System.setProperty("engine.factory.enabled", String.valueOf(factoryEnabled));
         if (workflowCommandAllowlist != null && workflowCommandAllowlist.isPresent()
                 && !workflowCommandAllowlist.orElse("").isBlank()) {
             System.setProperty("engine.workflow.command-allowlist", workflowCommandAllowlist.orElse(""));

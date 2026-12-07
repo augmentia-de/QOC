@@ -117,8 +117,10 @@ public class AdminResource {
 
     @GET
     @Path("/config")
-    public List<EngineConfig.ConfigEntry> config() {
-        return engine.configEntries();
+    public Response config() {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        return Response.ok(engine.configEntries()).build();
     }
 
     @POST
@@ -140,8 +142,10 @@ public class AdminResource {
 
     @GET
     @Path("/location")
-    public Engine.LocationDto location() {
-        return engine.location();
+    public Response location() {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        return Response.ok(engine.location()).build();
     }
 
     @GET

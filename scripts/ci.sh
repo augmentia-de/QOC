@@ -13,6 +13,9 @@ node docs/tools/check-docs.mjs
 echo "==> Test inventory"
 ./scripts/count-tests.sh --check
 
+echo "==> Coverage floor"
+./scripts/check-coverage.sh
+
 echo "==> Guardrail: catch (Exception) in main sources"
 ./check-no-catch-exception.sh
 

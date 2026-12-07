@@ -90,13 +90,18 @@ public final class Coordinator implements ExecutionControlPort {
 
         journal.append(new EventDraft(session.value(), 1, new SessionEvent.ExecutionStarted(session)));
 
-        ExecutionOutcome terminal = runner.run(session, execution, initialScope);
-        if (execution.stopped()) {
-            terminal = new ExecutionOutcome.Interrupted(execution.reason().orElse(InterruptReason.USER));
+        try {
+            ExecutionOutcome terminal = runner.run(session, execution, initialScope);
+            if (execution.stopped()) {
+                terminal = new ExecutionOutcome.Interrupted(execution.reason().orElse(InterruptReason.USER));
+            }
+            publishTerminal(session, terminal);
+        } catch (RuntimeException e) {
+            try { claims.release(session); } catch (RuntimeException ignored) { }
+            throw e;
+        } finally {
+            active.remove(session);
         }
-
-        publishTerminal(session, terminal);
-        active.remove(session);
 
         Option<ExecutionScope> followUp = execution.consumeDoorbell();
         if (followUp.isPresent()) {
