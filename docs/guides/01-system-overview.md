@@ -39,7 +39,6 @@ Root: `qoc/`.
 | `engine-all` | Aggregator: engine + all addons |
 | `workflow-runner` | Workflow definitions, nodes, gates, factory workflows |
 | `workflow-runner-utils` | Additional deterministic nodes (e.g. scheduled trigger) |
-| `qoc-plugin-api` | App/plugin API |
 | `quarkus` | HTTP/SSE, OIDC, MCP/A2A, UI, wiring |
 | `cli` | Command-line client |
 | `reactflow/` | React UI (chat and workflow editor), not a Maven module |

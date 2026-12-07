@@ -20,6 +20,13 @@ else
     echo "reactflow/node_modules missing; skipping frontend checks"
 fi
 
+echo "==> Frontend Playwright smoke test"
+if [ -d reactflow/node_modules ] && [ -d "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" ]; then
+    (cd reactflow && npm run test:e2e)
+else
+    echo "Playwright browsers missing; run (cd reactflow && npm run test:e2e:install) to enable"
+fi
+
 echo "==> DB backup/restore smoke test"
 ./scripts/test-db-backup.sh
 
