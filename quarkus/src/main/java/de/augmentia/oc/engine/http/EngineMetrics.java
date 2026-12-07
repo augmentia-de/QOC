@@ -1,7 +1,9 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.port.runtime.MetricsPort;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,18 +24,27 @@ public class EngineMetrics implements MetricsPort {
     private final AtomicLong compactions = new AtomicLong();
     private final ConcurrentHashMap<String, LongAdder> engineValues = new ConcurrentHashMap<>();
 
-    public void promptStarted() { prompts.incrementAndGet(); }
-    public void promptCompleted() { completed.incrementAndGet(); }
-    public void promptBusy() { busy.incrementAndGet(); }
-    public void promptFailed() { failed.incrementAndGet(); }
-    public void promptCancelled() { cancelled.incrementAndGet(); }
-    public void toolCalls(int count) { toolCalls.addAndGet(count); }
-    public void compaction() { compactions.incrementAndGet(); }
+    @Inject
+    MeterRegistry meterRegistry;
+
+    private void increment(String name, long delta) {
+        if (meterRegistry == null || delta == 0) return;
+        meterRegistry.counter("qoc." + name).increment(delta);
+    }
+
+    public void promptStarted() { prompts.incrementAndGet(); increment("prompts", 1); }
+    public void promptCompleted() { completed.incrementAndGet(); increment("completed", 1); }
+    public void promptBusy() { busy.incrementAndGet(); increment("busy", 1); }
+    public void promptFailed() { failed.incrementAndGet(); increment("failed", 1); }
+    public void promptCancelled() { cancelled.incrementAndGet(); increment("cancelled", 1); }
+    public void toolCalls(int count) { toolCalls.addAndGet(count); increment("toolCalls", count); }
+    public void compaction() { compactions.incrementAndGet(); increment("compactions", 1); }
 
     @Override
     public void count(String name, long delta, Map<String, String> tags) {
         if (name == null || name.isBlank()) return;
         engineValues.computeIfAbsent(key(name, tags), ignored -> new LongAdder()).add(delta);
+        increment(name, delta);
     }
 
     @Override
@@ -42,6 +53,9 @@ public class EngineMetrics implements MetricsPort {
         LongAdder adder = engineValues.computeIfAbsent(key(name, tags), ignored -> new LongAdder());
         adder.reset();
         adder.add(value);
+        if (meterRegistry != null) {
+            meterRegistry.summary("qoc." + name).record(value);
+        }
     }
 
     @Override

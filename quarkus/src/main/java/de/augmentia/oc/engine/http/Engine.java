@@ -536,6 +536,10 @@ public class Engine {
 public String generateText(String prompt) {
     if (prompt == null || prompt.isBlank()) return "";
     if (provider == null) return "";
+    if (!helperLlmSlots.tryAcquire()) {
+        throw new IllegalStateException("LLM helper capacity exhausted");
+    }
+    try {
     String modelId = (config == null || config.model() == null || config.model().isBlank())
             ? "gpt-4o-mini" : config.model();
     de.augmentia.oc.engine.core.model.ModelRef modelRef =
@@ -571,6 +575,9 @@ public String generateText(String prompt) {
     }
     String result = sb.length() > 0 ? sb.toString() : (ended == null ? "" : ended);
     return result.trim();
+    } finally {
+        helperLlmSlots.release();
+    }
 }
     private de.augmentia.oc.engine.core.wiring.Stores storesField;
     private de.augmentia.oc.engine.core.wiring.StorageConfig storageConfigField;
@@ -645,6 +652,7 @@ public String generateText(String prompt) {
             new de.augmentia.oc.engine.runtime.tool.subagent.InMemorySubagentSessionRegistry();
     /** Bounded prompt admission: overload degrades to BUSY instead of OOM. */
     private java.util.concurrent.Semaphore promptSlots;
+    private final java.util.concurrent.Semaphore helperLlmSlots = new java.util.concurrent.Semaphore(2);
 
     @ConfigProperty(name = "engine.max.concurrent.prompts", defaultValue = "16")
     int maxConcurrentPrompts;
