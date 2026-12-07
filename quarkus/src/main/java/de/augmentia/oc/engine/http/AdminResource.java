@@ -141,6 +141,30 @@ public class AdminResource {
         }
     }
 
+    /** Lists sessions whose stored conversation differs from the journal. */
+    @GET
+    @Path("/projections/drift")
+    public Response projectionDrift(@QueryParam("limit") @DefaultValue("100") int limit) {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        return Response.ok(Map.of("data", engine.scanProjectionDrift(limit))).build();
+    }
+
+    /** Rebuilds every drifted projection in the scanned window. */
+    @POST
+    @Path("/projections/rebuild-drifted")
+    public Response rebuildDriftedProjections(
+            @QueryParam("limit") @DefaultValue("100") int limit) {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        int rebuilt = 0;
+        for (Engine.ProjectionDrift drift : engine.scanProjectionDrift(limit)) {
+            engine.rebuildConversationProjection(SessionId.parse(drift.sessionId()));
+            rebuilt++;
+        }
+        return Response.ok(Map.of("rebuilt", rebuilt)).build();
+    }
+
     @GET
     @Path("/config")
     public Response config() {

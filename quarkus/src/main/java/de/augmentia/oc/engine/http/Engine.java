@@ -1709,6 +1709,27 @@ commandLoader = new CommandLoader(workspacePath,
         return new ConversationProjectionService(journal, conversation, sessions).verify(id);
     }
 
+    /**
+     * Scans the newest sessions for projection drift. Bounded so an admin
+     * call cannot replay an unbounded history by accident.
+     */
+    public List<ProjectionDrift> scanProjectionDrift(int limit) {
+        int max = Math.max(1, Math.min(limit <= 0 ? 100 : limit, 500));
+        List<ProjectionDrift> drift = new ArrayList<>();
+        for (SessionInfo info : sessions.list(max)) {
+            ConversationProjectionService.Verification verification =
+                    verifyConversationProjection(info.id());
+            if (!verification.consistent()) {
+                drift.add(new ProjectionDrift(info.id().value(), verification));
+            }
+        }
+        return List.copyOf(drift);
+    }
+
+    public record ProjectionDrift(String sessionId,
+                                  ConversationProjectionService.Verification verification) {
+    }
+
     public List<PermissionRequest> pendingPermissions(SessionId id) {
         List<PermissionRequest> inMemory = permissionEngine.pending().list(id);
         if (approvalSource == null) return inMemory;

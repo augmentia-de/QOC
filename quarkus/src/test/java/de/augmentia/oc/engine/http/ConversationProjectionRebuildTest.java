@@ -54,6 +54,9 @@ class ConversationProjectionRebuildTest {
             assertThat(before.consistent()).isFalse();
             assertThat(before.expectedMessages()).isEqualTo(2);
             assertThat(before.actualMessages()).isZero();
+            assertThat(engine.scanProjectionDrift(500))
+                    .extracting(Engine.ProjectionDrift::sessionId)
+                    .contains(session.value());
 
             ConversationProjectionService.RebuildResult result =
                     engine.rebuildConversationProjection(session);
@@ -74,6 +77,9 @@ class ConversationProjectionRebuildTest {
                     engine.verifyConversationProjection(session);
             assertThat(after.consistent()).isTrue();
             assertThat(after.differences()).isEmpty();
+            assertThat(engine.scanProjectionDrift(500))
+                    .extracting(Engine.ProjectionDrift::sessionId)
+                    .doesNotContain(session.value());
         } finally {
             conversation.deleteFrom(session, Seq.zero());
             engine.deleteSession(session);
