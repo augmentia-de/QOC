@@ -1385,6 +1385,9 @@ long totalOutputTokens = 0;
                     softStepLimit += Math.max(softStepLimit, 100);
                 }
 
+                de.augmentia.oc.engine.core.model.MessageId stepMessageId =
+                        de.augmentia.oc.engine.core.model.MessageId.create();
+                java.time.Instant stepStartedAt = clock.now();
                 de.augmentia.oc.engine.runtime.step.StepResult result;
                 if (workflowMode) {
                     java.util.logging.Logger.getLogger(QocEngine.class.getName()).fine("Workflow mode: step=" + stepNo);
@@ -1432,7 +1435,7 @@ long totalOutputTokens = 0;
                     de.augmentia.oc.engine.core.contract.tool.ToolContext toolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
-                                    de.augmentia.oc.engine.core.model.MessageId.create(),
+                                    stepMessageId,
                                     de.augmentia.oc.engine.core.model.CallId.create(),
                                     null, principal, toolTokenService, effectivePermissions, memoryScope(info));
 
@@ -1465,7 +1468,7 @@ long totalOutputTokens = 0;
                     de.augmentia.oc.engine.core.contract.tool.ToolContext toolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
-                                    de.augmentia.oc.engine.core.model.MessageId.create(),
+                                    stepMessageId,
                                     de.augmentia.oc.engine.core.model.CallId.create(),
                                     null, principal, toolTokenService, effectivePermissions, memoryScope(info));
                     result = runStep.run(prepared, toolContext, liveSink);
@@ -1615,13 +1618,19 @@ long totalOutputTokens = 0;
                         }
                     }
 
-                    // Persist only this step's text and tool cards.
+                    // Persist only this step's text and tool cards. The journal
+                    // gets the same message ID so a projection rebuild can
+                    // reconstruct exactly this assistant message.
                     de.augmentia.oc.engine.core.model.ModelRef responseModel = info.model()
                             .orElse(new de.augmentia.oc.engine.core.model.ModelRef(
                                     model.providerId(), model.id()));
-                    turnPersistence.appendAssistant(session, info.agent(), responseModel,
-                            de.augmentia.oc.engine.runtime.execution.TurnPersistence.textOf(finished.events()),
-                            finished.toolCalls(), finished.reason(), finished.usage());
+                    String stepText = de.augmentia.oc.engine.runtime.execution.TurnPersistence
+                            .textOf(finished.events());
+                    appendStepEvents(session, stepMessageId, info.agent(), responseModel,
+                            stepText, finished.toolCalls(), finished.reason(),
+                            finished.usage(), stepStartedAt);
+                    turnPersistence.appendAssistant(session, stepMessageId, info.agent(), responseModel,
+                            stepText, finished.toolCalls(), finished.reason(), finished.usage());
 
                     // Structured output is terminal: the reserved tool carries
                     // the final result and must not be treated as a loop.
@@ -1739,10 +1748,13 @@ long totalOutputTokens = 0;
                             de.augmentia.oc.engine.core.model.Option.some(
                                     new de.augmentia.oc.engine.core.contract.provider.Choice.None()),
                             selection, overrides);
+                    de.augmentia.oc.engine.core.model.MessageId finalMessageId =
+                            de.augmentia.oc.engine.core.model.MessageId.create();
+                    java.time.Instant finalStartedAt = clock.now();
                     de.augmentia.oc.engine.core.contract.tool.ToolContext finalToolContext =
                             new de.augmentia.oc.engine.core.contract.tool.ToolContext(
                                     session, info.agent(),
-                                    de.augmentia.oc.engine.core.model.MessageId.create(),
+                                    finalMessageId,
                                     de.augmentia.oc.engine.core.model.CallId.create(),
                                     null, principal, toolTokenService, effectivePermissions, memoryScope(info));
                     de.augmentia.oc.engine.runtime.step.StepResult finalResult =
@@ -1756,9 +1768,12 @@ long totalOutputTokens = 0;
                         de.augmentia.oc.engine.core.model.ModelRef finalResponseModel = info.model()
                                 .orElse(new de.augmentia.oc.engine.core.model.ModelRef(
                                         model.providerId(), model.id()));
-                        turnPersistence.appendAssistant(session, info.agent(), finalResponseModel,
+                        appendStepEvents(session, finalMessageId, info.agent(), finalResponseModel,
                                 finalText, finalFinished.toolCalls(), finalFinished.reason(),
-                                finalFinished.usage());
+                                finalFinished.usage(), finalStartedAt);
+                        turnPersistence.appendAssistant(session, finalMessageId, info.agent(),
+                                finalResponseModel, finalText, finalFinished.toolCalls(),
+                                finalFinished.reason(), finalFinished.usage());
                     }
                     break;
                 }
@@ -1976,6 +1991,86 @@ long totalOutputTokens = 0;
         return builder.prepare(new de.augmentia.oc.engine.runtime.context.ContextBuilder.PrepareRequest(
                 info, agent, model, snapshot, de.augmentia.oc.engine.core.model.Seq.zero(), stepNo,
                 forcedChoice, de.augmentia.oc.engine.core.model.Option.none(), selection, cacheKey));
+    }
+
+    /**
+     * Journals the step primitives that the conversation projection rebuild
+     * needs: start, final text, tool calls in stream order and the terminal
+     * step event. The batch is one journal transaction; the assistant
+     * projection is written afterwards under the same MessageId.
+     */
+    private void appendStepEvents(SessionId session,
+                                  de.augmentia.oc.engine.core.model.MessageId messageId,
+                                  AgentId agent,
+                                  de.augmentia.oc.engine.core.model.ModelRef model,
+                                  String text,
+                                  List<de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome> toolCalls,
+                                  de.augmentia.oc.engine.core.model.FinishReason finish,
+                                  de.augmentia.oc.engine.core.model.TokenCount usage,
+                                  Instant started) {
+        if (session == null || messageId == null || agent == null || model == null) return;
+        List<de.augmentia.oc.engine.core.model.EventDraft> drafts = new java.util.ArrayList<>();
+        drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                new de.augmentia.oc.engine.core.model.SessionEvent.StepStarted(
+                        session, messageId, agent, model, started)));
+        if (text != null && !text.isBlank()) {
+            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                    new de.augmentia.oc.engine.core.model.SessionEvent.TextEnded(
+                            session, messageId, text)));
+        }
+        if (toolCalls != null) {
+            for (de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome outcome : toolCalls) {
+                de.augmentia.oc.engine.core.contract.tool.ToolCall call = outcome.call();
+                drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                        new de.augmentia.oc.engine.core.model.SessionEvent.ToolCalled(
+                                session, messageId, call.id(), call.name(), call.input(), true)));
+                switch (outcome.outcome()) {
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Ok ok ->
+                            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                                    new de.augmentia.oc.engine.core.model.SessionEvent.ToolSucceeded(
+                                            session, messageId, call.id(), ok.result().content(),
+                                            ok.result().metadata(), true)));
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Failed failed ->
+                            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                                    new de.augmentia.oc.engine.core.model.SessionEvent.ToolFailed(
+                                            session, messageId, call.id(), failed.error(),
+                                            failed.metadata(), true)));
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Empty empty ->
+                            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                                    new de.augmentia.oc.engine.core.model.SessionEvent.ToolSucceeded(
+                                            session, messageId, call.id(),
+                                            List.of(new de.augmentia.oc.engine.core.model.ToolContent.TextItem(
+                                                    empty.message())),
+                                            java.util.Map.of(), true)));
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.InvalidArgument invalid ->
+                            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                                    new de.augmentia.oc.engine.core.model.SessionEvent.ToolFailed(
+                                            session, messageId, call.id(),
+                                            new de.augmentia.oc.engine.core.model.SessionError.ToolExecutionError(
+                                                    "invalid_argument", invalid.message()),
+                                            java.util.Map.of(), true)));
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Unavailable unavailable ->
+                            drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                                    new de.augmentia.oc.engine.core.model.SessionEvent.ToolFailed(
+                                            session, messageId, call.id(),
+                                            new de.augmentia.oc.engine.core.model.SessionError.ToolExecutionError(
+                                                    "unavailable", unavailable.message()),
+                                            java.util.Map.of(), true)));
+                    case de.augmentia.oc.engine.core.contract.tool.ToolOutcome.Paused ignored -> {
+                        // Paused tool calls are represented by the approval event.
+                    }
+                }
+            }
+        }
+        drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
+                new de.augmentia.oc.engine.core.model.SessionEvent.StepEnded(
+                        session, messageId, finish,
+                        de.augmentia.oc.engine.core.model.Money.zero(), usage)));
+        try {
+            stores.journal().appendAll(drafts);
+        } catch (RuntimeException e) {
+            LOG.warning("cannot journal step for " + session.value() + ": " + e.getMessage());
+        }
     }
 
     private static void logCompactionResult(

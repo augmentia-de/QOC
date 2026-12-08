@@ -72,6 +72,31 @@ class QocEngineLeakRetryTest {
     }
 
     @Test
+    void stepEventsAreJournaledForProjectionRebuild() {
+        ProviderAdapter provider = request -> Stream.of(
+                new ModelEvent.TextStarted("text-1"),
+                new ModelEvent.TextDelta("text-1", "hello"),
+                new ModelEvent.TextEnded("text-1", "hello"),
+                new ModelEvent.Finished(FinishReason.NORMAL, TokenCount.zero(), JsonValue.ofNull()));
+
+        FixedClock clock = new FixedClock(NOW);
+        Stores stores = MemoryStores.create(new RuntimeState(), clock, null);
+        QocEngine engine = QocEngine.create(stores, new StorageConfig(StorageKind.MEMORY), clock, false,
+                provider, config(), EventPublisher.noop(), AgentResolver.noop(), TracerProvider.noop());
+        de.augmentia.oc.engine.core.model.SessionId session =
+                engine.createSession("build", "tester", "workspace");
+
+        EngineResult result = engine.runPrompt(session, "build", "hello", null, true,
+                null, null, de.augmentia.oc.engine.core.model.Principal.anonymous());
+
+        assertThat(result.failed()).isFalse();
+        assertThat(stores.journal().history(session.value(),
+                        de.augmentia.oc.engine.core.model.Seq.zero()))
+                .extracting(de.augmentia.oc.engine.core.model.StoredEvent::type)
+                .contains("StepStarted", "TextEnded", "StepEnded");
+    }
+
+    @Test
     void repeatedLeakStopsAfterOneRepairAttempt() {
         AtomicInteger calls = new AtomicInteger();
         String leak = """

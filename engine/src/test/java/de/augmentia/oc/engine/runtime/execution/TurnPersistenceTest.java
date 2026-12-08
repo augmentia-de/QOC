@@ -7,6 +7,7 @@ import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
 import de.augmentia.oc.engine.core.model.AgentId;
 import de.augmentia.oc.engine.core.model.FinishReason;
 import de.augmentia.oc.engine.core.model.Message;
+import de.augmentia.oc.engine.core.model.MessageId;
 import de.augmentia.oc.engine.core.model.ModelId;
 import de.augmentia.oc.engine.core.model.ModelRef;
 import de.augmentia.oc.engine.core.model.ProviderId;
@@ -47,6 +48,19 @@ class TurnPersistenceTest {
         Message.AssistantMessage assistant = (Message.AssistantMessage) messages.getFirst();
         assertThat(assistant.content()).hasSize(1);
         assertThat(assistant.content().getFirst().toString()).contains("second step");
+    }
+
+    @Test
+    void appendAssistantUsesTheCallerMessageId() {
+        SessionId session = SessionId.create();
+        MessageId messageId = MessageId.create();
+
+        assertThat(persistence.appendAssistant(session, messageId, AgentId.create(), ref(),
+                "shared identity", List.of(), FinishReason.NORMAL, TokenCount.zero())).isTrue();
+
+        Message.AssistantMessage assistant = (Message.AssistantMessage)
+                conversation.messages(session, Seq.zero()).getFirst();
+        assertThat(assistant.id()).isEqualTo(messageId);
     }
 
     @Test

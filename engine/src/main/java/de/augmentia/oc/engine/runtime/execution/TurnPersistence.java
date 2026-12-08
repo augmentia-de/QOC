@@ -86,8 +86,19 @@ public final class TurnPersistence {
     public boolean appendAssistant(SessionId session, AgentId agent, ModelRef model,
                                    String stepText, List<StepResult.ToolCallOutcome> outcomes,
                                    FinishReason reason, TokenCount usage) {
-        if (session == null || agent == null || model == null) {
-            throw new IllegalArgumentException("session, agent and model must not be null");
+        return appendAssistant(session, MessageId.create(), agent, model, stepText,
+                outcomes, reason, usage);
+    }
+
+    /**
+     * Writes the assistant projection under a caller-supplied message ID so
+     * the journal step events and the conversation row share one identity.
+     */
+    public boolean appendAssistant(SessionId session, MessageId messageId, AgentId agent, ModelRef model,
+                                   String stepText, List<StepResult.ToolCallOutcome> outcomes,
+                                   FinishReason reason, TokenCount usage) {
+        if (session == null || messageId == null || agent == null || model == null) {
+            throw new IllegalArgumentException("session, messageId, agent and model must not be null");
         }
         Instant now = clock.now();
         List<Content> content = new ArrayList<>();
@@ -103,7 +114,7 @@ public final class TurnPersistence {
         try {
             Seq seq = conversation.nextSeq(session);
             conversation.insert(session, seq, new Message.AssistantMessage(
-                    MessageId.create(), agent, model, content,
+                    messageId, agent, model, content,
                     Option.some(reason == null ? FinishReason.UNKNOWN : reason),
                     Option.none(), Option.none(), Option.none(), Money.zero(),
                     usage == null ? TokenCount.zero() : usage, AssistantTime.started(now)));
