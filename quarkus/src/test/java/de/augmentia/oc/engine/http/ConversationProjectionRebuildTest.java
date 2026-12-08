@@ -10,12 +10,34 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @QuarkusTest
 class ConversationProjectionRebuildTest {
 
     @Inject
     Engine engine;
+
+    @Test
+    void refusesRebuildWhenTheJournalDoesNotStartAtSessionCreation() {
+        SessionId session = SessionId.create();
+        var journal = engine.qocEngine().stores().journal();
+        try {
+            journal.append(new EventDraft(session.value(), 1,
+                    new SessionEvent.SyntheticRaised(session, "orphan", Option.none(), Map.of())));
+
+            ConversationProjectionService.Verification verification =
+                    engine.verifyConversationProjection(session);
+
+            assertThat(verification.journalComplete()).isFalse();
+            assertThat(verification.consistent()).isFalse();
+            assertThatThrownBy(() -> engine.rebuildConversationProjection(session))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("incomplete");
+        } finally {
+            journal.deleteAggregate(session.value());
+        }
+    }
 
     @Test
     void rebuildsUserAndAssistantMessagesFromTheJournal() {

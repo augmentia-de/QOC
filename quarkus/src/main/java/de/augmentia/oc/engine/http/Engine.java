@@ -769,6 +769,12 @@ public String generateText(String prompt) {
     private ScheduledExecutorService memoryMaintenance;
     private ProjectionDriftMonitor projectionDriftMonitor;
 
+    @ConfigProperty(name = "engine.projection.startup-check.enabled", defaultValue = "true")
+    boolean projectionStartupCheckEnabled;
+
+    @ConfigProperty(name = "engine.projection.startup-check.auto-rebuild", defaultValue = "true")
+    boolean projectionStartupAutoRebuild;
+
     @ConfigProperty(name = "engine.projection.monitor.enabled", defaultValue = "false")
     boolean projectionMonitorEnabled;
 
@@ -1518,10 +1524,10 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     private void startProjectionMonitor() {
-        if (!projectionMonitorEnabled) return;
+        if (!projectionMonitorEnabled && !projectionStartupCheckEnabled) return;
         projectionDriftMonitor = new ProjectionDriftMonitor(
                 projectionMonitorLimit,
-                projectionMonitorAutoRebuild,
+                projectionMonitorEnabled ? projectionMonitorAutoRebuild : projectionStartupAutoRebuild,
                 this::scanProjectionDrift,
                 sessionId -> rebuildConversationProjection(SessionId.parse(sessionId)),
                 sessionId -> {
@@ -1531,11 +1537,18 @@ commandLoader = new CommandLoader(workspacePath,
                         return false;
                     }
                 });
-        projectionDriftMonitor.start(projectionMonitorIntervalSeconds,
-                projectionMonitorStartupDelaySeconds);
-        LOG.infof("projection drift monitor enabled (interval=%ds, startupDelay=%ds, limit=%d, autoRebuild=%s)",
-                projectionMonitorIntervalSeconds, projectionMonitorStartupDelaySeconds,
-                projectionMonitorLimit, projectionMonitorAutoRebuild);
+        if (projectionMonitorEnabled) {
+            projectionDriftMonitor.start(projectionMonitorIntervalSeconds,
+                    projectionMonitorStartupDelaySeconds);
+            LOG.infof("projection drift monitor enabled (interval=%ds, startupDelay=%ds, limit=%d, autoRebuild=%s)",
+                    projectionMonitorIntervalSeconds, projectionMonitorStartupDelaySeconds,
+                    projectionMonitorLimit, projectionMonitorAutoRebuild);
+        } else {
+            projectionDriftMonitor.runOnceAfter(projectionMonitorStartupDelaySeconds);
+            LOG.infof("projection startup check enabled (startupDelay=%ds, limit=%d, autoRebuild=%s)",
+                    projectionMonitorStartupDelaySeconds, projectionMonitorLimit,
+                    projectionStartupAutoRebuild);
+        }
     }
 
     private void startMemoryMaintenance() {

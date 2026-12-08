@@ -66,11 +66,23 @@ public final class ProjectionDriftMonitor implements AutoCloseable {
         scheduler.scheduleWithFixedDelay(this::runOnce, interval, interval, TimeUnit.SECONDS);
     }
 
+    /** Runs one check after the delay, then releases the scheduler. */
+    public void runOnceAfter(long delaySeconds) {
+        scheduler.schedule(() -> {
+            try {
+                runOnce();
+            } finally {
+                close();
+            }
+        }, Math.max(0, delaySeconds), TimeUnit.SECONDS);
+    }
+
     /** Runs one check; package-private for tests. */
     void runOnce() {
         try {
             List<Engine.ProjectionDrift> drift = scanner.scan(limit);
             List<Engine.ProjectionDrift> inactive = drift.stream()
+                    .filter(candidate -> candidate.verification().canRebuild())
                     .filter(candidate -> !activity.isActive(candidate.sessionId()))
                     .toList();
             if (inactive.isEmpty()) return;

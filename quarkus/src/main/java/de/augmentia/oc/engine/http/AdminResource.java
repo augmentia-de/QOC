@@ -125,6 +125,9 @@ public class AdminResource {
             return Response.ok(engine.rebuildConversationProjection(SessionId.parse(id))).build();
         } catch (IllegalArgumentException e) {
             return badRequest("invalid session id");
+        } catch (IllegalStateException e) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("_tag", "Conflict", "message", e.getMessage())).build();
         }
     }
 
@@ -159,6 +162,7 @@ public class AdminResource {
         if (denied != null) return denied;
         int rebuilt = 0;
         for (Engine.ProjectionDrift drift : engine.scanProjectionDrift(limit)) {
+            if (!drift.verification().canRebuild()) continue;
             engine.rebuildConversationProjection(SessionId.parse(drift.sessionId()));
             rebuilt++;
         }

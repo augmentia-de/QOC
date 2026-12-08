@@ -40,6 +40,10 @@ public final class ConversationProjectionService {
     public RebuildResult rebuild(SessionId id) {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
         List<StoredEvent> events = journal.history(id.value(), Seq.zero());
+        if (!journalComplete(events)) {
+            throw new IllegalStateException(
+                    "journal history is incomplete; refusing to rebuild " + id.value());
+        }
         conversation.deleteFrom(id, Seq.zero());
         List<Message> messages = new ArrayList<>();
         replay(id, events, messages::add);
@@ -64,9 +68,13 @@ public final class ConversationProjectionService {
     public Verification verify(SessionId id) {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
         List<StoredEvent> events = journal.history(id.value(), Seq.zero());
+        List<Message> actual = conversation.messages(id, Seq.zero());
+        if (!journalComplete(events)) {
+            return new Verification(false, 0, actual.size(),
+                    List.of("journal history is incomplete; rebuild would be unsafe"));
+        }
         List<Message> expected = new ArrayList<>();
         replay(id, events, expected::add);
-        List<Message> actual = conversation.messages(id, Seq.zero());
 
         List<String> differences = new ArrayList<>();
         int max = Math.max(expected.size(), actual.size());
@@ -81,7 +89,7 @@ public final class ConversationProjectionService {
                         + ", actual " + type(actual.get(i)) + ")");
             }
         }
-        return new Verification(expected.size(), actual.size(), List.copyOf(differences));
+        return new Verification(true, expected.size(), actual.size(), List.copyOf(differences));
     }
 
     private void replay(SessionId id, List<StoredEvent> events, MessageSink sink) {
@@ -193,6 +201,17 @@ public final class ConversationProjectionService {
                 AssistantTime.started(step.started).completed(time)));
     }
 
+    /**
+     * A rebuild is only safe when the journal starts at sequence one with the
+     * session creation event. Retention or a partial import makes the replay
+     * incomplete; deleting the projection then would lose real messages.
+     */
+    private static boolean journalComplete(List<StoredEvent> events) {
+        return !events.isEmpty()
+                && events.getFirst().seq().value() == 1
+                && "SessionCreated".equals(events.getFirst().type());
+    }
+
     private static boolean same(Message expected, Message actual) {
         if (expected == null || actual == null) return expected == actual;
         if (expected.getClass() != actual.getClass()) return false;
@@ -227,14 +246,18 @@ public final class ConversationProjectionService {
                                 int syntheticMessages) {
     }
 
-    public record Verification(int expectedMessages, int actualMessages,
-                               List<String> differences) {
+    public record Verification(boolean journalComplete, int expectedMessages,
+                               int actualMessages, List<String> differences) {
         public Verification {
             differences = differences == null ? List.of() : List.copyOf(differences);
         }
 
         public boolean consistent() {
-            return differences.isEmpty();
+            return journalComplete && differences.isEmpty();
+        }
+
+        public boolean canRebuild() {
+            return journalComplete;
         }
     }
 
