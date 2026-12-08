@@ -130,6 +130,14 @@ jobs:
         with:
           name: qoc-sbom
           path: target/qoc-sbom.json
+      - name: Scan SBOM for critical vulnerabilities (advisory)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'sbom'
+          scan-ref: 'target/qoc-sbom.json'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '0'
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
