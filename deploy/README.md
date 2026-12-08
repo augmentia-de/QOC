@@ -8,6 +8,8 @@ local Docker containers (JVM and native) as well as VM/cloud deployments
 > The authoritative specification is under `qoc/docs/`.
 > This document describes the **operations** perspective.
 
+Backup, Restore und PITR: [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
 ---
 
 ## Overview
