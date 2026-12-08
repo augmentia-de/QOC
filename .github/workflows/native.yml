@@ -27,3 +27,30 @@ jobs:
           package
       - name: Verify native runner exists
         run: test -f quarkus/target/*-runner
+      - name: Smoke-test native runner in memory mode
+        run: |
+          chmod +x quarkus/target/*-runner
+          ENGINE_STORAGE=memory \
+          ENGINE_RECOVERY_ENABLED=false \
+          ENGINE_WORKFLOW_STORAGE=file \
+          ENGINE_WORKFLOW_STORAGE_DIR=/tmp/wf \
+          ENGINE_AGENT_STORAGE_DIR=/tmp/agents \
+          ENGINE_FACTORY_DATA_DIR=/tmp/qoc-config \
+          ENGINE_WORKSPACE=/tmp \
+          ENGINE_INSTRUCTIONS_ENABLED=false \
+          ENGINE_SKILLS_ENABLED=false \
+          ENGINE_SESSION_RETENTION_DAYS=0 \
+          ENGINE_AUDIT_RETENTION_DAYS=0 \
+          QUARKUS_HTTP_HOST=127.0.0.1 \
+          QUARKUS_HTTP_PORT=18082 \
+          quarkus/target/*-runner &
+          PID=$!
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:18082/api/health >/dev/null; then
+              kill "$PID"
+              exit 0
+            fi
+            sleep 1
+          done
+          kill "$PID" 2>/dev/null || true
+          exit 1
