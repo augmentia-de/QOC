@@ -721,6 +721,19 @@ public String generateText(String prompt) {
 
     private de.augmentia.oc.engine.core.port.store.MemoryStore sharedMemoryStore;
     private ScheduledExecutorService memoryMaintenance;
+    private ProjectionDriftMonitor projectionDriftMonitor;
+
+    @ConfigProperty(name = "engine.projection.monitor.enabled", defaultValue = "false")
+    boolean projectionMonitorEnabled;
+
+    @ConfigProperty(name = "engine.projection.monitor.interval-seconds", defaultValue = "900")
+    long projectionMonitorIntervalSeconds;
+
+    @ConfigProperty(name = "engine.projection.monitor.limit", defaultValue = "100")
+    int projectionMonitorLimit;
+
+    @ConfigProperty(name = "engine.projection.monitor.auto-rebuild", defaultValue = "false")
+    boolean projectionMonitorAutoRebuild;
 
     @ConfigProperty(name = "engine.memory.backend", defaultValue = "auto")
     String memoryBackend;
@@ -1453,6 +1466,26 @@ commandLoader = new CommandLoader(workspacePath,
                 durableApprovalSource);
         retentionService.start();
         startMemoryMaintenance();
+        startProjectionMonitor();
+    }
+
+    private void startProjectionMonitor() {
+        if (!projectionMonitorEnabled) return;
+        projectionDriftMonitor = new ProjectionDriftMonitor(
+                projectionMonitorLimit,
+                projectionMonitorAutoRebuild,
+                this::scanProjectionDrift,
+                sessionId -> rebuildConversationProjection(SessionId.parse(sessionId)),
+                sessionId -> {
+                    try {
+                        return running.containsKey(SessionId.parse(sessionId));
+                    } catch (IllegalArgumentException e) {
+                        return false;
+                    }
+                });
+        projectionDriftMonitor.start(projectionMonitorIntervalSeconds);
+        LOG.infof("projection drift monitor enabled (interval=%ds, limit=%d, autoRebuild=%s)",
+                projectionMonitorIntervalSeconds, projectionMonitorLimit, projectionMonitorAutoRebuild);
     }
 
     private void startMemoryMaintenance() {
@@ -1485,6 +1518,7 @@ commandLoader = new CommandLoader(workspacePath,
     void shutdownRetention() {
         if (retentionService != null) retentionService.shutdown();
         if (memoryMaintenance != null) memoryMaintenance.shutdownNow();
+        if (projectionDriftMonitor != null) projectionDriftMonitor.close();
         if (processRegistry != null) processRegistry.closeAll();
         if (subagentTool != null) subagentTool.close();
     }
@@ -1728,6 +1762,34 @@ commandLoader = new CommandLoader(workspacePath,
 
     public record ProjectionDrift(String sessionId,
                                   ConversationProjectionService.Verification verification) {
+    }
+
+    /** Operational view of the active addon/tool registration paths. */
+    public Map<String, Object> addonStatus() {
+        Map<String, Object> status = new java.util.LinkedHashMap<>();
+        status.put("storage", storageKind);
+        status.put("dbKind", dbKind);
+        status.put("memoryMode", memoryMode);
+        status.put("instanceMode", InstanceMode.parse(instanceMode).name().toLowerCase(java.util.Locale.ROOT));
+        status.put("email", emailEnabled);
+        status.put("memory", memoryEnabled);
+        status.put("decision", decisionEnabled);
+        status.put("provenance", provenanceEnabled);
+        status.put("dataPolicy", dataPolicyEnabled);
+        status.put("skills", skillsAddonEnabled);
+        status.put("asyncApproval", asyncApprovalEnabled);
+        status.put("workflowCommandPolicy", workflowCommandPolicyEnabled);
+        status.put("factory", factoryEnabled);
+        status.put("revertSnapshot", revertSnapshotEnabled);
+        status.put("instructions", instructionsEnabled);
+        List<String> contributors = new ArrayList<>();
+        if (quarkusToolContributors != null) {
+            for (QuarkusToolContributor contributor : quarkusToolContributors) {
+                contributors.add(contributor.getClass().getSimpleName());
+            }
+        }
+        status.put("toolContributors", List.copyOf(contributors));
+        return Map.copyOf(status);
     }
 
     public List<PermissionRequest> pendingPermissions(SessionId id) {
