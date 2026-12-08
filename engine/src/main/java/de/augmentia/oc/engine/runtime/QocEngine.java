@@ -366,7 +366,7 @@ public static record EngineConfig(
         this.clock = clock;
         this.sessionService = sessionService;
         this.turnPersistence = new de.augmentia.oc.engine.runtime.execution.TurnPersistence(
-                stores.conversation(), clock);
+                stores.conversation(), stores.journal(), clock);
         this.coordinator = coordinator;
         this.recoveryEnabled = recoveryEnabled;
         this.provider = provider;
@@ -1611,11 +1611,13 @@ long totalOutputTokens = 0;
                                     model.providerId(), model.id()));
                     String stepText = de.augmentia.oc.engine.runtime.execution.TurnPersistence
                             .textOf(finished.events());
-                    appendStepEvents(session, stepMessageId, info.agent(), responseModel,
-                            stepText, finished.toolCalls(), finished.reason(),
-                            finished.usage(), stepStartedAt);
-                    turnPersistence.appendAssistant(session, stepMessageId, info.agent(), responseModel,
-                            stepText, finished.toolCalls(), finished.reason(), finished.usage());
+                    List<de.augmentia.oc.engine.core.model.EventDraft> stepEvents =
+                            stepEventDrafts(session, stepMessageId, info.agent(), responseModel,
+                                    stepText, finished.toolCalls(), finished.reason(),
+                                    finished.usage(), stepStartedAt);
+                    turnPersistence.appendAssistantWithEvents(session, stepMessageId,
+                            info.agent(), responseModel, stepText, finished.toolCalls(),
+                            finished.reason(), finished.usage(), stepEvents);
 
                     // Structured output is terminal: the reserved tool carries
                     // the final result and must not be treated as a loop.
@@ -1753,12 +1755,15 @@ long totalOutputTokens = 0;
                         de.augmentia.oc.engine.core.model.ModelRef finalResponseModel = info.model()
                                 .orElse(new de.augmentia.oc.engine.core.model.ModelRef(
                                         model.providerId(), model.id()));
-                        appendStepEvents(session, finalMessageId, info.agent(), finalResponseModel,
-                                finalText, finalFinished.toolCalls(), finalFinished.reason(),
-                                finalFinished.usage(), finalStartedAt);
-                        turnPersistence.appendAssistant(session, finalMessageId, info.agent(),
-                                finalResponseModel, finalText, finalFinished.toolCalls(),
-                                finalFinished.reason(), finalFinished.usage());
+                        List<de.augmentia.oc.engine.core.model.EventDraft> finalEvents =
+                                stepEventDrafts(session, finalMessageId, info.agent(),
+                                        finalResponseModel, finalText, finalFinished.toolCalls(),
+                                        finalFinished.reason(), finalFinished.usage(),
+                                        finalStartedAt);
+                        turnPersistence.appendAssistantWithEvents(session, finalMessageId,
+                                info.agent(), finalResponseModel, finalText,
+                                finalFinished.toolCalls(), finalFinished.reason(),
+                                finalFinished.usage(), finalEvents);
                     }
                     break;
                 }
@@ -1984,16 +1989,17 @@ long totalOutputTokens = 0;
      * step event. The batch is one journal transaction; the assistant
      * projection is written afterwards under the same MessageId.
      */
-    private void appendStepEvents(SessionId session,
-                                  de.augmentia.oc.engine.core.model.MessageId messageId,
-                                  AgentId agent,
-                                  de.augmentia.oc.engine.core.model.ModelRef model,
-                                  String text,
-                                  List<de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome> toolCalls,
-                                  de.augmentia.oc.engine.core.model.FinishReason finish,
-                                  de.augmentia.oc.engine.core.model.TokenCount usage,
-                                  Instant started) {
-        if (session == null || messageId == null || agent == null || model == null) return;
+    private List<de.augmentia.oc.engine.core.model.EventDraft> stepEventDrafts(
+            SessionId session,
+            de.augmentia.oc.engine.core.model.MessageId messageId,
+            AgentId agent,
+            de.augmentia.oc.engine.core.model.ModelRef model,
+            String text,
+            List<de.augmentia.oc.engine.runtime.step.StepResult.ToolCallOutcome> toolCalls,
+            de.augmentia.oc.engine.core.model.FinishReason finish,
+            de.augmentia.oc.engine.core.model.TokenCount usage,
+            Instant started) {
+        if (session == null || messageId == null || agent == null || model == null) return List.of();
         List<de.augmentia.oc.engine.core.model.EventDraft> drafts = new java.util.ArrayList<>();
         drafts.add(new de.augmentia.oc.engine.core.model.EventDraft(session.value(), 1,
                 new de.augmentia.oc.engine.core.model.SessionEvent.StepStarted(
@@ -2051,11 +2057,7 @@ long totalOutputTokens = 0;
                 new de.augmentia.oc.engine.core.model.SessionEvent.StepEnded(
                         session, messageId, finish,
                         de.augmentia.oc.engine.core.model.Money.zero(), usage)));
-        try {
-            stores.journal().appendAll(drafts);
-        } catch (RuntimeException e) {
-            LOG.warning("cannot journal step for " + session.value() + ": " + e.getMessage());
-        }
+        return List.copyOf(drafts);
     }
 
     private static void logCompactionResult(

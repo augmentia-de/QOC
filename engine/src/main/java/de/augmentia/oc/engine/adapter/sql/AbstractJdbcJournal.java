@@ -1,15 +1,20 @@
 package de.augmentia.oc.engine.adapter.sql;
 
 import de.augmentia.oc.engine.core.error.StoreFailure;
+import de.augmentia.oc.engine.core.event.ContractCodec;
 import de.augmentia.oc.engine.core.event.EventCodec;
 import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.model.EventDraft;
+import de.augmentia.oc.engine.core.model.Message;
 import de.augmentia.oc.engine.core.model.Payload;
 import de.augmentia.oc.engine.core.model.Seq;
+import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.model.StoredEvent;
 import de.augmentia.oc.engine.core.port.runtime.Clock;
+import de.augmentia.oc.engine.core.port.store.AtomicProjectionJournal;
 import de.augmentia.oc.engine.core.port.store.Journal;
+import de.augmentia.oc.engine.core.port.store.ProjectionWrite;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -20,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Shared JDBC event log with gapless sequences per aggregate (H9). */
-public abstract class AbstractJdbcJournal implements Journal {
+public abstract class AbstractJdbcJournal implements Journal, AtomicProjectionJournal {
 
     private final DataSource dataSource;
     private final Clock clock;
@@ -50,6 +55,54 @@ public abstract class AbstractJdbcJournal implements Journal {
             for (EventDraft draft : drafts) sequences.add(append(connection, draft));
             return List.copyOf(sequences);
         });
+    }
+
+    @Override
+    public Seq appendAllWithProjection(List<EventDraft> drafts, ProjectionWrite projection) {
+        if (drafts == null) throw new IllegalArgumentException("drafts must not be null");
+        return dialect.transaction(dataSource, connection -> {
+            Seq last = Seq.zero();
+            for (EventDraft draft : drafts) last = append(connection, draft);
+            if (projection != null) {
+                projection.write((session, message) -> insertMessage(connection, session, message));
+            }
+            return last;
+        });
+    }
+
+    private void insertMessage(Connection connection, SessionId session, Message message) {
+        if (session == null || message == null) {
+            throw new IllegalArgumentException("session and message must not be null");
+        }
+        long nextSeq;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select coalesce(max(seq), 0) + 1 from session_message where session_id = ?")) {
+            statement.setString(1, session.value());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                nextSeq = resultSet.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new StoreFailure("cannot allocate conversation sequence", e);
+        }
+        String parent = null;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select id from session_message where session_id = ? order by seq desc limit 1")) {
+            statement.setString(1, session.value());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) parent = resultSet.getString(1);
+            }
+        } catch (SQLException e) {
+            throw new StoreFailure("cannot read previous conversation message", e);
+        }
+        String json = Sql.json(ContractCodec.encode(message, Message.class));
+        Sql.execute(connection,
+                "insert into session_message " +
+                        "(id, session_id, seq, type, data, parent_id, created_at) " +
+                        "values (?, ?, ?, ?, " + dialect.jsonParameter() + ", ?, "
+                        + dialect.nowExpression() + ")",
+                message.id().value(), session.value(), nextSeq,
+                message.getClass().getSimpleName(), json, parent);
     }
 
     @Override
