@@ -56,6 +56,24 @@ test('creates and validates a workflow in the editor', async ({ page }) => {
   await expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
 });
 
+test('runs a workflow from the editor overlay', async ({ page }) => {
+  await page.route('**/api/workflows/run', route => route.fulfill({
+    json: { result: 'ok', order: ['start', 'end'] },
+  }));
+
+  await page.goto('/editor');
+  await page.getByTestId('toolbar-new').click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(2);
+  await page.getByTestId('toolbar-run').click();
+
+  const overlay = page.getByTestId('run-overlay');
+  await expect(overlay).toBeVisible();
+  await overlay.locator('textarea').fill('hello');
+  await overlay.getByRole('button', { name: 'Run', exact: true }).click();
+
+  await expect(page.getByText(/Ergebnis: ok/)).toBeVisible();
+});
+
 test('renders a mocked chat session', async ({ page }) => {
   await page.route('**/api/session', route => route.fulfill({
     json: { data: [{ id: 's1', title: 'Test', agent: 'build' }] },
