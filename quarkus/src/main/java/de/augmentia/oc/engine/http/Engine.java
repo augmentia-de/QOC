@@ -2,7 +2,6 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.adapter.sql.McpServerPersistence;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
-import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
 
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
 import de.augmentia.oc.engine.runtime.provider.client.HttpProviderAdapter;
@@ -522,7 +521,7 @@ public class Engine {
     private de.augmentia.oc.engine.runtime.QocEngine qocEngine;
 
     @jakarta.inject.Inject
-    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.tool.QuarkusToolContributor> quarkusToolContributors;
+    QuarkusAddonRegistry addonRegistry;
 
     @jakarta.inject.Inject
     jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook> memoryPurgeHooks;
@@ -1145,9 +1144,7 @@ commandLoader = new CommandLoader(workspacePath,
         // Quarkus-side addon tools are contributed by CDI beans.
         QuarkusToolContext quarkusToolContext = new QuarkusToolContext(
                 this, permissionGate, workspacePath, processRunner, fs);
-        for (QuarkusToolContributor contributor : quarkusToolContributors) {
-            contributor.register(registry, quarkusToolContext);
-        }
+        addonRegistry.registerTools(registry, quarkusToolContext);
         // Web and worktree tools are now contributed by WebToolContributor
         // and WorktreeToolContributor (CDI beans, build-time gated).
         // Email tools are contributed by EmailToolContributor (build-time gated).
@@ -1782,13 +1779,8 @@ commandLoader = new CommandLoader(workspacePath,
         status.put("factory", factoryEnabled);
         status.put("revertSnapshot", revertSnapshotEnabled);
         status.put("instructions", instructionsEnabled);
-        List<String> contributors = new ArrayList<>();
-        if (quarkusToolContributors != null) {
-            for (QuarkusToolContributor contributor : quarkusToolContributors) {
-                contributors.add(contributor.getClass().getSimpleName());
-            }
-        }
-        status.put("toolContributors", List.copyOf(contributors));
+        status.put("toolContributors", addonRegistry == null
+                ? List.of() : addonRegistry.toolContributors());
         return Map.copyOf(status);
     }
 
