@@ -1,6 +1,7 @@
 package de.augmentia.oc.engine.http;
 
 import io.quarkus.runtime.StartupEvent;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
@@ -31,7 +32,11 @@ public class DatabaseMigration {
     @ConfigProperty(name = "engine.storage", defaultValue = "")
     String storageKind;
 
-    void onStart(@Observes StartupEvent event) {
+    /**
+     * Priority 50: the schema (including the optional team V100) must exist
+     * before the team reconciler and workflow recovery read anything.
+     */
+    void onStart(@Observes @Priority(50) StartupEvent event) {
         migrate();
     }
 

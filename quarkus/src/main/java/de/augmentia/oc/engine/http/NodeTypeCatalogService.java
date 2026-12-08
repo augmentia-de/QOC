@@ -2,6 +2,9 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.qoc.workflowrunner.config.FactoryData;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
+import de.augmentia.qoc.workflowrunner.registry.NodeRegistry;
+import de.augmentia.qoc.workflowrunner.registry.NodeRegistryContributor;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalog;
 import de.augmentia.qoc.workflowrunner.registry.NodeTypeCatalogLoader;
 import de.augmentia.qoc.workflowrunner.runner.DefaultNodeDispatcher;
@@ -9,6 +12,7 @@ import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -40,6 +44,14 @@ public class NodeTypeCatalogService {
     @ConfigProperty(name = "engine.registry.node.path")
     java.util.Optional<String> nodeRegistryPath;
 
+    /** Generic descriptor contributors (for example the optional team nodes). */
+    @Inject
+    Instance<NodeRegistryContributor> registryContributors;
+
+    /** Generic handler contributors; used for handler coverage, not registration. */
+    @Inject
+    Instance<NodeContributor> handlerContributors;
+
     private volatile NodeTypeCatalog current;
     private volatile List<String> warnings = List.of();
     private volatile Set<String> knownHandlers;
@@ -47,9 +59,43 @@ public class NodeTypeCatalogService {
     /** The catalog in effect; loaded lazily on first use. */
     public synchronized NodeTypeCatalog current() {
         if (current == null) {
-            current = loadSafe();
+            current = merge(loadSafe());
         }
         return current;
+    }
+
+    /**
+     * Merges the descriptor contributors into a base catalog. The base registry
+     * is additive: contributed IDs never remove built-ins.
+     */
+    private NodeTypeCatalog merge(NodeTypeCatalog base) {
+        if (registryContributors == null) return base;
+        NodeRegistry merged = base.registry();
+        boolean changed = false;
+        for (NodeRegistryContributor contributor : registryContributors) {
+            try {
+                NodeRegistry extra = contributor.registry();
+                if (extra != null && extra.size() > 0) {
+                    merged = merged.mergedWith(extra, true);
+                    changed = true;
+                }
+            } catch (RuntimeException e) {
+                LOG.warnf("Node registry contributor failed: %s", e.getMessage());
+            }
+        }
+        return changed ? new NodeTypeCatalog(merged) : base;
+    }
+
+    /** Adds descriptors at runtime and invalidates the handler cache. */
+    public synchronized void mergeRegistry(NodeRegistry extra) {
+        if (extra == null || extra.size() == 0) return;
+        current = new NodeTypeCatalog(current().registry().mergedWith(extra, true));
+        invalidateHandlers();
+    }
+
+    /** Drops the cached handler set so new contributors become visible. */
+    public void invalidateHandlers() {
+        knownHandlers = null;
     }
 
     /** Last warnings (missing optional handlers and warn-mode conflicts). */
@@ -75,6 +121,7 @@ public class NodeTypeCatalogService {
                     List.of(message), List.of(message));
         }
 
+        next = merge(next);
         Set<String> handlers = knownHandlers();
         List<String> missingHandlers = next.missingHandlers(handlers);
         List<String> conflicts = conflicts(next, handlers);
@@ -125,7 +172,7 @@ public class NodeTypeCatalogService {
 
     private Set<String> knownHandlers() {
         if (knownHandlers == null) {
-            knownHandlers = DefaultNodeDispatcher.knownHandlerTypes();
+            knownHandlers = DefaultNodeDispatcher.knownHandlerTypes(handlerContributors);
         }
         return knownHandlers;
     }

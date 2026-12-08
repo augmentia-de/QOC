@@ -8,6 +8,9 @@ import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.http.spi.WorkflowAgentProvider;
 import de.augmentia.oc.engine.http.spi.WorkflowAgentView;
+import de.augmentia.qoc.team.api.TeamError;
+import de.augmentia.qoc.team.port.TeamChatPort;
+import de.augmentia.qoc.team.port.TeamChatResult;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -34,6 +37,10 @@ public class SessionResource {
 
     @Inject
     AgentCatalogue agentCatalogue;
+
+    /** Optional team chat; unresolvable without the team extension. */
+    @Inject
+    jakarta.enterprise.inject.Instance<TeamChatPort> teamChat;
 
     @POST
     @Path("/session")
@@ -220,6 +227,23 @@ public class SessionResource {
                         + ": " + error.error().message());
             }
             responseSchema = Option.some(parsed.valueOrNull());
+        }
+        SessionId session;
+        try {
+            session = SessionId.parse(id);
+        } catch (IllegalArgumentException e) {
+            return badRequest("invalid session id");
+        }
+        if (teamChat != null && teamChat.isResolvable() && teamChat.get().handles(session)) {
+            // No silent fallback: a team session is a team turn or an explicit error.
+            try {
+                TeamChatResult result = teamChat.get().prompt(session, request.text(),
+                        accessGuard.currentPrincipal());
+                return Response.ok(new PromptResponse("COMPLETED", result.finish(),
+                        result.inputTokens(), result.outputTokens(), result.text(), null)).build();
+            } catch (TeamError e) {
+                return TeamErrors.http(e);
+            }
         }
         return PromptResponses.run(engine, id, request.text(), responseSchema);
     }

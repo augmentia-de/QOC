@@ -1,0 +1,26 @@
+[
+  {
+    "name": "de.augmentia.qoc.team.quarkus.TeamBeans",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "de.augmentia.qoc.team.quarkus.QocTeamChatPort",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "de.augmentia.qoc.team.quarkus.TeamReconciler",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "de.augmentia.qoc.team.quarkus.TeamNodeContributors",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  }
+]

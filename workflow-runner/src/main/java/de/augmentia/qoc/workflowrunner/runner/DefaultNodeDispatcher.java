@@ -77,6 +77,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private final NodeTypeCatalog catalog;
     /** Registry passed to node contributors; may be empty. */
     private final NodeRegistry nodeRegistry;
+    /** Run id for idempotent node calls; empty for ad-hoc dispatchers. */
+    private final String runId;
+    /** Host contributors supplied by the application (for example team nodes). */
+    private final List<NodeContributor> hostContributors;
 
     public DefaultNodeDispatcher(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null, de.augmentia.oc.engine.core.model.Principal.anonymous());
@@ -121,6 +125,23 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
                                  de.augmentia.oc.engine.core.model.Principal principal,
                                  String cacheKey, String defaultContextTask,
                                  NodeTypeCatalog catalog) {
+        this(engine, store, mcpManager, agentStore, principal, cacheKey, defaultContextTask,
+                catalog, "", List.of());
+    }
+
+    /**
+     * @param runId            workflow run id used for idempotent node calls;
+     *                         empty when the dispatcher has no run
+     * @param hostContributors explicit contributors from the host; registered
+     *                         before factory and ServiceLoader contributors so
+     *                         they can override built-ins
+     */
+    public DefaultNodeDispatcher(QocEngine engine, WorkflowDefinitionStore store,
+                                 McpServerManager mcpManager, AgentStorePort agentStore,
+                                 de.augmentia.oc.engine.core.model.Principal principal,
+                                 String cacheKey, String defaultContextTask,
+                                 NodeTypeCatalog catalog, String runId,
+                                 List<NodeContributor> hostContributors) {
         this.engine = engine;
         this.store = store;
         this.expander = store != null ? new SubWorkflowExpander(store) : null;
@@ -135,6 +156,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         this.authoringHandlers = new WorkflowAuthoringHandlers(store, agentStore, this.catalog);
         this.hitlHandler = new HitlNodeHandler(engine, cacheKey);
         this.nodeRegistry = this.catalog.registry();
+        this.runId = runId == null ? "" : runId;
+        this.hostContributors = hostContributors == null ? List.of() : List.copyOf(hostContributors);
         registerBuiltInHandlers();
         loadContributors();
 
@@ -172,6 +195,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     }
 
     private void loadContributors() {
+        // Host-provided contributors come first; a later registration wins, so a
+        // host may deliberately replace a built-in handler.
+        for (NodeContributor contributor : hostContributors) {
+            registerContributor(contributor);
+        }
+
         // Factory contributors can be disabled via property for simple workflows
         // that don't need factory nodes.
         // Property: engine.factory.enabled (default: true)
@@ -243,8 +272,19 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
      * handler from a merely unused optional contributor.
      */
     public static java.util.Set<String> knownHandlerTypes() {
+        return knownHandlerTypes(List.of());
+    }
+
+    /** Handler IDs including the host-contributed handlers of this application. */
+    public static java.util.Set<String> knownHandlerTypes(Iterable<NodeContributor> extra) {
         try {
-            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(null, null);
+            List<NodeContributor> contributors = new ArrayList<>();
+            if (extra != null) {
+                for (NodeContributor contributor : extra) contributors.add(contributor);
+            }
+            DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(null, null, null, null,
+                    de.augmentia.oc.engine.core.model.Principal.anonymous(), null, "start",
+                    null, "", contributors);
             return java.util.Set.copyOf(dispatcher.handlers.keySet());
         } catch (RuntimeException e) {
             LOG.warn("Cannot build handler catalogue: {}", e.getMessage());
@@ -269,13 +309,14 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     @Override
     public NodeResult dispatch(WorkflowDefinition.Node node, WorkflowDefinition def,
                               WorkflowContext ctx, String input) {
-        NodeResult result = dispatchImpl(node, def, ctx, input);
+        NodeCallContext call = NodeCallContext.of(principal, cacheKey, runId, node.id(), ctx);
+        NodeResult result = dispatchImpl(node, def, ctx, input, call);
         validateOutputContract(node, result);
         return result;
     }
 
     private NodeResult dispatchImpl(WorkflowDefinition.Node node, WorkflowDefinition def,
-                              WorkflowContext ctx, String input) {
+                              WorkflowContext ctx, String input, NodeCallContext call) {
         LOG.debug("Dispatching node: {} (type: {})", node.id(), node.type());
         String type = node.type();
         // Resolve registry aliases first (e.g. gate_test_integrity ->
@@ -297,7 +338,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             return NodeResult.failed(hasDescriptor ? "UNKNOWN_NODE_HANDLER" : "UNKNOWN_NODE_TYPE", message);
         }
         WorkflowDefinition.Node effective = NodeConfigMerger.apply(node, descriptor);
-        return handler.handle(effective, def, ctx, input);
+        return handler.handle(effective, def, ctx, input, call);
     }
 
     NodeResult handleAgent(WorkflowDefinition.Node node, WorkflowDefinition def,
@@ -701,7 +742,8 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         SUBWORKFLOW_DEPTH.set(previousDepth + 1);
         try {
             WorkflowExecutor executor = new WorkflowExecutor(engine, store, mcpManager, agentStore,
-                    maxNodeRepetitions, defaultContextTask, null, null, catalog);
+                    maxNodeRepetitions, defaultContextTask, null, null, catalog,
+                    hostContributors);
             Map<String, Object> nodeOpts = mcpOptions(node, input, ctx);
 
             // A subworkflow node may define its own task via args.input. Without

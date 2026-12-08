@@ -27,6 +27,9 @@
         <module>cli</module>
         <module>workflow-runner</module>
         <module>workflow-runner-utils</module>
+        <module>qoc-team-api</module>
+        <module>qoc-team</module>
+        <module>qoc-team-quarkus</module>
     </modules>
 
     <properties>

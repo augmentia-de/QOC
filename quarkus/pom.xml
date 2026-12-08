@@ -57,6 +57,12 @@
             <version>${project.version}</version>
             <scope>${workflow.scope}</scope>
         </dependency>
+        <!-- Team API is always on the classpath but carries no implementation. -->
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
+            <artifactId>qoc-team-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
@@ -398,6 +404,73 @@
                 <dependency>
                     <groupId>de.augmentia.qoc</groupId>
                     <artifactId>engine-addon-provenance</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>native-team</id>
+            <dependencies>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-worktree</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-memory</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-email</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-agent-authoring</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-guardrails</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-undo</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-decision</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>engine-addon-provenance</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>qoc-team-quarkus</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>team</id>
+            <dependencies>
+                <dependency>
+                    <groupId>de.augmentia.qoc</groupId>
+                    <artifactId>qoc-team-quarkus</artifactId>
                     <version>${project.version}</version>
                 </dependency>
             </dependencies>

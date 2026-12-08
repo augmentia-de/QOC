@@ -52,6 +52,7 @@ public class WorkflowExecutor {
     private final de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy;
     private final WorkflowRunControl runControl;
     private final NodeTypeCatalog catalog;
+    private final List<de.augmentia.qoc.workflowrunner.registry.NodeContributor> nodeContributors;
 
     public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store) {
         this(engine, store, null, null);
@@ -123,6 +124,21 @@ public class WorkflowExecutor {
                             int maxNodeRepetitions, String defaultContextTask,
                             de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy,
                             WorkflowRunControl runControl, NodeTypeCatalog catalog) {
+        this(engine, store, mcpManager, agentStore, maxNodeRepetitions, defaultContextTask,
+                executionPolicy, runControl, catalog, List.of());
+    }
+
+    /**
+     * @param nodeContributors host node contributors; passed to every dispatcher
+     *                         (including nested subworkflow executors)
+     */
+    public WorkflowExecutor(QocEngine engine, WorkflowDefinitionStore store,
+                            McpServerManager mcpManager,
+                            de.augmentia.qoc.workflowrunner.store.AgentStorePort agentStore,
+                            int maxNodeRepetitions, String defaultContextTask,
+                            de.augmentia.qoc.workflowrunner.policy.ExecutionPolicy executionPolicy,
+                            WorkflowRunControl runControl, NodeTypeCatalog catalog,
+                            List<de.augmentia.qoc.workflowrunner.registry.NodeContributor> nodeContributors) {
         this.engine = engine;
         this.store = store;
         this.mcpManager = mcpManager;
@@ -132,6 +148,7 @@ public class WorkflowExecutor {
         this.executionPolicy = executionPolicy;
         this.runControl = runControl == null ? WorkflowRunControl.shared() : runControl;
         this.catalog = (catalog == null || catalog.size() == 0) ? loadCatalog() : catalog;
+        this.nodeContributors = nodeContributors == null ? List.of() : List.copyOf(nodeContributors);
     }
 
     private static NodeTypeCatalog loadCatalog() {
@@ -557,7 +574,7 @@ public class WorkflowExecutor {
             ctx.setState("startedAtMillis", engine.clock().now().toEpochMilli());
         }
         DefaultNodeDispatcher dispatcher = new DefaultNodeDispatcher(engine, store, mcpManager, agentStore,
-                principal, session.value(), defaultContextTask, catalog)
+                principal, session.value(), defaultContextTask, catalog, runId, nodeContributors)
                 .withMaxNodeRepetitions(maxNodeRepetitions);
         WorkflowPolicyGate policyGate = new WorkflowPolicyGate(policy());
         RunTerminationProbe terminationProbe = id -> {

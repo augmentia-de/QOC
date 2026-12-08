@@ -3399,6 +3399,22 @@ commandLoader = new CommandLoader(workspacePath,
         return listSessions(null, true);
     }
 
+    /**
+     * Whether the agent produced any message after {@code since}. Used by the
+     * team undo window: an agent that already worked is archived, not removed.
+     */
+    public boolean hasTurnsSince(de.augmentia.oc.engine.core.model.AgentId agent,
+                                 java.time.Instant since) {
+        if (agent == null || since == null) return false;
+        for (SessionInfo info : listSessions()) {
+            if (!agent.equals(info.agent())) continue;
+            for (de.augmentia.oc.engine.core.model.Message message : messages(info.id())) {
+                if (message.time().isAfter(since)) return true;
+            }
+        }
+        return false;
+    }
+
     /** Lists sessions visible to the given user (admins see all). */
     public List<SessionInfo> listSessions(String user, boolean isAdmin) {
         return sessions.list(200).stream()

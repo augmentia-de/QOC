@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INVENTORY="$ROOT/docs/meta/TEST-INVENTORY.md"
-MODULES=(engine workflow-runner quarkus cli engine-addon-web engine-addon-undo engine-addon-worktree engine-addon-memory engine-addon-email engine-addon-guardrails engine-addon-decision engine-addon-provenance engine-addon-agent-authoring workflow-runner-utils)
+MODULES=(engine workflow-runner quarkus cli engine-addon-web engine-addon-undo engine-addon-worktree engine-addon-memory engine-addon-email engine-addon-guardrails engine-addon-decision engine-addon-provenance engine-addon-agent-authoring workflow-runner-utils qoc-team-api qoc-team qoc-team-quarkus)
 START_MARKER='<!-- test-inventory:start -->'
 END_MARKER='<!-- test-inventory:end -->'
 

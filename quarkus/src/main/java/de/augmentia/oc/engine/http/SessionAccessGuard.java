@@ -30,6 +30,17 @@ public class SessionAccessGuard {
     @Inject
     PrincipalContext principalContext;
 
+    /**
+     * Maps the security principal to the engine principal. Callers outside a
+     * request scope get {@link de.augmentia.oc.engine.core.model.Principal#anonymous()}.
+     */
+    public de.augmentia.oc.engine.core.model.Principal currentPrincipal() {
+        var p = principalContext == null ? null : principalContext.get();
+        if (p == null) return de.augmentia.oc.engine.core.model.Principal.anonymous();
+        return new de.augmentia.oc.engine.core.model.Principal(
+                p.id(), p.name(), p.roles(), p.groups(), p.claims(), p.accessToken());
+    }
+
     /** Returns the current principal id, or {@code null} when unauthenticated. */
     public String currentUser() {
         if (principalContext == null) return null;

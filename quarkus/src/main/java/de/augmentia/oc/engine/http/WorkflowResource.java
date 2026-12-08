@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.qoc.workflowrunner.model.WorkflowDefinition;
+import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
 import de.augmentia.qoc.workflowrunner.runner.JournalWorkflowEventSink;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecution;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
@@ -14,6 +15,7 @@ import de.augmentia.qoc.workflowrunner.store.WorkflowDefinitionStore;
 import de.augmentia.qoc.workflowrunner.validation.GraphCompiler;
 import de.augmentia.qoc.workflowrunner.validation.GraphSemanticsValidator;
 
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.ws.rs.*;
@@ -36,6 +38,10 @@ public class WorkflowResource {
 
     @Inject
     Engine engine;
+
+    /** Host node contributors (for example the optional team nodes). */
+    @Inject
+    Instance<NodeContributor> nodeContributors;
 
     @Inject
     WorkflowDefinitionStore store;
@@ -841,7 +847,14 @@ public class WorkflowResource {
     private WorkflowExecutor executor() {
         return new WorkflowExecutor(engine.qocEngine(), store, engine.mcp().manager(), agentStore,
                 engine.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask,
-                null, null, nodeTypeCatalogService.current());
+                null, null, nodeTypeCatalogService.current(), contributors());
+    }
+
+    private List<NodeContributor> contributors() {
+        if (nodeContributors == null) return List.of();
+        List<NodeContributor> out = new ArrayList<>();
+        for (NodeContributor contributor : nodeContributors) out.add(contributor);
+        return List.copyOf(out);
     }
 
     /** Global agents may be referenced from workflow nodes (Option B). */

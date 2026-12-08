@@ -2,6 +2,7 @@ package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.http.spi.WorkflowLifecycle;
+import de.augmentia.qoc.workflowrunner.registry.NodeContributor;
 import de.augmentia.qoc.workflowrunner.runner.JournalWorkflowEventSink;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowExecutor;
 import de.augmentia.qoc.workflowrunner.runner.WorkflowRunJournal;
@@ -45,6 +46,10 @@ public class WorkflowRecovery implements WorkflowLifecycle {
 
     @Inject
     NodeTypeCatalogService nodeTypeCatalogService;
+
+    /** Host node contributors (for example the optional team nodes). */
+    @Inject
+    Instance<NodeContributor> nodeContributors;
 
     @Inject
     EngineConfig engineConfig;
@@ -270,7 +275,7 @@ public class WorkflowRecovery implements WorkflowLifecycle {
             WorkflowExecutor executor = new WorkflowExecutor(
                     engineInstance.qocEngine(), store, engineInstance.mcp().manager(), agentStore,
                     engineInstance.qocEngine().workflowNodeMaxRepetitions(), contextDefaultTask,
-                    null, null, nodeTypeCatalogService.current());
+                    null, null, nodeTypeCatalogService.current(), contributors());
             WorkflowRunJournal journal = new WorkflowRunJournal(engineInstance.qocEngine());
             java.util.List<WorkflowRunSnapshot> runs = journal.scan(200);
             java.util.Map<String, WorkflowRunSnapshot> byId = new java.util.HashMap<>();
@@ -355,5 +360,12 @@ public class WorkflowRecovery implements WorkflowLifecycle {
         } catch (RuntimeException e) {
             LOG.debugf("Could not mark run %s as TERMINATED: %s", run.runId(), e.getMessage());
         }
+    }
+
+    private java.util.List<NodeContributor> contributors() {
+        if (nodeContributors == null) return java.util.List.of();
+        java.util.List<NodeContributor> out = new java.util.ArrayList<>();
+        for (NodeContributor contributor : nodeContributors) out.add(contributor);
+        return java.util.List.copyOf(out);
     }
 }

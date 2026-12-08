@@ -22,4 +22,14 @@ public interface NodeHandler {
      */
     NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
                       WorkflowContext ctx, String input);
+
+    /**
+     * Context-aware overload. Existing handlers keep the four-argument method;
+     * host-contributed handlers (for example team nodes) override this one to
+     * receive the principal and the idempotency key of the call.
+     */
+    default NodeResult handle(WorkflowDefinition.Node node, WorkflowDefinition def,
+                              WorkflowContext ctx, String input, NodeCallContext call) {
+        return handle(node, def, ctx, input);
+    }
 }
