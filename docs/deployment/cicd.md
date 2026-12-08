@@ -19,7 +19,8 @@
    They must not be changed at runtime.
 4. **Single instance for the stateful engine.** The engine holds sessions,
    running prompts and background tasks in memory. Until state is externalized:
-   one instance per deployment.
+   one instance per deployment. `engine.instance.mode=multi` is rejected; see
+   [`08-scope-decisions.md`](./08-scope-decisions.md) §1.
 5. **Secrets never in the repository.** Runtime secrets come from Secret Manager,
    AWS Secrets Manager or a protected env file.
 6. **Immutable artifacts.** Production uses SHA/version tags, never `latest`.
@@ -271,6 +272,18 @@ jobs:
 - Maven repository (`~/.m2`) cache.
 - GraalVM/native build cache, if available.
 - Docker layer cache (`docker/build-push-action` with `cache-from`/`cache-to`).
+
+### 5.6 Supply Chain
+
+- `mvn -P sbom verify` generates a CycloneDX SBOM; CI uploads
+  `target/qoc-sbom.json`.
+- Trivy scans the SBOM for `CRITICAL` findings with `ignore-unfixed`; the scan
+  is **advisory** (`exit-code: 0`).
+- `npm audit --omit=dev --audit-level=high` is the **blocking** frontend gate.
+- GitHub Actions are pinned to commit SHAs; Dependabot updates Maven, npm and
+  action pins weekly.
+- The blocking-scan decision and its revisit conditions are in
+  [`08-scope-decisions.md`](./08-scope-decisions.md) §3.
 
 ---
 

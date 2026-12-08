@@ -19,6 +19,16 @@
 | 7 | Serverless Free Tier | spec-only | `07-serverless-free-tier.md` |
 | 8 | Server/Serverless Modes | partial | `guides/03-deployment-modes.md` |
 
+## Scope Decisions
+
+Deliberate non-goals and their revisit triggers are documented in
+[`08-scope-decisions.md`](./08-scope-decisions.md):
+
+- single-instance enforcement instead of half-working HA,
+- SQLite for Dev/Test only; Native SQLite out of scope,
+- SBOM generation with an advisory vulnerability scan; `npm audit` is the
+  blocking frontend gate.
+
 ## Common Principles
 
 - Engine listens only on loopback (`127.0.0.1`); public access only via nginx/TLS.

@@ -30,6 +30,11 @@ There is **one** server process. It serves **one** location (a directory with a
 project). Several locations, several processes and several clients are allowed,
 but are not part of the base environment.
 
+> **Scope:** Full HA/multi-instance is a deliberate non-goal.
+> `engine.instance.mode=multi` is rejected at startup. The decision, its
+> failure modes and the revisit triggers are documented in
+> [`../../deployment/08-scope-decisions.md`](../../deployment/08-scope-decisions.md) §1.
+
 ## 2. The smallest set
 
 | Building block | Count | Decision | Described in |
