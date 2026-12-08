@@ -78,6 +78,9 @@ export default function ChatPage() {
   const [inputH, setInputH] = useState(90)
   const sseRef = useRef<SseConnection | null>(null)
   const sessionIdRef = useRef<string | null>(null)
+  // Agent of the currently selected session, applied when the agent options
+  // finish loading (switchSession may run before loadSelectors resolves).
+  const sessionAgentRef = useRef('')
   const currentAssistantIdRef = useRef<string | null>(null)
   const assistantRawRef = useRef('')
   const sawStreamedRef = useRef(false)
@@ -196,7 +199,14 @@ export default function ChatPage() {
         byName.set(agent.name.toLowerCase(), { value: engineAgent?.id || ('wf:' + agent.id), label: agent.name + ' (wf)', category: agent.category || '' })
       }
       const options = Array.from(byName.values())
-      setAgents(options); if (options.length > 0 && !agent) setAgent(options[0].value)
+      // Preselect in order: the selected session's agent, the process default
+      // from /config.js (ENGINE_DEFAULT_AGENT), then the first catalogue entry.
+      const configured = (typeof window !== 'undefined' ? (window as any).QOC_AUTH?.defaultAgent : undefined) as string | undefined
+      const sessionAgent = sessionAgentRef.current
+      const preferred = sessionAgent && options.some((o) => o.value === sessionAgent) ? sessionAgent
+        : configured && options.some((o) => o.value === configured) ? configured
+          : options[0]?.value
+      setAgents(options); if (options.length > 0 && !agent) setAgent(preferred ?? '')
     } catch (e) { pushEvent('selectors: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
@@ -208,6 +218,7 @@ export default function ChatPage() {
     try {
       const session = await Sessions.get(id)
       const sessionAgent = typeof session?.agent === 'string' ? session.agent : ''
+      sessionAgentRef.current = sessionAgent
       if (sessionAgent && agents.some((o) => o.value === sessionAgent)) setAgent(sessionAgent)
     } catch { /* ignore */ }
     await loadMessages(id); connectSse(id); setStatus('Session ' + id.slice(0, 12) + '…'); await loadTasks(id); void loadProcesses(id)

@@ -38,6 +38,16 @@ public class UiConfigResource {
     @ConfigProperty(name = "qoc.workflow.generate.enabled", defaultValue = "true")
     boolean generateEnabled;
 
+    /**
+     * Agent preselected by the UI when the user has not chosen one, mirrored
+     * from the backend session default so a process (e.g. an EGM implementer
+     * with {@code ENGINE_DEFAULT_AGENT=qoc-implementer}) gets its role agent
+     * preselected instead of the first catalogue entry.
+     */
+    @Inject
+    @ConfigProperty(name = "engine.default-agent", defaultValue = "build")
+    String defaultAgent;
+
     @GET
     @Produces("application/javascript")
     public String config() {
@@ -52,6 +62,7 @@ public class UiConfigResource {
         json.append(",\"workflowHitlEnabled\":").append(workflowsEnabled);
         json.append(",\"hitlEnabled\":true");
         json.append(",\"generateEnabled\":").append(workflowsEnabled && generateEnabled);
+        appendString(json, "defaultAgent", defaultAgent == null ? "" : defaultAgent);
         json.append('}');
         return "window.QOC_AUTH = " + json + ";\n";
     }

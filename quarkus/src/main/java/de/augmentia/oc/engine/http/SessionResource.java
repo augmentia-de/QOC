@@ -42,6 +42,23 @@ public class SessionResource {
     @Inject
     jakarta.enterprise.inject.Instance<TeamChatPort> teamChat;
 
+    /**
+     * Agent used when a session/run request names no agent. Defaults to the
+     * legacy {@code build} fallback; a process (e.g. an EGM implementer)
+     * can set {@code ENGINE_DEFAULT_AGENT=qoc-implementer} so that clients
+     * which omit the agent get the process-role agent instead.
+     */
+    @Inject
+    @org.eclipse.microprofile.config.inject.ConfigProperty(
+            name = "engine.default-agent", defaultValue = "build")
+    String defaultAgent;
+
+    private String requestedAgent(String agent) {
+        if (agent != null && !agent.isBlank()) return agent;
+        if (defaultAgent != null && !defaultAgent.isBlank()) return defaultAgent;
+        return null;
+    }
+
     @POST
     @Path("/session")
     public Response createSession(CreateSessionRequest request,
@@ -51,7 +68,7 @@ public class SessionResource {
         String principalUser = accessGuard.resolveUser(user);
         String mode = request == null ? null : request.mode();
         boolean retain = request != null && Boolean.TRUE.equals(request.retain());
-        String agent = request == null ? null : request.agent();
+        String agent = requestedAgent(request == null ? null : request.agent());
         if (agent != null && agent.startsWith("wf:")) {
             String resolved = resolveWorkflowAgent(agent);
             if (resolved != null) agent = resolved;
@@ -159,8 +176,9 @@ public class SessionResource {
         }
         String mode = request.mode() == null || request.mode().isBlank() ? "workspace" : request.mode();
         boolean retain = Boolean.TRUE.equals(request.retain());
-        if (request.agent() != null && !request.agent().isBlank()) {
-            Response agentDenied = accessGuard.requireAgent(request.agent());
+        String agent = requestedAgent(request.agent());
+        if (agent != null && !agent.isBlank()) {
+            Response agentDenied = accessGuard.requireAgent(agent);
             if (agentDenied != null) return agentDenied;
         }
         String principalUser = accessGuard.resolveUser(user);

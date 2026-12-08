@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script src="/config.js"></script>
     <title>QOC Core</title>
-    <script type="module" crossorigin src="/core/assets/index-BSQY37EO.js"></script>
+    <script type="module" crossorigin src="/core/assets/index-B-mcGLQj.js"></script>
     <link rel="stylesheet" crossorigin href="/core/assets/index-BVgSsFon.css">
   </head>
   <body>
@@ -26,7 +26,7 @@
       <span id="status">ready</span>
       <a href="/" style="color:var(--accent);text-decoration:none;margin-left:1rem">Full UI</a>
       <a href="/settings" style="color:var(--accent);text-decoration:none;margin-left:.5rem">Settings</a>
-      <a href="/workflows" style="color:var(--accent);text-decoration:none;margin-left:.5rem">Workflows</a>
+      <a id="workflowsLink" href="/workflows" style="color:var(--accent);text-decoration:none;margin-left:.5rem">Workflows</a>
     </header>
       <button id="loginBtn">Login</button>
     <div id="agentOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:1000;align-items:center;justify-content:center">
@@ -81,5 +81,10 @@
         <div class="actions"><button id="questionSend" class="primary">Send</button></div>
       </div>
     </div>
+    <script>
+      if (window.QOC_AUTH && window.QOC_AUTH.workflowsEnabled === false) {
+        document.getElementById('workflowsLink')?.remove();
+      }
+    </script>
   </body>
 </html>

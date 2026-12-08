@@ -9,7 +9,7 @@
 |---|---:|---:|---:|
 | `engine` | 208 | 1301 | 0 |
 | `workflow-runner` | 95 | 489 | 0 |
-| `quarkus` | 76 | 225 | 0 |
+| `quarkus` | 78 | 229 | 0 |
 | `cli` | 2 | 17 | 0 |
 | `engine-addon-web` | 5 | 35 | 0 |
 | `engine-addon-undo` | 4 | 32 | 0 |
@@ -24,5 +24,5 @@
 | `qoc-team-api` | 1 | 10 | 0 |
 | `qoc-team` | 14 | 74 | 0 |
 | `qoc-team-quarkus` | 1 | 3 | 0 |
-| **Total** | **424** | **2301** | **0** |
+| **Total** | **426** | **2305** | **0** |
 <!-- test-inventory:end -->
