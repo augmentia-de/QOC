@@ -165,6 +165,15 @@ public class AdminResource {
         return Response.ok(Map.of("rebuilt", rebuilt)).build();
     }
 
+    /** Lists the active addon flags and CDI tool contributors. */
+    @GET
+    @Path("/addons")
+    public Response addons() {
+        Response denied = requireRole("admin");
+        if (denied != null) return denied;
+        return Response.ok(engine.addonStatus()).build();
+    }
+
     @GET
     @Path("/config")
     public Response config() {
