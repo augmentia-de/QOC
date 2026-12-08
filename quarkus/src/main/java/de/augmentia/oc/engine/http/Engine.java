@@ -1366,7 +1366,11 @@ commandLoader = new CommandLoader(workspacePath,
                             }
                         }),
                 buildExtensionPorts(),
-                null,
+                // The host registry is authoritative in Quarkus: all tools are
+                // contributed through QuarkusAddonRegistry. Passing an empty
+                // list avoids a second ServiceLoader registration of the same
+                // addon tools inside QocEngine.
+                java.util.List.of(),
                 contextBuilder);
         // QocEngine builds its own tool snapshot for the workflow path. The
         // host registry is the authoritative one (skills, MCP, addons), so the
