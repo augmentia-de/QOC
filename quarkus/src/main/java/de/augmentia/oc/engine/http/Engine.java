@@ -1786,6 +1786,8 @@ commandLoader = new CommandLoader(workspacePath,
         status.put("instructions", instructionsEnabled);
         status.put("toolContributors", addonRegistry == null
                 ? List.of() : addonRegistry.toolContributors());
+        status.put("serviceLoaderAddons", addonRegistry == null
+                ? Map.of() : addonRegistry.serviceLoaderAddons());
         return Map.copyOf(status);
     }
 
