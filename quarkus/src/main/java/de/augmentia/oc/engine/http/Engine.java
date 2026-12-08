@@ -1094,7 +1094,8 @@ public String generateText(String prompt) {
         // Auto-resume via a synthetic prompt is not implemented (H12).
         SessionWake wake = session -> LOG.debugf("SessionWake: no-op for %s", session.value());
 
-        sessionService = new SessionService(journal, sessions, wake, sessions::removeInbox);
+        sessionService = new SessionService(journal, sessions, conversation, clock, wake,
+                sessions::removeInbox);
         sessionTreeService = new SessionTreeService(conversation, journal, sessions, sessionService,
                 clock, toolOutput, running::containsKey, this::resolveAgent,
                 () -> Path.of(config.workspace()));
@@ -2413,10 +2414,8 @@ commandLoader = new CommandLoader(workspacePath,
         info = sessions.info(id).orElseThrow();
         LOG.debugf("runPrompt session=%s agent=%s", id.value(), info.agent());
 
-        Seq seq = conversation.nextSeq(id);
-        conversation.insert(id, seq, new Message.UserMessage(MessageId.create(), text,
-                List.of(), List.of(), List.of(), Map.of(), clock.now()));
-
+        // The user message is written by Delivery together with InboxDelivered
+        // (atomically when the journal supports it).
         String agentName = agentCatalogue.nameOf(info.agent());
         EngineConfig.AgentConfig agentConfig = agentCatalogue.config(agentName);
         AgentProfile agent = agentOverride != null ? agentOverride

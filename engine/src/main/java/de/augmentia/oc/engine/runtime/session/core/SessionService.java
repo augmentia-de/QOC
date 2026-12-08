@@ -9,7 +9,9 @@ import de.augmentia.oc.engine.core.model.ModelRef;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionEvent;
 import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.oc.engine.core.port.runtime.Clock;
 import de.augmentia.oc.engine.core.port.runtime.SessionWake;
+import de.augmentia.oc.engine.core.port.store.ConversationStore;
 import de.augmentia.oc.engine.core.port.store.Journal;
 import de.augmentia.oc.engine.core.port.store.SessionReader;
 import de.augmentia.oc.engine.runtime.session.delivery.Delivery;
@@ -26,12 +28,18 @@ public final class SessionService {
 
     public SessionService(Journal journal, SessionReader sessions, SessionWake wake,
                           BiConsumer<SessionId, InboxId> removeInbox) {
+        this(journal, sessions, null, null, wake, removeInbox);
+    }
+
+    public SessionService(Journal journal, SessionReader sessions,
+                          ConversationStore conversation, Clock clock, SessionWake wake,
+                          BiConsumer<SessionId, InboxId> removeInbox) {
         if (journal == null || sessions == null || wake == null || removeInbox == null) {
             throw new IllegalArgumentException("session dependencies must not be null");
         }
         this.journal = journal;
         this.admission = new Admission(journal, sessions, wake);
-        this.delivery = new Delivery(journal, sessions, removeInbox);
+        this.delivery = new Delivery(journal, sessions, conversation, clock, removeInbox);
     }
 
     /** Optional DecisionModel for prompt-relation classification (fail-open). */

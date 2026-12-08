@@ -14,6 +14,7 @@ import de.augmentia.oc.engine.core.model.ModelRef;
 import de.augmentia.oc.engine.core.model.Money;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.Seq;
+import de.augmentia.oc.engine.core.model.SessionEvent;
 import de.augmentia.oc.engine.core.model.SessionId;
 import de.augmentia.oc.engine.core.model.TokenCount;
 import de.augmentia.oc.engine.core.model.ToolCard;
@@ -62,11 +63,22 @@ public final class TurnPersistence {
     /** Stores a synthetic status/feedback message so the next model call sees it. */
     public boolean appendSynthetic(SessionId session, String text, String description) {
         if (session == null) throw new IllegalArgumentException("session must not be null");
+        String safeText = text == null ? "" : text;
+        Option<String> safeDescription = Option.of(description);
+        Message.SyntheticMessage message = new Message.SyntheticMessage(
+                MessageId.create(), safeText, safeDescription, java.util.Map.of(), clock.now());
+        EventDraft draft = new EventDraft(session.value(), 1,
+                new SessionEvent.SyntheticRaised(session, safeText, safeDescription,
+                        java.util.Map.of()));
         try {
-            Seq seq = conversation.nextSeq(session);
-            conversation.insert(session, seq, new Message.SyntheticMessage(
-                    MessageId.create(), text == null ? "" : text,
-                    Option.of(description), java.util.Map.of(), clock.now()));
+            if (journal instanceof AtomicProjectionJournal atomic) {
+                atomic.appendAllWithProjection(List.of(draft),
+                        transaction -> transaction.insert(session, message));
+            } else {
+                if (journal != null) journal.append(draft);
+                Seq seq = conversation.nextSeq(session);
+                conversation.insert(session, seq, message);
+            }
             return true;
         } catch (RuntimeException e) {
             LOG.warning("cannot store synthetic message for " + session.value() + ": " + e.getMessage());

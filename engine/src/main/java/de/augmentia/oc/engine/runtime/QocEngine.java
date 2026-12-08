@@ -492,6 +492,7 @@ public static record EngineConfig(
         StorageConfig cfg = config == null ? new StorageConfig(StorageKind.MEMORY) : config;
 
         SessionService sessionService = new SessionService(stores.journal(), stores.sessions(),
+                stores.conversation(), c,
                 session -> { /* no-op SessionWake */ }, stores.sessions()::removeInbox);
         sessionService.setDecisionModel(extensionPorts == null ? null : extensionPorts.decision());
 
