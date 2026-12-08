@@ -390,24 +390,8 @@ public static record EngineConfig(
     private static java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> defaultContributors() {
         java.util.List<de.augmentia.oc.engine.core.wiring.ToolContributor> result = new java.util.ArrayList<>();
         result.add(new de.augmentia.oc.engine.runtime.tool.contrib.CoreToolContributor());
-        try {
-            ClassLoader loader = Thread.currentThread().getContextClassLoader();
-            if (loader == null) {
-                loader = de.augmentia.oc.engine.core.wiring.ToolContributor.class.getClassLoader();
-            }
-            java.util.ServiceLoader.load(
-                    de.augmentia.oc.engine.core.wiring.ToolContributor.class,
-                    loader)
-                    .forEach(provider -> {
-                        try {
-                            result.add(provider);
-                        } catch (RuntimeException ignored) {
-                            // Addon discovery must not break engine startup.
-                        }
-                    });
-        } catch (RuntimeException ignored) {
-            // Ignore ServiceLoader failures; core contributor remains available.
-        }
+        result.addAll(de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                de.augmentia.oc.engine.core.wiring.ToolContributor.class));
         return java.util.List.copyOf(result);
     }
 
@@ -557,7 +541,8 @@ public static record EngineConfig(
                 extensionPorts == null ? null : extensionPorts.decision();
         de.augmentia.oc.engine.runtime.resilience.DecisionSupport decisionSupport = null;
         for (de.augmentia.oc.engine.runtime.resilience.DecisionSupport candidate
-                : java.util.ServiceLoader.load(de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
+                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                        de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
             if (candidate != null && candidate.enabled()) {
                 decisionSupport = candidate;
                 break;

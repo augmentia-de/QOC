@@ -5,7 +5,6 @@ import de.augmentia.oc.engine.core.contract.tool.Guardrail;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -23,7 +22,8 @@ public final class GuardrailRegistry {
     private final Map<String, Guardrail> guardrails = new ConcurrentHashMap<>();
 
     public GuardrailRegistry() {
-        for (GuardrailContributor contributor : ServiceLoader.load(GuardrailContributor.class)) {
+        for (GuardrailContributor contributor
+                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(GuardrailContributor.class)) {
             if (contributor == null || !contributor.enabled()) continue;
             try {
                 contributor.register(this);

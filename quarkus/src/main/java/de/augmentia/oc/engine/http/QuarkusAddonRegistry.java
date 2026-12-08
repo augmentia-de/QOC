@@ -1,6 +1,7 @@
 package de.augmentia.oc.engine.http;
 
 import de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory;
+import de.augmentia.oc.engine.core.wiring.AddonLoader;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
 import de.augmentia.oc.engine.runtime.guardrail.GuardrailContributor;
@@ -16,7 +17,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.ServiceLoader;
 
 /**
  * Single Quarkus-side registration facade for addon tools. CDI contributors
@@ -55,20 +55,16 @@ public class QuarkusAddonRegistry {
      */
     public Map<String, List<String>> serviceLoaderAddons() {
         Map<String, List<String>> addons = new LinkedHashMap<>();
-        addons.put("undo", names(ServiceLoader.load(UndoSupport.class)));
-        addons.put("decision", names(ServiceLoader.load(DecisionSupport.class)));
-        addons.put("provenance", names(ServiceLoader.load(ProvenanceStoreFactory.class)));
-        addons.put("guardrails", names(ServiceLoader.load(GuardrailContributor.class)));
+        addons.put("undo", names(AddonLoader.load(UndoSupport.class)));
+        addons.put("decision", names(AddonLoader.load(DecisionSupport.class)));
+        addons.put("provenance", names(AddonLoader.load(ProvenanceStoreFactory.class)));
+        addons.put("guardrails", names(AddonLoader.load(GuardrailContributor.class)));
         return Map.copyOf(addons);
     }
 
-    private static <T> List<String> names(ServiceLoader<T> loader) {
+    private static <T> List<String> names(List<T> providers) {
         List<String> names = new ArrayList<>();
-        try {
-            for (T provider : loader) names.add(provider.getClass().getSimpleName());
-        } catch (java.util.ServiceConfigurationError | RuntimeException e) {
-            names.add("error: " + e.getMessage());
-        }
+        for (T provider : providers) names.add(provider.getClass().getSimpleName());
         return List.copyOf(names);
     }
 }

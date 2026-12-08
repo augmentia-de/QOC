@@ -958,7 +958,8 @@ public String generateText(String prompt) {
         String backend = provenanceBackend == null ? "auto" : provenanceBackend.trim().toLowerCase();
         de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory factory = null;
         for (de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory candidate
-                : java.util.ServiceLoader.load(de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory.class)) {
+                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                        de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory.class)) {
             if (candidate != null && candidate.enabled()) {
                 factory = candidate;
                 break;
@@ -3607,7 +3608,8 @@ commandLoader = new CommandLoader(workspacePath,
      */
     private static de.augmentia.oc.engine.runtime.resilience.DecisionSupport discoverDecisionSupport() {
         for (de.augmentia.oc.engine.runtime.resilience.DecisionSupport support
-                : java.util.ServiceLoader.load(de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
+                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                        de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
             if (support != null && support.enabled()) return support;
         }
         return null;
@@ -3618,7 +3620,8 @@ commandLoader = new CommandLoader(workspacePath,
      * provides it; without the jar (native-core) no undo tools exist.
      */
     private static UndoSupport discoverUndoSupport() {
-        for (UndoSupport support : java.util.ServiceLoader.load(UndoSupport.class)) {
+        for (UndoSupport support : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                UndoSupport.class)) {
             if (support != null && support.enabled()) return support;
         }
         return null;
