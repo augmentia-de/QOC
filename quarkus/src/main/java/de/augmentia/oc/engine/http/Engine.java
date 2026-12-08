@@ -537,8 +537,13 @@ public class Engine {
 /** Lightweight LLM text completion for workflow generation (and similar). */
 public String generateText(String prompt) {
     if (prompt == null || prompt.isBlank()) return "";
+    int maxPrompt = Math.max(1000, helperLlmMaxPromptChars);
+    if (prompt.length() > maxPrompt) {
+        throw new IllegalArgumentException(
+                "prompt exceeds helper LLM limit: " + prompt.length() + " > " + maxPrompt);
+    }
     if (provider == null) return "";
-    if (!helperLlmSlots.tryAcquire()) {
+    if (helperLlmSlots == null || !helperLlmSlots.tryAcquire()) {
         throw new IllegalStateException("LLM helper capacity exhausted");
     }
     try {
@@ -553,7 +558,7 @@ public String generateText(String prompt) {
             de.augmentia.oc.engine.core.eval.CacheAffinity.affinity(genSession,
                     de.augmentia.oc.engine.core.model.Option.none(),
                     de.augmentia.oc.engine.core.model.Option.none()));
-    java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> events = provider.stream(
+    java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> events = streamHelper(
             new de.augmentia.oc.engine.core.contract.provider.ModelRequest(
                     modelRef, java.util.List.of(),
                     java.util.List.of(new de.augmentia.oc.engine.core.contract.provider.ModelMessage.User(
@@ -562,10 +567,10 @@ public String generateText(String prompt) {
                     de.augmentia.oc.engine.core.model.Option.none(),
                     new de.augmentia.oc.engine.core.contract.provider.GenerationOptions(
                             de.augmentia.oc.engine.core.model.Option.none(),
-                            de.augmentia.oc.engine.core.model.Option.some(4096),
+                            de.augmentia.oc.engine.core.model.Option.some(Math.max(1, helperLlmMaxTokens)),
                             de.augmentia.oc.engine.core.model.Option.none(), java.util.List.of()),
                     java.util.Map.of(), cacheHeaders,
-                    de.augmentia.oc.engine.core.model.Option.none())).toList();
+                    de.augmentia.oc.engine.core.model.Option.none()));
     StringBuilder sb = new StringBuilder();
     String ended = null;
     for (de.augmentia.oc.engine.core.contract.provider.ModelEvent e : events) {
@@ -581,6 +586,36 @@ public String generateText(String prompt) {
         helperLlmSlots.release();
     }
 }
+
+    /**
+     * Runs a blocking provider stream on a virtual thread and fails the helper
+     * call after {@code engine.helper-llm.timeout-seconds} instead of pinning the
+     * request thread indefinitely.
+     */
+    private java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> streamHelper(
+            de.augmentia.oc.engine.core.contract.provider.ModelRequest request) {
+        long timeout = Math.max(1, helperLlmTimeoutSeconds);
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors
+                .newVirtualThreadPerTaskExecutor();
+        try {
+            java.util.concurrent.Future<java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent>> future =
+                    executor.submit(() -> provider.stream(request).toList());
+            try {
+                return future.get(timeout, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                future.cancel(true);
+                throw new IllegalStateException("LLM helper timed out after " + timeout + "s");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("LLM helper interrupted");
+            } catch (java.util.concurrent.ExecutionException e) {
+                throw new IllegalStateException("LLM helper failed: " + e.getCause(), e.getCause());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private de.augmentia.oc.engine.core.wiring.Stores storesField;
     private de.augmentia.oc.engine.core.wiring.StorageConfig storageConfigField;
     private ContextBuilder contextBuilder;
@@ -654,7 +689,19 @@ public String generateText(String prompt) {
             new de.augmentia.oc.engine.runtime.tool.subagent.InMemorySubagentSessionRegistry();
     /** Bounded prompt admission: overload degrades to BUSY instead of OOM. */
     private java.util.concurrent.Semaphore promptSlots;
-    private final java.util.concurrent.Semaphore helperLlmSlots = new java.util.concurrent.Semaphore(2);
+    private java.util.concurrent.Semaphore helperLlmSlots;
+
+    @ConfigProperty(name = "engine.helper-llm.max-concurrent", defaultValue = "2")
+    int helperLlmMaxConcurrent;
+
+    @ConfigProperty(name = "engine.helper-llm.timeout-seconds", defaultValue = "60")
+    long helperLlmTimeoutSeconds;
+
+    @ConfigProperty(name = "engine.helper-llm.max-prompt-chars", defaultValue = "100000")
+    int helperLlmMaxPromptChars;
+
+    @ConfigProperty(name = "engine.helper-llm.max-tokens", defaultValue = "4096")
+    int helperLlmMaxTokens;
 
     @ConfigProperty(name = "engine.max.concurrent.prompts", defaultValue = "16")
     int maxConcurrentPrompts;
@@ -973,6 +1020,7 @@ public String generateText(String prompt) {
         }
         clock = new SystemClock();
         promptSlots = new java.util.concurrent.Semaphore(Math.max(1, maxConcurrentPrompts));
+        helperLlmSlots = new java.util.concurrent.Semaphore(Math.max(1, helperLlmMaxConcurrent));
 
         // Startup guard: memory mode disables DB and recovery.
         memoryMode = "memory".equalsIgnoreCase(storageKind) || "file".equalsIgnoreCase(storageKind);
