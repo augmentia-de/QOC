@@ -32,6 +32,30 @@ test('renders the workflow editor shell', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Workflow-Name' })).toBeVisible();
 });
 
+test('creates and validates a workflow in the editor', async ({ page }) => {
+  await page.route('**/api/workflows/**', route => {
+    if (route.request().url().endsWith('/validate')) {
+      return route.fulfill({ json: { valid: true, summary: 'ok', errors: [] } });
+    }
+    if (route.request().method() === 'PUT') {
+      return route.fulfill({ json: { id: 'untitled', name: 'untitled' } });
+    }
+    return route.fulfill({ json: { workflows: [] } });
+  });
+
+  await page.goto('/editor');
+  await page.getByTestId('toolbar-new').click();
+
+  await expect(page.getByRole('textbox', { name: 'Workflow-Name' })).toHaveValue('untitled');
+  await expect(page.locator('.react-flow__node')).toHaveCount(2);
+
+  await page.getByTestId('toolbar-validate').click();
+  await expect(page.getByText(/Workflow is valid/)).toBeVisible();
+
+  await page.getByTestId('toolbar-save').click();
+  await expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
+});
+
 test('renders a mocked chat session', async ({ page }) => {
   await page.route('**/api/session', route => route.fulfill({
     json: { data: [{ id: 's1', title: 'Test', agent: 'build' }] },
