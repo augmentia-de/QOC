@@ -728,6 +728,9 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.projection.monitor.interval-seconds", defaultValue = "900")
     long projectionMonitorIntervalSeconds;
 
+    @ConfigProperty(name = "engine.projection.monitor.startup-delay-seconds", defaultValue = "15")
+    long projectionMonitorStartupDelaySeconds;
+
     @ConfigProperty(name = "engine.projection.monitor.limit", defaultValue = "100")
     int projectionMonitorLimit;
 
@@ -1480,9 +1483,11 @@ commandLoader = new CommandLoader(workspacePath,
                         return false;
                     }
                 });
-        projectionDriftMonitor.start(projectionMonitorIntervalSeconds);
-        LOG.infof("projection drift monitor enabled (interval=%ds, limit=%d, autoRebuild=%s)",
-                projectionMonitorIntervalSeconds, projectionMonitorLimit, projectionMonitorAutoRebuild);
+        projectionDriftMonitor.start(projectionMonitorIntervalSeconds,
+                projectionMonitorStartupDelaySeconds);
+        LOG.infof("projection drift monitor enabled (interval=%ds, startupDelay=%ds, limit=%d, autoRebuild=%s)",
+                projectionMonitorIntervalSeconds, projectionMonitorStartupDelaySeconds,
+                projectionMonitorLimit, projectionMonitorAutoRebuild);
     }
 
     private void startMemoryMaintenance() {

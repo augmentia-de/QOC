@@ -51,7 +51,18 @@ public final class ProjectionDriftMonitor implements AutoCloseable {
     }
 
     public void start(long intervalSeconds) {
+        start(intervalSeconds, 0);
+    }
+
+    /**
+     * @param startupDelaySeconds delay before the first check; lets recovery
+     *                            and the first requests settle after a restart
+     */
+    public void start(long intervalSeconds, long startupDelaySeconds) {
         long interval = Math.max(1, intervalSeconds);
+        if (startupDelaySeconds > 0) {
+            scheduler.schedule(this::runOnce, startupDelaySeconds, TimeUnit.SECONDS);
+        }
         scheduler.scheduleWithFixedDelay(this::runOnce, interval, interval, TimeUnit.SECONDS);
     }
 
