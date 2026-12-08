@@ -23,3 +23,34 @@ test('renders settings and HITL pages', async ({ page }) => {
   await page.goto('/hitl');
   await expect(page.getByRole('heading', { name: /HITL/ })).toBeVisible();
 });
+
+test('renders a mocked chat session', async ({ page }) => {
+  await page.route('**/api/session', route => route.fulfill({
+    json: { data: [{ id: 's1', title: 'Test', agent: 'build' }] },
+  }));
+  await page.route('**/api/session/s1', route => route.fulfill({
+    json: { id: 's1', title: 'Test', agent: 'build' },
+  }));
+  await page.route('**/api/session/s1/messages**', route => route.fulfill({
+    json: { data: [
+      { type: 'UserMessage', text: 'hello from user' },
+      { type: 'AssistantMessage', text: 'hello from assistant' },
+    ] },
+  }));
+  await page.route('**/api/session/s1/tasks', route => route.fulfill({ json: { data: [] } }));
+  await page.route('**/api/session/s1/processes', route => route.fulfill({ json: { data: [] } }));
+  await page.route('**/api/session/s1/permission**', route => route.fulfill({ json: { data: [] } }));
+  await page.route('**/api/questions', route => route.fulfill({ json: { data: [] } }));
+  await page.route('**/api/agent', route => route.fulfill({
+    json: { data: [{ id: 'build', name: 'build' }] },
+  }));
+  await page.route('**/api/agents', route => route.fulfill({ json: { agents: [] } }));
+  await page.route('**/api/event**', route => route.fulfill({
+    status: 200, contentType: 'text/event-stream', body: '',
+  }));
+
+  await page.goto('/chat');
+
+  await expect(page.getByText('hello from user')).toBeVisible();
+  await expect(page.getByText('hello from assistant')).toBeVisible();
+});
