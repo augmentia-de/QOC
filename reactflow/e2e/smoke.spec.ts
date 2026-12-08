@@ -24,6 +24,14 @@ test('renders settings and HITL pages', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /HITL/ })).toBeVisible();
 });
 
+test('renders the workflow editor shell', async ({ page }) => {
+  await page.goto('/editor');
+
+  await expect(page.getByTestId('workflow-canvas')).toBeVisible();
+  await expect(page.getByTestId('toolbar-save')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Workflow-Name' })).toBeVisible();
+});
+
 test('renders a mocked chat session', async ({ page }) => {
   await page.route('**/api/session', route => route.fulfill({
     json: { data: [{ id: 's1', title: 'Test', agent: 'build' }] },
