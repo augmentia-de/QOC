@@ -26,3 +26,9 @@ qoc:
   retry:
     max-attempts: ${QOC_RETRY_MAX_ATTEMPTS:4}
     on-http-codes: [429]
+  workflows:
+    enabled: ${QOC_WORKFLOWS_ENABLED:true}
+    generate-enabled: ${QOC_WORKFLOW_GENERATE_ENABLED:true}
+  team:
+    enabled: ${QOC_TEAM_ENABLED:false}
+    module-present: ${QOC_TEAM_MODULE_PRESENT:false}
