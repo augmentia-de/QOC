@@ -23,6 +23,7 @@ public final class McpServerManager {
     private final ProcessRunner processRunner;
     private final Option<CredentialStore> credentials;
     private final McpClientFactory clientFactory;
+    private java.util.function.Consumer<McpResourceUpdate> resourceUpdates = update -> { };
     private final Map<String, ServerEntry> servers = new LinkedHashMap<>();
 
     public McpServerManager(ToolRegistry registry, HttpTransport httpTransport, ProcessRunner processRunner) {
@@ -203,6 +204,27 @@ public final class McpServerManager {
     }
 
     private McpClient client(McpServerConfig config) {
+        McpClient client = createClient(config);
+        if (client != null) {
+            client.onResourceUpdated(uri ->
+                    resourceUpdates.accept(new McpResourceUpdate(config.name(), uri)));
+        }
+        return client;
+    }
+
+    /** Receives resource-changed notifications from all connected servers. */
+    public void onResourceUpdates(java.util.function.Consumer<McpResourceUpdate> sink) {
+        this.resourceUpdates = sink == null ? update -> { } : sink;
+    }
+
+    /** Subscribes to one resource of a connected server (no-op if unsupported). */
+    public void subscribeResource(String server, String uri) {
+        ServerEntry entry = servers.get(server);
+        if (entry == null || entry.client == null) return;
+        entry.client.subscribe(uri);
+    }
+
+    private McpClient createClient(McpServerConfig config) {
         if (clientFactory != null) {
             McpClient external = clientFactory.create(config);
             if (external != null) return external;

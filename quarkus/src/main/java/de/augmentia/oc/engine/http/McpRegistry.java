@@ -26,6 +26,8 @@ public final class McpRegistry {
 
     private final McpServerManager mcp;
     private final Option<CredentialStore> credentials;
+    private final java.util.function.Consumer<
+            de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate> resourceUpdates;
 
     public McpRegistry(ToolRegistry registry, HttpTransport http,
                        ProcessRunner processRunner,
@@ -37,9 +39,20 @@ public final class McpRegistry {
                        ProcessRunner processRunner,
                        Option<CredentialStore> credentialStore,
                        String clientMode) {
+        this(registry, http, processRunner, credentialStore, clientMode, null);
+    }
+
+    public McpRegistry(ToolRegistry registry, HttpTransport http,
+                       ProcessRunner processRunner,
+                       Option<CredentialStore> credentialStore,
+                       String clientMode,
+                       java.util.function.Consumer<
+                               de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate> resourceUpdates) {
         this.credentials = credentialStore == null ? Option.none() : credentialStore;
+        this.resourceUpdates = resourceUpdates == null ? update -> { } : resourceUpdates;
         this.mcp = new McpServerManager(registry, http, processRunner, credentialStore,
-                clientFactory(clientMode, credentialStore));
+                clientFactory(clientMode, credentialStore, this.resourceUpdates));
+        this.mcp.onResourceUpdates(this.resourceUpdates);
     }
 
     /**
@@ -48,12 +61,14 @@ public final class McpRegistry {
      * Unknown values fail fast instead of silently falling back.
      */
     private static de.augmentia.oc.engine.runtime.tool.mcp.McpClientFactory clientFactory(
-            String clientMode, Option<CredentialStore> credentialStore) {
+            String clientMode, Option<CredentialStore> credentialStore,
+            java.util.function.Consumer<
+                    de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate> resourceUpdates) {
         String mode = clientMode == null ? "internal" : clientMode.trim().toLowerCase(java.util.Locale.ROOT);
         return switch (mode) {
             case "internal" -> null;
             case "langchain4j" -> new de.augmentia.oc.engine.adapter.langchain4j.mcp.LangChain4jMcpClientFactory(
-                    server -> authHeaders(server, credentialStore));
+                    server -> authHeaders(server, credentialStore), resourceUpdates);
             default -> throw new IllegalStateException("unknown engine.mcp.client value: " + clientMode);
         };
     }

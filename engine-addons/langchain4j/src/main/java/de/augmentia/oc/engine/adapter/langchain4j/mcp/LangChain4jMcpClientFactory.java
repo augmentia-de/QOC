@@ -25,13 +25,20 @@ import java.util.function.Function;
 public final class LangChain4jMcpClientFactory implements McpClientFactory {
 
     private final Function<String, Map<String, String>> headersForServer;
+    private final java.util.function.Consumer<de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate> resourceUpdates;
 
     public LangChain4jMcpClientFactory() {
-        this(server -> Map.of());
+        this(server -> Map.of(), null);
     }
 
     public LangChain4jMcpClientFactory(Function<String, Map<String, String>> headersForServer) {
+        this(headersForServer, null);
+    }
+
+    public LangChain4jMcpClientFactory(Function<String, Map<String, String>> headersForServer,
+                                       java.util.function.Consumer<de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate> resourceUpdates) {
         this.headersForServer = headersForServer == null ? server -> Map.of() : headersForServer;
+        this.resourceUpdates = resourceUpdates;
     }
 
     @Override
@@ -50,6 +57,7 @@ public final class LangChain4jMcpClientFactory implements McpClientFactory {
                         .transport(transport)
                         .initializationTimeout(Duration.ofMillis(local.startupTimeoutMs()))
                         .toolExecutionTimeout(Duration.ofMillis(local.executionTimeoutMs()))
+                        .onResourceUpdated((client, uri) -> forward(local.name(), uri))
                         .build());
             }
             case McpServerConfig.Remote remote -> {
@@ -68,8 +76,15 @@ public final class LangChain4jMcpClientFactory implements McpClientFactory {
                         .transport(transport)
                         .initializationTimeout(Duration.ofMillis(remote.startupTimeoutMs()))
                         .toolExecutionTimeout(Duration.ofMillis(remote.executionTimeoutMs()))
+                        .onResourceUpdated((client, uri) -> forward(remote.name(), uri))
                         .build());
             }
         };
+    }
+
+    private void forward(String server, String uri) {
+        if (resourceUpdates != null) {
+            resourceUpdates.accept(new de.augmentia.oc.engine.runtime.tool.mcp.McpResourceUpdate(server, uri));
+        }
     }
 }

@@ -43,6 +43,14 @@ public interface McpClient {
     default void unsubscribe(String uri) {
     }
 
+    /**
+     * Registers a listener for resource-changed notifications. Backends that
+     * can only wire the callback at construction time (LangChain4j) are wired
+     * by their factory instead; the default is a no-op.
+     */
+    default void onResourceUpdated(java.util.function.Consumer<String> listener) {
+    }
+
     /** Releases the underlying transport; the default client owns no resources. */
     default void close() {
     }

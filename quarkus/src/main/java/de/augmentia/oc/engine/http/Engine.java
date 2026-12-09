@@ -230,6 +230,10 @@ public class Engine {
     HttpMemoryEmbeddingProvider memoryEmbeddingProvider;
 
     @Inject
+    @ConfigProperty(name = "engine.memory.embedding.provider", defaultValue = "http")
+    String memoryEmbeddingProviderName;
+
+    @Inject
     EmailHitlChannel emailHitlChannel;
 
     @Inject
@@ -1278,7 +1282,12 @@ commandLoader = new CommandLoader(workspacePath,
         // Wire DataSource for DB-backed MCP server persistence (postgres/sqlite).
         McpServerPersistence.setDataSource(dataSource);
         mcp = new McpRegistry(registry, new JdkHttpTransport(), processRunner,
-                Option.some(credentialStore), mcpClientMode);
+                Option.some(credentialStore), mcpClientMode,
+                update -> {
+                    if (eventBus != null) {
+                        eventBus.publishLive("mcp:" + update.server(), update.toJson());
+                    }
+                });
         mcp.setup(registry, config, a2aConfig);
 
         // Saga/undo support: discovered via ServiceLoader so the core engine and
@@ -1311,7 +1320,7 @@ commandLoader = new CommandLoader(workspacePath,
         }
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
         if (contextBuilder != null) {
-            contextBuilder.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
+            contextBuilder.setMemoryEmbeddingProvider(selectedMemoryEmbedding());
             contextBuilder.setMemoryInjectionMode(memoryInjectionMode);
             contextBuilder.setMemoryRetrieval(memoryRetrieval);
             contextBuilder.setMemoryTags(splitCsv(memoryInjectTags == null ? "" : memoryInjectTags.orElse("")));
@@ -1491,7 +1500,7 @@ commandLoader = new CommandLoader(workspacePath,
                     SkillFilterOptions.defaults(),
                     ContextBuilder.leastPrivilegeDefaults());
             cb.setDecisionModel(qocEngine.decisionModel());
-            cb.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
+            cb.setMemoryEmbeddingProvider(selectedMemoryEmbedding());
             if (qocEngine.memoryStore() != null
                     && qocEngine.memoryStore() != NoOpMemoryStore.INSTANCE) {
                 cb.setMemoryStore(qocEngine.memoryStore());
@@ -2888,6 +2897,29 @@ commandLoader = new CommandLoader(workspacePath,
         return bridge.isEmpty()
                 ? de.augmentia.oc.engine.runtime.hook.HookRegistry.empty()
                 : new de.augmentia.oc.engine.runtime.hook.HookRegistry(java.util.List.of(bridge));
+    }
+
+    /**
+     * Memory embedding channel, selected by
+     * {@code engine.memory.embedding.provider}: {@code http} (default, existing
+     * OpenAI-compatible endpoint) or {@code langchain4j} (LC EmbeddingModel).
+     */
+    private de.augmentia.oc.engine.runtime.memory.MemoryEmbeddingProvider selectedMemoryEmbedding() {
+        String provider = memoryEmbeddingProviderName == null
+                ? "http" : memoryEmbeddingProviderName.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (provider) {
+            case "http" -> memoryEmbeddingProvider;
+            case "langchain4j" -> {
+                if (toolSearchEmbeddingModel == null || toolSearchEmbeddingModel.isUnsatisfied()) {
+                    throw new IllegalStateException("engine.memory.embedding.provider=langchain4j "
+                            + "requires a LangChain4j EmbeddingModel bean");
+                }
+                yield new de.augmentia.oc.engine.adapter.langchain4j.memory.LangChain4jMemoryEmbedding(
+                        toolSearchEmbeddingModel.get());
+            }
+            default -> throw new IllegalStateException(
+                    "unknown engine.memory.embedding.provider value: " + memoryEmbeddingProviderName);
+        };
     }
 
     AgentProfile agentProfile(AgentId id, String name, EngineConfig.AgentConfig config) {

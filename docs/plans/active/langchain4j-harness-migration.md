@@ -102,7 +102,8 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 - [x] LC-Adapter (Loader → Splitter → EmbeddingModel → Store → Retriever)
 - [x] Tool `knowledge_search` (Permission/Bounding/Data Policy)
 - [x] Ingestion-Kommando/Admin-Endpoint (`/api/knowledge/ingest`, `search`)
-- [ ] Optional: `MemoryEmbeddingProvider` über LC `EmbeddingModel`
+- [x] Optional: `MemoryEmbeddingProvider` über LC `EmbeddingModel`
+      (`LangChain4jMemoryEmbedding`, `engine.memory.embedding.provider`)
 - [x] Tests: Ingestion→Retrieval, Bounding, Tool-Outcomes, Data Policy
 - [x] Konfiguration `engine.rag.enabled=false` (Default aus)
 
@@ -114,7 +115,8 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 - [x] LC-MCP-Adapter in `engine-addons/langchain4j/mcp`
 - [x] `McpRegistrar`/Permission/Bounding bleiben QOC
 - [x] `engine.mcp.client=internal|langchain4j`
-- [ ] Subscription-/Resource-Events → QOC-Events
+- [x] Subscription-/Resource-Events → QOC-Events (`McpResourceUpdate` →
+      Live-Event-Bus; Port `onResourceUpdated`, `subscribeResource`)
 - [x] Auth über `McpHeadersSupplier`-äquivalent + QOC-`CredentialStore`
 - [x] Contract-Tests für beide Backends (LC-Adapter gemappt; intern behält
       seine bestehenden Tests)
