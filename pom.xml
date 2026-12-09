@@ -30,6 +30,7 @@
         <module>team/api</module>
         <module>team/impl</module>
         <module>team/quarkus</module>
+        <module>qoc-persistence-jdbc</module>
     </modules>
 
     <properties>

@@ -25,23 +25,23 @@ guide; the concrete module/file mapping is adapted to this checkout.
 
 ## Phase 0 – Baseline and safety net
 
-- [ ] Freeze build: clean offline build works (`mvn -o -DskipTests package`).
-- [ ] Baseline counts captured in `docs/migration/baseline.md`.
-- [ ] Parity corpus skeleton in `docs/migration/parity/`.
-- [ ] CI gate documented.
+- [x] Freeze build: clean offline build works (`mvn -o -DskipTests package`).
+- [x] Baseline counts captured in `docs/migration/baseline.md`.
+- [x] Parity corpus skeleton in `docs/migration/parity/`.
+- [x] CI gate documented.
 
 **Acceptance:** baseline documented, corpus versioned, HTTP paths and config
 keys listed, schema dumps described.
 
 ## Phase 1 – Persistence substrate (Journal)
 
-- [ ] New module `qoc-persistence-jdbc`.
-- [ ] `QocEventTypeMapping` (`QOC.<SNAKE_CASE>` event types, stable mapping table).
-- [ ] `QocSessionJournal implements Journal` over `SessionService`.
-- [ ] CAS retry, gapless check, `historyOfType`, `deleteAggregate`, retention.
-- [ ] Event payload envelope `{schema,type,sessionId,data}`.
-- [ ] Contract tests against the new adapter (in-memory Spring repository).
-- [ ] Spring `@Configuration` for the journal.
+- [x] New module `qoc-persistence-jdbc`.
+- [x] `QocEventTypeMapping` (`QOC.<SNAKE_CASE>` event types, stable mapping table).
+- [x] `QocSessionJournal implements Journal` over `SessionService`.
+- [x] CAS retry, gapless check, `historyOfType`, `deleteAggregate`, retention.
+- [x] Event payload envelope `{schema,type,sessionId,data}`.
+- [x] Contract tests against the new adapter (in-memory Spring repository).
+- [x] Spring `@Configuration` for the journal.
 
 **Acceptance:** contract tests green, no `MESSAGE` misuse, mapping documented,
 legacy adapter still selectable.
@@ -118,4 +118,5 @@ chaos tests green, no double execution.
 
 | Date | Phase | State | Commit |
 |---|---|---|---|
-| 2026-12-09 | 0 | started | – |
+| 2026-12-09 | 0 | done | docs(migration): bootstrap … |
+| 2026-12-09 | 1 | done (JDBC integration test in phase 2) | feat(persistence): Spring Session journal |
