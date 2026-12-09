@@ -6,7 +6,7 @@
 > vor dem Move.
 >
 > **Status:** geplant / Design – noch kein Modulcode, keine `pom.xml`, keine Migration.
-> **Basis:** `docs/plans/active/team-module-integration.md` (v3, Variante 2) und
+> **Basis:** `docs/plans/done/team/team-module-integration.md` (v3, Variante 2) und
 > `/home/torsten/.opencode/plan/team-module-integration-entscheidungen.md` (E-T01…E-T12).
 > **Zweck:** Modulgrenzen und die beabsichtigte Separierbarkeit des optionalen Team-Kontexts dokumentieren.
 > Dieses Dokument beschreibt den Zielzustand; es ist keine Implementierungsanweisung.
@@ -381,7 +381,7 @@ Die Separierbarkeit ist bewusst **modular, nicht mikroservice-artig**. `qoc-team
 
 ## 10. Referenzen
 
-- `docs/plans/active/team-module-integration.md` – Integrationsplan v3 (§3 Betriebsmodi, §4 ArchUnit, §7 Migration, §9 Provisioning, §10 Workflow, §11 Quarkus, §13 Sicherheit, §15 Testplan, §16 Schritte, §18 Dateiplan).
+- `docs/plans/done/team/team-module-integration.md` – Integrationsplan v3 (§3 Betriebsmodi, §4 ArchUnit, §7 Migration, §9 Provisioning, §10 Workflow, §11 Quarkus, §13 Sicherheit, §15 Testplan, §16 Schritte, §18 Dateiplan).
 - `/home/torsten/.opencode/plan/team-module-integration-entscheidungen.md` – E-T01…E-T12.
 - `docs/analysis2/02-security-daten-laufzeit.md` – P2-SEC-02/03, P2-DATA-03/05, C-15, C-23.
 - `docs/analysis2/04-umsetzungsplan-priorisierung.md` – WP-03, WP-04, WP-12, WP-17, E-01.

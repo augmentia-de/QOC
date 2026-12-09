@@ -4,13 +4,13 @@
 > implementation of the Session Engine in **Java 21 + Quarkus**.
 >
 > It contains: the **corrected spec sections** (S-1…S-6 from
-> [`11-java-portability.md`](./11-java-portability.md)), the **open decisions
+> [`11-java-portability.md`](11-java-portability.md)), the **open decisions
 > with proposal** (L-A…L-E), the module structure, the data models
 > as Java code, the core algorithm skeletons, the SQL schema, the
 > test strategy and the acceptance checklist.
 >
-> **Basis:** [`01-types.md`](./01-types.md) … [`07-invariants.md`](./07-invariants.md)
-> (111 invariants), checked in [`09-invariants-audit.md`](./09-invariants-audit.md).
+> **Basis:** [`01-types.md`](01-types.md) … [`07-invariants.md`](07-invariants.md)
+> (111 invariants), checked in [`09-invariants-audit.md`](09-invariants-audit.md).
 >
 > **Not included:** complete source code, provider adapters,
 > surfaces, deployment. **No port** – the implementation is freely

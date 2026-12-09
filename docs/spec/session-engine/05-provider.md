@@ -56,7 +56,7 @@ type Content =
   provider-/agent-specific basis block and the instruction block.
   An agent with its own system block **replaces** the basis block entirely.
   Precedence (Agent → Provider → Basis) and texts:
-  [`13-internal-prompts.md`](./13-internal-prompts.md) §3.1.
+  [`13-internal-prompts.md`](13-internal-prompts.md) §3.1.
 * **P-03** The output budget is computed by the engine and passed through; the
   provider may not raise it on its own.
 
@@ -214,7 +214,7 @@ maxRetriesOnTimeout = 3
 > **Deviation from the present specification** (`specs/v2/session.md`):
 > four retries are named there, the code allows **ten**. This specification
 > follows the **code** (ten) and marks the deviation so it can be decided.
-> See [`08-porting.md`](./08-porting.md).
+> See [`08-porting.md`](08-porting.md).
 
 ## 6. Transport requirements
 

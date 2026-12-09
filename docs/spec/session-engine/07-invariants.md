@@ -2,7 +2,7 @@
 
 > **Verified:** All 111 rules were checked against the actual code. Result:
 > 102 confirmed, 4 refined, 2 corrected, 2 with enforcement note, 1 marked as
-> convention. Audit report: [`09-invariants-audit.md`](./09-invariants-audit.md).
+> convention. Audit report: [`09-invariants-audit.md`](09-invariants-audit.md).
 >
 > Every rule is formulated so that it is **testable**. The column
 > "Check type" says how to prove it:

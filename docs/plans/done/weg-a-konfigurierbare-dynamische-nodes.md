@@ -771,5 +771,5 @@ JSON-Handarbeit konfigurierbar.
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/NodeTypesResource.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/WorkflowRecovery.java`
 - `qoc-config/registries/node_registry.yaml`
-- `docs/plans/active/qoc-app-plugin-platform.md` (Tier 0/1, Abgrenzung zu Tier 2)
+- `docs/plans/next/qoc-app-plugin-platform.md` (Tier 0/1, Abgrenzung zu Tier 2)
 - `docs/plans/done/workflow-authoring-via-workflow.md`

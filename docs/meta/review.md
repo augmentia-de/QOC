@@ -524,7 +524,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Doc review: every property used in `application.properties` has an entry in `config/settings.md`.
 - No contradictory defaults between code, `.env.example` and docs.
 
-**Affected files:** `run/config/settings.md`, `docs/engineering/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
+**Affected files:** `run/config/settings.md`, `docs/architecture/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
 
 **Effort:** 0.5 day · **Risk:** low
 
@@ -612,13 +612,13 @@ changed; it does **not** replace a fresh review of the original findings.
 
 | Change | Effect |
 |---|---|
-| **Workflow stack** | `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) and `reactflow` `/workflow/` UI (workflows, runs, agents, MCP servers, settings). `docs/engineering/engineering/workflow.md`. |
-| **RBAC & security** | Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token auth, `ownerId`/`rolesAllowed`, `ExecutionGuards`/`SessionAccessGuard`, ownership integration tests. `docs/engineering/Workflow-OIDC.md`. |
-| **Structured output** | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit. `docs/engineering/engineering/core.md`. |
-| **MCP server persistence** | V12 migration, `SqlMcpServerStore`, CRUD/reload API and UI page. `docs/engineering/MCP-UI-Integration.md`. |
+| **Workflow stack** | `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) and `reactflow` `/workflow/` UI (workflows, runs, agents, MCP servers, settings). `docs/architecture/engineering/workflow.md`. |
+| **RBAC & security** | Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token auth, `ownerId`/`rolesAllowed`, `ExecutionGuards`/`SessionAccessGuard`, ownership integration tests. `docs/architecture/Workflow-OIDC.md`. |
+| **Structured output** | Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit. `docs/architecture/engineering/core.md`. |
+| **MCP server persistence** | V12 migration, `SqlMcpServerStore`, CRUD/reload API and UI page. `docs/architecture/MCP-UI-Integration.md`. |
 | **ACP adapter** | JSON-RPC over stdio; `AcpHandler`, `AcpSessionManager`, `AcpServer`, `AcpTransport`; session/new, prompt, cancel, load, list, delete, close, config, mode, auth. `docs/plans/active/acp-adapter.md`. |
 | **Tool configuration** | Dynamic tool list, presets (`readonly`, `retrieval`, `editor`, `full`, `context-agent`), permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default. `docs/plans/active/tool-configuration.md`. |
-| **Saga/undo MVP** | `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, generated `undo_<tool>`, reference pairs `write → delete` (creations only) and `worktree_create → worktree_remove`. Complete plan: `docs/plans/active/saga-orchestration.md` (M5–M10, opt-in `SagaPolicy`). |
+| **Saga/undo MVP** | `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, generated `undo_<tool>`, reference pairs `write → delete` (creations only) and `worktree_create → worktree_remove`. Complete plan: `docs/plans/next/saga-orchestration.md` (M5–M10, opt-in `SagaPolicy`). |
 | **`ToolRuntime` correctness fix** | `Empty`/`InvalidArgument`/`Unavailable` are no longer cast to `Ok`; they pass through unchanged. Removes a latent `ClassCastException`. |
 | **Permission action alignment** | `write`/`edit`/`patch`/`delete` use action `edit`; `ContextBuilder.filterDeniedTools` uses the permission action. `.env` edit protection is effective. |
 | **Skill tool visibility** | `skill`/`skill_list` use dedicated actions (`skill_load`/`skill_list`); skill-ID rules still apply in `SkillTool.execute`/`list`. |

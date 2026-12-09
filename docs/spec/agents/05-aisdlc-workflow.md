@@ -59,7 +59,7 @@ The model works only inside agent nodes.
 
 The canonical full-path graph (ReactFlow format, nodes + edges; the complete
 definition with agents and conditions lives in
-[`../../engineering/Workflow-SDLC.md`](../../engineering/Workflow-SDLC.md)):
+[`../../engineering/Workflow-SDLC.md`](../../architecture/Workflow-SDLC.md)):
 
 ```
 hitl(spec-review) → agent(requirements) → decision(route)
@@ -239,8 +239,8 @@ through nested maps.
 | Topic | Where |
 |---|---|
 | Source process (steps, gates, budgets) | `sdlc/.agent/PHASES.md`, `sdlc/.agent/workflows/`, `sdlc/.opencode/agents/aisdlc-orchestrator.md` |
-| Engineering analysis and full graph | [`../../engineering/Workflow-SDLC.md`](../../engineering/Workflow-SDLC.md) |
+| Engineering analysis and full graph | [`../../engineering/Workflow-SDLC.md`](../../architecture/Workflow-SDLC.md) |
 | Workflow model & validation | `workflow-runner/.../model/WorkflowDefinition.java`, `validation/GraphCompiler.java` |
 | Deterministic branching | `runner/ConditionEvaluator.java`, `runner/DefaultNodeDispatcher.java` |
 | Durability | `store/CheckpointStore.java`, `runner/WorkflowRunJournal.java`, `runner/WorkflowRunSnapshot.java` |
-| Multi-agent handoff baseline | [`04-workflows.md`](./04-workflows.md) |
+| Multi-agent handoff baseline | [`04-workflows.md`](04-workflows.md) |

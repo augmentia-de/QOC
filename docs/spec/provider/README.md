@@ -10,12 +10,12 @@
 
 | File | Content |
 |---|---|
-| [`01-types.md`](./01-types.md) | `ModelRequest`, `ModelEvent`, `ProviderFailure`, `ModelInfo` |
-| [`02-event-stream.md`](./02-event-stream.md) | The stream, its state machine, the protocol rules |
-| [`03-classification.md`](./03-classification.md) | Error classes, retryability, overflow, content filter |
-| [`04-catalog-response.md`](./04-catalog-response.md) | Catalog, variants, capabilities, media, budget, cache |
-| [`05-invariants.md`](./05-invariants.md) | `V-01…` – the testable rules |
-| [`06-java.md`](./06-java.md) | Java 21 implementation |
+| [`01-types.md`](01-types.md) | `ModelRequest`, `ModelEvent`, `ProviderFailure`, `ModelInfo` |
+| [`02-event-stream.md`](02-event-stream.md) | The stream, its state machine, the protocol rules |
+| [`03-classification.md`](03-classification.md) | Error classes, retryability, overflow, content filter |
+| [`04-catalog-response.md`](04-catalog-response.md) | Catalog, variants, capabilities, media, budget, cache |
+| [`05-invariants.md`](05-invariants.md) | `V-01…` – the testable rules |
+| [`06-java.md`](06-java.md) | Java 21 implementation |
 
 ## The core in three sentences
 

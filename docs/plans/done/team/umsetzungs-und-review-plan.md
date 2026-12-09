@@ -6,7 +6,7 @@
 > vor dem Move.
 >
 > **Version:** 1 (2026-12-08)
-> **Basis:** Integrationsplan v3 (`docs/plans/active/team-module-integration.md`), Modulstruktur v3 (`qoc-team/modulstruktur-und-separierbarkeit.md`), Entscheidungen E-T01…E-T12.
+> **Basis:** Integrationsplan v3 (`docs/plans/done/team/team-module-integration.md`), Modulstruktur v3 (`qoc-team/modulstruktur-und-separierbarkeit.md`), Entscheidungen E-T01…E-T12.
 > **Modus:** Ein Agent implementiert in Stufen; nach jeder Stufe Build → Review → Test → Loop, bis das Gate grün ist. Nach jedem Meilenstein vollständige Regression („wieder von vorn").
 > **Gültigkeit:** Spec ist Quelle der Wahrheit. Abweichungen werden gemeldet und in die Spec geschrieben, nie still im Code entschieden.
 

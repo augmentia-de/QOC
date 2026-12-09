@@ -64,7 +64,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
   `ExecutionGuards`, `SessionAccessGuard`, ownership integration tests.
 - Local Keycloak deployment (`deploy/keycloak`, `deploy/docker-oidc-native`) and OIDC
   token usage; Auth0 remains spec-only.
-- Workflow-OIDC plan (RBAC, system user, OIDC) and `docs/engineering/Workflow-OIDC.md`.
+- Workflow-OIDC plan (RBAC, system user, OIDC) and `docs/architecture/Workflow-OIDC.md`.
   Core RBAC/system-token/ownerId is implemented; Auth0 mapping and the full OIDC phase
   set remain spec-only.
 
@@ -135,7 +135,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
   planned in M8).
 - SDLC workflow graph: Phase 1 (ConditionEvaluator) done; graph compiler checks and
   semantic review remain partial (`spec/agents/05-aisdlc-workflow.md`).
-- Task-level SAGA (`docs/engineering/engineering/orchestration.md`) remains a concept; the implemented saga
+- Task-level SAGA (`docs/architecture/engineering/orchestration.md`) remains a concept; the implemented saga
   MVP operates at the tool-call level.
 - Directory-Scoping, Task-Orchestration, Async-use, ReAct architecture docs are still
   plans/analyses.

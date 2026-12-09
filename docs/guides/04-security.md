@@ -1276,9 +1276,9 @@ A production deployment is acceptable when:
 > **Status:** Specification draft · 2026-10-26
 > **Scope:** Optional webhook-based guardrail service for QOC
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Related:** `docs/history/history/learnings/pi.md`,
-> `docs/history/history/learnings/nessy.md`,
-> `docs/issues/qoc-findings.md`
+> **Related:** `docs/reference/opencode/history/learnings/pi.md`,
+> `docs/reference/opencode/history/learnings/nessy.md`,
+> `docs/meta/qoc-findings.md`
 
 ---
 

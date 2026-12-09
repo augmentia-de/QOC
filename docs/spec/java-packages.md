@@ -1,6 +1,6 @@
 # Java package structure
 
-> **Purpose:** The physical realisation of the [module plan](./module-plan.md) as
+> **Purpose:** The physical realisation of the [module plan](module-plan.md) as
 > Java packages under `de.augmentia.oc.engine` – including visibility rules,
 > import rules, and the packages that **must not** be imported.
 >

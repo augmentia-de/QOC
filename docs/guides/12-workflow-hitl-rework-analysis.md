@@ -76,7 +76,7 @@ Budget-binding violation (SDW-03): edge 'decision_verification' -> 'n_tests' lie
 
 ### F2: Jackson Deserialization Problem — ownerId
 
-**Affected file:** `docs/temp/wf_brownfield_extension_adapted.json`
+**Affected file:** `docs/archive/temp/wf_brownfield_extension_adapted.json`
 
 **Error:**
 ```
@@ -257,7 +257,7 @@ com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback sette
 - **Input:** "Create a payment authorization service"
 - **Result:** ❌ FAILED
 - **Error:** `TEMPLATE_CONFLICT` at node `n_scaffold`
-- **Cause:** The deterministic scaffolder finds existing files in the workspace (`docs/temp/project-workspace`) with different content. The scaffolder is idempotent (same content = OK, different content = CONFLICT).
+- **Cause:** The deterministic scaffolder finds existing files in the workspace (`docs/archive/temp/project-workspace`) with different content. The scaffolder is idempotent (same content = OK, different content = CONFLICT).
 - **Optimization (O7):** empty the workspace before the run or add a `--force` flag for the scaffolder.
 
 ### Test 2: Brownfield Workflow (wf_brownfield_extension)

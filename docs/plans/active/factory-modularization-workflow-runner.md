@@ -2,7 +2,7 @@
 
 **Goal:** Make workflow-runner a pure workflow engine core that can run without factory modules. Factory becomes an optional addon (like engine-addon-*).
 
-**Reference:** `docs/factory/factory-modularization.md`, `docs/plans/done/modularization-existing.md`, `docs/temp/addon-architecture-analysis.md`
+**Reference:** `docs/reference/factory/factory-modularization.md`, `docs/plans/done/modularization-existing.md`, `docs/archive/temp/addon-architecture-analysis.md`
 
 ---
 
@@ -107,7 +107,7 @@ engine (core: session, tool runtime, ports, model, storage)
 | Factory workflows (wf_*, sub_*) | `qoc-config/workflows/` | `factory/src/main/resources/workflows/` + override |
 | factory-policy.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + override |
 | error_catalog.yaml | `qoc-config/policies/` | `factory/src/main/resources/policies/` + override |
-| Handoff schemas (14) | Spec (docs/temp/factory/) | `factory/src/main/resources/schemas/` |
+| Handoff schemas (14) | Spec (docs/archive/temp/factory/) | `factory/src/main/resources/schemas/` |
 
 ### 3.3 Infrastructure (Stays in workflow-runner, but Adjust)
 

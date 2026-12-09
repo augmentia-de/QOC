@@ -3,7 +3,7 @@
 > **Purpose:** The one question an event log does not answer by itself:
 > **Who may write this table?**
 >
-> **Basis:** [`README.md`](./README.md) §1 (aggregate principle) and §10
+> **Basis:** [`README.md`](README.md) §1 (aggregate principle) and §10
 > (nine transactions), [`../java-packages.md`](../java-packages.md) §7
 > (layer rules), [`../module-plan.md`](../module-plan.md) §4 (modules).
 >

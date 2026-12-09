@@ -1,8 +1,8 @@
 # Dynamic State-Driven Workflow & Context Hygiene — Plan
 
 > **Status:** Implemented (2026-11-22) — ArtifactRef/ArtifactStore/InMemoryArtifactStore, ContextAssembler (FULL/FOCUSED/ARTIFACTS/CUSTOM), guard/inject nodes, nextNode dynamic jumps, postGuard in agent nodes, ContextBudgetGate, WorkflowContext extensions (contextInclude/contextExclude/lastStructuredResult/artifacts) all implemented with tests. Missing: InjectNodeTest, DynamicJumpTest, integration/E2E tests, mcp_call artifact storage.
-> **Reference:** `docs/plans/done/Hybrid.md`, `docs/engineering/engineering/orchestration.md`,
-> `docs/engineering/engineering/workflow.md`, `docs/engineering/history/overview.md`  
+> **Reference:** `docs/plans/done/Hybrid.md`, `docs/architecture/engineering/orchestration.md`,
+> `docs/architecture/workflow.md`, `docs/architecture/history/overview.md`
 > **Goal:** Rebuild the workflow from a static, fully context-carrying graph into
 > a dynamic, state-driven system with context hygiene. After every agent run, a
 > deterministic evaluation takes place; data is injected into the context via

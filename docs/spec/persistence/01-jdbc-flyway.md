@@ -1,7 +1,7 @@
 # 01 – JDBC, PostgreSQL, and Migrations
 
 > The concrete implementation of the data model from
-> [`README.md`](./README.md) in Java 21 on PostgreSQL.
+> [`README.md`](README.md) in Java 21 on PostgreSQL.
 > **Status:** 2026-10-22
 
 ## Contents
@@ -181,7 +181,7 @@ create table permission (
 | 3 | `jsonb`, **not** `text` | Partial queries, smaller storage, `jsonb_path_query` for diagnostics |
 | 4 | `session_claim` as its **own table** | The recovery sweep reads only claims; `session` stays untouched |
 | 5 | `resume_attempts` duplicated (in `session` **and** in `session_claim`) | The counters represent different states: "attempts for this session" vs. "attempts for this claim". The session counter is taken over when a claim is created. |
-| 6 | **no** `session_pending`, `project_directory`, `account*` | No writers (see [`README.md`](./README.md) §8) |
+| 6 | **no** `session_pending`, `project_directory`, `account*` | No writers (see [`README.md`](README.md) §8) |
 | 7 | `instruction_blob.hash` with `CHECK` | SHA-256 hex is enforced, not assumed |
 | 8 | `event.id` as `uuid` | Sortable with `uuid v7`; `bigserial` does not fit aggregates |
 

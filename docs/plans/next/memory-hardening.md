@@ -612,7 +612,7 @@ Regeln:
 - React-Seite `/memory` mit Liste, Filter (Entity/Text/Retired), Tags,
   Anlegen, Retire, Delete, Export, Audit, Import/Extract (Tier 0/1) und
   Consolidate.
-- `reactflow/shared/api.ts` enthält die Memory-API-Methoden.
+- `apps/reactflow/shared/api.ts` enthält die Memory-API-Methoden.
 - Markdown-Importer (`- entity: relation = value`) und Tier-0-Extraktion.
 - Scope-Purge über `DELETE /api/memory/facts?confirm=true`.
 

@@ -15,7 +15,7 @@
 
 ## Generated system
 
-Workspace: `docs/temp/project-workspace`
+Workspace: `docs/archive/temp/project-workspace`
 
 - `payment-service` (Spring Boot 3.3.5, Java 21, base package `com.example.payment`)
   - 58 main Java files, 6 test files
@@ -86,7 +86,7 @@ workflow/agent definitions had to be fixed first:
 ```bash
 cd /home/torsten/dev/my-projects/2oc/qoc
 ./start-host.sh up          # development host, port 8090
-rm -rf docs/temp/project-workspace && mkdir -p docs/temp/project-workspace
+rm -rf docs/archive/temp/project-workspace && mkdir -p docs/archive/temp/project-workspace
 run/run-workflow-auto-resume.sh \
   wf_system_orchestration_debezium \
   /tmp/system-input.json

@@ -952,7 +952,7 @@ implementierte Features.
 - [Scheduled Trigger](guides/18-scheduled-trigger.md)
 - [Konfigurierbare Nodes](guides/20-configurable-nodes.md)
 - [Config-Profile](../run/config/profiles/README.md)
-- [Team-Integrationsplan](plans/active/team-module-integration.md)
+- [Team-Integrationsplan](plans/done/team/team-module-integration.md)
 - [Session-Engine-Spezifikation](spec/session-engine/README.md)
 - [Permissions-Spezifikation](spec/permissions/README.md)
 - [Tool-Spezifikation](spec/tools/README.md)

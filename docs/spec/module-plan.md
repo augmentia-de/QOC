@@ -4,11 +4,11 @@
 > individually testable modules** – topologically sorted, with clear interfaces
 > and an explicit right to internal simplification.
 >
-> **Basis:** [`session-engine/`](./session-engine/README.md),
-> [`tools/`](./tools/README.md), [`permissions/`](./permissions/README.md),
-> [`provider/`](./provider/README.md), [`persistence/`](./persistence/README.md).
+> **Basis:** [`session-engine/`](session-engine/README.md),
+> [`tools/`](tools/README.md), [`permissions/`](permissions/README.md),
+> [`provider/`](provider/README.md), [`persistence/`](persistence/README.md).
 >
-> **Physical realisation:** [`java-packages.md`](./java-packages.md) (Option B –
+> **Physical realisation:** [`java-packages.md`](java-packages.md) (Option B –
 > stages S0–S2 in `core`, S3–S7 in `runtime`, S8 in `http`). The logical
 > modules below stay unchanged; only the package mapping is bundled.
 >
@@ -136,7 +136,7 @@ import an adapter.
 **Simplification:** `json` may have a single exchange format (JSON text);
 `shellscan` may be a heuristic instead of a grammar – as long as `ScanResult`
 is complete. `wildcard` has **no** simplification: the pattern semantics is
-the semantics ([`permissions/02-evaluation.md`](./permissions/02-evaluation.md)
+the semantics ([`permissions/02-evaluation.md`](permissions/02-evaluation.md)
 §2).
 
 ### 4.2 S1 – contracts (types only, no behavior)
@@ -254,12 +254,12 @@ that survives a crash.
 
 | Module | Task | Interface |
 |---|---|---|
-| `httpapi` | REST + SSE, translation `Domain → wire`; contract in [`betrieb/01-http-streaming.md`](./betrieb/01-http-streaming.md) | endpoints |
+| `httpapi` | REST + SSE, translation `Domain → wire`; contract in [`betrieb/01-http-streaming.md`](betrieb/01-http-streaming.md) | endpoints |
 | `wiring` | wiring: SQL adapters, real ports, order | `main()` |
 
 > **`httpapi` is now specified.** Paths, methods, SSE frames, error mapping and
 > resumption stand in
-> [`betrieb/01-http-streaming.md`](./betrieb/01-http-streaming.md); the module
+> [`betrieb/01-http-streaming.md`](betrieb/01-http-streaming.md); the module
 > stays the thin translation toward it.
 
 > **`wiring` is the only module that knows all others.** It is deliberately
@@ -350,7 +350,7 @@ Port SessionWake
 
 > **The evidence itself** – which rule is proven by which test, with which data
 > and in which CI stage – stands in
-> [`qualitaet/01-tests.md`](./qualitaet/01-tests.md).
+> [`qualitaet/01-tests.md`](qualitaet/01-tests.md).
 
 ### 7.1 Three test kinds
 
@@ -459,7 +459,7 @@ without the stages above it and without real infrastructure.
 
 ## 10. Package tree
 
-> **Binding for the implementation:** [`java-packages.md`](./java-packages.md).
+> **Binding for the implementation:** [`java-packages.md`](java-packages.md).
 > The tree here shows the **logical** modules; the package document shows the
 > **physical** packages under `de.augmentia.oc.engine` (with conscious
 > summaries, e.g. `values` + `message` → `model`) and the ArchUnit rules that
@@ -525,12 +525,12 @@ without the stages above it and without real infrastructure.
 
 | Spec | Modules |
 |---|---|
-| [`session-engine/`](./session-engine/README.md) | `session.core`, `delivery`, `execution`, `revert`, `step`, `compaction`, `context`, `instruction.core` |
-| [`tools/`](./tools/README.md) | `toolcontract`, `tool.registry`, `tool.runtime`, `tool.fs`, `tool.shell`, `tool.skill`, `tool.mcp`, `bounding`, `shellscan` |
-| [`permissions/`](./permissions/README.md) | `permissiontypes`, `permission.rules`, `permission.engine`, `wildcard`, `ApprovalStore`, `ApprovalSource`, `PolicySource` |
-| [`provider/`](./provider/README.md) | `providertypes`, `provider.classify`, `provider.budget`, `provider.affinity`, `provider.adapter`, `credential` |
-| [`persistence/`](./persistence/README.md) | `ports` (storage), `adapter.sql`, `wiring` |
-| [`betrieb/`](./betrieb/README.md) | `httpapi`, `skills`, `credential`, `tool.skill`, `wiring` |
+| [`session-engine/`](session-engine/README.md) | `session.core`, `delivery`, `execution`, `revert`, `step`, `compaction`, `context`, `instruction.core` |
+| [`tools/`](tools/README.md) | `toolcontract`, `tool.registry`, `tool.runtime`, `tool.fs`, `tool.shell`, `tool.skill`, `tool.mcp`, `bounding`, `shellscan` |
+| [`permissions/`](permissions/README.md) | `permissiontypes`, `permission.rules`, `permission.engine`, `wildcard`, `ApprovalStore`, `ApprovalSource`, `PolicySource` |
+| [`provider/`](provider/README.md) | `providertypes`, `provider.classify`, `provider.budget`, `provider.affinity`, `provider.adapter`, `credential` |
+| [`persistence/`](persistence/README.md) | `ports` (storage), `adapter.sql`, `wiring` |
+| [`betrieb/`](betrieb/README.md) | `httpapi`, `skills`, `credential`, `tool.skill`, `wiring` |
 
 ## 12. Open decisions (all decided 2026-10-22)
 

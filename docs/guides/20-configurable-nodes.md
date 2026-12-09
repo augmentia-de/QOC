@@ -224,4 +224,4 @@ Node-Typen aus externen JARs.
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/registry/NodeTypeCatalogLoader.java`
 - `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/NodeConfigMerger.java`
 - `quarkus/src/main/java/de/augmentia/oc/engine/http/NodeTypeCatalogService.java`
-- [`docs/plans/active/qoc-app-plugin-platform.md`](../plans/active/qoc-app-plugin-platform.md) (Abgrenzung zu JAR-Plugins)
+- [`docs/plans/next/qoc-app-plugin-platform.md`](../plans/next/qoc-app-plugin-platform.md) (Abgrenzung zu JAR-Plugins)

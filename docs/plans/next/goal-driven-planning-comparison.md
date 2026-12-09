@@ -103,7 +103,7 @@ Request: "Migrate customer data from legacy system X into CRM Y and validate the
 ## References
 
 - `docs/plans/next/runtime-plan-adaptation.md` (original concept)
-- `docs/engineering/engineering/react.md`
-- `docs/engineering/resilience.md`
-- `docs/engineering/engineering/orchestration.md`
-- `docs/engineering/engineering/orchestration.md`
+- `docs/architecture/engineering/react.md`
+- `docs/architecture/resilience.md`
+- `docs/architecture/engineering/orchestration.md`
+- `docs/architecture/engineering/orchestration.md`

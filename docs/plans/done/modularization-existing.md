@@ -1,7 +1,7 @@
 # Modularizing Existing QOC Parts (engine-addon-*)
 
 **Status:** Plan (2026-11-23)
-**Reference:** `docs/temp/addon-architecture-analysis.md`, `docs/temp/addon-migration-implementation-guide.md`
+**Reference:** `docs/archive/temp/addon-architecture-analysis.md`, `docs/archive/temp/addon-migration-implementation-guide.md`
 
 ## Goal
 
@@ -23,7 +23,7 @@ selectively included/excluded in native builds.
 
 ## Prerequisite: ToolContributor SPI (Phase 1 ✅, Phases 2–4 pending)
 
-The addon migration is already described in detail in `docs/temp/addon-migration-implementation-guide.md`
+The addon migration is already described in detail in `docs/archive/temp/addon-migration-implementation-guide.md`
 (phases 1–4). Phase 1 (SPI) is implemented.
 Phase 2 (addon contributors as packages) and Phase 3 (Maven modules) are still pending.
 
@@ -57,7 +57,7 @@ currently compiled directly into the `engine` module. To extract them as modules
 
 ## Impact on Chat
 
-See `docs/factory/externalization-audit.md` sections 1–2. The chat core always
+See `docs/reference/factory/externalization-audit.md` sections 1–2. The chat core always
 remains available; optional features degrade gracefully (NoOp/tool missing).
 No loss of functionality in standard operation (`engine-all` aggregator bundles everything).
 

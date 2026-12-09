@@ -2,7 +2,7 @@
 
 > **Status:** Implemented · 2026-12-04
 > **Target:** `de.augmentia.oc.engine` (Java 21 / Quarkus)
-> **Related:** [02 — Build and Run](02-build-and-run.md), [`history/understand.md`](../history/understand.md), [`engineering/optimization.md`](../engineering/optimization.md), [`spec/betrieb/02-skills.md`](../spec/betrieb/02-skills.md)
+> **Related:** [02 — Build and Run](02-build-and-run.md), [`history/understand.md`](../reference/opencode/understand.md), [`engineering/optimization.md`](../architecture/optimization.md), [`spec/betrieb/02-skills.md`](../spec/betrieb/02-skills.md)
 
 ---
 

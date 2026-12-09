@@ -11,8 +11,8 @@
 >
 > **Status:** 2026-10-22
 >
-> **Further:** [`01-jdbc-flyway.md`](./01-jdbc-flyway.md) contains DDL,
-> Flyway and JDBC notes. [`02-data-ownership.md`](./02-data-ownership.md)
+> **Further:** [`01-jdbc-flyway.md`](01-jdbc-flyway.md) contains DDL,
+> Flyway and JDBC notes. [`02-data-ownership.md`](02-data-ownership.md)
 > answers **who** a table belongs to and who may write it.
 
 ## Contents

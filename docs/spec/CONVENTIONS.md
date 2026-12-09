@@ -62,7 +62,7 @@ make comparison between specs easier.
   - `E-*` Events
 - Format: `| ID | Rule | Verification method |`
 - Every invariant is formulated as IF/THEN or as a verifiable statement.
-- The central register is [`INVARIANTS.md`](./INVARIANTS.md); the source
+- The central register is [`INVARIANTS.md`](INVARIANTS.md); the source
   remains the respective spec.
 
 ## 5. References
@@ -95,7 +95,7 @@ make comparison between specs easier.
 When changing any spec:
 
 1. Check affected README indices.
-2. Update [`INVARIANTS.md`](./INVARIANTS.md) when new IDs arise.
+2. Update [`INVARIANTS.md`](INVARIANTS.md) when new IDs arise.
 3. Update [`../STATUS.md`](../meta/STATUS.md) when the implementation status
    changes.
 4. Run `node docs/tools/check-docs.mjs`.

@@ -14,7 +14,7 @@
 > else (see §8).
 >
 > **Status:** 2026-10-22 · Repo state `dev` @ `3108505b2f`
-> **Basis:** [`spec/`](../spec/README.md), [`ANALYSIS-ARCHITECTURE-JAVA.md`](../history/ANALYSIS-ARCHITECTURE-JAVA.md)
+> **Basis:** [`spec/`](../spec/README.md), [`ANALYSIS-ARCHITECTURE-JAVA.md`](../reference/opencode/ANALYSIS-ARCHITECTURE-JAVA.md)
 
 ## Contents
 

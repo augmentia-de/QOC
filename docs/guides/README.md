@@ -109,9 +109,9 @@ The guides were numbered and renamed to make the reading order explicit. All ref
 | Topic | Location |
 |---|---|
 | Operative specification | `docs/spec/` |
-| Architecture diagrams | `docs/diagrams/` |
-| Engineering notes | `docs/engineering/` |
-| Deployment recipes | `docs/deployment/` |
+| Architecture diagrams | `docs/architecture/diagrams/` |
+| Engineering notes | `docs/architecture/` |
+| Deployment recipes | `docs/operations/` |
 | Documentation index | `docs/meta/INDEX.md` |
 | Status and roadmap | `docs/meta/STATUS.md`, `docs/meta/ROADMAP.md` |
-| Factory specification | `docs/factory-spec/` |
+| Factory specification | `docs/reference/factory/spec/` |

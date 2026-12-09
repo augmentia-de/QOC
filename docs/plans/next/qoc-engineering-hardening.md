@@ -23,7 +23,7 @@
 > [`active/hitl-implementation.md`](../active/hitl-implementation.md),
 > [`active/async-approval.md`](../active/async-approval.md),
 > [`active/rbac-implementation-plan.md`](../active/rbac-implementation-plan.md),
-> [`active/saga-orchestration.md`](../active/saga-orchestration.md),
+> [`active/saga-orchestration.md`](saga-orchestration.md),
 > [`active/subagent-crash-recovery.md`](../active/subagent-crash-recovery.md),
 > [`done/hooks-guardrails.md`](../done/hooks-guardrails.md),
 > [`done/qoc-weaknesses-remediation.md`](../done/qoc-weaknesses-remediation.md).
@@ -51,7 +51,7 @@ Erweiterbarkeit und Betrieb**:
 | Metriken ad-hoc | `review.md` A8/L8 | keine einheitliche Observability, keine Korrelation |
 | Agent-Config nicht im Run gepinnt | `WorkflowDefinition.Agent` hat keinen `contentHash` | Resume kann nach Agent-Änderung andere Semantik sehen |
 | Workflow-Format ist ReactFlow-primär | `WorkflowDefinition.java:18` | semantische Validierung und Portabilität sind an UI-Form gekoppelt |
-| PII/GDPR fehlt | `docs/engineering/workflow.md:157-176` | Compliance-Anforderungen sind nicht abgedeckt |
+| PII/GDPR fehlt | `docs/architecture/workflow.md:157-176` | Compliance-Anforderungen sind nicht abgedeckt |
 
 Dieser Plan ändert **nur QOC**. Er ist so geschnitten, dass jeder Arbeitsblock
 einzeln grün werden kann und keinen großen Big-Bang voraussetzt.
@@ -138,7 +138,7 @@ Tests deterministisch; Testcontainers-Jobs bekommen Docker-Socket.
 ### QP-02 – Dokumentation wahrheitsgemäß und prüfbar
 
 **Problem.** `docs/meta/STATUS.md:31` sagt „POM gate not enforced“, während
-`engine/pom.xml` einen JaCoCo-Check konfiguriert. `docs/engineering/workflow.md`
+`engine/pom.xml` einen JaCoCo-Check konfiguriert. `docs/architecture/workflow.md`
 ist vom 2026-11-10 und listet PII/GDPR und Memory als „❌“, obwohl es dafür
 inzwischen Addons gibt. `docs/tools/check-docs.mjs` wird an fünf Stellen
 referenziert, existiert aber nicht.
@@ -147,7 +147,7 @@ referenziert, existiert aber nicht.
 1. Status-Audit in:
    - `docs/meta/STATUS.md`,
    - `docs/meta/README.md`, `docs/meta/INDEX.md`,
-   - `docs/engineering/workflow.md`,
+   - `docs/architecture/workflow.md`,
    - `docs/guides/*.md`,
    - `docs/spec/README.md`, `docs/spec/CONVENTIONS.md`, `docs/spec/INVARIANTS.md`.
 2. Jede Statuszeile bekommt:
@@ -728,7 +728,7 @@ Ein Arbeitsblock ist nur „done“, wenn:
 - HITL, Subworkflow, Hooks, Metrics und Agent-Pinning haben je einen
   Integrationstest, der einen Crash/Restart oder eine parallele Entscheidung
   abdeckt.
-- `docs/meta/STATUS.md` und `docs/engineering/workflow.md` sind konsistent.
+- `docs/meta/STATUS.md` und `docs/architecture/workflow.md` sind konsistent.
 - Es gibt eine aktuelle Feature-Inventur mit Evidenz.
 
 ---
@@ -772,9 +772,9 @@ Ein Arbeitsblock ist nur „done“, wenn:
 | HITL | `workflow-runner/runner/DefaultNodeDispatcher.java`, `WorkflowRunJournal.java`; `quarkus/.../WorkflowResource.java`, `Hitl*`; neue `human_task`-Migration; `engine-addon-email` |
 | Metrics | `engine/core/port/runtime/MetricsPort.java`, `engine/runtime/observability/*`, `engine/runtime/execution/*`, `runtime/step/Step.java`, `runtime/ToolRuntime.java`, `quarkus/.../Metrics*` |
 | Engine-Split | `quarkus/.../http/Engine.java` + neue Services in `quarkus/.../http/service/` |
-| Workflow-IR | `workflow-runner/model/WorkflowDefinition.java`, neues `WorkflowDocument.java`, `WorkflowJson.java`, `GraphCompiler.java`, `WorkflowExecutor.java`, `reactflow/src/*` |
+| Workflow-IR | `workflow-runner/model/WorkflowDefinition.java`, neues `WorkflowDocument.java`, `WorkflowJson.java`, `GraphCompiler.java`, `WorkflowExecutor.java`, `apps/reactflow/src/*` |
 | PII/GDPR | neues `engine-addon-pii/*`, `engine-addon-guardrails/*`, `engine/core/event/*`, Migrationen, `quarkus/.../Gdpr*` |
-| External SPI | `engine/core/port/runtime/*`, `engine/runtime/execution/*`, `docs/engineering/storage.md` |
+| External SPI | `engine/core/port/runtime/*`, `engine/runtime/execution/*`, `docs/architecture/storage.md` |
 
 ---
 

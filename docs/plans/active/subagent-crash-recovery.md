@@ -1,7 +1,7 @@
 # Plan: Subagent crash — exact session resume
 
 **Status:** Step 1 implemented — 2026-11-19; Step 2 open
-**Reference:** `docs/history/learnings.md` (P0-02), `docs/engineering/engineering/resilience.md` (§9),
+**Reference:** `docs/reference/opencode/learnings.md` (P0-02), `docs/architecture/engineering/resilience.md` (§9),
 `docs/spec/session-engine/04-algorithms.md`, `docs/plans/done/qoc-weaknesses-remediation.md`
 **Trigger:** Workflow test with `subagent` tool call; after a process crash the
 child session was not resumed, instead the node was re-executed and a new child
@@ -54,7 +54,7 @@ session was created.
   produces a new `callId` and thus a new key. The `ToolResultCache` is also
   only populated after successful execution (`ToolRuntime.java:92-104`,
   `161-164`).
-- **Intent/result missing:** `docs/history/learnings.md:285-317` (P0-02) requires
+- **Intent/result missing:** `docs/reference/opencode/learnings.md:285-317` (P0-02) requires
   persisting the intent before the side effect and transporting the key
   across approval, execution and recovery. This is not implemented.
 - **Active node is not used:** `WorkflowRunJournal` records

@@ -1,1 +1,14 @@
 /refactor/
+
+# Retained local-only reference material (not versioned before the docs restructure)
+
+# Track only the section indexes of local-only reference areas.
+/reference/factory/*
+!/reference/factory/README.md
+!/reference/factory/spec/
+/reference/factory/spec/*
+!/reference/factory/spec/README.md
+/reference/sdlc/*
+!/reference/sdlc/README.md
+/archive/temp/*
+!/archive/temp/README.md

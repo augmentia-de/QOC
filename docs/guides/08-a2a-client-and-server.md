@@ -5,7 +5,7 @@
 >
 > **Status:** 2026-10-28 · Implementation guide (QOC-specific); client and opt-in server implemented
 >
-> **See also:** [`docs/history/a2a.md`](../history/a2a.md) (analysis and
+> **See also:** [`docs/reference/opencode/a2a.md`](../reference/opencode/a2a.md) (analysis and
 > phases), [04 — Security](04-security.md) §4.8a (security model),
 > [`docs/spec/tools/04-mcp.md`](../spec/tools/04-mcp.md) (MCP, the
 > complementary protocol).

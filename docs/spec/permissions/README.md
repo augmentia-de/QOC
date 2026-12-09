@@ -10,11 +10,11 @@
 
 | File | Content |
 |---|---|
-| [`01-types.md`](./01-types.md) | `Rule`, `Effect`, `Request`, `Reply`, `Source` – the data forms |
-| [`02-evaluation.md`](./02-evaluation.md) | The rule chain, the wildcard semantics, the three replies |
-| [`03-effect-matrix.md`](./03-effect-matrix.md) | Action names, resources, boundaries, catalog vs. authorization, sandbox |
-| [`04-invariants.md`](./04-invariants.md) | `P-01…` – the testable rules |
-| [`05-java.md`](./05-java.md) | Java 21 implementation |
+| [`01-types.md`](01-types.md) | `Rule`, `Effect`, `Request`, `Reply`, `Source` – the data forms |
+| [`02-evaluation.md`](02-evaluation.md) | The rule chain, the wildcard semantics, the three replies |
+| [`03-effect-matrix.md`](03-effect-matrix.md) | Action names, resources, boundaries, catalog vs. authorization, sandbox |
+| [`04-invariants.md`](04-invariants.md) | `P-01…` – the testable rules |
+| [`05-java.md`](05-java.md) | Java 21 implementation |
 
 ## The core in four sentences
 
@@ -77,4 +77,4 @@ Request (action, resources[])
    └─ Step 5: extension hook may change the effect
 ```
 
-Details in [`02-evaluation.md`](./02-evaluation.md).
+Details in [`02-evaluation.md`](02-evaluation.md).

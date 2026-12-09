@@ -1,7 +1,7 @@
 # 01 – Types
 
 > Algebraic data types. Everything here is **value**, no behavior.
-> Behavior is in [`04-algorithms.md`](./04-algorithms.md).
+> Behavior is in [`04-algorithms.md`](04-algorithms.md).
 
 ## 1. Identifiers
 
@@ -83,7 +83,7 @@ type IdleOutcome = Succeeded | Failed | Interrupted
 > **`suspended` is the execution claim.** Its presence means
 > "work is running or ran in this session that was not completed".
 > It is **not** deleted on failure, but only by a
-> terminal event (see [`04-algorithms.md`](./04-algorithms.md), `recover`).
+> terminal event (see [`04-algorithms.md`](04-algorithms.md), `recover`).
 
 ## 4. Messages
 
@@ -347,7 +347,7 @@ type PermissionRequest =
 ```
 
 Wildcard semantics (`*`, `?`, bracketing, case sensitivity only on
-Windows) are defined in [`07-invariants.md`](./07-invariants.md).
+Windows) are defined in [`07-invariants.md`](07-invariants.md).
 
 ## 10. Instructions
 
@@ -378,7 +378,7 @@ type SessionError =
   , retryAfterMs: Option<Duration> }
 ```
 
-The classification (`type`) is defined in [`06-errors.md`](./06-errors.md).
+The classification (`type`) is defined in [`06-errors.md`](06-errors.md).
 The taxonomy is **open**: new error kinds may arise without touching a
 central enum.
 

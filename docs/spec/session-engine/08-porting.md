@@ -63,7 +63,7 @@
 
 ### Phase 1 – Foundation
 
-- [ ] Model the data types from [`01-types.md`](./01-types.md) (opaque identifiers!).
+- [ ] Model the data types from [`01-types.md`](01-types.md) (opaque identifiers!).
 - [ ] Event log with monotone sequence per aggregate.
 - [ ] `publish` as **one** transaction: sequence + event + all projections.
 - [ ] Two projection layers implemented separately.
@@ -99,10 +99,10 @@
 
 ### Phase 6 – Hardening
 
-- [ ] Defect detection for all protocol violations from [`06-errors.md`](./06-errors.md) §4.
+- [ ] Defect detection for all protocol violations from [`06-errors.md`](06-errors.md) §4.
 - [ ] Compaction: basis, epoch, catalog limit.
 - [ ] Live channel with own budget per connection, encoding once.
-- [ ] Acceptance criteria A-01…A-12 from [`07-invariants.md`](./07-invariants.md) as tests.
+- [ ] Acceptance criteria A-01…A-12 from [`07-invariants.md`](07-invariants.md) as tests.
 
 ## 4. Open decisions
 

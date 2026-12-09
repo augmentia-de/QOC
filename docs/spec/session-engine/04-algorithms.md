@@ -1,6 +1,6 @@
 # 04 – Algorithms
 
-> Pseudocode in the neutral notation from [`README.md`](./README.md).
+> Pseudocode in the neutral notation from [`README.md`](README.md).
 > Every procedure: **precondition**, **postcondition**, **error cases**.
 > Errors are passed as values (`fail(error)`), interruption is its own
 > channel.
@@ -357,7 +357,7 @@ build_request(context, step) =
 
 > **The texts behind `base_prompt` and `summary_prompt`**
 > are given with identifier, order and wording in
-> [`13-internal-prompts.md`](./13-internal-prompts.md). That file also states
+> [`13-internal-prompts.md`](13-internal-prompts.md). That file also states
 > that the step-limit prompt is inserted as an **assistant** message.
 
 ---

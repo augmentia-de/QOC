@@ -1,7 +1,7 @@
 # 09 – Audit: invariants against the code
 
 > **Audit task:** Check each of the 111 invariants from
-> [`07-invariants.md`](./07-invariants.md) against the actual code.
+> [`07-invariants.md`](07-invariants.md) against the actual code.
 > **Status:** 2026-10-22, repo state `dev` (working state `dev` @ `3108505b2f`).
 > **Method:** Code read directly, not derived from the docs notes.
 > Each invariant gets evidence `path:line` or the classification
@@ -133,7 +133,7 @@ leaves the admitted input pending (`llm.ts:197-198`).
 | Point | Reason | Consequence |
 |---|---|---|
 | Semantics of `FiberMap.run` (I-04-12) | `node_modules` is not installed in this checkout; the Effect source was not readable | The conclusion rests on **usage**: the title fiber is never joined (`packages/core/src/session/runner/llm.ts:171-174`), so the call returns immediately. |
-| Behavior of `Effect.uninterruptibleMask` | as above | The neutral pseudocode primitives in [`04-algorithms.md`](./04-algorithms.md) are deliberately **abstract**; mapping to Effect is a porting question, not an invariant question. |
+| Behavior of `Effect.uninterruptibleMask` | as above | The neutral pseudocode primitives in [`04-algorithms.md`](04-algorithms.md) are deliberately **abstract**; mapping to Effect is a porting question, not an invariant question. |
 | "exactly one model call" (I-04-02) | only provable via a stub provider | Statically evidenced: one `llm.stream` per attempt (`runner/llm.ts:107`), one attempt per step (`runner/llm.ts:203-324`). |
 | Order `ToolCalled` before side effect (I-05-07) | not statically provable | The code publishes `ToolCalled` in the publisher stream **before** starting the tool fiber (`runner/step.ts:121-134`); the actual order is therefore structurally secured, but not evidenced by a test. |
 
@@ -146,5 +146,5 @@ leaves the admitted input pending (`llm.ts:197-198`).
    the most important invariant of the series stays unprotected.
 3. **Secure I-04-12 and I-05-07** with one integration test each
    (title fiber does not block; tool call is logged before the effect).
-4. **Decide O-01 (retry count)** from [`08-porting.md`](./08-porting.md)
+4. **Decide O-01 (retry count)** from [`08-porting.md`](08-porting.md)
    – invariants I-10-07 and the acceptance criteria depend on it.

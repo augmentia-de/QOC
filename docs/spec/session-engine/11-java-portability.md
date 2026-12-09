@@ -4,7 +4,7 @@
 > **Java 21** – independently of OpenCode?
 > **Status:** 2026-10-22.
 > **Method:** Compare the neutral primitives in
-> [`README.md`](./README.md) and [`04-algorithms.md`](./04-algorithms.md) with
+> [`README.md`](README.md) and [`04-algorithms.md`](04-algorithms.md) with
 > the language and library realities of Java 21 (JDK: virtual threads,
 > pattern matching, `sealed`, JDBC/JTA, `Flow`) and the practical runtime
 > environment (Quarkus 3.x, PostgreSQL, Flyway).

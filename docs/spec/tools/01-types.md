@@ -150,7 +150,7 @@ execution → output decoding → post-hook → content normalization → boundi
 ```
 
 Details and the associated invariants in
-[`05-contract-invariants.md`](./05-contract-invariants.md).
+[`05-contract-invariants.md`](05-contract-invariants.md).
 
 ## 7. Type flow rules
 

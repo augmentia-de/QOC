@@ -135,7 +135,7 @@ The workflow UI routes are not registered; `/workflows`, `/editor`, `/runs`,
 
 The profile skips the `quarkus` module tests because workflow tests import the
 excluded layer. Run the full test suite without `-Pengine-only` to cover them.
-See [`../plans/active/engine-only-build-profile.md`](../plans/active/engine-only-build-profile.md)
+See [`../plans/active/engine-only-build-profile.md`](../plans/done/engine-only-build-profile.md)
 for the endpoint matrix and verification.
 
 ---
@@ -608,12 +608,12 @@ The script uses `${VAR:-default}` for these values, so anything set in `deploy/.
 
 - `ENGINE_STORAGE=postgres`, `ENGINE_DB_KIND=postgresql`
 - `ENGINE_FACTORY_DATA_DIR=./qoc-config`
-- `ENGINE_WORKSPACE=./docs/temp/project-workspace` when `deploy/.env` sets it (the normal path)
+- `ENGINE_WORKSPACE=./docs/archive/temp/project-workspace` when `deploy/.env` sets it (the normal path)
 - `ENGINE_PERMISSION_DEFAULT=allow-all` for local runs
 - all optional addons enabled (`web`, `worktree`, `memory`, `email`, `skills`, `agent-authoring`, `question`, `mcp`, `sessions`)
 - question timeout `259200` seconds (3 days)
 
-> **Fallback note:** If neither `deploy/.env` nor `ENV_FILE` sets `ENGINE_WORKSPACE`, the script falls back to `$REPO_ROOT/docs/temp/project-workspace`. Set `ENGINE_WORKSPACE` explicitly when running without `deploy/.env`.
+> **Fallback note:** If neither `deploy/.env` nor `ENV_FILE` sets `ENGINE_WORKSPACE`, the script falls back to `$REPO_ROOT/docs/archive/temp/project-workspace`. Set `ENGINE_WORKSPACE` explicitly when running without `deploy/.env`.
 
 Do not use `start-host.sh` defaults as production defaults.
 
@@ -633,7 +633,7 @@ cd qoc/apps/idea-loop-app
 ./run.sh up
 ```
 
-The app bundle ships its own workflows, agents, prompts, policies, registries and UI under `config/` and `ui/`. See [16 — Idea Loop App](16-idea-loop-app.md) and `docs/plans/active/qoc-app-plugin-platform.md`.
+The app bundle ships its own workflows, agents, prompts, policies, registries and UI under `config/` and `ui/`. See [16 — Idea Loop App](16-idea-loop-app.md) and `docs/plans/next/qoc-app-plugin-platform.md`.
 
 ---
 
@@ -705,7 +705,7 @@ on audit persistence.
 
 - `run/config/README.md` – example `.env`/property configurations per profile.
 - `docs/spec/` – operative specification.
-- `docs/factory/` – factory workflows, agents and prompts.
+- `docs/reference/factory/` – factory workflows, agents and prompts.
 - `deploy/docker-dev/` – JVM dev container.
 - `deploy/docker-dev-native/` – Mandrel native dev container.
 - `README.md` – quick start and HTTP API excerpt.

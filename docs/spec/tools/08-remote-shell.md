@@ -802,11 +802,11 @@ runtime uses only this port.
 
 ## 15. References
 
-- [`01-types.md`](./01-types.md) – Tool contract
-- [`02-filesystem.md`](./02-filesystem.md) – Path boundaries, bounding, file semantics
-- [`03-bash-hitl.md`](./03-bash-hitl.md) – Command scanner, HITL, timeout
-- [`05-contract-invariants.md`](./05-contract-invariants.md) – Execution chain and error channels
-- [`07-subagent.md`](./07-subagent.md) – Delegation and child sessions
+- [`01-types.md`](01-types.md) – Tool contract
+- [`02-filesystem.md`](02-filesystem.md) – Path boundaries, bounding, file semantics
+- [`03-bash-hitl.md`](03-bash-hitl.md) – Command scanner, HITL, timeout
+- [`05-contract-invariants.md`](05-contract-invariants.md) – Execution chain and error channels
+- [`07-subagent.md`](07-subagent.md) – Delegation and child sessions
 - `../permissions/` – rule system, Ask/Deny/Allow, saved approvals
 - `../betrieb/` – HTTP/SSE, operations, and configuration
 - `../persistence/` – tool output store and retention

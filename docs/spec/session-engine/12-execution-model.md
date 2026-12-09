@@ -1,8 +1,8 @@
 # Execution model – one execution per session, one virtual thread
 
 > **Purpose:** The missing link between "one execution per session"
-> ([`03-states.md`](./03-states.md)) and the Java code
-> ([`Java-Impl.md`](./Java-Impl.md) §9): **how** an execution runs, where
+> ([`03-states.md`](03-states.md)) and the Java code
+> ([`Java-Impl.md`](Java-Impl.md) §9): **how** an execution runs, where
 > its limits are and what happens on shutdown.
 >
 > **Status:** 2026-10-22
@@ -90,7 +90,7 @@ executions, no queue of threads.
 not inherited – otherwise the context is wrong after a thread switch.
 
 **X-6** Abort is an interrupt **plus** channel `Aborted`
-([`06-errors.md`](./06-errors.md) §1). An abort is never reinterpreted as
+([`06-errors.md`](06-errors.md) §1). An abort is never reinterpreted as
 an error.
 
 **X-7** On orderly shutdown executions are interrupted, but the **claim

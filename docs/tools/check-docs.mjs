@@ -15,7 +15,22 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DOCS = join(ROOT, 'docs');
-const EXCLUDED_DIRS = new Set(['temp', 'history', 'factory', 'factory-spec', 'skills', 'node_modules', '.git']);
+// Path-prefix based exclusions. Archived/reference material is retained for
+// history and may contain stale links; its indexes and DOCS-MAP are checked.
+const EXCLUDED_PREFIXES = [
+  'archive/',
+  'reference/opencode/',
+  'reference/analysis/',
+  'reference/factory/',
+  'reference/sdlc/',
+  'temp/',
+  'history/',
+  'factory/',
+  'factory-spec/',
+  'skills/',
+  'node_modules/',
+  '.git/',
+];
 
 const errors = [];
 const warnings = [];
@@ -25,8 +40,9 @@ function walk(dir) {
   for (const entry of readdirSync(dir).sort()) {
     const full = join(dir, entry);
     const rel = relative(ROOT, full);
+    const relToDocs = relative(DOCS, full).split('\\').join('/') + '/';
     if (statSync(full).isDirectory()) {
-      if (EXCLUDED_DIRS.has(entry)) continue;
+      if (EXCLUDED_PREFIXES.some(prefix => relToDocs === prefix || relToDocs.startsWith(prefix))) continue;
       result.push(...walk(full));
     } else if (extname(entry).toLowerCase() === '.md') {
       result.push(full);

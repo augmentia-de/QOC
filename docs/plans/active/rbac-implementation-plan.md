@@ -4,7 +4,7 @@
 
 > Location: `/home/torsten/.opencode/plan/rbac-implementation-plan.md`
 > Target location (code mode): `qoc/docs/plans/active/rbac-implementation-plan.md`
-> Reference: `qoc/docs/engineering/Workflow-OIDC.md`
+> Reference: `qoc/docs/architecture/Workflow-OIDC.md`
 
 ## Planned Security Features
 
@@ -337,7 +337,7 @@ needed — `system` is recognized automatically. Documentation only.
 
 **Files:**
 - `qoc/run/config/README.md` (add system-user keys)
-- `qoc/docs/engineering/Workflow-OIDC.md` (already created)
+- `qoc/docs/architecture/Workflow-OIDC.md` (already created)
 
 **Tests:** none.
 

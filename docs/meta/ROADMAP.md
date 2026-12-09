@@ -307,17 +307,17 @@ Implemented beyond the original M0–M20 scope:
 
 | Area | State | Reference |
 |---|---|---|
-| **Workflow stack** | Implemented: `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) + ReactFlow UI under `/workflow/` | [`engineering/engineering/workflow.md`](../engineering/workflow.md) |
-| **RBAC & security** | Core implemented: Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token, `ownerId`/`rolesAllowed`, guards, ownership tests; Auth0 mapping spec-only | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
-| **Structured output** | Implemented: Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit | [`engineering/engineering/core.md`](../engineering/core.md) |
-| **MCP server persistence** | Implemented: V12 migration, `SqlMcpServerStore`, CRUD/reload API, UI page | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
+| **Workflow stack** | Implemented: `workflow-runner` (graph compiler, executor, stores, sub-workflows, node contracts, context agents, structured output, generator) + ReactFlow UI under `/workflow/` | [`engineering/engineering/workflow.md`](../architecture/workflow.md) |
+| **RBAC & security** | Core implemented: Principal propagation, HMAC tool tokens, `SecureRest`, A2A/MCP token forwarding, `Principal.system()`, system-token, `ownerId`/`rolesAllowed`, guards, ownership tests; Auth0 mapping spec-only | [`engineering/Workflow-OIDC.md`](../architecture/Workflow-OIDC.md) |
+| **Structured output** | Implemented: Java/YAML/OpenAPI schema sources, `strict` flag, automatic `contextRefs`, configurable output limit | [`engineering/engineering/core.md`](../architecture/core.md) |
+| **MCP server persistence** | Implemented: V12 migration, `SqlMcpServerStore`, CRUD/reload API, UI page | [`engineering/MCP-UI-Integration.md`](../architecture/MCP-UI-Integration.md) |
 | **ACP adapter** | Phase 2–5 implemented: JSON-RPC over stdio; session/new, prompt, cancel, load, list, delete, close, config, mode, auth; Phase 6 tests outstanding | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
-| **Context agents** | Implemented: `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) | [`engineering/engineering/workflow.md`](../engineering/workflow.md) |
+| **Context agents** | Implemented: `compactAfterRun`, compact nodes, `engine.context.default-task` (default `start`) | [`engineering/engineering/workflow.md`](../architecture/workflow.md) |
 | **Tool configuration** | Implemented: dynamic tool list, presets, permission-check endpoint, `rolesAllowed` vs `permissions`, least-privilege default | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) |
-| **Deployment** | Implemented: GCP native memory, AWS ECS, docker-dev/docker-dev-native, Keycloak OIDC; sandbox fallback | [`deployment/README.md`](../deployment/README.md) |
+| **Deployment** | Implemented: GCP native memory, AWS ECS, docker-dev/docker-dev-native, Keycloak OIDC; sandbox fallback | [`deployment/README.md`](../operations/README.md) |
 | **UI/mobile** | Implemented: chat workspace switcher, files/settings pages, i18n (DE/EN), mobile Send/Cancel fix | `apps/reactflow/`, `quarkus/.../resources` |
 | **Saga / Undo MVP (M1–M4)** | Implemented: `UndoSpec`/`UndoRegistry`/`UndoToolFactory`/`UndoRuntime`, Engine wiring, generated `undo_<tool>`, audit marker `{undoOf}`; reference pairs `write → delete` (creations only) and `git_worktree_create → git_worktree_remove`; tests green (1191 engine / 143 Quarkus) | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) |
-| **Saga orchestration plan (M5–M10)** | Plan only: scope model, durable `CompensationRecord` state machine, CAS/lease, recovery, compaction-safe `SagaStore`, backup/restore, `SagaPolicy` (`off/manual/observe/best-effort/strict`), REST/UI | [`plans/active/saga-orchestration.md`](../plans/active/saga-orchestration.md) |
+| **Saga orchestration plan (M5–M10)** | Plan only: scope model, durable `CompensationRecord` state machine, CAS/lease, recovery, compaction-safe `SagaStore`, backup/restore, `SagaPolicy` (`off/manual/observe/best-effort/strict`), REST/UI | [`plans/active/saga-orchestration.md`](../plans/next/saga-orchestration.md) |
 | **Permission action alignment** | `write`/`edit`/`patch`/`delete` use action `edit` per `spec/tools/02-filesystem.md`; `.env` edit protection now effective | `WriteTool`, `EditTool`, `PatchTool`, `DeleteTool` |
 | **Tool runtime completeness** | `ToolOutcome.Empty`/`InvalidArgument`/`Unavailable` pass through instead of being cast to `Ok` (previous `ClassCastException`) | `ToolRuntime.execute` |
 | **Skill tool visibility** | `skill`/`skill_list` use dedicated actions `skill_load`/`skill_list`; `ContextBuilder` filters by permission action, so skill allow/deny rules no longer hide the tools themselves | `SkillTool`, `ContextBuilder` |
@@ -338,17 +338,17 @@ The complete saga is **opt-in**; the default is `manual` (current MVP behavior).
 
 | Area | Status | Reference |
 |---|---|---|
-| Workflow engine + UI | implemented | [`engineering/engineering/workflow.md`](../engineering/workflow.md) |
-| RBAC & security | partial (core) | [`engineering/Workflow-OIDC.md`](../engineering/Workflow-OIDC.md) |
-| Structured output | implemented | [`engineering/engineering/core.md`](../engineering/core.md) |
-| MCP server persistence | implemented | [`engineering/MCP-UI-Integration.md`](../engineering/MCP-UI-Integration.md) |
+| Workflow engine + UI | implemented | [`engineering/engineering/workflow.md`](../architecture/workflow.md) |
+| RBAC & security | partial (core) | [`engineering/Workflow-OIDC.md`](../architecture/Workflow-OIDC.md) |
+| Structured output | implemented | [`engineering/engineering/core.md`](../architecture/core.md) |
+| MCP server persistence | implemented | [`engineering/MCP-UI-Integration.md`](../architecture/MCP-UI-Integration.md) |
 | ACP adapter | partial (Phase 2–5) | [`plans/active/acp-adapter.md`](../plans/active/acp-adapter.md) |
-| Context agents | implemented | [`engineering/engineering/workflow.md`](../engineering/workflow.md) |
+| Context agents | implemented | [`engineering/engineering/workflow.md`](../architecture/workflow.md) |
 | Tool configuration & presets | implemented | [`plans/active/tool-configuration.md`](../plans/active/tool-configuration.md) |
 | Agent-specific config (M15–M17) | implemented | tools/permissions/MCP/model/maxSteps, agent-scoped snapshots, `mcpServers` |
-| Multi-agent workflow handoff (M18) | implemented | [`engineering/engineering/workflow.md`](../engineering/workflow.md) (`workflow-runner`) |
+| Multi-agent workflow handoff (M18) | implemented | [`engineering/engineering/workflow.md`](../architecture/workflow.md) (`workflow-runner`) |
 | Saga/undo MVP (M1–M4) | implemented | [`plans/done/saga-undo-tools.md`](../plans/done/saga-undo-tools.md) |
-| GCP native memory / ECS / Keycloak | implemented | [`deployment/README.md`](../deployment/README.md) |
+| GCP native memory / ECS / Keycloak | implemented | [`deployment/README.md`](../operations/README.md) |
 
 ## Spec-only (not yet implemented)
 
@@ -391,7 +391,7 @@ The complete saga is **opt-in**; the default is `manual` (current MVP behavior).
 
 ## Architecture hygiene (2026-11-22 engine review)
 
-Source: [`review.md`](./review.md) §7. **A1/A2 done 2026-11-22**; A3–A8, A10 and A11
+Source: [`review.md`](review.md) §7. **A1/A2 done 2026-11-22**; A3–A8, A10 and A11
 open, A9 withdrawn. Order matters for a redo: **A1 before A2**, otherwise the dedicated
 ArchUnit rule fails on the existing `core.wiring` leak.
 

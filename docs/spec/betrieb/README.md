@@ -33,22 +33,22 @@ but are not part of the base environment.
 > **Scope:** Full HA/multi-instance is a deliberate non-goal.
 > `engine.instance.mode=multi` is rejected at startup. The decision, its
 > failure modes and the revisit triggers are documented in
-> [`../../deployment/08-scope-decisions.md`](../../deployment/08-scope-decisions.md) §1.
+> [`../../deployment/08-scope-decisions.md`](../../operations/08-scope-decisions.md) §1.
 
 ## 2. The smallest set
 
 | Building block | Count | Decision | Described in |
 |---|---|---|---|
 | Process | 1 | binds to `127.0.0.1`, one port | this chapter §4 |
-| Location | 1 | one project directory, one project | [`01-http-streaming.md`](./01-http-streaming.md) §9 |
-| Provider | 1 | exactly one provider, no fallback | [`03-credentials.md`](./03-credentials.md) §6 |
-| Model | 1 | chosen fixed, no automatic switch | [`03-credentials.md`](./03-credentials.md) §6 |
+| Location | 1 | one project directory, one project | [`01-http-streaming.md`](01-http-streaming.md) §9 |
+| Provider | 1 | exactly one provider, no fallback | [`03-credentials.md`](03-credentials.md) §6 |
+| Model | 1 | chosen fixed, no automatic switch | [`03-credentials.md`](03-credentials.md) §6 |
 | Agent | 1 | `build`, no subagents | this chapter §3 |
-| Tools | 7 | `read`, `write`, `edit`, `glob`, `grep`, `shell`, `skill` | [`02-skills.md`](./02-skills.md) §7 |
-| Skills | 0–3 | from the project directory | [`02-skills.md`](./02-skills.md) §6 |
-| Provider credentials | 1 | one provider key, no OAuth | [`03-credentials.md`](./03-credentials.md) §6 |
+| Tools | 7 | `read`, `write`, `edit`, `glob`, `grep`, `shell`, `skill` | [`02-skills.md`](02-skills.md) §7 |
+| Skills | 0–3 | from the project directory | [`02-skills.md`](02-skills.md) §6 |
+| Provider credentials | 1 | one provider key, no OAuth | [`03-credentials.md`](03-credentials.md) §6 |
 | Persistence | 1 schema | PostgreSQL, Flyway, no cache service | [`../persistence/`](../persistence/README.md) |
-| Push channel | 1 | SSE under `GET /api/event` | [`01-http-streaming.md`](./01-http-streaming.md) §2 |
+| Push channel | 1 | SSE under `GET /api/event` | [`01-http-streaming.md`](01-http-streaming.md) §2 |
 
 **Not** included: MCP servers, plugins, subagents, LSP, formatters, commands,
 custom agents, several providers, cloud sync, telemetry.
@@ -97,14 +97,14 @@ error ends startup, unless it is explicitly marked "start anyway".
 | 10 | Client: `POST /api/session`, then `/prompt` | step 9 | 4xx → show input, do not repeat |
 
 **Why step 9 before step 10?** The event stream is lossy (§1 point 5 in
-[`01-http-streaming.md`](./01-http-streaming.md)). Whoever opens it only after
+[`01-http-streaming.md`](01-http-streaming.md)). Whoever opens it only after
 the prompt can miss the first events. The connection is opened **before** the
 first state change.
 
 **Why may step 4 be missing?** An installation without a key should be able to
 start and show its state. The first prompt then fails with a `provider.*` class
 (with missing authentication `provider.auth`, see
-[`03-credentials.md`](./03-credentials.md) §7), not the server startup.
+[`03-credentials.md`](03-credentials.md) §7), not the server startup.
 
 ## 5. Rules of the base environment
 
@@ -157,9 +157,9 @@ Only three **external contracts** are new, which were missing so far:
 
 | Contract | Chapter | Module |
 |---|---|---|
-| HTTP + SSE | [`01-http-streaming.md`](./01-http-streaming.md) | `httpapi` (S8) |
-| Skills | [`02-skills.md`](./02-skills.md) | `skills` (S3) |
-| Credentials | [`03-credentials.md`](./03-credentials.md) | `credentials` (S3) |
+| HTTP + SSE | [`01-http-streaming.md`](01-http-streaming.md) | `httpapi` (S8) |
+| Skills | [`02-skills.md`](02-skills.md) | `skills` (S3) |
+| Credentials | [`03-credentials.md`](03-credentials.md) | `credentials` (S3) |
 
 ## 8. Acceptance criteria
 
@@ -173,9 +173,9 @@ verifiable without recourse to the reference code:
 5. After a dropped connection `GET /api/session/:id/message` delivers the full text.
 6. Without a provider key the server starts and reports the missing key.
 7. Without skills the session starts and the system part contains the empty state.
-8. The three skills from [`02-skills.md`](./02-skills.md) §6 are available again after a restart.
+8. The three skills from [`02-skills.md`](02-skills.md) §6 are available again after a restart.
 9. No event and no log entry contains a key in plain text.
 10. All rules `U-01…U-10`, `HS-01…HS-12`, `SK-01…SK-12`, `CR-01…CR-12` have evidence in [`../qualitaet/01-tests.md`](../qualitaet/01-tests.md).
 ## 9. Erweiterungen (spec-only)
 
-- [`04-oidc-auth0.md`](./04-oidc-auth0.md) – Auth0/OIDC als Provider (spec-only, geplant)
+- [`04-oidc-auth0.md`](04-oidc-auth0.md) – Auth0/OIDC als Provider (spec-only, geplant)

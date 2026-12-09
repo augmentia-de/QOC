@@ -75,5 +75,5 @@ the app runs via the explicit roots above.
 
 ## More
 
-- Plan: `docs/plans/active/qoc-app-plugin-platform.md`
+- Plan: `docs/plans/next/qoc-app-plugin-platform.md`
 - Idea loop plan: `docs/plans/next/ideen2.md`, `docs/plans/next/ideen-summary.md`

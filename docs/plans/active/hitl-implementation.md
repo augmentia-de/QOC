@@ -3,7 +3,7 @@
 > **Status:** In Progress — 2026-12-02
 > **Scope:** Workflow HITL, pause/resume, in-app inbox, HTTP API
 > **Not included:** Email/Discord/Slack channels, separate `human_task` table, deadlines
-> **Related:** [`async-approval.md`](async-approval.md), [`qoc-app-plugin-platform.md`](qoc-app-plugin-platform.md)
+> **Related:** [`async-approval.md`](async-approval.md), [`qoc-app-plugin-platform.md`](../next/qoc-app-plugin-platform.md)
 
 ---
 
@@ -111,12 +111,12 @@ File:
 
 ### 3.4 UI
 
-- `reactflow/src/pages/HITL.tsx`
+- `apps/reactflow/src/pages/HITL.tsx`
   - workflow tasks from `GET /api/hitl/tasks`
   - detail view with title, workflow, node, assignee, run ID, feedback
   - buttons: Approve, Continue, Rework, Reject
   - tool permissions remain as a second tab
-- `reactflow/src/pages/Runs.tsx`
+- `apps/reactflow/src/pages/Runs.tsx`
   - PAUSED runs redirect to the HITL inbox instead of blindly resuming
 
 ### 3.5 Idea Loop

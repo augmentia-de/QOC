@@ -201,7 +201,7 @@ Client/Orchestrator
 > are disabled by default (`engine.worktree.enabled=false` /
 > `ENGINE_WORKTREE_ENABLED=false`). Activation additionally requires `git` and
 > a Git working tree in `ENGINE_WORKSPACE`. See
-> `docs/diagrams/10-deployment.md`.
+> `docs/architecture/diagrams/10-deployment.md`.
 
 Target policy:
 

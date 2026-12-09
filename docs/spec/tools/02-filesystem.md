@@ -37,7 +37,7 @@ resolve(path, kind) =
 > **Decision (2026-10-22, O-07).** Whether a path is “external” is checked
 > against the global working directory plus the configured allow-list
 > (Read/Write); accesses outside are **denied**, not “asked” or “allowed”.
-> See [`permissions/03-effect-matrix.md`](./../permissions/03-effect-matrix.md) §5.
+> See [`permissions/03-effect-matrix.md`](../permissions/03-effect-matrix.md) §5.
 
 ### Order of checks
 

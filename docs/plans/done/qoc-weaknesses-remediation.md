@@ -4,7 +4,7 @@
 > semantics, performance, product maturity) in prioritized order.
 >
 > **References:**
-> - `qoc/docs/history/qoc-vs-opencode-extensions.md`
+> - `qoc/docs/reference/opencode/qoc-vs-opencode-extensions.md`
 > - `qoc/docs/meta/STATUS.md`
 > - Code under `qoc/engine/`, `qoc/workflow-runner/`, `qoc/quarkus/`, `qoc/reactflow/`
 >
@@ -136,7 +136,7 @@ UI/docs suggest workflow execution.
 - `workflow-runner/.../runner/SubWorkflowExpander.java`
 - `workflow-runner/.../runner/WorkflowExecutor.java`
 - `reactflow/src/nodeTypes.tsx`, `reactflow/src/EditorPage.tsx`
-- `docs/meta/STATUS.md`, `docs/engineering/engineering/workflow.md`
+- `docs/meta/STATUS.md`, `docs/architecture/engineering/workflow.md`
 
 **Tests:**
 - Unit: missing child workflow yields deterministic error.
@@ -162,7 +162,7 @@ UI/docs suggest workflow execution.
 
 **Files:**
 - `workflow-runner/.../runner/DefaultNodeDispatcher.java`
-- `docs/meta/STATUS.md`, `docs/engineering/engineering/workflow.md`, `reactflow/src/nodeTypes.tsx`
+- `docs/meta/STATUS.md`, `docs/architecture/engineering/workflow.md`, `reactflow/src/nodeTypes.tsx`
 
 **Acceptance:**
 - No wording "parallel execution" without implementation.
@@ -392,7 +392,7 @@ are hard to observe.
 **Files:**
 - `engine/.../runtime/resilience/*`
 - `quarkus/.../http/*`
-- `docs/engineering/optimization.md`, `docs/observability` (if present)
+- `docs/architecture/optimization.md`, `docs/observability` (if present)
 
 **Tests:**
 - Unit: metric increment.
@@ -539,4 +539,4 @@ A weakness is considered fixed when:
 - no overstated claims remain,
 - `mvn test` is green for affected modules,
 - and the change can be marked as done in
-  `qoc/docs/history/qoc-vs-opencode-extensions.md`.
+  `qoc/docs/reference/opencode/qoc-vs-opencode-extensions.md`.

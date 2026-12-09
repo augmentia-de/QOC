@@ -406,7 +406,7 @@ qoc/
 ├── deploy/                      Docker, Compose, systemd, AGENTS
 ├── docs/                        spec, guides, analyses, diagrams
 ├── start.sh                     local dev start with .env
-└── check-no-catch-exception.sh  quality check
+└── run/check-no-catch-exception.sh  quality check
 ```
 
 ---
@@ -421,8 +421,8 @@ qoc/
 | Implementation status | [`docs/meta/STATUS.md`](./docs/meta/STATUS.md) |
 | Implementation order | [`docs/meta/ROADMAP.md`](./docs/meta/ROADMAP.md) |
 | Operative specification | [`docs/spec/README.md`](./docs/spec/README.md) |
-| Architecture and data flow | [`docs/history/overview.md`](./docs/history/overview.md) |
-| Diagrams | [`docs/diagrams/README.md`](./docs/diagrams/README.md) |
+| Architecture and data flow | [`docs/reference/opencode/overview.md`](./docs/reference/opencode/overview.md) |
+| Diagrams | [`docs/architecture/diagrams/README.md`](./docs/architecture/diagrams/README.md) |
 | Open decisions | [`docs/meta/open-questions.md`](./docs/meta/open-questions.md) |
 
 ---
@@ -446,7 +446,7 @@ implementations.
 
 | If you want to… | Start here |
 |---|---|
-| understand the architecture | [`docs/history/overview.md`](./docs/history/overview.md) → [`docs/diagrams/`](./docs/diagrams/README.md) |
+| understand the architecture | [`docs/reference/opencode/overview.md`](./docs/reference/opencode/overview.md) → [`docs/architecture/diagrams/`](./docs/architecture/diagrams/README.md) |
 | implement a milestone | [`docs/meta/ROADMAP.md`](./docs/meta/ROADMAP.md) → [`docs/spec/README.md`](./docs/spec/README.md) |
 | read the tool contract | [`docs/spec/tools/README.md`](./docs/spec/tools/README.md) |
 | check permissions | [`docs/spec/permissions/README.md`](./docs/spec/permissions/README.md) |
@@ -454,7 +454,7 @@ implementations.
 | operate QOC | [`docs/spec/betrieb/README.md`](./docs/spec/betrieb/README.md) |
 | review quality gates | [`docs/spec/qualitaet/README.md`](./docs/spec/qualitaet/README.md) |
 | see implementation status | [`docs/meta/STATUS.md`](./docs/meta/STATUS.md) |
-| optimize context or cost | [`docs/engineering/optimization.md`](./docs/engineering/optimization.md) |
+| optimize context or cost | [`docs/architecture/optimization.md`](./docs/architecture/optimization.md) |
 
 ## Typical request flow
 

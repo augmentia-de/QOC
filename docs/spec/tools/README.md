@@ -14,15 +14,15 @@
 
 | File | Content |
 |---|---|
-| [`01-types.md`](./01-types.md) | The tool contract: definition, invocation, result, content, metadata, registration |
-| [`02-filesystem.md`](./02-filesystem.md) | Path resolution, boundaries, `read`/`write`/`edit`/`patch`/`glob`/`grep`, snapshots, bounding |
-| [`03-bash-hitl.md`](./03-bash-hitl.md) | Command scanner, permission check, foreground/background run, HITL, PTY |
-| [`04-mcp.md`](./04-mcp.md) | Server types, protocol, namespace, discovery, contents, errors |
-| [`05-contract-invariants.md`](./05-contract-invariants.md) | Execution chain, error channels, invariants `W-01…` |
-| [`06-java.md`](./06-java.md) | Java 21 implementation: `sealed`/`record`, registry, scanner, MCP client |
-| [`07-subagent.md`](./07-subagent.md) | Subagent delegation, child sessions, recursion limit, cost attribution |
-| [`08-remote-shell.md`](./08-remote-shell.md) | SSH `exec`/`read`/`write`/`list`/`stat` and recursive copy (`download`/`upload`) – **spec-only** |
-| [`09-mcp-server.md`](./09-mcp-server.md) | MCP server exposing `qoc_run_agent` (+ planned `qoc_run_agent_with_config` in serverless mode), optional structured output, OAuth prepared |
+| [`01-types.md`](01-types.md) | The tool contract: definition, invocation, result, content, metadata, registration |
+| [`02-filesystem.md`](02-filesystem.md) | Path resolution, boundaries, `read`/`write`/`edit`/`patch`/`glob`/`grep`, snapshots, bounding |
+| [`03-bash-hitl.md`](03-bash-hitl.md) | Command scanner, permission check, foreground/background run, HITL, PTY |
+| [`04-mcp.md`](04-mcp.md) | Server types, protocol, namespace, discovery, contents, errors |
+| [`05-contract-invariants.md`](05-contract-invariants.md) | Execution chain, error channels, invariants `W-01…` |
+| [`06-java.md`](06-java.md) | Java 21 implementation: `sealed`/`record`, registry, scanner, MCP client |
+| [`07-subagent.md`](07-subagent.md) | Subagent delegation, child sessions, recursion limit, cost attribution |
+| [`08-remote-shell.md`](08-remote-shell.md) | SSH `exec`/`read`/`write`/`list`/`stat` and recursive copy (`download`/`upload`) – **spec-only** |
+| [`09-mcp-server.md`](09-mcp-server.md) | MCP server exposing `qoc_run_agent` (+ planned `qoc_run_agent_with_config` in serverless mode), optional structured output, OAuth prepared |
 
 The current status of `08-remote-shell.md` is tracked in
 [`../../STATUS.md`](../../meta/STATUS.md).
@@ -43,7 +43,7 @@ The current status of `08-remote-shell.md` is tracked in
 
 > Remote actions must never be allowed implicitly by a broad `*` rule. A host
 > alias and the concrete `remote.*` action need an explicit rule; see
-> [`08-remote-shell.md`](./08-remote-shell.md) §5.
+> [`08-remote-shell.md`](08-remote-shell.md) §5.
 
 ## The five properties that make a tool
 
@@ -77,11 +77,11 @@ The current status of `08-remote-shell.md` is tracked in
 ## Invariants
 
 * `W-*` – tool contract and execution chain:
-  [`05-contract-invariants.md`](./05-contract-invariants.md)
+  [`05-contract-invariants.md`](05-contract-invariants.md)
 * `S-*` – subagent delegation:
-  [`07-subagent.md`](./07-subagent.md) §6
+  [`07-subagent.md`](07-subagent.md) §6
 * `R-*` – remote shell, policy and copy:
-  [`08-remote-shell.md`](./08-remote-shell.md) §12
+  [`08-remote-shell.md`](08-remote-shell.md) §12
 
 The central register is
 [`../INVARIANTS.md`](../INVARIANTS.md).

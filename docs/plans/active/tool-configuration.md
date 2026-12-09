@@ -100,10 +100,10 @@ Layout:
 
 ## Files to Change
 
-- `reactflow/src/components/AgentConfigOverlay.tsx` — main UI rewrite.
-- `reactflow/src/pages/Agents.tsx` — loadAvailable pattern (already partially).
-- `reactflow/src/pages/agentPresets.ts` — already exists.
-- `reactflow/src/services/qocApi.ts` / `shared/api.ts` — Catalog already exposed.
+- `apps/reactflow/src/components/AgentConfigOverlay.tsx` — main UI rewrite.
+- `apps/reactflow/src/pages/Agents.tsx` — loadAvailable pattern (already partially).
+- `apps/reactflow/src/pages/agentPresets.ts` — already exists.
+- `apps/reactflow/src/services/qocApi.ts` / `shared/api.ts` — Catalog already exposed.
 
 ## Risks
 

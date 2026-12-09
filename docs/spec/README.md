@@ -10,34 +10,34 @@
 
 | Spec | Answers | Scope |
 |---|---|---|
-| [`session-engine/`](./session-engine/README.md) | How does an input become a sequence of model calls, and how does state stay robust? | 14 files, 111 invariants |
-| [`tools/`](./tools/README.md) | How are tools built, and how do filesystem, Bash, MCP, subagent, remote shell and the MCP server run? | 10 files, 6 families |
-| [`permissions/`](./permissions/README.md) | How is it decided whether something is allowed? | 6 files |
-| [`provider/`](./provider/README.md) | What does a model call look like, and how are errors classified? | 7 files |
-| [`persistence/`](./persistence/README.md) | What does the database structure look like? Tables, transactions, indexes, migrations | 3 files |
-| [`betrieb/`](./betrieb/README.md) | What does the smallest runnable environment look like? HTTP/SSE, skills, credentials | 4 files |
-| [`qualitaet/`](./qualitaet/README.md) | How does a rule become evidence? Tests, architecture gates, check matrix, implementability | 4 files |
-| [`agents/`](./agents/README.md) | Agent profiles, tool restrictions, MCP scoping, workflows | 5 files |
+| [`session-engine/`](session-engine/README.md) | How does an input become a sequence of model calls, and how does state stay robust? | 14 files, 111 invariants |
+| [`tools/`](tools/README.md) | How are tools built, and how do filesystem, Bash, MCP, subagent, remote shell and the MCP server run? | 10 files, 6 families |
+| [`permissions/`](permissions/README.md) | How is it decided whether something is allowed? | 6 files |
+| [`provider/`](provider/README.md) | What does a model call look like, and how are errors classified? | 7 files |
+| [`persistence/`](persistence/README.md) | What does the database structure look like? Tables, transactions, indexes, migrations | 3 files |
+| [`betrieb/`](betrieb/README.md) | What does the smallest runnable environment look like? HTTP/SSE, skills, credentials | 4 files |
+| [`qualitaet/`](qualitaet/README.md) | How does a rule become evidence? Tests, architecture gates, check matrix, implementability | 4 files |
+| [`agents/`](agents/README.md) | Agent profiles, tool restrictions, MCP scoping, workflows | 5 files |
 
-**Spec-only:** [`tools/08-remote-shell.md`](./tools/08-remote-shell.md)
+**Spec-only:** [`tools/08-remote-shell.md`](tools/08-remote-shell.md)
 describes SSH execution and recursive copy (`download`/`upload`), but the
 implementation is not started yet. The status is tracked in
 [`../STATUS.md`](../meta/STATUS.md).
 
-**Cross-cutting:** [`module-plan.md`](./module-plan.md) sorts all modules
+**Cross-cutting:** [`module-plan.md`](module-plan.md) sorts all modules
 topologically by dependencies, defines the interfaces between them and describes
 what an implementation may simplify internally – so that every module stays
 individually testable. The physical implementation in Java packages under
 `de.augmentia.oc.engine` including visibility and ArchUnit rules is in
-[`java-packages.md`](./java-packages.md). How a rule becomes **evidence** and
+[`java-packages.md`](java-packages.md). How a rule becomes **evidence** and
 which boundary breaks the build is in
-[`qualitaet/`](./qualitaet/README.md). The questions this specification
+[`qualitaet/`](qualitaet/README.md). The questions this specification
 **deliberately leaves open** are collected in
 [`../open-questions.md`](../meta/open-questions.md) – with meaning, simple
 implementation and acceptance test.
 
-**Registers:** [`CONVENTIONS.md`](./CONVENTIONS.md) defines file names, section
-order and link rules. [`INVARIANTS.md`](./INVARIANTS.md) indexes all invariant
+**Registers:** [`CONVENTIONS.md`](CONVENTIONS.md) defines file names, section
+order and link rules. [`INVARIANTS.md`](INVARIANTS.md) indexes all invariant
 prefixes and points back to the source spec. [`../STATUS.md`](../meta/STATUS.md)
 records what is implemented, partial or spec-only.
 
@@ -67,7 +67,7 @@ betrieb        ← uses the engine and describes its external contracts
 * **Invariants** with stable prefixes – `I-*` (session), `W-*` (tools),
   `P-*` (rights), `V-*` (provider), `R-*` (remote shell), `S-*` (subagent),
   `E-*` (events), `F-*` (error channels). Each is an IF/THEN statement with a
-  check kind; the register is [`INVARIANTS.md`](./INVARIANTS.md).
+  check kind; the register is [`INVARIANTS.md`](INVARIANTS.md).
 * **Java 21 implementation** at the end of each spec (`06-java.md` or
   `05-java.md`): `sealed` + `record`, virtual threads, JDBC/JTA,
   pattern matching.
@@ -98,5 +98,5 @@ betrieb        ← uses the engine and describes its external contracts
 | `session-engine/09-invariants-audit.md` | All 111 invariants checked against the reference code: 102 confirmed, 4 refined, 2 corrected, 2 notes, 1 convention |
 | `session-engine/11-java-portability.md` | Whether and how the spec is independently implementable in Java 21: 6 corrections, 5 domain gaps |
 | [`../STATUS.md`](../meta/STATUS.md) | implemented / partial / spec-only per area |
-| [`learnings.md`](../history/learnings.md) | Gemeinsame Learnings und Entscheidungen (D-01–D-14) |
+| [`learnings.md`](../reference/opencode/learnings.md) | Gemeinsame Learnings und Entscheidungen (D-01–D-14) |
 | [`../tools/check-docs.mjs`](../tools/check-docs.mjs) | link, table, marker and index checks |

@@ -9,15 +9,15 @@
 
 | Prefix | Area | Source | Count / scope |
 |---|---|---|---|
-| `I-*` | Session engine | [`session-engine/07-invariants.md`](./session-engine/07-invariants.md) | 111 invariants, checked in [`09-invariants-audit.md`](./session-engine/09-invariants-audit.md) |
-| `E-*` | Event log and projections | [`session-engine/02-events.md`](./session-engine/02-events.md) | E-01 … E-10 |
-| `F-*` | Error channels | [`session-engine/06-errors.md`](./session-engine/06-errors.md) | F-01 … F-10 |
-| `W-*` | Tools | [`tools/05-contract-invariants.md`](./tools/05-contract-invariants.md) | Tool execution chain, bounding, error channels |
-| `S-*` | Subagent | [`tools/07-subagent.md`](./tools/07-subagent.md) | S-01 … S-06 |
-| `R-*` | Remote Shell | [`tools/08-remote-shell.md`](./tools/08-remote-shell.md) | R-01 … R-23 |
-| `P-*` | Permissions | [`permissions/04-invariants.md`](./permissions/04-invariants.md) | Rule chain, wildcards, effects |
-| `V-*` | Provider | [`provider/05-invariants.md`](./provider/05-invariants.md) | Model call, stream, classification, budget, cache |
-| `SDW-*` | Agents – SDLC workflow | [`agents/05-aisdlc-workflow.md`](./agents/05-aisdlc-workflow.md) | SDW-01 … SDW-08 (spec-only) |
+| `I-*` | Session engine | [`session-engine/07-invariants.md`](session-engine/07-invariants.md) | 111 invariants, checked in [`09-invariants-audit.md`](session-engine/09-invariants-audit.md) |
+| `E-*` | Event log and projections | [`session-engine/02-events.md`](session-engine/02-events.md) | E-01 … E-10 |
+| `F-*` | Error channels | [`session-engine/06-errors.md`](session-engine/06-errors.md) | F-01 … F-10 |
+| `W-*` | Tools | [`tools/05-contract-invariants.md`](tools/05-contract-invariants.md) | Tool execution chain, bounding, error channels |
+| `S-*` | Subagent | [`tools/07-subagent.md`](tools/07-subagent.md) | S-01 … S-06 |
+| `R-*` | Remote Shell | [`tools/08-remote-shell.md`](tools/08-remote-shell.md) | R-01 … R-23 |
+| `P-*` | Permissions | [`permissions/04-invariants.md`](permissions/04-invariants.md) | Rule chain, wildcards, effects |
+| `V-*` | Provider | [`provider/05-invariants.md`](provider/05-invariants.md) | Model call, stream, classification, budget, cache |
+| `SDW-*` | Agents – SDLC workflow | [`agents/05-aisdlc-workflow.md`](agents/05-aisdlc-workflow.md) | SDW-01 … SDW-08 (spec-only) |
 
 ## Verification methods
 
@@ -34,10 +34,10 @@
 
 | Gate | Document | Invariants |
 |---|---|---|
-| Tests | [`qualitaet/01-tests.md`](./qualitaet/01-tests.md) | I, W, P, V, R |
-| Architecture | [`qualitaet/02-architecture-pipeline.md`](./qualitaet/02-architecture-pipeline.md) | Layers, dependencies, cycles |
-| Implementability | [`qualitaet/03-implementability.md`](./qualitaet/03-implementability.md) | Spec gaps and corrections |
-| Remote Shell | [`tools/08-remote-shell.md`](./tools/08-remote-shell.md) | R-01 … R-23 |
+| Tests | [`qualitaet/01-tests.md`](qualitaet/01-tests.md) | I, W, P, V, R |
+| Architecture | [`qualitaet/02-architecture-pipeline.md`](qualitaet/02-architecture-pipeline.md) | Layers, dependencies, cycles |
+| Implementability | [`qualitaet/03-implementability.md`](qualitaet/03-implementability.md) | Spec gaps and corrections |
+| Remote Shell | [`tools/08-remote-shell.md`](tools/08-remote-shell.md) | R-01 … R-23 |
 
 ## Maintenance
 
