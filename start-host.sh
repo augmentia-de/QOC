@@ -3,7 +3,12 @@
 # Runs Quarkus in dev mode on the host (no Docker, no native build).
 #
 # Usage:
-#   ./start-host.sh [up|down|logs|debug]
+#   ./start-host.sh [up|down|logs|debug] [profile]
+#   PROFILE=chat ./start-host.sh up
+#
+#   Profiles for this host script: chat, factory, inmemory, team-chat,
+#   team-factory. The profile supplies non-secret defaults from its
+#   .env.example; deploy/.env and ENV_FILE still override secrets/paths.
 #
 #   up     - build & start (default)
 #   debug  - build & start with JDWP remote debugging enabled (port $DEBUG_PORT, default 5005)
@@ -16,6 +21,11 @@
 #   ./start-host.sh debug
 #   Then attach your IDE to localhost:$DEBUG_PORT (suspend=n).
 #
+# Optional team module:
+#   TEAM_ENABLED=true ./start-host.sh up
+#   Builds qoc-team-api/impl/extension with -Pteam,addons-full and sets
+#   QOC_TEAM_ENABLED=true. Default is the API-only build with teams disabled.
+#
 # Reads LLM/DB settings from deploy/.env (gitignored). host.docker.internal
 # is rewritten to localhost for host execution.
 
@@ -24,6 +34,28 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
 QUARKUS_DIR="$REPO_ROOT/quarkus"
+
+ACTION="up"
+if [ "$#" -gt 0 ]; then
+    case "$1" in
+        up|down|logs|debug) ACTION="$1"; shift ;;
+    esac
+fi
+PROFILE="${PROFILE:-${1:-}}"
+
+PROFILE_DIR=""
+if [ -n "$PROFILE" ]; then
+    case "$PROFILE" in
+        chat|factory|inmemory|team-chat|team-factory)
+            PROFILE_DIR="$REPO_ROOT/docs/config/profiles/$PROFILE"
+            ;;
+        *)
+            echo "Unknown profile: $PROFILE" >&2
+            echo "Use one of: chat, factory, inmemory, team-chat, team-factory" >&2
+            exit 2
+            ;;
+    esac
+fi
 
 # Load .env
 if [ -f "$REPO_ROOT/deploy/.env" ]; then
@@ -39,6 +71,29 @@ if [ -n "${ENV_FILE:-}" ] && [ -f "$ENV_FILE" ]; then
     # shellcheck disable=SC1091
     . "$ENV_FILE"
     set +a
+fi
+
+# Load non-secret profile defaults last so the profile controls its own
+# switches (factory, workflows, storage, port). Secrets, DB URLs and DB
+# identities stay from deploy/.env / ENV_FILE / the environment.
+if [ -n "$PROFILE_DIR" ] && [ -f "$PROFILE_DIR/.env.example" ]; then
+    PROFILE_ENV_TMP="$(mktemp)"
+    awk -F= '
+        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+        {
+            key=$1
+            sub(/^[[:space:]]*(export[[:space:]]+)?/, "", key)
+            sub(/[[:space:]]+$/, "", key)
+            if (key ~ /(PASSWORD|SECRET|TOKEN|API_KEY|APIKEY)/) next
+            if (key ~ /^(QUARKUS_DATASOURCE_JDBC_URL|QUARKUS_DATASOURCE_USERNAME|ENGINE_DATASOURCE_URL|ENGINE_DB_USER|ENGINE_DB_HOST|ENGINE_DB_PORT|ENGINE_DB_NAME|ENGINE_DB_PATH)$/) next
+            print
+        }
+    ' "$PROFILE_DIR/.env.example" > "$PROFILE_ENV_TMP"
+    set -a
+    # shellcheck disable=SC1090
+    . "$PROFILE_ENV_TMP"
+    set +a
+    rm -f "$PROFILE_ENV_TMP"
 fi
 
 # Now resolve defaults that may have been overridden by the env files
@@ -107,13 +162,21 @@ export ENGINE_PROVENANCE_ENABLED="${ENGINE_PROVENANCE_ENABLED:-true}"
 export ENGINE_DECISION_ENABLED="${ENGINE_DECISION_ENABLED:-true}"
 export ENGINE_DATAPOLICY_ENABLED="${ENGINE_DATAPOLICY_ENABLED:-true}"
 export ENGINE_LOG_JSON="${ENGINE_LOG_JSON:-false}"
+# Optional team module. The default build contains only qoc-team-api; the
+# implementation and Quarkus extension are added by the team Maven profile.
+TEAM_ENABLED="${TEAM_ENABLED:-false}"
+TEAM_MAVEN_PROFILE=()
+if [ "$TEAM_ENABLED" = "true" ]; then
+    TEAM_MAVEN_PROFILE=("-Pteam,addons-full")
+    export QOC_TEAM_ENABLED="${QOC_TEAM_ENABLED:-true}"
+else
+    export QOC_TEAM_ENABLED="${QOC_TEAM_ENABLED:-false}"
+fi
 export MAVEN_CONFIG="${MAVEN_CONFIG:-$HOME/.m2}"
 export MAVEN_OPTS="${MAVEN_OPTS:--Duser.home=$HOME}"
 export MAVEN_REPO="${MAVEN_REPO:-$HOME/.m2}"
 
 mkdir -p "$(dirname "$LOG_FILE")"
-
-ACTION="${1:-up}"
 
 case "$ACTION" in
     up|debug)
@@ -122,8 +185,8 @@ case "$ACTION" in
         fi
         echo "Installing engine + workflow-runner into local Maven repo..."
         cd "$REPO_ROOT"
-        mvn -q -pl quarkus -am clean install -DskipTests -Djacoco.skip=true
-        echo "Starting Quarkus dev mode on port $PORT..."
+        mvn -q "${TEAM_MAVEN_PROFILE[@]}" -pl quarkus -am clean install -DskipTests -Djacoco.skip=true
+        echo "Starting Quarkus dev mode on port $PORT (profile=${PROFILE:-default}, team=$TEAM_ENABLED)..."
         cd "$QUARKUS_DIR"
         # Remote debugging (JDWP): enabled via DEBUG_ENABLED=true or 'debug' action
         DEBUG_ARGS=()
@@ -132,7 +195,7 @@ case "$ACTION" in
             echo "JDWP remote debug enabled on port ${DEBUG_PORT} (suspend=n)."
             echo "Attach your IDE to localhost:${DEBUG_PORT}"
         fi
-        nohup mvn quarkus:dev \
+        nohup mvn "${TEAM_MAVEN_PROFILE[@]}" quarkus:dev \
             -Dquarkus.dev-services.enabled=false \
             -Dquarkus.observability.enabled=false \
             -Dquarkus.http.host=0.0.0.0 \
@@ -144,7 +207,11 @@ case "$ACTION" in
         echo "PID: $!"
         echo "Logs: $LOG_FILE"
         echo "UI: http://localhost:$PORT"
-        echo "Workflow UI: http://localhost:$PORT/workflow/"
+        if [ "${QOC_WORKFLOWS_ENABLED:-true}" != "false" ]; then
+            echo "Workflow UI: http://localhost:$PORT/workflow/"
+        else
+            echo "Workflow UI: disabled (qoc.workflows.enabled=false)"
+        fi
         if [ "$DEBUG_ENABLED" = "true" ]; then
             echo "Debug: localhost:${DEBUG_PORT} (JDWP, suspend=n)"
         fi
@@ -157,7 +224,9 @@ case "$ACTION" in
         tail -f "$LOG_FILE"
         ;;
     *)
-        echo "Usage: $0 [up|down|logs|debug]"
+        echo "Usage: $0 [up|down|logs|debug] [profile]"
+        echo "  Profiles: chat, factory, inmemory, team-chat, team-factory"
+        echo "  PROFILE=chat $0 up"
         echo "  DEBUG_ENABLED=true DEBUG_PORT=5005 $0 up   # enable JDWP remote debug"
         exit 2
         ;;

@@ -1,6 +1,6 @@
 # QOC Config Profiles — small, readable presets
 
-> **Status:** 2026-12-04
+> **Status:** 2026-12-09
 > **Purpose:** One small profile per use case instead of copying the full `application.properties`.
 > **Rule:** A profile is an **overlay**, not a replacement. It contains only the settings that differ from the built-in defaults.
 
@@ -15,8 +15,13 @@
 | **secure** | 8080 | PostgreSQL | on | OIDC | least-privilege + deny | hardened deployment behind TLS/reverse proxy |
 | **inmemory** | 8084 | in-memory | on | none (loopback) | allow-all + allow | zero-setup demo; data lost on restart |
 | **serverless** | 8080 | in-memory | off | OIDC | least-privilege + deny | ephemeral leaf worker for parallel subtasks |
-| **registry** | 8074 | PostgreSQL | off | OIDC | least-privilege + deny | agent catalogue/authoring only; no execution |
 | **ci** | 8080 | in-memory | on | none | allow-all + allow | deterministic tests, no DB, no network, no human |
+| **team-chat** | 8082 | PostgreSQL | off | none (loopback) | least-privilege + interactive | team chat; no workflow/factory usage |
+| **team-factory** | 8092 | PostgreSQL | on | none (loopback) | least-privilege + interactive | universal feature set: team + workflow/factory + all tool addons (A2A remains opt-in) |
+
+There are exactly **eight** profiles. The former `registry` preset was removed;
+the registry role (`ENGINE_ROLE=registry`) remains available as a deployment
+mode, but it is no longer a profile preset.
 
 `chat` and `factory` use PostgreSQL by default because it is the production-tested path in this repository. `chat/application.properties` contains a commented SQLite alternative for JVM-only setups; verify the raw SQLite driver before using it in native images.
 
@@ -26,11 +31,78 @@ The defaults are deliberately boring:
 - container/serverless profiles bind to `0.0.0.0`
 - real-LLM profiles require `OPENAI_API_KEY`
 - the in-memory demo uses the scripted provider and needs no key
-- `secure`, `serverless` and `registry` use `ask-mode=deny` (no human in the loop)
-- `factory` and `chat` use `ask-mode=interactive` (local UI can approve)
+- `secure` and `serverless` use `ask-mode=deny` (no human in the loop)
+- `factory`, `chat`, `team-chat` and `team-factory` use `ask-mode=interactive` (local UI can approve)
 - `ci` uses the scripted provider, `allow-all` and `ask-mode=allow`
 - email, worktrees, MCP, skills and agent authoring are off unless the profile needs them
 
+
+---
+
+## Team profiles (with and without workflow)
+
+Both team profiles are **config presets**. The Maven build profile is separate
+and always required for the implementation:
+
+```bash
+# Build + start with the team extension and QOC_TEAM_ENABLED=true
+TEAM_ENABLED=true ./start-host.sh up
+```
+
+or manually:
+
+```bash
+mvn -Pteam,addons-full -pl quarkus -am install -DskipTests -Djacoco.skip=true
+cd quarkus
+QOC_TEAM_ENABLED=true mvn -Pteam,addons-full quarkus:dev
+```
+
+### `team-chat` — team chat without workflow
+
+- Port **8082**, PostgreSQL, factory off
+- `qoc.workflows.enabled=false` hides the workflow UI
+- Team chat and the team API are active
+- The full app still contains the workflow API and `workflow-runner`; a true
+  engine-only artifact cannot include `qoc-team`, because the team
+  implementation depends on `workflow-runner`
+
+```bash
+./start-host.sh up team-chat
+```
+
+The script loads the profile defaults, sets `TEAM_ENABLED=true` and uses port
+8082. Secrets and host paths still come from `deploy/.env` / `ENV_FILE`.
+
+### `team-factory` — universal profile (team + workflow)
+
+- Port **8092**, PostgreSQL, factory/workflow on
+- Team chat plus `team_apply`, `team_discuss`, `team_delegate`, `team_hire`
+- All tool addons on: web, worktree, memory, email, skills, MCP, sessions,
+  question, agent authoring, provenance, decision and data policy
+- A2A server and permissive `allow-all` remain opt-in
+- After the editor is already open, click **Reload Node Types** once
+
+```bash
+./start-host.sh up team-factory
+```
+
+The script loads the profile defaults, sets `TEAM_ENABLED=true` and uses port
+8092.
+
+### Runtime modes
+
+| Build | `QOC_TEAM_ENABLED` | Result |
+|---|---|---|
+| default (no `-Pteam`) | – | `/api/teams` → 404, no team nodes |
+| `-Pteam,addons-full` | `false` | `/api/teams` → 409 `team_disabled`, no team nodes |
+| `-Pteam,addons-full` | `true` | team chat, team HTTP/tools and team workflow nodes |
+
+Team tables are created by `V100__team.sql` for PostgreSQL/SQLite. With
+`engine.storage=memory`, the in-process store is used and the migration is
+skipped; team data is lost on restart.
+
+The shipped pack is `team-packs/coding-team.json`. An external pack directory
+is configured with `QOC_TEAM_PACKS_LOCATION=file:/path/to/team-packs`.
 
 ---
 
@@ -68,7 +140,28 @@ for the endpoint matrix and verification.
 
 ## How to use a profile
 
-### 1. Environment variables (recommended)
+### 1. `start-host.sh` profile selector (recommended for host runs)
+
+The host script knows the five local profiles:
+
+```bash
+./start-host.sh up chat
+./start-host.sh up factory
+./start-host.sh up inmemory
+./start-host.sh up team-chat
+./start-host.sh up team-factory
+# or: PROFILE=team-chat ./start-host.sh up
+```
+
+It loads the profile's non-secret defaults from
+`docs/config/profiles/<profile>/.env.example` (API keys, passwords and tokens
+are skipped), then overlays `deploy/.env` and `ENV_FILE`. Secrets and
+host-specific paths therefore stay authoritative.
+
+`secure`, `serverless` and `ci` are not host-script profiles: they target
+OIDC/proxy deployments, ephemeral containers and CI.
+
+### 2. Environment variables (manual)
 
 ```bash
 cp docs/config/profiles/factory/.env.example deploy/.env
@@ -78,7 +171,7 @@ cp docs/config/profiles/factory/.env.example deploy/.env
 
 `start-host.sh` reads `deploy/.env` and uses `${VAR:-default}` for these knobs, so profile values win over its host defaults. `start.sh` also reads `.env` from the repository root and does not override the profile switches.
 
-### 2. Additional properties file
+### 3. Additional properties file
 
 Keep the built-in `quarkus/src/main/resources/application.properties` and load the profile as an extra config location:
 
@@ -96,7 +189,7 @@ mvn -pl quarkus quarkus:dev \
 
 Environment variables still override properties. That is useful for secrets and host-specific paths.
 
-### 3. Copy values
+### 4. Copy values
 
 If you prefer one file, copy the values you need into your own `.env` or `application.properties`. Do not copy the whole file blindly; the profile is intentionally short.
 
@@ -137,6 +230,10 @@ The property file carries the non-secret profile defaults; the `.env.example` ca
 | `ENGINE_TOOL_TOKEN_SIGNING_KEY` | required by the secure profile |
 | `ENGINE_AGENT_SOURCE_URL` | registry/server URL for serverless |
 | `ENGINE_AGENT_SOURCE_TOKEN` | fallback token for agent fetch |
+| `QOC_TEAM_ENABLED` | team runtime flag (`true`/`false`) |
+| `QOC_TEAM_PACKS_LOCATION` | `classpath:` or `file:/path/to/team-packs` |
+| `QOC_TEAM_ALLOWED_MODELS` | CSV of model names allowed in packs |
+| `QOC_TEAM_ROUTING_DEFAULT` / `QOC_TEAM_HIRING_MODE` | team policy defaults |
 
 ---
 
@@ -146,20 +243,20 @@ The property file carries the non-secret profile defaults; the `.env.example` ca
 |---|---|---|
 | `EngineConfigTest` | agent baseline (`build`, `plan`), skill parsing, least-privilege/allow-all defaults | all |
 | `MemoryModeTest` | no database, in-memory storage, scripted provider, approvals without persistence | `inmemory`, `ci` |
-| `RegistryModeTest` | `engine.role=registry`; agent API stays available, execution returns 503 | `registry` |
 | `UiConfigResourceTest` | OIDC UI values and defaults | `secure` |
-| `A2AConfigTest` | A2A self-endpoint detection | `secure`, `serverless`, `registry` |
+| `A2AConfigTest` | A2A self-endpoint detection | `secure`, `serverless` |
 | `ConfigConsumerAuditTest` | policy/registry config files are present and non-empty | `factory`, `secure` |
+| `TeamArchitectureTest` | team API/impl/extension boundaries; default build stays API-only | `team-chat`, `team-factory` |
+| `TeamChatApiTest` | team list/session binding and 409/404 modes | `team-chat`, `team-factory` |
 
 ## Safety notes
 
 - `chat` disables factory nodes in the full app; the bundled SPA still contains the workflow editor. For a chat-only surface without workflow APIs or workflow UI, use the engine-only build above (or restrict `/workflow/` at the reverse proxy in the full app).
 - `inmemory` uses `allow-all`; it is a demo profile, not a production profile.
 - `secure` intentionally fails if `ENGINE_TOOL_TOKEN_SIGNING_KEY` is missing.
-- The OIDC profiles (`secure`, `serverless`, `registry`) need `ENGINE_SECURITY_MODE=oidc` in `.env` or `"security": {"mode": "oidc"}` in `settings.json`; enabling `quarkus.oidc` alone is not enough.
+- The OIDC profiles (`secure`, `serverless`) need `ENGINE_SECURITY_MODE=oidc` in `.env` or `"security": {"mode": "oidc"}` in `settings.json`; enabling `quarkus.oidc` alone is not enough.
 - `secure` disables prompt logging (`engine.llm-log.enabled=false`); enable it only with a redaction/retention policy.
 - The profiles set `shell.sandbox.enabled=true` except `ci`. On hosts without unprivileged user namespaces, set `ENGINE_SHELL_SANDBOX_ENABLED=false` or run in a container that supports the sandbox.
 - **Build-time gates:** `engine.addon.*.enabled` and `engine.email.enabled` are resolved when the JVM/native image is built. `engine.memory.enabled` is a runtime gate: it can be enabled or disabled without rebuilding, provided the memory addon is on the classpath. For hardened images, build with `native-core` or `native-standard` and set build-time gates before the build.
 - The serverless leaf tool policy is not implemented yet; a serverless image still exposes the normal tool catalog unless the image is built with a reduced profile. Do not expose it directly to untrusted callers.
 - `factory` enables worktrees, skills, MCP and agent authoring. Review its permissions before exposing it to a network.
-- `registry` still uses the normal QOC UI for agent authoring. Put it behind OIDC and do not expose it publicly without authentication.

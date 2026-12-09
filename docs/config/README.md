@@ -8,7 +8,7 @@
 > **Validity:** values without a `${...}`-default are mandatory.
 > Environment variables override properties (Quarkus standard).
 >
-> **Small presets:** for copy-paste profiles by use case (chat, factory, secure, inmemory, serverless, registry, CI), see [`profiles/README.md`](profiles/README.md). The profiles are overlays and intentionally shorter than this reference.
+> **Small presets:** for copy-paste profiles by use case (chat, factory, secure, inmemory, serverless, CI, team-chat, team-factory), see [`profiles/README.md`](profiles/README.md). The profiles are overlays and intentionally shorter than this reference.
 
 ---
 

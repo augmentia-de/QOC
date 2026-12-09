@@ -152,7 +152,7 @@ Authentication modes: `none`, `basic`, `oidc`, `proxy`, `mcp-oauth`. Authenticat
 
 | Axis | Main properties / files | Guide |
 |---|---|---|
-| Use-case presets | `docs/config/profiles/` (chat, factory, secure, inmemory, serverless, registry, CI) | [`profiles/README.md`](../config/profiles/README.md) |
+| Use-case presets | `docs/config/profiles/` (chat, factory, secure, inmemory, serverless, CI, team-chat, team-factory) | [`profiles/README.md`](../config/profiles/README.md) |
 | Build profile | `engine-only`, `addons-full`, `native-core`, `native-standard`, `native-full` | [02](02-build-and-run.md) |
 | Storage | `engine.storage`, `engine.workflow.storage`, `engine.db.kind`, `engine.db.path` | [02](02-build-and-run.md) |
 | App roots | `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`, `ENGINE_WORKSPACE`, `ENGINE_UI_DIR` | [02](02-build-and-run.md) |
