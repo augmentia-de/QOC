@@ -1,5 +1,6 @@
 package de.augmentia.oc.engine.http;
 
+import de.augmentia.oc.engine.adapter.langchain4j.provider.LangChain4jProviderAdapter;
 import de.augmentia.oc.engine.adapter.logging.RotatingLlmTrace;
 import de.augmentia.oc.engine.adapter.net.JdkHttpTransport;
 import de.augmentia.oc.engine.core.contract.provider.*;

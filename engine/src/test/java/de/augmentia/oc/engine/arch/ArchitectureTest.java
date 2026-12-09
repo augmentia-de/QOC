@@ -93,6 +93,12 @@ class ArchitectureTest {
                     "org.eclipse.microprofile..", "de.augmentia.qoc.workflowrunner..",
                     "de.augmentia.oc.engine.http..");
 
+    /** A-P6: LangChain4j stays in the engine-addons/langchain4j adapter module. */
+    @ArchTest
+    static final ArchRule engineHasNoLangChain4j = noClasses()
+            .that().resideInAPackage("de.augmentia.oc.engine..")
+            .should().dependOnClassesThat().resideInAnyPackage("dev.langchain4j..");
+
     @ArchTest
     static final ArchRule noImplSuffix = noClasses()
             .should().haveSimpleNameEndingWith("Impl");

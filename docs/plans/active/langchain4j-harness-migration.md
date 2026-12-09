@@ -1,0 +1,209 @@
+# Plan: LangChain4j Harness Migration (Weg A)
+
+> **Status:** In progress
+> **Source:** `docs/weg-a-lc-in-qoc.md`
+> **Goal:** LangChain4j als AI-Schicht ausbauen, ohne QOCs durable Runtime,
+> Permission-Engine, HITL, Compaction oder Bounding aufzugeben.
+> **Base:** Branch `langchain4j-harness` (von `main`).
+> **LC version:** ausschließlich über die Quarkus-Platform-BOM
+> (`quarkus-langchain4j-bom`, aktuell LangChain4j 1.19.3).
+
+## 0. Leitregeln (verbindlich)
+
+- A-P1: LC-Typen verlassen den Adapter nie.
+- A-P2: Ports gehören dem Konsumenten.
+- A-P3: Das Journal bleibt die Wahrheit.
+- A-P4: Keine AiServices-Tool-Autoausführung im produktiven Tool-Pfad.
+- A-P5: Jede Fähigkeit ist opt-in und ohne LC testbar.
+- A-P6: Kein LC-Import in `engine`; ArchUnit sichert das.
+- A-P7: Konfiguration statt Magie; explizites Wiring.
+
+## 1. Arbeitsweise
+
+Pro Arbeitspaket: **implementieren → Modultests → `mvn verify` der betroffenen
+Module → Commit → nächstes Paket**. Nach jedem Meilenstein zusätzlich
+`./run/ci.sh`.
+
+Verifikationsbefehle:
+
+```bash
+mvn -q -pl engine,engine-addons/langchain4j,quarkus test
+mvn -q -pl engine,engine-addons/langchain4j,quarkus verify
+./run/ci.sh
+```
+
+## 2. Abhängigkeitsgraph
+
+```text
+A1 (Provider-Adapter) ──► A2 (Tool-Schema/Search) ──► A11 (Skills)
+        │                        │
+        ├──► A9 (Observability)  ├──► A5 (MCP)
+        │                        └──► A4 (RAG)
+        ├──► A3 (Guardrails)
+        ├──► A10 (Decision)
+        ├──► A6 (A2A)
+        └──► A7 (Patterns) ──► A12 (Supervisor) / A8 (Declarative)
+```
+
+## 3. Arbeitspakete
+
+### A1 – Provider-Adapter härten und erweitern
+
+Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
+
+- [x] Modul `engine-addons/langchain4j` (POM, Parent-Eintrag, Quarkus-Profil)
+- [x] `LangChain4jProviderAdapter` nach
+      `de.augmentia.oc.engine.adapter.langchain4j.provider` verschieben
+- [x] `quarkus` verdrahtet nur noch (ProviderProducer nutzt Addon-Klasse)
+- [x] Tool-Call-ID-Mapping begrenzt (bounded, pro Stream aufgeräumt),
+      Original-ID bleibt für Tool-Results erhalten
+- [x] Header nicht mehr über `ThreadLocal`
+- [x] Typisiertes Fehler-Mapping (LC-Exceptions → `FailureKind`, §5.4)
+- [x] Streaming ohne `CountDownLatch`-Deadlock; Interrupt → Timeout + Flag
+- [x] `callIndex`/`summary` durchreichen
+- [x] `providerOptions` (dokumentiert, soweit LC-API es erlaubt)
+- [x] Modality-Mapping (Image/Audio)
+- [x] Finish-Reason-Mapping vollständig
+- [x] Tests: Mapping je `ModelMessage`-Variante, Tool-Call-ID-Erhalt,
+      Fehler-Mapping, Streaming-Reihenfolge, Interrupt, Concurrency
+- [x] `docs/guides/13-provider-langchain4j.md` aktualisiert
+
+### A2 – Tool-Schema und Tool-Search
+
+- [ ] Port `ToolSearch` (+ `ToolSearchQuery`, `ToolSnapshot`) in `engine`
+- [ ] `ToolDefinition → ToolSpecification` zentral in
+      `engine-addons/langchain4j/tools`
+- [ ] `Schema → JsonObjectSchema` für alle Varianten
+- [ ] LC `ToolSearchStrategy`-Adapter (`simple`, `vector`, `decision`)
+- [ ] Permission-Filter nach der Suche (`ToolRegistry.snapshot(rules)`)
+- [ ] Konfiguration `engine.tool.search=none|simple|vector|decision`
+- [ ] Tests: Schema-Roundtrip, nur erlaubte Tools, stabiler Snapshot
+
+### A3 – Guardrail-Brücke
+
+- [ ] LC-Adapter für `ToolInputGuardrail`/`ToolOutputGuardrail`
+- [ ] LC `InputGuardrail`/`OutputGuardrail` am Model-Call-Hook
+- [ ] Reihenfolge: Guardrail-Hook → Permission → Tool → After-Hook → Bounding
+- [ ] Rewrite-Semantik: rewritten args werden ausgeführt, Original ins Journal
+- [ ] Konfiguration `engine.guardrails.provider=internal|langchain4j`
+- [ ] Tests: Reihenfolge, Rewrite, fataler Abbruch, Streaming
+
+### A4 – RAG-Addon
+
+- [ ] Ports `DocumentIngestion`, `DocumentRetrieval` + `RetrievedChunk`
+- [ ] LC-Adapter (Loader → Parser → Splitter → EmbeddingModel → Store → Retriever)
+- [ ] Tool `knowledge_search` (Permission/Bounding/Data Policy)
+- [ ] Ingestion-Kommando/Admin-Endpoint
+- [ ] Optional: `MemoryEmbeddingProvider` über LC `EmbeddingModel`
+- [ ] Tests: Ingestion→Retrieval, Bounding, Permission, Data Policy
+- [ ] Konfiguration `engine.rag.enabled=false` (Default aus)
+
+### A5 – MCP-Protokoll-Upgrade
+
+- [ ] Ports `McpConnection`, `McpToolSpec`, `McpResource`, `McpPrompt` extrahieren
+- [ ] LC-MCP-Adapter in `engine-addons/langchain4j/mcp`
+- [ ] `McpRegistrar`/Permission/Bounding bleiben QOC
+- [ ] `engine.mcp.client=internal|langchain4j`
+- [ ] Subscription-/Resource-Events → QOC-Events
+- [ ] Auth über `McpHeadersSupplier` + QOC-`CredentialStore`
+- [ ] Contract-Tests für beide Backends
+
+### A6 – A2A-Client verbessern
+
+- [ ] A2A-Tool um `contextId`/`taskId` (Multi-Turn) erweitern
+- [ ] Streaming-Listener-Events → `ModelEvent`/`ToolOutcome`
+- [ ] Tenant/Header aus `CredentialStore`
+- [ ] Server unverändert
+- [ ] Contract-Tests gegen lokalen A2A-Testserver
+
+### A7 – Agentic Patterns als Workflow-Nodes
+
+- [ ] `PatternPort` + `PatternDescriptor`
+- [ ] LC-Adapter pro Pattern (Voting zuerst)
+- [ ] Node-Typen `pattern_*` registrieren
+- [ ] `AgenticScope` → Node-Output; Scope nach dem Node verwerfen
+- [ ] Budget zählt Subagent-Invocations
+- [ ] Tests je Pattern mit Scripted-Agenten, Budget, Resume
+
+### A8 – Declarative Agent-Konfiguration
+
+- [ ] Port `AgentDefinitionSource`
+- [ ] LC-Adapter für annotierte Interfaces (`@Agent`, `@SequenceAgent`)
+- [ ] Mapping Annotation → `AgentProfile`
+- [ ] Konfliktregel: Markdown/Settings gewinnt
+- [ ] Tests: Annotation → Profil, Konfliktfälle
+
+### A9 – Observability-Brücke
+
+- [ ] Bridge-Klassen (LC Listener → `MetricsPort`) + Mapping-Tabelle
+- [ ] Korrelation: Session-/Turn-ID in LC `InvocationContext`-Attribute
+- [ ] `LlmTrace` um LC-Request-ID ergänzen
+- [ ] Micrometer nur im Quarkus-Modul verdrahten
+- [ ] Tests: Fake-Metrics, Fehler-Event, keine Doppelzählung
+
+### A10 – Decision-Model-Adapter
+
+- [ ] QOC `DecisionRequest` → LC `DecisionRequest` (yes/no, choice, scale)
+- [ ] LC `DecisionResponse` → QOC `DecisionResult`
+- [ ] `engine.decision.provider=noop|langchain4j|typesafe`
+- [ ] Tests: alle Typen, Timeout, fail-open
+
+### A11 – Skills: LC-Tool-Scoping ergänzen
+
+- [ ] Port `SkillSource` (list/get/resources)
+- [ ] LC-Loader-Adapter
+- [ ] Aktivierte Skill-Tools in den nächsten `ToolRegistry`-Snapshot
+- [ ] Shell-Mode experimentell, nur mit Permission
+- [ ] Tests: Sichtbarkeit, Ranking, Tool-Scoping, Deaktivierung
+
+### A12 – Supervisor als QOC-Baustein
+
+- [ ] `SupervisorPort` mit `next(plan, state) -> AgentId`
+- [ ] LC-Adapter (ChatModel-Prompt) oder QOC DecisionModel
+- [ ] Ausführung als Subagent-Tool, Ergebnis in den Node-Output
+- [ ] Loop-Abbruch über Budget/Fingerprint
+- [ ] Tests: deterministischer Plan, Budget, HITL
+
+## 4. Meilensteine
+
+| Meilenstein | Pakete | Abnahme |
+|---|---|---|
+| A-M1 Fundament | A1, A9 | Adapter außerhalb Quarkus; Fehler-Mapping; Metrics-Bridge |
+| A-M2 Sicherheit | A3, A10 | Guardrail-Reihenfolge; Decision fail-open |
+| A-M3 Tools | A2, A11, A5 | Tool-Search opt-in; Skills gescoped; MCP-Contracts |
+| A-M4 Wissen | A4, A6 | RAG-Addon; A2A-Multi-Turn |
+| A-M5 Agentic | A7, A12, A8 | Patterns als Nodes; Supervisor; Declarative optional |
+
+## 5. Commit-Strategie
+
+Ein Commit pro Arbeitspaket, Format:
+
+```text
+feat(langchain4j): A<n> <kurztitel>
+```
+
+Jeder Commit enthält Code + Tests + ggf. Doku. Kein Commit ohne grünen
+Modul-Build. Nach jedem Meilenstein ein Integrations-Commit mit
+`./run/ci.sh`-Ergebnis in der Commit-Message.
+
+## 6. Abnahme
+
+Alle Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8 sind erledigt:
+
+- [ ] A1: Adapter in `engine-addons/langchain4j`, Quarkus nur Wiring
+- [ ] A1: typisiertes Fehler-Mapping, keine Text-Heuristik
+- [ ] A1: kein `ThreadLocal`, kein `CountDownLatch`-Deadlock
+- [ ] A2: Tool-Schema zentral, Tool-Search opt-in, Permission-Filter
+- [ ] A3: Guardrail-Reihenfolge getestet (Permission vor Tool)
+- [ ] A4: RAG als Addon + Tool, Engine unberührt
+- [ ] A5: MCP-Port + zwei Backends, Auth über CredentialStore
+- [ ] A6: A2A Multi-Turn, Server unverändert
+- [ ] A7: Patterns als Nodes, Scope nach Node verworfen
+- [ ] A8: Annotation → AgentProfile, keine Pflicht
+- [ ] A9: Listener → MetricsPort, Korrelation
+- [ ] A10: Decision-Adapter fail-open
+- [ ] A11: Skill-Sichtbarkeit bleibt bei QOC
+- [ ] A12: Supervisor als Node, Budget/Fingerprint
+- [ ] ArchUnit: `engine` ohne `dev.langchain4j..`
+- [ ] Jedes Paket ohne LC-Konfiguration rückwärtskompatibel
+- [ ] Docs aktualisiert und `check-docs.mjs` grün

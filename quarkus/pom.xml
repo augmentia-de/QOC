@@ -47,6 +47,11 @@
         </dependency>
         <dependency>
             <groupId>de.augmentia.qoc</groupId>
+            <artifactId>engine-addon-langchain4j</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>de.augmentia.qoc</groupId>
             <artifactId>workflow-runner</artifactId>
             <version>${project.version}</version>
             <scope>${workflow.scope}</scope>

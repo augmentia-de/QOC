@@ -1,6 +1,6 @@
 # 13 — LangChain4j in QOC
 
-> **Status:** Part 1 (adapter) implemented and opt-in via `engine.provider.type=langchain4j`; the default is `http`. Part 2 is replacement analysis, not current behaviour.
+> **Status:** Part 1 (adapter) implemented and opt-in via `engine.provider.type=langchain4j`; the default is `http`. The adapter now lives in the `engine-addon-langchain4j` Maven module (`engine-addons/langchain4j`), outside `quarkus`. Part 2 is replacement analysis, not current behaviour.
 > **Version:** LangChain4j 1.19.3 (via Quarkus LangChain4j 1.13.3)
 > **Merged from:** `l4j-use.md` (integration guide) + this file's predecessor (replacement potential).
 
@@ -14,6 +14,34 @@ OPENAI_API_KEY=<key>
 ```
 
 `langchain4j` requires a `ChatModel`/`StreamingChatModel` bean; if neither is available, `ProviderProducer` falls back to the HTTP adapter with a warning.
+
+## Adapter behaviour (A1 hardening)
+
+- **Typed error mapping.** `FailureClassifier` maps LangChain4j exceptions
+  (`AuthenticationException`, `RateLimitException`, `TimeoutException`,
+  `ContentFilteredException`, `InvalidRequestException`,
+  `UnsupportedFeatureException`, `HttpException` by status code) and JDK
+  transport errors onto the closed `FailureKind` taxonomy. Only the
+  context-overflow hint inside an `InvalidRequestException` inspects the
+  message, with deliberately narrow patterns; unknown errors become
+  `ProviderInternal`.
+- **Bounded tool-call id mapping.** QOC `CallId`s are strictly
+  `call_<64 hex>`, so provider ids are mapped. The mapping is an LRU with a
+  hard cap (default 10 000, `qoc.langchain4j.call-id-cache.max`) because a tool
+  result in a later request must reference the original provider id.
+- **No `ThreadLocal`.** Each call owns its handler and event stream. Request
+  headers cannot be attached to an already-built LC 1.19.3 model (LC exposes
+  headers only at model construction time); static headers are configured on
+  the model, per-request headers are limited to the `ChatRequestParameters`
+  that LC provides.
+- **Streaming without a latch.** `EventStream` hands callback events to the
+  synchronous consumer through a queue. An inactivity timeout
+  (`qoc.langchain4j.stream-timeout-seconds`, default 120 s) or an interrupt is
+  reported as `FailureKind.Timeout`, and the interrupt flag is preserved.
+- **Complete mapping.** `callIndex` shapes the live `LlmRequest` event,
+  `summary` receives a bounded response digest, model defaults are merged with
+  request parameters, provider options become OpenAI custom parameters, and
+  media content maps to LC text/image/audio/pdf/video content.
 
 ## Part 1: Integration Guide
 
@@ -31,11 +59,13 @@ OPENAI_API_KEY=<key>
 | Module | LangChain4j? | Contents |
 |---|---|---|
 | `engine` (`core`, `runtime`, `http` contracts, `adapter.*`) | **No** – pure Java (JDK + JDBC + ArchUnit). | `core.contract.provider.ProviderAdapter` (interface), `ModelRequest`, `ModelEvent`, `ProviderFailure`, `HttpTransport` port. |
-| `quarkus` | **Yes** – `quarkus-langchain4j-openai` (BOM + artifact). | `ProviderAdapter` implementation using `ChatModel`/`StreamingChatModel`; CDI wiring in `EngineConfig`. |
+| `engine-addons/langchain4j` | **Yes** – LangChain4j core/open-ai via the Quarkus platform BOM. | `LangChain4jProviderAdapter` (`adapter.langchain4j.provider`), tool-specification mapping (`adapter.langchain4j.tools`) and the further LC bridges. |
+| `quarkus` | **Yes** – `quarkus-langchain4j-openai` (BOM + artifact). | CDI wiring (`ProviderProducer`, `EngineConfig`); no LC mapping code. |
 
-`engine` defines the contract; `quarkus` supplies the implementation. This is
-the port principle from `spec/module-plan.md` §3. `engine` builds and tests
-without Quarkus.
+`engine` defines the contract; `engine-addons/langchain4j` supplies the
+implementation and `quarkus` wires it. This is the port principle from
+`spec/module-plan.md` §3. `engine` builds and tests without Quarkus and
+without LangChain4j (ArchUnit: `engineHasNoLangChain4j`).
 
 ## 2. LangChain4j API surface used
 
