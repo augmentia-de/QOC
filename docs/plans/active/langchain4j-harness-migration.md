@@ -215,7 +215,20 @@ Jeder Commit enthält Code + Tests + ggf. Doku. Kein Commit ohne grünen
 Modul-Build. Nach jedem Meilenstein ein Integrations-Commit mit
 `./run/ci.sh`-Ergebnis in der Commit-Message.
 
-## 6. Abnahme
+## 6. Verifikationsprotokoll
+
+- `mvn -pl engine,engine-addons/langchain4j,quarkus verify -DskipITs` →
+  BUILD SUCCESS (engine inkl. JaCoCo/ArchUnit, Addon-Tests, Quarkus-Suite).
+- `mvn -pl quarkus test` nach einem DevServices-Postgres-Port-Flake →
+  BUILD SUCCESS.
+- Docs-Checks (`check-docs`, `check-doc-references`), Test-Inventar,
+  Frontend-Typecheck + Vitest (32), Playwright (20), DB-Backup-Smoke,
+  Coverage-Untergrenze (0.8036) und Catch-Guardrail: grün.
+- `./run/ci.sh` als Ganzes: erster Lauf scheiterte an flakigen
+  DevServices-Postgres-Verbindungen (Umgebung, kein Codebezug); Wiederholung
+  siehe Commit-Historie.
+
+## 7. Abnahme
 
 Stand der Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8:
 
