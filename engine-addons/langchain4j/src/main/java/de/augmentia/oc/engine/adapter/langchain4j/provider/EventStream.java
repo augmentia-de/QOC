@@ -6,6 +6,7 @@ import de.augmentia.oc.engine.core.model.Option;
 
 import java.time.Duration;
 import java.util.Iterator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Spliterator;
 import java.util.Spliterators;
@@ -31,6 +32,7 @@ final class EventStream {
     private static final String TIMEOUT_PROPERTY = "qoc.langchain4j.stream-timeout-seconds";
 
     private final BlockingQueue<Option<ModelEvent>> queue = new LinkedBlockingQueue<>();
+    private final List<ModelEvent> emitted = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final Duration inactivityTimeout;
     private volatile boolean terminated;
 
@@ -45,8 +47,14 @@ final class EventStream {
     /** Called from the LC callback thread. Never blocks. */
     void emit(ModelEvent event) {
         if (event != null && !terminated) {
+            emitted.add(event);
             queue.offer(Option.some(event));
         }
+    }
+
+    /** Events emitted so far, in order (for the optional LLM trace). */
+    List<ModelEvent> emitted() {
+        return List.copyOf(emitted);
     }
 
     /** Terminal signal; later emissions are dropped. */

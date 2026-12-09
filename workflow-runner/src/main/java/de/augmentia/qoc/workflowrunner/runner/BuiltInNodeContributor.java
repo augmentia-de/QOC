@@ -58,6 +58,7 @@ public final class BuiltInNodeContributor implements NodeContributor {
         d.registerHandler("node_workflow_plan_build", d::handleWorkflowPlanBuild);
         d.registerHandler("node_workflow_persist", d::handleWorkflowPersist);
         d.registerHandler("pattern_voting", d::handlePattern);
+        d.registerHandler("supervisor", d::handleSupervisor);
         d.registerHandler("end", d::handleEnd);
     }
 }

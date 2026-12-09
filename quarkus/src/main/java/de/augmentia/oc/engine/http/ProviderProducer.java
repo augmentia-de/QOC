@@ -56,6 +56,7 @@ public class ProviderProducer {
             LOG.info("LLM provider: scripted mock (ENGINE_PROVIDER_SCRIPTED=true)");
             return scripted();
         }
+        LlmTrace trace = openTrace(llmLogEnabled, Path.of(llmLogPath), llmLogLimit, llmLogCount);
         if ("langchain4j".equalsIgnoreCase(providerType)) {
             if (chatModel == null && streamingChatModel == null) {
                 LOG.warning("LangChain4j requested but no ChatModel bean available; falling back to HTTP");
@@ -73,7 +74,7 @@ public class ProviderProducer {
                         }
                     }
                 }
-                return new LangChain4jProviderAdapter(streamingChatModel, chatModel, lcHeaders);
+                return new LangChain4jProviderAdapter(streamingChatModel, chatModel, lcHeaders, trace);
             }
         }
         if (apiKey == null || apiKey.isBlank() || "demo-key".equals(apiKey)) {
@@ -96,9 +97,7 @@ public class ProviderProducer {
                 }
             }
         }
-        LlmTrace trace = openTrace(llmLogEnabled, Path.of(llmLogPath), llmLogLimit, llmLogCount);
-        return new HttpProviderAdapter(new JdkHttpTransport(), URI.create(config.url()),
-                headers,
+        return new HttpProviderAdapter(new JdkHttpTransport(), URI.create(config.url()),                headers,
                 new OpenAiRequestEncoder(config.model()),
                 new SseReader(), OpenAiEventTranslator::new, new ProviderErrorClassifier(),
                 Duration.ofMinutes(2), trace,

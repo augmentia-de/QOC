@@ -81,6 +81,7 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
     private final Map<String, String> staticHeaders;
     private final ToolCallIdMapping toolCallIds;
     private final int responseMax;
+    private final de.augmentia.oc.engine.core.contract.provider.LlmTrace trace;
 
     public LangChain4jProviderAdapter() {
         this(null, null, Map.of());
@@ -100,17 +101,27 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
 
     public LangChain4jProviderAdapter(StreamingChatModel streaming, ChatModel chat,
                                      Map<String, String> staticHeaders) {
-        this(streaming, chat, staticHeaders, new ToolCallIdMapping(), DEFAULT_RESPONSE_MAX);
+        this(streaming, chat, staticHeaders, new ToolCallIdMapping(), DEFAULT_RESPONSE_MAX,
+                de.augmentia.oc.engine.core.contract.provider.LlmTrace.noop());
+    }
+
+    public LangChain4jProviderAdapter(StreamingChatModel streaming, ChatModel chat,
+                                      Map<String, String> staticHeaders,
+                                      de.augmentia.oc.engine.core.contract.provider.LlmTrace trace) {
+        this(streaming, chat, staticHeaders, new ToolCallIdMapping(), DEFAULT_RESPONSE_MAX, trace);
     }
 
     LangChain4jProviderAdapter(StreamingChatModel streaming, ChatModel chat,
                                Map<String, String> staticHeaders, ToolCallIdMapping toolCallIds,
-                               int responseMax) {
+                               int responseMax,
+                               de.augmentia.oc.engine.core.contract.provider.LlmTrace trace) {
         this.streaming = streaming;
         this.chat = chat;
         this.staticHeaders = staticHeaders == null ? Map.of() : Map.copyOf(staticHeaders);
         this.toolCallIds = toolCallIds == null ? new ToolCallIdMapping() : toolCallIds;
         this.responseMax = responseMax <= 0 ? DEFAULT_RESPONSE_MAX : responseMax;
+        this.trace = trace == null
+                ? de.augmentia.oc.engine.core.contract.provider.LlmTrace.noop() : trace;
         this.internalStreaming = streaming == null && chat == null ? defaultStreamingModel(this.staticHeaders) : null;
     }
 
@@ -148,6 +159,7 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
         if (sink != null) {
             sink.accept(new ModelEvent.LlmRequest("langchain4j", describeRequest(lcRequest, callIndex)));
         }
+        trace(() -> trace.request("langchain4j", describeRequest(lcRequest, callIndex)));
 
         EventStream events = new EventStream();
         StreamingChatResponseHandler handler = handler(events);
@@ -435,6 +447,7 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
                             rawMetadata(response)));
                 } finally {
                     streamCallIds.clear();
+                    trace(() -> trace.response(200, events.emitted()));
                     events.terminate();
                 }
             }
@@ -445,6 +458,9 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
                     events.emit(failure(error));
                 } finally {
                     streamCallIds.clear();
+                    String message = error == null ? "provider error"
+                            : (error.getMessage() == null ? error.toString() : error.getMessage());
+                    trace(() -> trace.transportFailure(message));
                     events.terminate();
                 }
             }
@@ -453,8 +469,20 @@ public final class LangChain4jProviderAdapter implements ProviderAdapter {
 
     private static JsonValue rawMetadata(ChatResponse response) {
         if (response == null) return JsonValue.ofNull();
-        String model = response.modelName() == null ? "" : response.modelName();
-        return JsonValue.of(Map.of("model", JsonValue.of(model)));
+        Map<String, JsonValue> raw = new LinkedHashMap<>();
+        raw.put("model", JsonValue.of(response.modelName() == null ? "" : response.modelName()));
+        if (response.id() != null && !response.id().isBlank()) {
+            raw.put("id", JsonValue.of(response.id()));
+        }
+        return JsonValue.of(raw);
+    }
+
+    /** Tracing must never affect the model path. */
+    private void trace(Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException ignored) {
+        }
     }
 
     private static ModelEvent.ProviderFailed failure(Throwable error) {

@@ -53,7 +53,7 @@ public class GraphCompiler {
             "plan_validator", "node_plan_validator",
             "change_surface_validator", "node_change_surface_validator",
             "recovery_applier", "node_recovery_applier",
-            "node_workflow_plan_build", "node_workflow_persist", "pattern_voting");
+            "node_workflow_plan_build", "node_workflow_persist", "pattern_voting", "supervisor");
 
     private static final ObjectMapper SCHEMA_MAPPER = new ObjectMapper();
 

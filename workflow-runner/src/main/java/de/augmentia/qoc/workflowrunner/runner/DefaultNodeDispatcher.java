@@ -75,6 +75,9 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     /** Optional agentic patterns (loaded from the addon classpath via ServiceLoader). */
     private final Map<String, de.augmentia.oc.engine.core.port.runtime.AgenticPattern> patterns =
             new LinkedHashMap<>();
+    /** Optional supervisors registered by the host (they need a chat model). */
+    private final Map<String, de.augmentia.oc.engine.core.port.runtime.Supervisor> supervisors =
+            new LinkedHashMap<>();
 
     /** Node handlers by type (built-ins first, then contributed handlers). */
     private final Map<String, NodeHandler> handlers = new LinkedHashMap<>();
@@ -216,6 +219,12 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     public void registerPattern(de.augmentia.oc.engine.core.port.runtime.AgenticPattern pattern) {
         if (pattern == null || pattern.descriptor() == null || pattern.descriptor().name() == null) return;
         patterns.put(pattern.descriptor().name(), pattern);
+    }
+
+    /** Registers one supervisor implementation under its name. */
+    public void registerSupervisor(String name, de.augmentia.oc.engine.core.port.runtime.Supervisor supervisor) {
+        if (name == null || name.isBlank() || supervisor == null) return;
+        supervisors.put(name, supervisor);
     }
 
     private void loadContributors() {
@@ -1455,6 +1464,77 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         return new NodeResult(result.output(), structured,
                 sessions.isEmpty() ? null : sessions.getLast(),
                 NodeResult.Status.COMPLETED, null, null, TokenCount.of(in, out));
+    }
+
+    /**
+     * Runs a supervisor node: the supervisor decides the next agent, each step
+     * runs as a child session, and the loop stops on a finished decision, the
+     * step budget or a repeated agent+output fingerprint.
+     */
+    NodeResult handleSupervisor(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                WorkflowContext ctx, String input) {
+        String supervisorName = str(opt(node, "supervisor"), "langchain4j");
+        de.augmentia.oc.engine.core.port.runtime.Supervisor supervisor = supervisors.get(supervisorName);
+        if (supervisor == null && supervisors.size() == 1) supervisor = supervisors.values().iterator().next();
+        if (supervisor == null) {
+            return NodeResult.failed("UNKNOWN_SUPERVISOR",
+                    "Unknown or unavailable supervisor: " + supervisorName);
+        }
+        List<String> agents = strList(opt(node, "agents"));
+        if (agents.isEmpty()) {
+            return NodeResult.failed("SUPERVISOR_NO_AGENTS",
+                    "Supervisor node " + node.id() + " needs a non-empty 'agents' list");
+        }
+        String goal = str(opt(node, "goal"), input == null ? "" : input);
+        int maxSteps = maxNodeRepetitions;
+        Object rawMax = opt(node, "maxSteps");
+        if (rawMax instanceof Number number && number.intValue() > 0) {
+            maxSteps = number.intValue();
+        } else if (rawMax instanceof String text && !text.isBlank()) {
+            try {
+                maxSteps = Integer.parseInt(text.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        List<TokenCount> usage = new ArrayList<>();
+        List<String> sessions = new ArrayList<>();
+        try {
+            SupervisorLoop.Outcome outcome = SupervisorLoop.run(
+                    supervisor, new de.augmentia.oc.engine.core.port.runtime.Supervisor.Plan(goal, agents),
+                    maxSteps, agentRef -> {
+                        NodeResult result = runAgentRef(node, def, ctx, agentRef, goal);
+                        if (result.status() == NodeResult.Status.PAUSED) {
+                            throw new PatternPaused(result);
+                        }
+                        if (result.status() == NodeResult.Status.FAILED) {
+                            throw new IllegalStateException("Agent '" + agentRef + "' failed: " + result.text());
+                        }
+                        usage.add(result.usage());
+                        if (result.sessionId() != null && !result.sessionId().isBlank()) {
+                            sessions.add(result.sessionId());
+                        }
+                        return result.text();
+                    });
+            long in = 0;
+            long out = 0;
+            for (TokenCount count : usage) {
+                in += count.input();
+                out += count.output();
+            }
+            Map<String, Object> structured = new LinkedHashMap<>();
+            structured.put("output", outcome.output());
+            structured.put("steps", outcome.steps());
+            structured.put("finished", outcome.finished());
+            structured.put("stopReason", outcome.stopReason());
+            ctx.setNodeOutput(node.id(), outcome.output());
+            return new NodeResult(outcome.output(), structured,
+                    sessions.isEmpty() ? null : sessions.getLast(),
+                    NodeResult.Status.COMPLETED, null, null, TokenCount.of(in, out));
+        } catch (PatternPaused paused) {
+            return paused.result;
+        } catch (RuntimeException e) {
+            return NodeResult.failed("SUPERVISOR_FAILED", "Supervisor failed: " + e.getMessage());
+        }
     }
 
     /** Runs one referenced agent for a pattern; shared by every pattern node. */

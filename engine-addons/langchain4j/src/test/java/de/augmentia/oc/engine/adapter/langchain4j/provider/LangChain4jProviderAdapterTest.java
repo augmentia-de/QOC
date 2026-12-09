@@ -278,6 +278,80 @@ class LangChain4jProviderAdapterTest {
     }
 
     @Test
+    void forwardsTheExchangeToTheOptionalTrace() {
+        List<String> calls = new ArrayList<>();
+        de.augmentia.oc.engine.core.contract.provider.LlmTrace trace =
+                new de.augmentia.oc.engine.core.contract.provider.LlmTrace() {
+                    @Override
+                    public void request(String endpoint, String body) {
+                        calls.add("request:" + endpoint);
+                    }
+
+                    @Override
+                    public void response(int status, List<ModelEvent> events) {
+                        calls.add("response:" + status + ":" + events.size());
+                    }
+
+                    @Override
+                    public void error(int status, String body) {
+                        calls.add("error:" + status);
+                    }
+
+                    @Override
+                    public void transportFailure(String message) {
+                        calls.add("transport:" + message);
+                    }
+                };
+        ScriptedStreamingChatModel model = new ScriptedStreamingChatModel(handler ->
+                handler.onCompleteResponse(ChatResponse.builder()
+                        .id("resp-1")
+                        .aiMessage(AiMessage.from("hi"))
+                        .finishReason(dev.langchain4j.model.output.FinishReason.STOP)
+                        .build()));
+
+        List<ModelEvent> events = new LangChain4jProviderAdapter(model, null, Map.of(), trace)
+                .stream(request(List.of(new ModelMessage.User(List.of(new ModelContent.Text("go"))))))
+                .toList();
+
+        assertThat(calls).anyMatch(call -> call.equals("request:langchain4j"));
+        assertThat(calls).anyMatch(call -> call.startsWith("response:200:"));
+        ModelEvent.Finished finished = (ModelEvent.Finished) events.getLast();
+        assertThat(finished.raw().toString()).contains("resp-1");
+    }
+
+    @Test
+    void traceRecordsTransportFailures() {
+        List<String> calls = new ArrayList<>();
+        de.augmentia.oc.engine.core.contract.provider.LlmTrace trace =
+                new de.augmentia.oc.engine.core.contract.provider.LlmTrace() {
+                    @Override
+                    public void request(String endpoint, String body) {
+                    }
+
+                    @Override
+                    public void response(int status, List<ModelEvent> events) {
+                    }
+
+                    @Override
+                    public void error(int status, String body) {
+                    }
+
+                    @Override
+                    public void transportFailure(String message) {
+                        calls.add("transport:" + message);
+                    }
+                };
+        ScriptedStreamingChatModel model = new ScriptedStreamingChatModel(
+                handler -> handler.onError(new IllegalStateException("socket closed")));
+
+        new LangChain4jProviderAdapter(model, null, Map.of(), trace)
+                .stream(request(List.of(new ModelMessage.User(List.of(new ModelContent.Text("go"))))))
+                .toList();
+
+        assertThat(calls).containsExactly("transport:socket closed");
+    }
+
+    @Test
     void classifiesContextOverflowOnlyForNarrowPatterns() {
         assertThat(FailureClassifier.classify(
                 new dev.langchain4j.exception.InvalidRequestException(
