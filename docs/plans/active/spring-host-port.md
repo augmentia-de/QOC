@@ -85,9 +85,25 @@ Reihenfolge nach Risiko: UI/Config → Test/Health → Messages → Permissions/
 
 ### S6 – Cut-over
 
-- [ ] `quarkus`-Modul aus dem Build, Legacy-Brücke löschen.
-- [ ] Startskripte, Dockerfile, README, Architektur-Doku.
+- [x] Anwendungsschicht als `qoc-legacy-web` aus dem Quarkus-Modul herausgelöst
+      (137 Dateien, kompiliert und läuft ohne Quarkus-Runtime; das
+      `quarkus`-Modul bleibt unverändert und baut weiter seinen Host).
+- [x] Spring-Host hängt nur noch von `qoc-legacy-web` ab – kein
+      `io.quarkus`-Artefakt mehr auf seinem Klassenpfad.
+- [ ] `quarkus`-Modul aus dem Build entfernen, sobald OIDC, A2A-Auth,
+      Rate-Limit, ACP und Native-Build portiert sind (nur dort noch
+      implementiert).
+- [ ] Startskripte, Dockerfile, README, Architektur-Doku auf Spring umstellen.
 - **Abnahme:** `mvn verify` grün ohne Quarkus-Artefakt auf dem Klassenpfad.
+
+### S5 – Ressourcen nativ portieren (Stand)
+
+Die Legacy-Brücke bedient bereits alle Ressourcen. Nativ portiert:
+`HealthController`, `WorkflowRedirectController`, `SessionMessageController`,
+`ExternalUiController`, `UiConfigController`, `TestServiceController`.
+Die übrigen Gruppen werden nach dem Muster in
+[`spring-migration.md`](spring-migration.md) übernommen; jede Portierung
+ersetzt die Legacy-Route automatisch (Handler-Mapping-Reihenfolge).
 
 ## Regeln
 

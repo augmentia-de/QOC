@@ -84,12 +84,11 @@
             <artifactId>qoc-workflow-spring</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Strangler Fig S1: the Quarkus host runs as a library under Spring
-             until every resource group is ported natively (see
-             docs/plans/active/spring-host-port.md). -->
+        <!-- Strangler Fig S5: the application layer, migrated off the Quarkus
+             runtime (see docs/plans/active/spring-host-port.md). -->
         <dependency>
             <groupId>de.augmentia.qoc</groupId>
-            <artifactId>quarkus</artifactId>
+            <artifactId>qoc-legacy-web</artifactId>
             <version>${project.version}</version>
         </dependency>
 

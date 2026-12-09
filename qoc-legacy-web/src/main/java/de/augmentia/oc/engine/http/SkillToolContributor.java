@@ -1,0 +1,45 @@
+package de.augmentia.oc.engine.http;
+
+import de.augmentia.oc.engine.http.tool.QuarkusToolContributor;
+import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
+import de.augmentia.oc.engine.runtime.skill.SkillCatalog;
+import de.augmentia.oc.engine.runtime.skill.SkillParser;
+import de.augmentia.oc.engine.runtime.skill.SkillRoots;
+import de.augmentia.oc.engine.runtime.skill.SkillScanner;
+import de.augmentia.oc.engine.runtime.tool.skill.SkillTool;
+import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
+
+
+import jakarta.enterprise.context.ApplicationScoped;
+import java.nio.file.Path;
+import java.util.List;
+
+@ApplicationScoped
+public class SkillToolContributor implements QuarkusToolContributor {
+
+    @Override
+    public void register(ToolRegistry registry, QuarkusToolContext context) {
+        Engine engine = context.engine();
+        if (engine.config == null || !engine.config.skillsEnabled()) {
+            engine.skillCatalog = SkillCatalog.empty();
+            return;
+        }
+
+        List<Path> skillRoots = SkillRoots.resolve(
+                context.workspacePath(), engine.skillsWorkspaceOnly,
+                engine.skillsLoadWorkspace, engine.skillsLoadGlobal,
+                engine.skillsLoadQocConfig, engine.qocConfigDirProperty.orElse(""),
+                engine.config.skillPaths(), engine.skillsRootsProperty.orElse(""));
+        SkillCatalog skillCatalog = SkillCatalog.of(
+                new SkillScanner(context.fileSystem()).loadRoots(skillRoots, new SkillParser()),
+                engine.config.skillAllow(), engine.config.skillDeny(), engine.config.skillMax());
+        engine.skillCatalog = skillCatalog;
+        if (!skillCatalog.all().isEmpty()) {
+            Engine.LOG.infof("loaded %d skill(s): %s", skillCatalog.all().size(),
+                    skillCatalog.all().stream().map(skill -> skill.id().value()).toList());
+        }
+
+        registry.register(SkillTool.definition(skillCatalog));
+        registry.register(SkillTool.listDefinition(skillCatalog));
+    }
+}
