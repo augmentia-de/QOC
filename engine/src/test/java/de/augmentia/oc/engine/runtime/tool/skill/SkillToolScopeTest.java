@@ -1,4 +1,4 @@
-package de.augmentia.oc.engine.runtime.skill;
+package de.augmentia.oc.engine.runtime.tool.skill;
 
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
 import de.augmentia.oc.engine.core.contract.tool.ToolOptions;

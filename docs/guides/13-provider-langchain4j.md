@@ -43,6 +43,34 @@ OPENAI_API_KEY=<key>
   request parameters, provider options become OpenAI custom parameters, and
   media content maps to LC text/image/audio/pdf/video content.
 
+## Addon packages (A2–A12)
+
+All classes live in `engine-addons/langchain4j` under
+`de.augmentia.oc.engine.adapter.langchain4j.*`; the engine only owns the ports.
+
+| Package | Provides | Opt-in |
+|---|---|---|
+| `tools` | `ToolSpecifications` (Schema ⇄ LC JSON schema), `LangChain4jToolSearch` | `engine.tool.search=none\|simple\|vector` |
+| `guardrails` | `LangChain4jModelGuardrails` (input/output guardrails as model-call hook) | `engine.guardrails.provider=internal\|langchain4j` |
+| `rag` | `LangChain4jRag`, `KnowledgeSearchTool` | `engine.rag.enabled` + `knowledge_search` tool, `/api/knowledge` |
+| `mcp` | `LangChain4jMcpClient`, `LangChain4jMcpClientFactory` | `engine.mcp.client=internal\|langchain4j` |
+| `decision` | `LangChain4jDecisionModel` over `ChatModel` | `engine.decision.provider=auto\|noop\|typesafe\|langchain4j` |
+| `observability` | `ListenerMetricsBridge`, `AiServiceMetricsListener` | CDI beans in the Quarkus host |
+| `skills` | `LangChain4jSkillSource`, `LangChain4jSkillTools` | `SkillToolScope` registers activated skill tools |
+| `patterns` | `LangChain4jVotingPattern` | via `AgenticPattern` port |
+| `agentic` | `LangChain4jAgentDefinitionSource` | via `AgentDefinitionSource` port |
+| `supervisor` | `LangChain4jSupervisor` | via `Supervisor` port |
+
+A2 places the `ToolSearch` contract in `core.contract.tool` (not
+`core.port`) because the engine's S0 layering rule forbids `core.port` →
+`core.contract` dependencies.
+
+Known limits of the pinned LangChain4j 1.19.3: no tool input/output
+guardrails, no `DecisionModel`, and per-request HTTP headers cannot be
+attached to an already-built model. Those points are bridged with the closest
+LC primitive and documented in the migration plan
+(`docs/plans/active/langchain4j-harness-migration.md`).
+
 ## Part 1: Integration Guide
 
 # LangChain4j integration guide
