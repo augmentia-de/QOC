@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import de.augmentia.oc.engine.core.model.EngineResult;
 import de.augmentia.oc.engine.core.model.Principal;
 import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.oc.engine.core.model.TokenCount;
 import de.augmentia.oc.engine.runtime.QocEngine;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpClient;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
@@ -70,6 +71,10 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
     private final String cacheKey;
     private final String defaultContextTask;
     private int maxNodeRepetitions = 5;
+
+    /** Optional agentic patterns (loaded from the addon classpath via ServiceLoader). */
+    private final Map<String, de.augmentia.oc.engine.core.port.runtime.AgenticPattern> patterns =
+            new LinkedHashMap<>();
 
     /** Node handlers by type (built-ins first, then contributed handlers). */
     private final Map<String, NodeHandler> handlers = new LinkedHashMap<>();
@@ -158,6 +163,7 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
         this.nodeRegistry = this.catalog.registry();
         this.runId = runId == null ? "" : runId;
         this.hostContributors = hostContributors == null ? List.of() : List.copyOf(hostContributors);
+        loadPatterns();
         registerBuiltInHandlers();
         loadContributors();
 
@@ -192,6 +198,24 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
 
     private void registerBuiltInHandlers() {
         new BuiltInNodeContributor().register(nodeRegistry, this);
+    }
+
+    private void loadPatterns() {
+        try {
+            for (de.augmentia.oc.engine.core.port.runtime.AgenticPattern pattern
+                    : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+                            de.augmentia.oc.engine.core.port.runtime.AgenticPattern.class)) {
+                registerPattern(pattern);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Agentic pattern loading failed: {}", e.getMessage());
+        }
+    }
+
+    /** Registers one pattern; used by the ServiceLoader path, hosts and tests. */
+    public void registerPattern(de.augmentia.oc.engine.core.port.runtime.AgenticPattern pattern) {
+        if (pattern == null || pattern.descriptor() == null || pattern.descriptor().name() == null) return;
+        patterns.put(pattern.descriptor().name(), pattern);
     }
 
     private void loadContributors() {
@@ -1373,6 +1397,86 @@ public class DefaultNodeDispatcher implements NodeDispatcher {
             if (n.id() != null && !n.id().isBlank()) ids.add(n.id());
         }
         return ids;
+    }
+
+    /**
+     * Runs an agentic pattern node ({@code pattern_*}): several QOC agents work
+     * on one input, the pattern aggregates. Each agent runs as its own child
+     * session through the normal agent path (permission, journal, tool
+     * snapshot); pattern-internal scope never becomes run truth.
+     */
+    NodeResult handlePattern(WorkflowDefinition.Node node, WorkflowDefinition def,
+                             WorkflowContext ctx, String input) {
+        String patternName = str(opt(node, "pattern"), "voting");
+        de.augmentia.oc.engine.core.port.runtime.AgenticPattern pattern = patterns.get(patternName);
+        if (pattern == null) {
+            return NodeResult.failed("UNKNOWN_PATTERN",
+                    "Unknown or unavailable agentic pattern: " + patternName);
+        }
+        List<String> agents = strList(opt(node, "agents"));
+        if (agents.isEmpty()) {
+            return NodeResult.failed("PATTERN_NO_AGENTS",
+                    "Pattern node " + node.id() + " needs a non-empty 'agents' list");
+        }
+        List<TokenCount> usage = new ArrayList<>();
+        List<String> sessions = new ArrayList<>();
+        de.augmentia.oc.engine.core.port.runtime.AgenticPattern.Agent invoker = (agentRef, prompt) -> {
+            NodeResult result = runAgentRef(node, def, ctx, agentRef, prompt);
+            if (result.status() == NodeResult.Status.PAUSED) {
+                throw new PatternPaused(result);
+            }
+            if (result.status() == NodeResult.Status.FAILED) {
+                throw new IllegalStateException("Agent '" + agentRef + "' failed: " + result.text());
+            }
+            usage.add(result.usage());
+            if (result.sessionId() != null && !result.sessionId().isBlank()) sessions.add(result.sessionId());
+            return result.text();
+        };
+        de.augmentia.oc.engine.core.port.runtime.AgenticPattern.Result result;
+        try {
+            result = pattern.run(new de.augmentia.oc.engine.core.port.runtime.AgenticPattern.Request(
+                    input == null ? "" : input, agents, invoker));
+        } catch (PatternPaused paused) {
+            return paused.result;
+        } catch (RuntimeException e) {
+            return NodeResult.failed("PATTERN_FAILED",
+                    "Pattern '" + patternName + "' failed: " + e.getMessage());
+        }
+        long in = 0;
+        long out = 0;
+        for (TokenCount count : usage) {
+            in += count.input();
+            out += count.output();
+        }
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("output", result.output());
+        structured.put("agentOutputs", result.agentOutputs());
+        ctx.setNodeOutput(node.id(), result.output());
+        return new NodeResult(result.output(), structured,
+                sessions.isEmpty() ? null : sessions.getLast(),
+                NodeResult.Status.COMPLETED, null, null, TokenCount.of(in, out));
+    }
+
+    /** Runs one referenced agent for a pattern; shared by every pattern node. */
+    private NodeResult runAgentRef(WorkflowDefinition.Node node, WorkflowDefinition def,
+                                   WorkflowContext ctx, String agentRef, String prompt) {
+        WorkflowDefinition.Agent agentDef = findAgent(def, agentRef);
+        if (agentDef != null && !agentAllowed(agentDef, principal)) {
+            return nonRetryable("AGENT_ACCESS_DENIED", "Agent access denied: " + agentRef);
+        }
+        String prefixedName = prefixedName(agentDef, agentRef);
+        QocEngine.AgentConfig config = toAgentConfig(agentDef, prefixedName);
+        return runAgent(node, prefixedName, prompt, config, ctx, principal);
+    }
+
+    /** Pause inside a pattern: carries the node result so HITL resume works. */
+    private static final class PatternPaused extends RuntimeException {
+        private final transient NodeResult result;
+
+        private PatternPaused(NodeResult result) {
+            super("pattern agent paused", null, false, false);
+            this.result = result;
+        }
     }
 
     private NodeResult runAgent(WorkflowDefinition.Node node, String prefixedName, String prompt,

@@ -135,12 +135,16 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
       neutrale Agent-Invoker-Naht)
 - [x] LC-Adapter pro Pattern (Voting zuerst: `LangChain4jVotingPattern` nutzt
       LC `VotingStrategy` majority/average/highest)
-- [ ] Node-Typen `pattern_voting`, `pattern_debate`, … im Workflow-Runner
-      registrieren (Runner-Integration offen)
+- [x] Node-Typen `pattern_voting` im Workflow-Runner registrieren
+      (`BuiltInNodeContributor`, `GraphCompiler`, Node-Registry,
+      `wf_all_tools.json`)
 - [x] `AgenticScope` → Node-Output; Scope wird nach dem Node verworfen (kein
       LC-Scope im Adapter)
-- [ ] Budget zählt Subagent-Invocations (Host-Aufgabe, Port liefert `agents`)
-- [x] Tests: deterministischer Voting-Test, Descriptor, leere Agentenliste
+- [x] Budget zählt Subagent-Invocations (Token der Kind-Sessions werden im
+      `NodeResult` summiert; der BudgetGuard misst sie)
+- [x] Tests: deterministischer Voting-Test, Descriptor, leere Agentenliste,
+      Pattern-Node-Dispatch (Erfolg, unbekanntes Pattern, fehlende Agenten,
+      Exception)
 
 ### A8 – Declarative Agent-Konfiguration
 
@@ -240,8 +244,7 @@ Stand der Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8:
 - [x] A4: RAG als Addon + Tool, Engine unberührt
 - [x] A5: MCP-Port + zwei Backends, Auth über CredentialStore
 - [x] A6: A2A Multi-Turn, Server unverändert
-- [ ] A7: Patterns als Nodes, Scope nach Node verworfen
-      (Port + Voting-Adapter fertig; Node-Registrierung offen)
+- [x] A7: Patterns als Nodes, Scope nach Node verworfen
 - [x] A8: Annotation → AgentProfile, keine Pflicht
 - [x] A9: Listener → MetricsPort, Korrelation
 - [x] A10: Decision-Adapter fail-open
