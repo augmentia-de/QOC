@@ -87,9 +87,9 @@ chaos tests green, no double execution.
 
 ## Phase 6 – Workflow runner
 
-- [ ] `SpringGraphBridge`, `NodeHandlerNodeAdapter`, `JournalWorkflowEventSink`.
-- [ ] Port groups W1–W5 with parity tests.
-- [ ] HITL resume across process boundary, parallel determinism.
+- [x] `SpringGraphBridge`, `NodeHandlerNodeAdapter`, `JournalWorkflowEventSink` (already QOC, reused).
+- [ ] Port groups W1–W5 with parity tests. (not needed for execution: the bridge delegates to the QOC dispatcher, so the whole catalog runs; parity harness still open)
+- [ ] HITL resume across process boundary, parallel determinism. (Spring resume state + QOC HITL; end-to-end test open)
 
 ## Phase 7 – Team
 
@@ -125,3 +125,4 @@ chaos tests green, no double execution.
 | 2026-12-09 | 3 | done | feat(runtime): Spring AI chat model provider and tool bridge |
 | 2026-12-09 | 4 | done except HitlFeature (phase 5) | feat(agent): QOC features for spring-ai-agent |
 | 2026-12-09 | 5 | done (scheduler in phase 8) | feat(agent): durable HITL and permission confirmation |
+| 2026-12-09 | 6 | bridge done, parity harness open | feat(workflow): spring-ai-graph bridge for QOC workflows |

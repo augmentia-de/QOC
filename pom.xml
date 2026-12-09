@@ -32,6 +32,7 @@
         <module>team/quarkus</module>
         <module>qoc-persistence-jdbc</module>
         <module>qoc-runtime-spring</module>
+        <module>qoc-workflow-spring</module>
     </modules>
 
     <properties>
