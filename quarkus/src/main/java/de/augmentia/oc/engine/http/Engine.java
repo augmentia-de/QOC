@@ -331,6 +331,9 @@ public class Engine {
     jakarta.enterprise.inject.Instance<dev.langchain4j.guardrail.OutputGuardrail> lcOutputGuardrails;
 
     @Inject
+    jakarta.enterprise.inject.Instance<dev.langchain4j.model.chat.ChatModel> lcChatModel;
+
+    @Inject
     @ConfigProperty(name = "engine.mcp.client", defaultValue = "internal")
     String mcpClientMode;
 
@@ -850,6 +853,9 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.decision.enabled", defaultValue = "false")
     boolean decisionEnabled;
 
+    @ConfigProperty(name = "engine.decision.provider", defaultValue = "auto")
+    String decisionProvider;
+
     @ConfigProperty(name = "engine.decision.base-url", defaultValue = "https://api.typesafe.ai")
     String decisionBaseUrl;
 
@@ -1028,6 +1034,40 @@ public String generateText(String prompt) {
         builder.dataPolicy(createDataPolicy());
         builder.agentAuthoring(agentCatalogue == null ? null : new AgentCatalogueAuthoringPort(agentCatalogue));
         return builder.build();
+    }
+
+    /**
+     * Decision model, selected by {@code engine.decision.provider}:
+     * {@code auto} (default) keeps the historical behaviour (TypeSafe when
+     * enabled), {@code noop}/{@code typesafe}/{@code langchain4j} select
+     * explicitly. Unknown values fail fast.
+     */
+    de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModelFromConfig() {
+        String provider = decisionProvider == null
+                ? "auto" : decisionProvider.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (provider) {
+            case "noop" -> new de.augmentia.oc.engine.core.noop.NoOpDecisionModel();
+            case "typesafe" -> typeSafeDecisionModel();
+            case "langchain4j" -> {
+                if (lcChatModel == null || lcChatModel.isUnsatisfied()) {
+                    throw new IllegalStateException(
+                            "engine.decision.provider=langchain4j requires a LangChain4j ChatModel bean");
+                }
+                yield new de.augmentia.oc.engine.adapter.langchain4j.decision.LangChain4jDecisionModel(
+                        lcChatModel.get());
+            }
+            case "auto" -> decisionEnabled
+                    ? typeSafeDecisionModel()
+                    : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel();
+            default -> throw new IllegalStateException(
+                    "unknown engine.decision.provider value: " + decisionProvider);
+        };
+    }
+
+    private de.augmentia.oc.engine.core.port.runtime.DecisionModel typeSafeDecisionModel() {
+        return new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
+                decisionBaseUrl, decisionModel,
+                decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries);
     }
 
     @jakarta.inject.Inject

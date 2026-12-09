@@ -7,19 +7,17 @@ import io.quarkus.arc.properties.IfBuildProperty;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+/**
+ * Contributes the configured decision model (see
+ * {@link Engine#decisionModelFromConfig()}) to the extension ports.
+ */
 @ApplicationScoped
 @IfBuildProperty(name = "engine.decision.enabled", stringValue = "true", enableIfMissing = true)
 public class DecisionPortContributor implements ExtensionPortContributor {
 
     @Override
     public void contribute(ExtensionPorts.Builder builder, Engine engine) {
-        if (!engine.decisionEnabled) {
-            builder.decision(new de.augmentia.oc.engine.core.noop.NoOpDecisionModel());
-            return;
-        }
-        builder.decision(new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
-                engine.decisionBaseUrl, engine.decisionModel,
-                engine.decisionApiKey.orElse(null), engine.decisionTimeoutSeconds, engine.decisionMaxRetries));
+        builder.decision(engine.decisionModelFromConfig());
     }
 
     @Override

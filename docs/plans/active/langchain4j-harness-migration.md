@@ -158,10 +158,12 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A10 – Decision-Model-Adapter
 
-- [ ] QOC `DecisionRequest` → LC `DecisionRequest` (yes/no, choice, scale)
-- [ ] LC `DecisionResponse` → QOC `DecisionResult`
-- [ ] `engine.decision.provider=noop|langchain4j|typesafe`
-- [ ] Tests: alle Typen, Timeout, fail-open
+- [x] QOC `DecisionRequest` → LC `ChatModel`-Entscheidung (yes/no, choice,
+      scale; LC 1.19.3 hat kein `DecisionModel`, daher strikter Prompt)
+- [x] LC `DecisionResponse` → QOC `DecisionResult`
+- [x] `engine.decision.provider=noop|langchain4j|typesafe` (`auto` = altes
+      Verhalten)
+- [x] Tests: alle Decision-Typen, Timeout/Fehler, fail-open, Prompt-Bau
 
 ### A11 – Skills: LC-Tool-Scoping ergänzen
 
