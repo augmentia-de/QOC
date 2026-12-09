@@ -217,22 +217,29 @@ Modul-Build. Nach jedem Meilenstein ein Integrations-Commit mit
 
 ## 6. Abnahme
 
-Alle Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8 sind erledigt:
+Stand der Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8:
 
-- [ ] A1: Adapter in `engine-addons/langchain4j`, Quarkus nur Wiring
-- [ ] A1: typisiertes Fehler-Mapping, keine Text-Heuristik
-- [ ] A1: kein `ThreadLocal`, kein `CountDownLatch`-Deadlock
-- [ ] A2: Tool-Schema zentral, Tool-Search opt-in, Permission-Filter
-- [ ] A3: Guardrail-Reihenfolge getestet (Permission vor Tool)
-- [ ] A4: RAG als Addon + Tool, Engine unberührt
-- [ ] A5: MCP-Port + zwei Backends, Auth über CredentialStore
-- [ ] A6: A2A Multi-Turn, Server unverändert
+- [x] A1: Adapter in `engine-addons/langchain4j`, Quarkus nur Wiring
+- [x] A1: typisiertes Fehler-Mapping, keine Text-Heuristik
+- [x] A1: kein `ThreadLocal`, kein `CountDownLatch`-Deadlock
+- [x] A2: Tool-Schema zentral, Tool-Search opt-in, Permission-Filter
+- [x] A3: Guardrail-Reihenfolge getestet (Permission vor Tool)
+- [x] A4: RAG als Addon + Tool, Engine unberührt
+- [x] A5: MCP-Port + zwei Backends, Auth über CredentialStore
+- [x] A6: A2A Multi-Turn, Server unverändert
 - [ ] A7: Patterns als Nodes, Scope nach Node verworfen
-- [ ] A8: Annotation → AgentProfile, keine Pflicht
-- [ ] A9: Listener → MetricsPort, Korrelation
-- [ ] A10: Decision-Adapter fail-open
-- [ ] A11: Skill-Sichtbarkeit bleibt bei QOC
+      (Port + Voting-Adapter fertig; Node-Registrierung offen)
+- [x] A8: Annotation → AgentProfile, keine Pflicht
+- [x] A9: Listener → MetricsPort, Korrelation
+- [x] A10: Decision-Adapter fail-open
+- [x] A11: Skill-Sichtbarkeit bleibt bei QOC
 - [ ] A12: Supervisor als Node, Budget/Fingerprint
-- [ ] ArchUnit: `engine` ohne `dev.langchain4j..`
-- [ ] Jedes Paket ohne LC-Konfiguration rückwärtskompatibel
-- [ ] Docs aktualisiert und `check-docs.mjs` grün
+      (Port + LC-Planner fertig; Subagent-Ausführung/Budget im Host offen)
+- [x] ArchUnit: `engine` ohne `dev.langchain4j..`
+- [x] Jedes Paket ohne LC-Konfiguration rückwärtskompatibel
+- [x] Docs aktualisiert und `check-docs.mjs` grün
+
+Offene Folgearbeiten (im Dokument oben markiert): A7-Node-Registrierung im
+Workflow-Runner, A12-Host-Ausführung, A5-Subscription-Events,
+A9-`LlmTrace`-Request-ID, A4-`MemoryEmbeddingProvider`, Native-Reflection
+und Native-E2E für das LC-Addon.
