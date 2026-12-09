@@ -268,7 +268,25 @@ public class DurableQuestionSource implements QuestionSource {
 
     /** All currently pending questions (delegates to web source). */
     public java.util.List<WebQuestionSource.Pending> listPending() {
+        // The UI polls this list; in-memory registrations can be lost (restart,
+        // failed resume race). Load durable rows first so an open gate is
+        // always visible and answerable from the chat panel.
+        loadDurablePending();
         return webQuestionSource.listPending();
+    }
+
+    private void loadDurablePending() {
+        DataSource dataSource = ds();
+        if (dataSource == null) return;
+        try {
+            for (QuestionSql.PendingQuestion row : QuestionSql.findPending(dataSource)) {
+                if (!webQuestionSource.isOpen(row.id())) {
+                    register(row);
+                }
+            }
+        } catch (Exception e) {
+            LOG.warning("pending question scan failed: " + e.getMessage());
+        }
     }
 
     /** Resolves a pending question (delegates to web source). */

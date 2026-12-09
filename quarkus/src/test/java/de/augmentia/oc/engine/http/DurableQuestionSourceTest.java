@@ -49,6 +49,31 @@ class DurableQuestionSourceTest {
     }
 
     @Test
+    void listPendingFallsBackToTheDurableRowWhenMemoryLostIt() throws Exception {
+        // The chat UI polls GET /api/questions -> listPending(). A pending
+        // durable row that is missing from the in-memory maps must still show
+        // up in the questions panel.
+        String sessionId = SessionId.create().value();
+        String questionId = "q-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        try {
+            QuestionSql.persistPending(dataSource, questionId, sessionId,
+                    "[{\"header\":\"Gate\",\"question\":\"Continue?\",\"multiple\":false,"
+                            + "\"options\":[{\"label\":\"yes\",\"description\":\"go on\"}]}]",
+                    now, now.plusSeconds(120), "hash-" + UUID.randomUUID());
+
+            assertThat(source.listPending())
+                    .anySatisfy(pending -> {
+                        assertThat(pending.id()).isEqualTo(questionId);
+                        assertThat(pending.session().value()).isEqualTo(sessionId);
+                    });
+        } finally {
+            source.cancel(SessionId.parse(sessionId));
+            QuestionSql.deleteBySession(dataSource, sessionId);
+        }
+    }
+
+    @Test
     void rehydratesPendingQuestionAndRejectsSecondAnswer() throws Exception {
         String sessionId = SessionId.create().value();
         String questionId = "q-" + UUID.randomUUID();
