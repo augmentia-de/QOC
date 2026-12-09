@@ -10,6 +10,9 @@ mvn -q -B verify
 echo "==> Documentation links and markers"
 node docs/tools/check-docs.mjs
 
+echo "==> Documentation references (active docs)"
+node docs/tools/check-doc-references.mjs
+
 echo "==> Test inventory"
 ./run/count-tests.sh --check
 
