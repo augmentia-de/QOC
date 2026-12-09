@@ -24,9 +24,6 @@ public class AdminResource {
     de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
 
     @Inject
-    SessionAccessGuard accessGuard;
-
-    @Inject
     de.augmentia.oc.engine.http.EngineMetrics metrics;
 
     @Inject
@@ -186,19 +183,21 @@ public class AdminResource {
         return Response.ok(engine.configEntries()).build();
     }
 
+    /**
+     * Reloads the configuration for the whole process.
+     *
+     * <p>The admin role is the authorization boundary. Earlier versions also
+     * required the principal id to be {@code opencode}, which rejected every
+     * local ({@code local}) and OIDC admin and contradicted the documented
+     * "admin or opencode" surface. There is exactly one global engine, so the
+     * reload stays admin-only, but any admin may trigger it.</p>
+     */
     @POST
     @Path("/config/reload")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response reloadConfig(@HeaderParam("X-QOC-User") String user) {
+    public Response reloadConfig() {
         Response denied = requireRole("admin");
         if (denied != null) return denied;
-        String normalized = accessGuard == null ? null : accessGuard.resolveUser(user);
-        if (normalized == null || normalized.isBlank()) normalized = "opencode";
-        if (!"opencode".equalsIgnoreCase(normalized)) {
-            return Response.status(Response.Status.FORBIDDEN)
-                    .entity(Map.of("_tag", "Forbidden", "message", "config reload requires the opencode user"))
-                    .build();
-        }
         engine.reloadConfig();
         return Response.ok(Map.of("status", "reloaded")).build();
     }

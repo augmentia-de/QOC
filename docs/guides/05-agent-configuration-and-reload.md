@@ -1,7 +1,7 @@
 # 05 — Agent Configuration, Reload and Execution Gateway
 
 > **Status:** Part 1 (reload) partially implemented; Part 2 (Execution Gateway) and Part 3 (distributed orchestrator/worker) are design and not implemented.
-> **Implemented surface:** `POST /api/config/reload` (admin or `opencode`), `Engine.reloadConfig()`, `EngineConfig.reload()`, `AgentCatalogue.reload()`.
+> **Implemented surface:** `POST /api/config/reload` (admin role), `Engine.reloadConfig()`, `EngineConfig.reload()`, `AgentCatalogue.reload()`.
 
 This file contains three related designs:
 
@@ -71,7 +71,7 @@ In addition, the configuration should be overridable from the outside, both
 ## Current state
 
 - `EngineConfig` and `AgentCatalogue` are loaded at startup.
-- `Engine.reloadConfig()` exists and is reachable through `POST /api/config/reload` (admin or `opencode`). It:
+- `Engine.reloadConfig()` exists and is reachable through `POST /api/config/reload` (admin role). It:
   - reloads `settings.json`,
   - reloads the agent catalogue,
   - rescans skill roots and rebuilds the `SkillCatalog`,
