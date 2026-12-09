@@ -24,6 +24,7 @@ import java.util.Map;
  * {@code opencode}), system token. OIDC/PROXY/MCP-OAuth are not bridged yet and
  * answer 401 with a Bearer challenge.</p>
  */
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 20)
 public final class LegacySecurityFilter extends OncePerRequestFilter {
 
     private final de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
@@ -65,9 +66,14 @@ public final class LegacySecurityFilter extends OncePerRequestFilter {
                 mode = AuthMode.BASIC;
             }
             if (mode != AuthMode.BASIC) {
-                this.principalContext.set(
-                        de.augmentia.oc.engine.http.security.Principal.anonymous());
-                unauthorized(response, mode);
+                var current = this.principalContext.get();
+                if (current == null || "anonymous".equals(current.id()) || "unknown".equals(current.id())) {
+                    this.principalContext.set(
+                            de.augmentia.oc.engine.http.security.Principal.anonymous());
+                    unauthorized(response, mode);
+                    return;
+                }
+                chain.doFilter(request, response);
                 return;
             }
             if (isBlank(this.password)) {

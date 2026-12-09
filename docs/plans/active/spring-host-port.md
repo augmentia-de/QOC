@@ -59,9 +59,11 @@ die Verdrahtung nach Spring gebracht, nicht die Fachlogik neu geschrieben.
       (`LegacyPrincipalInitializer`).
 - [x] `LegacySecurityFilter`: Port des `BasicAuthFilter` (local mode, HTTP
       Basic, System-Token, Bearer-Challenge für OIDC).
-- [ ] OIDC/PROXY/MCP-OAuth-Bridge (Spring Security Resource Server).
+- [x] OIDC-Bridge: Spring Security Resource Server (optional `qoc.security.oidc.issuer-uri`), JWT → Legacy-`Principal` (`OidcPrincipalBridgeFilter`); PROXY/MCP-OAuth offen.
 - [ ] Echte Request-Scope-Brücke (PrincipalContext/SessionAccessGuard laufen
       als Singleton, weil Engine sie beim Start anfasst).
+- [x] Capability-Rate-Limit als Servlet-Filter portiert.
+- [x] ACP-Startup als Spring-Listener portiert.
 - **Abnahme:** Auth-Mode-Matrix (`NONE`, `BASIC` ohne/mit Prinzipal,
       OIDC-Challenge) per MockMvc.
 - **Rollback:** Operations laufen weiter im Quarkus-Host.
@@ -90,9 +92,9 @@ Reihenfolge nach Risiko: UI/Config → Test/Health → Messages → Permissions/
       `quarkus`-Modul bleibt unverändert und baut weiter seinen Host).
 - [x] Spring-Host hängt nur noch von `qoc-legacy-web` ab – kein
       `io.quarkus`-Artefakt mehr auf seinem Klassenpfad.
-- [ ] `quarkus`-Modul aus dem Build entfernen, sobald OIDC, A2A-Auth,
-      Rate-Limit, ACP und Native-Build portiert sind (nur dort noch
-      implementiert).
+- [ ] `quarkus`-Modul aus dem Build entfernen. Verbleibend nur dort: A2A-Server-Authentifizierung
+      (der A2A-Server läuft als Vert.x-Route der Quarkus-Referenzimplementierung)
+      und Native-Reflection-Config. Rate-Limit, ACP und OIDC sind portiert.
 - [ ] Startskripte, Dockerfile, README, Architektur-Doku auf Spring umstellen.
 - **Abnahme:** `mvn verify` grün ohne Quarkus-Artefakt auf dem Klassenpfad.
 
