@@ -61,6 +61,22 @@ class SpringHostSmokeTest {
     }
 
     @Test
+    void legacyJaxRsResourcesAreServedThroughTheBridge() throws Exception {
+        mvc.perform(get("/api/hitl/summary"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.permissions").exists());
+
+        mvc.perform(get("/api/test/decrement").param("value", "10"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.result").value(9));
+
+        mvc.perform(get("/api/session"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void workflowPathsRedirectToTheSpa() throws Exception {
         mvc.perform(get("/workflow/customer.onboarding"))
                 .andExpect(status().isTemporaryRedirect())

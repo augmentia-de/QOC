@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 public class HostSecurityConfiguration {
 
     @Bean
-    public PrincipalContext principalContext() {
+    public PrincipalContext hostPrincipalContext() {
         return new PrincipalContext();
     }
 
