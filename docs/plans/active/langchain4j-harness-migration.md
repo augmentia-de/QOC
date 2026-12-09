@@ -131,20 +131,25 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A7 – Agentic Patterns als Workflow-Nodes
 
-- [ ] `PatternPort` + `PatternDescriptor`
-- [ ] LC-Adapter pro Pattern (Voting zuerst)
-- [ ] Node-Typen `pattern_*` registrieren
-- [ ] `AgenticScope` → Node-Output; Scope nach dem Node verwerfen
-- [ ] Budget zählt Subagent-Invocations
-- [ ] Tests je Pattern mit Scripted-Agenten, Budget, Resume
+- [x] `AgenticPattern`-Port + `PatternDescriptor` (Descriptor/Request/Result,
+      neutrale Agent-Invoker-Naht)
+- [x] LC-Adapter pro Pattern (Voting zuerst: `LangChain4jVotingPattern` nutzt
+      LC `VotingStrategy` majority/average/highest)
+- [ ] Node-Typen `pattern_voting`, `pattern_debate`, … im Workflow-Runner
+      registrieren (Runner-Integration offen)
+- [x] `AgenticScope` → Node-Output; Scope wird nach dem Node verworfen (kein
+      LC-Scope im Adapter)
+- [ ] Budget zählt Subagent-Invocations (Host-Aufgabe, Port liefert `agents`)
+- [x] Tests: deterministischer Voting-Test, Descriptor, leere Agentenliste
 
 ### A8 – Declarative Agent-Konfiguration
 
-- [ ] Port `AgentDefinitionSource`
-- [ ] LC-Adapter für annotierte Interfaces (`@Agent`, `@SequenceAgent`)
-- [ ] Mapping Annotation → `AgentProfile`
-- [ ] Konfliktregel: Markdown/Settings gewinnt
-- [ ] Tests: Annotation → Profil, Konfliktfälle
+- [x] Port `AgentDefinitionSource`
+- [x] LC-Adapter liest annotierte Interfaces (`@SequenceAgent`,
+      `@ParallelAgent` auf Methoden)
+- [x] Mapping: Annotation → `AgentProfile` (`AgentDefinitionProfiles`)
+- [x] Konfliktregel: Markdown/Settings gewinnt, Annotation ist Fallback
+- [x] Tests: Annotation → Profil, Konfliktfälle, unannotierte Typen
 
 ### A9 – Observability-Brücke
 
@@ -179,11 +184,14 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A12 – Supervisor als QOC-Baustein
 
-- [ ] `SupervisorPort` mit `next(plan, state) -> AgentId`
-- [ ] LC-Adapter (ChatModel-Prompt) oder QOC DecisionModel
-- [ ] Ausführung als Subagent-Tool, Ergebnis in den Node-Output
-- [ ] Loop-Abbruch über Budget/Fingerprint
-- [ ] Tests: deterministischer Plan, Budget, HITL
+- [x] `Supervisor`-Port mit `next(plan, state) -> Decision` (Agent-Name,
+      Plan/State journalfähig)
+- [x] LC-Adapter (ChatModel-Prompt) mit striktem Antwortformat
+- [ ] Ausführung als Subagent-Tool/Node, Ergebnis in den Node-Output
+      (Host-Integration offen)
+- [ ] Loop-Abbruch über Budget/Fingerprint (Host-Aufgabe)
+- [x] Tests: deterministischer Plan, unbekannter Agent terminiert,
+      Modellfehler terminiert, Prompt-Inhalt
 
 ## 4. Meilensteine
 
