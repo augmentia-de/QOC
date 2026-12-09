@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
-import { Link, Navigate, Routes, Route } from 'react-router-dom';
+import { Link, NavLink, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
 import { hitlNavLabel, useHitlTaskCount } from './hooks/useHitlTaskCount.ts';
+import { useUiMode, type UiMode } from './uiMode.ts';
 import EditorPage from './EditorPage.tsx';
 import ChatPage from './features/chat/ChatPage.tsx';
 import Dashboard from './pages/Dashboard.tsx';
@@ -14,35 +15,63 @@ import HITL from './pages/HITL.tsx';
 import Testbench from './pages/Testbench.tsx';
 import Settings from './pages/Settings.tsx';
 import Memory from './pages/Memory.tsx';
+import FilesPage from './pages/FilesPage.tsx';
+import A2APage from './pages/A2APage.tsx';
+import LlmTracePage from './pages/LlmTracePage.tsx';
+import TeamsPage from './pages/Teams.tsx';
 import { isOidcEnabled, loginOrLogout, getToken } from '@shared/auth';
 import { useState, useEffect } from 'react';
 
 const WORKFLOW_NAV = new Set(['/workflows', '/editor', '/runs', '/agents', '/testbench']);
 
-const NAV = [
+interface NavEntry {
+  to: string;
+  label: string;
+  /** Cluster label in the top bar; empty entries render without a label. */
+  group?: string;
+  /** Expert-only surfaces (raw config, graphs, technical monitoring). */
+  expertOnly?: boolean;
+  /** Requires the optional team module (`teamsEnabled` from /config.js). */
+  teamOnly?: boolean;
+}
+
+const NAV: NavEntry[] = [
   { to: '/', label: 'Dashboard' },
   { to: '/chat', label: 'Chat' },
-  { to: '/workflows', label: 'Workflows' },
-  { to: '/editor', label: 'Editor' },
-  { to: '/runs', label: 'Runs' },
-  { to: '/agents', label: 'Agents' },
-  { to: '/mcp-servers', label: 'MCP Servers' },
-  { to: '/testbench', label: 'Testbench' },
-  { to: '/hitl', label: 'HITL' },
-  { to: '/memory', label: 'Memory' },
+  { to: '/workflows', label: 'Workflows', group: 'Erstellen' },
+  { to: '/editor', label: 'Editor', group: 'Erstellen', expertOnly: true },
+  { to: '/agents', label: 'Agents', group: 'Erstellen' },
+  { to: '/teams', label: 'Teams', group: 'Erstellen', teamOnly: true },
+  { to: '/testbench', label: 'Testbench', group: 'Erstellen', expertOnly: true },
+  { to: '/runs', label: 'Runs', group: 'Betrieb' },
+  { to: '/hitl', label: 'HITL', group: 'Betrieb' },
+  { to: '/mcp-servers', label: 'MCP', group: 'Betrieb', expertOnly: true },
+  { to: '/a2a', label: 'A2A', group: 'Betrieb', expertOnly: true },
+  { to: '/files', label: 'Dateien', group: 'Wissen' },
+  { to: '/memory', label: 'Memory', group: 'Wissen' },
+  { to: '/llm-trace', label: 'LLM-Trace', group: 'Wissen', expertOnly: true },
   { to: '/settings', label: 'Settings' },
 ];
 
-function Stub({ title }: { title: string }) {
-  return (
-    <div style={{ padding: 24, color: '#d4d4d4' }}>
-      <h2 style={{ color: '#5bc0de' }}>{title}</h2>
-      <p style={{ color: '#999' }}>Coming soon.</p>
-    </div>
-  );
+function configFlag(name: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') return fallback;
+  const value = (window as any).QOC_AUTH?.[name];
+  return typeof value === 'boolean' ? value : fallback;
 }
 
-function navLinkStyle(highlight: boolean, isMobile: boolean): CSSProperties {
+function navLinkStyle(active: boolean, highlight: boolean, isMobile: boolean): CSSProperties {
+  if (active) {
+    return {
+      color: '#161616',
+      textDecoration: 'none',
+      fontSize: isMobile ? 11 : 12,
+      padding: isMobile ? '4px 6px' : '4px 8px',
+      borderRadius: 4,
+      background: '#4f8cff',
+      fontWeight: 700,
+      whiteSpace: isMobile ? 'nowrap' : 'normal',
+    };
+  }
   return {
     color: highlight ? '#161616' : '#d4d4d4',
     textDecoration: 'none',
@@ -55,10 +84,51 @@ function navLinkStyle(highlight: boolean, isMobile: boolean): CSSProperties {
   };
 }
 
+function GroupLabel({ text }: { text: string }) {
+  return <span style={{ fontSize: 10, color: '#777', marginLeft: 6, marginRight: -2, userSelect: 'none' }}>{text}:</span>;
+}
+
+function ModeToggle({ mode, setMode }: { mode: UiMode; setMode: (mode: UiMode) => void }) {
+  const option = (value: UiMode, label: string): CSSProperties => ({
+    padding: '2px 8px',
+    fontSize: 11,
+    borderRadius: 4,
+    border: '1px solid #333',
+    cursor: 'pointer',
+    background: mode === value ? '#4f8cff' : 'transparent',
+    color: mode === value ? '#161616' : '#d4d4d4',
+    fontWeight: mode === value ? 700 : 400,
+  });
+  return (
+    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} title="Experte zeigt JSON, Rohdaten und Debug-Ansichten">
+      <span style={{ fontSize: 10, color: '#777' }}>Modus</span>
+      <button style={option('simple', 'Einfach')} onClick={() => setMode('simple')}>Einfach</button>
+      <button style={option('expert', 'Experte')} onClick={() => setMode('expert')}>Experte</button>
+    </span>
+  );
+}
+
 export default function App() {
   const isMobile = useIsMobile();
   const hitlCount = useHitlTaskCount();
+  const { mode, isExpert, setMode } = useUiMode();
   const [authed, setAuthed] = useState<boolean>(!!getToken());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+
+  const workflowsEnabled = configFlag('workflowsEnabled', true);
+  // The mode changes navigation and density only: deep links keep working.
+  const generateEnabled = workflowsEnabled
+    && (typeof window !== 'undefined' && (window as any).QOC_AUTH?.generateEnabled === true);
+  const teamsEnabled = configFlag('teamsEnabled', false);
+  const oidc = isOidcEnabled();
+
+  const visibleNav = NAV.filter((entry) => {
+    if (entry.teamOnly && !teamsEnabled) return false;
+    if (entry.expertOnly && !isExpert) return false;
+    if (WORKFLOW_NAV.has(entry.to) && !workflowsEnabled) return false;
+    return true;
+  });
 
   useEffect(() => {
     // Deep-link from question notification emails: /?question=... or /chat?question=...
@@ -67,11 +137,7 @@ export default function App() {
       window.location.replace('/chat' + window.location.search);
     }
   }, []);
-  const workflowsEnabled = (typeof window === 'undefined' || (window as any).QOC_AUTH?.workflowsEnabled !== false);
-  const generateEnabled = workflowsEnabled
-    && (typeof window !== 'undefined' && (window as any).QOC_AUTH?.generateEnabled === true);
-  const oidc = isOidcEnabled();
-  const nav = workflowsEnabled ? NAV : NAV.filter((n) => !WORKFLOW_NAV.has(n.to));
+
   useEffect(() => {
     // handle OIDC callback if present
     (async () => {
@@ -86,6 +152,12 @@ export default function App() {
       setAuthed(!!getToken());
     })();
   }, []);
+
+  useEffect(() => {
+    // Close the mobile menu after every navigation.
+    setMenuOpen(false);
+  }, [location.pathname]);
+
   const handleAuth = async () => {
     await loginOrLogout();
     setAuthed(!!getToken());
@@ -95,50 +167,65 @@ export default function App() {
       {authed ? 'Logout' : 'Login'}
     </button>
   ) : null;
+
+  const renderNavItems = (mobile: boolean) =>
+    visibleNav.map((entry, index) => {
+      const showGroup = !mobile && entry.group && visibleNav[index - 1]?.group !== entry.group;
+      const highlight = entry.to === '/hitl' && hitlCount > 0;
+      return (
+        <span key={entry.to} style={{ display: 'inline-flex', alignItems: 'center' }}>
+          {showGroup && <GroupLabel text={entry.group!} />}
+          <NavLink
+            to={entry.to}
+            end={entry.to === '/'}
+            style={({ isActive }) => navLinkStyle(isActive, highlight, mobile)}
+            title={highlight ? `${hitlCount} offene HITL-Tasks` : undefined}
+          >
+            {entry.to === '/hitl' ? hitlNavLabel(hitlCount) : entry.label}
+          </NavLink>
+        </span>
+      );
+    });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', background: '#161616', color: '#d4d4d4' }}>
       {!isMobile && (
-        <nav style={{ display: 'flex', gap: 12, padding: '8px 16px', background: '#1e1e1e', borderBottom: '1px solid #333', alignItems: 'center', flexWrap: 'wrap' }}>
+        <nav style={{ display: 'flex', gap: 8, padding: '8px 16px', background: '#1e1e1e', borderBottom: '1px solid #333', alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'bold', color: '#5bc0de', marginRight: 8 }}>QOC</span>
-          {nav.map((n) => {
-            const highlight = n.to === '/hitl' && hitlCount > 0;
-            return (
-              <Link
-                key={n.to}
-                to={n.to}
-                style={navLinkStyle(highlight, false)}
-                title={highlight ? `${hitlCount} offene HITL-Tasks` : undefined}
-              >
-                {n.to === '/hitl' ? hitlNavLabel(hitlCount) : n.label}
-              </Link>
-            );
-          })}
+          {renderNavItems(false)}
           {generateEnabled && (
-            <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#2d2d2d' }}>Generate</Link>
+            <NavLink to="/generate" style={({ isActive }) => navLinkStyle(isActive, false, false)}>Generate</NavLink>
           )}
-          {loginBtn && <span style={{ marginLeft: 'auto' }}>{loginBtn}</span>}
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            <ModeToggle mode={mode} setMode={setMode} />
+            {loginBtn}
+          </span>
         </nav>
       )}
       {isMobile && (
-        <div style={{ padding: '8px 12px', background: '#1e1e1e', borderBottom: '1px solid #333', display: 'flex', gap: 8, overflowX: 'auto', alignItems: 'center' }}>
-          {nav.map((n) => {
-            const highlight = n.to === '/hitl' && hitlCount > 0;
-            return (
-              <Link
-                key={n.to}
-                to={n.to}
-                style={navLinkStyle(highlight, true)}
-                title={highlight ? `${hitlCount} offene HITL-Tasks` : undefined}
-              >
-                {n.to === '/hitl' ? hitlNavLabel(hitlCount) : n.label}
-              </Link>
-            );
-          })}
-          {generateEnabled && (
-            <Link to="/generate" style={{ color: '#d4d4d4', textDecoration: 'none', fontSize: 11, padding: '4px 6px', borderRadius: 4, background: '#2d2d2d', whiteSpace: 'nowrap' }}>Generate</Link>
+        <nav style={{ padding: '8px 12px', background: '#1e1e1e', borderBottom: '1px solid #333', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontWeight: 'bold', color: '#5bc0de' }}>QOC</span>
+          <button
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-label="Menü"
+            style={{ padding: '4px 10px', background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}
+          >
+            ☰ Menü
+          </button>
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+            <ModeToggle mode={mode} setMode={setMode} />
+            {loginBtn}
+          </span>
+          {menuOpen && (
+            <div style={{ position: 'absolute', top: 44, left: 0, right: 0, background: '#1e1e1e', borderBottom: '1px solid #333', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 6, zIndex: 90 }}>
+              {renderNavItems(true)}
+              {generateEnabled && (
+                <NavLink to="/generate" style={({ isActive }) => navLinkStyle(isActive, false, true)}>Generate</NavLink>
+              )}
+            </div>
           )}
-          {loginBtn}
-        </div>
+        </nav>
       )}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         <Routes>
@@ -149,11 +236,15 @@ export default function App() {
           {workflowsEnabled && <Route path="/editor" element={<EditorPage />} />}
           {workflowsEnabled && <Route path="/runs" element={<Runs />} />}
           {workflowsEnabled && <Route path="/agents" element={<Agents />} />}
+          {teamsEnabled && <Route path="/teams" element={<TeamsPage />} />}
           <Route path="/mcp-servers" element={<McpServers />} />
+          <Route path="/a2a" element={<A2APage />} />
+          <Route path="/files" element={<FilesPage />} />
+          <Route path="/memory" element={<Memory />} />
+          <Route path="/llm-trace" element={<LlmTracePage />} />
           {generateEnabled && <Route path="/generate" element={<Generate />} />}
           {workflowsEnabled && <Route path="/testbench" element={<Testbench />} />}
           <Route path="/hitl" element={<HITL />} />
-          <Route path="/memory" element={<Memory />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/chat" replace />} />
         </Routes>

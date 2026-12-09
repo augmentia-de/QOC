@@ -104,7 +104,7 @@ export default function Workflows() {
             <div key={wf.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, background: '#1e1e1e', borderRadius: 6, border: '1px solid #333' }}>
               <Link to={`/workflows/${wf.id}`} title={wf.id} style={{ color: '#5bc0de', textDecoration: 'none' }}>{wf.name}</Link>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => openRun(wf.id)} style={{ padding: '4px 10px', background: '#d9534f', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Run</button>
+                <button onClick={() => openRun(wf.id)} style={{ padding: '4px 10px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Starten</button>
                 <button onClick={() => handleDelete(wf.id)} style={{ padding: '4px 10px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Löschen</button>
               </div>
             </div>
@@ -122,7 +122,7 @@ export default function Workflows() {
             <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>Provide the initial data for this run. Prefilled with an example; use JSON when a structure is defined.</p>
             <textarea value={runInput} onChange={(e) => setRunInput(e.target.value)} style={{ width: '100%', height: 140, background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'vertical' }} />
             <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-              <button onClick={handleRun} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Run</button>
+              <button onClick={handleRun} style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Starten</button>
               <button onClick={closeRun} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Schließen</button>
             </div>
           </div>

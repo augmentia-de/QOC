@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import './ChatPage.css';
-import { Catalog, QocApi, Questions, Sessions, Files } from '../../services/qocApi';
+import { Catalog, QocApi, Questions, Sessions, Teams, Files } from '../../services/qocApi';
 import { openSse } from '@shared/sse'
 import type { SseConnection } from '@shared/sse'
 import { renderMarkdown } from '@shared/markdown'
 import { useIsMobile } from '../../hooks/useMediaQuery'
 import { usePanelLayout, type PanelId } from './usePanelLayout'
+import { useUiMode } from '../../uiMode'
 import { Splitter } from './Splitter'
 import { CollapsiblePanel } from './CollapsiblePanel'
 import { FileTreePanel } from './FileTreePanel'
 import { FileViewerPanel } from './FileViewerPanel'
 import { LlmTracePanel } from './LlmTracePanel'
 
-interface SessionInfo { id: string; title?: string; agent?: string; directory?: string; created?: string }
+interface SessionInfo { id: string; title?: string; agent?: string; directory?: string; created?: string; teamId?: string; teamName?: string }
+interface TeamInfo { id: string; name: string; description?: string; memberCount?: number }
 interface ChatMessage { id: string; role: 'user' | 'assistant' | 'tool' | 'error'; text: string; time?: string }
 interface AgentOption { value: string; label: string; category?: string }
 interface TaskInfo { id: string; agent?: string; state?: string; text?: string; error?: string; childSession?: string; tokens?: number }
@@ -47,8 +49,16 @@ function roleClass(role: ChatMessage['role']): string {
 export default function ChatPage() {
   const isMobile = useIsMobile();
   const layout = usePanelLayout();
+  const { isExpert } = useUiMode();
+  // Optional team module: /config.js tells the UI whether teams exist at all,
+  // so the options are hidden by design instead of by a swallowed error.
+  const teamsEnabled = typeof window !== 'undefined' && (window as any).QOC_AUTH?.teamsEnabled === true;
+  type TeamMode = 'auto' | 'direct' | 'discuss' | 'delegate';
+  const [teamMode, setTeamMode] = useState<TeamMode>('auto');
 
   const [sessions, setSessions] = useState<SessionInfo[]>([])
+  const [teams, setTeams] = useState<TeamInfo[]>([])
+  const [currentTeam, setCurrentTeam] = useState<TeamInfo | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [messageWindow, setMessageWindow] = useState(100)
@@ -96,6 +106,21 @@ export default function ChatPage() {
   }
   const updateMessage = (id: string, text: string) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, text } : m)))
   const visibleMessages = messages.length <= messageWindow ? messages : messages.slice(messages.length - messageWindow)
+
+  // Auto-scroll: follow the stream while the user stays at the bottom; when
+  // they scroll up to read, new messages no longer yank the view around.
+  const messagesRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
+  const onMessagesScroll = () => {
+    const el = messagesRef.current
+    if (!el) return
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
+  useEffect(() => {
+    const el = messagesRef.current
+    if (!el || !stickToBottomRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [messages])
 
   const closeSse = () => { sseRef.current?.close(); sseRef.current = null }
   const loadTasks = async (id: string): Promise<boolean> => {
@@ -207,18 +232,35 @@ export default function ChatPage() {
         : configured && options.some((o) => o.value === configured) ? configured
           : options[0]?.value
       setAgents(options); if (options.length > 0 && !agent) setAgent(preferred ?? '')
+      const teamList = teamsEnabled
+        ? await Teams.list().catch((e: unknown) => {
+            // Distinguishable state instead of a silent catch: the operator
+            // sees why the team options are missing.
+            pushEvent('teams nicht lesbar: ' + (e instanceof Error ? e.message : String(e)))
+            return [] as unknown[]
+          })
+        : []
+      const normalized = Array.isArray(teamList) ? teamList : (teamList?.data || [])
+      setTeams((normalized as TeamInfo[]).filter((t) => t && t.id && t.name))
     } catch (e) { pushEvent('selectors: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
   const switchSession = async (id: string) => {
     if (!id || id === sessionId) return
     closeSse(); sessionIdRef.current = id; setSessionId(id); setMessages([])
+    stickToBottomRef.current = true
     currentAssistantIdRef.current = null; assistantRawRef.current = ''; sawStreamedRef.current = false
     localStorage.setItem('qoc.sessionId', id)
     try {
       const session = await Sessions.get(id)
       const sessionAgent = typeof session?.agent === 'string' ? session.agent : ''
       sessionAgentRef.current = sessionAgent
+      if (session?.teamId) {
+        const known = teams.find((t) => t.id === session.teamId)
+        setCurrentTeam({ id: session.teamId, name: session.teamName || known?.name || session.teamId.slice(0, 8) })
+      } else {
+        setCurrentTeam(null)
+      }
       if (sessionAgent && agents.some((o) => o.value === sessionAgent)) setAgent(sessionAgent)
     } catch { /* ignore */ }
     await loadMessages(id); connectSse(id); setStatus('Session ' + id.slice(0, 12) + '…'); await loadTasks(id); void loadProcesses(id)
@@ -234,6 +276,15 @@ export default function ChatPage() {
         if (next) await switchSession(next)
       }
     } catch (e) { pushEvent('sessions: ' + (e instanceof Error ? e.message : String(e))) }
+  }
+
+  const newTeamSession = async (teamId: string) => {
+    try {
+      const data = await Teams.openSession(teamId)
+      const id = typeof data?.sessionId === 'string' ? data.sessionId : ''
+      if (!id) return
+      await loadSessions(); await switchSession(id)
+    } catch (e) { pushEvent('new team session: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
   const newSession = async () => {
@@ -292,9 +343,11 @@ export default function ChatPage() {
   }
 
   const send = async () => {
+    // One turn at a time: the button is disabled while sending, and a stale
+    // call (keyboard, double click) must not start a second prompt.
+    if (sendingRef.current) return
     let text = ''
     try {
-      if (sendingRef.current) { sendingRef.current = false; setSending(false) }
       text = input.trim()
       if (!sessionId) { setStatus('Keine Session'); return }
       if (!text) { setStatus('Eingabe leer'); return }
@@ -304,8 +357,10 @@ export default function ChatPage() {
       sendingRef.current = true; setSending(true); setStatus('Denke…')
       sawStreamedRef.current = false; currentAssistantIdRef.current = null; assistantRawRef.current = ''
       if (permissionTimerRef.current !== null) window.clearInterval(permissionTimerRef.current)
-      permissionTimerRef.current = window.setInterval(() => { void checkPermissions() }, 700)
-      const data = await Sessions.prompt(sessionId, text)
+      permissionTimerRef.current = window.setInterval(() => { void checkPermissions() }, 2000)
+      // Team sessions may answer through an explicit collaboration mode;
+      // "auto" keeps the ordinary prompt path (server-side routing).
+      const data = currentTeam && teamMode !== 'auto' ? await runTeamPrompt(text) : await Sessions.prompt(sessionId, text)
       if (data?.text && !sawStreamedRef.current) addMessage('assistant', data.text)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -318,11 +373,38 @@ export default function ChatPage() {
     }
   }
 
+  /** Explicit team collaboration: direct, discuss or delegate via the team API. */
+  const runTeamPrompt = async (text: string) => {
+    if (!currentTeam) throw new Error('keine Team-Session ausgewählt')
+    const call = teamMode === 'discuss'
+      ? Teams.discuss
+      : teamMode === 'delegate'
+        ? Teams.delegate
+        : (id: string, prompt: string) => Teams.answer(id, prompt)
+    const data = await call(currentTeam.id, text)
+    const contributors = Array.isArray(data?.contributors) ? data.contributors.map(String) : []
+    if (contributors.length > 0) pushEvent('Team-Antwort von: ' + contributors.join(', '))
+    return data as { text?: string }
+  }
+
+  /** Switching the agent persists server-side; local state alone would lie. */
+  const changeAgent = async (next: string) => {
+    setAgent(next)
+    if (!sessionId || sendingRef.current || next === sessionAgentRef.current) return
+    try {
+      const data = await Sessions.switchAgent(sessionId, next)
+      sessionAgentRef.current = typeof data?.agent === 'string' ? data.agent : next
+      setStatus('Agent: ' + (data?.name || next))
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      setStatus('Agent-Wechsel fehlgeschlagen: ' + msg)
+      pushEvent('agent: ' + msg)
+    }
+  }
+
   const interrupt = async () => {
-    sendingRef.current = false
-    setSending(false)
-    if (!sessionId) { setStatus('Keine Session — zuerst "New Session" klicken'); return }
-    try { await Sessions.interrupt(sessionId); await loadTasks(sessionId); setStatus('Interrupted') } catch (e) { setStatus('Interrupt err: ' + (e instanceof Error ? e.message : String(e))) }
+    if (!sessionId) { setStatus('Keine Session'); return }
+    try { await Sessions.interrupt(sessionId); await loadTasks(sessionId); setStatus('Abgebrochen') } catch (e) { setStatus('Abbrechen fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
   const replyQuestion = async (q: QuestionInfo) => {
@@ -383,29 +465,62 @@ export default function ChatPage() {
     <div className="chat-root">
       <header style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid #333', flexWrap: 'wrap' }}>
         <strong style={{ color: '#5bc0de' }}>Chat</strong>
-        <select value={sessionId ?? ''} onChange={(e) => void switchSession(e.target.value)} style={selStyle}>
+        <select data-testid="chat-session-select" value={sessionId ?? ''} onChange={(e) => void switchSession(e.target.value)} style={selStyle}>
           {sessions.map((s) => {
-            const name = (s.title && s.title.trim()) ? s.title : (s.agent || 'Session');
+            const name = (s.title && s.title.trim()) ? s.title
+              : (s.teamName ? 'Team: ' + s.teamName : (s.teamId ? 'Team ' + s.teamId.slice(0, 8) : (s.agent || 'Session')));
             const ts = s.created ? new Date(s.created).toLocaleString() : '';
             return (<option key={s.id} value={s.id}>{name + (ts ? ' · ' + ts : '') + ' — ' + s.id.slice(0, 8)}</option>);
           })}
         </select>
-        <select value="" onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v === 'new') void newSession(); else if (v === 'delete') void deleteCurrentSession() }} style={selStyle}>
+        <select data-testid="chat-session-actions" value="" onChange={(e) => {
+          const v = e.target.value; e.target.value = '';
+          if (v === 'new') void newSession();
+          else if (v === 'delete') void deleteCurrentSession();
+          else if (v.startsWith('team:')) void newTeamSession(v.slice('team:'.length));
+        }} style={selStyle}>
           <option value="" disabled>Session-Aktionen…</option>
           <option value="new">+ Neue Session</option>
+          {teams.length > 0 && (
+            <optgroup label="Teams">
+              {teams.map((t) => (<option key={t.id} value={'team:' + t.id}>+ Team: {t.name}</option>))}
+            </optgroup>
+          )}
           <option value="delete" disabled={!sessionId}>Session löschen</option>
         </select>
-        <select value={agent} onChange={(e) => setAgent(e.target.value)} style={{ ...selStyle, maxWidth: 260 }}>
-          {(() => {
-            const groups = new Map<string, AgentOption[]>()
-            for (const o of agents) { const cat = (o.category || '').trim() || 'Ohne Kategorie'; if (!groups.has(cat)) groups.set(cat, []); groups.get(cat)!.push(o) }
-            return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, opts]) => (
-              <optgroup key={cat} label={cat}>{opts.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}</optgroup>
-            ))
-          })()}
-        </select>
-        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showDetails} onChange={(e) => { setShowDetails(e.target.checked); localStorage.setItem('qoc.showDetails', String(e.target.checked)) }} /> Details</label>
-        <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showLlm} onChange={(e) => { setShowLlm(e.target.checked); localStorage.setItem('qoc.showLlm', String(e.target.checked)); if (e.target.checked) layout.togglePanel('llm') }} /> LLM</label>
+        {currentTeam ? (
+          <>
+            <span style={{ fontSize: 12, padding: '4px 8px', borderRadius: 4, background: '#2d4a5a', color: '#8fd3f4', border: '1px solid #3d6a80' }}
+                  title={'Team-Session · Lead: ' + (agent || '—')} data-testid="chat-team-badge">
+              Team: {currentTeam.name}
+            </span>
+            <select data-testid="chat-team-mode" value={teamMode} onChange={(e) => setTeamMode(e.target.value as typeof teamMode)} style={selStyle} title="Wie das Team antwortet">
+              <option value="auto">Team: automatisch</option>
+              <option value="direct">Direkt (Lead)</option>
+              <option value="discuss">Diskussion</option>
+              <option value="delegate">Delegation</option>
+            </select>
+          </>
+        ) : (
+          <select value={agent} onChange={(e) => void changeAgent(e.target.value)} disabled={sending} style={{ ...selStyle, maxWidth: 260 }}>
+            {(() => {
+              const groups = new Map<string, AgentOption[]>()
+              for (const o of agents) { const cat = (o.category || '').trim() || 'Ohne Kategorie'; if (!groups.has(cat)) groups.set(cat, []); groups.get(cat)!.push(o) }
+              return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, opts]) => (
+                <optgroup key={cat} label={cat}>{opts.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}</optgroup>
+              ))
+            })()}
+          </select>
+        )}
+        <label style={{ fontSize: 12, color: '#999' }} title="Tool-Aufrufe und -Ergebnisse anzeigen"><input type="checkbox" checked={showDetails} onChange={(e) => {
+          setShowDetails(e.target.checked)
+          localStorage.setItem('qoc.showDetails', String(e.target.checked))
+          // The toggle must apply to the loaded history, not only to live events.
+          if (sessionIdRef.current) void loadMessages(sessionIdRef.current)
+        }} /> Tool-Details</label>
+        {isExpert && (
+          <label style={{ fontSize: 12, color: '#999' }}><input type="checkbox" checked={showLlm} onChange={(e) => { setShowLlm(e.target.checked); localStorage.setItem('qoc.showLlm', String(e.target.checked)); if (e.target.checked) layout.togglePanel('llm') }} /> LLM</label>
+        )}
         <span style={{ fontSize: 12, color: '#999' }}>Status: <span style={{ color: statusColor }}>{status}</span></span>
         <span style={{ fontSize: 12, color: '#999' }}>Fragen: {questions.length}</span>
       </header>
@@ -413,12 +528,16 @@ export default function ChatPage() {
       <div className="chat-main">
         {/* chat panel */}
         <div className="chat-panel">
-          <div className={'chat-lasttask' + (lastTaskExpanded ? ' expanded' : '')} style={lastTaskExpanded ? undefined : { height: lastTaskH, flex: '0 0 auto' }}>
-            <textarea readOnly value={lastTask} placeholder="Letzte Aufgabe…" rows={2} />
-            <button className="chat-ta-toggle" onClick={() => setLastTaskExpanded((v) => !v)} title="Expand">⤢</button>
-          </div>
-          <Splitter orientation="horizontal" onDrag={(d) => setLastTaskH((h) => Math.max(40, h + d))} />
-          <div className="chat-messages">
+          {isExpert ? (
+            <>
+              <div className={'chat-lasttask' + (lastTaskExpanded ? ' expanded' : '')} style={lastTaskExpanded ? undefined : { height: lastTaskH, flex: '0 0 auto' }}>
+                <textarea readOnly value={lastTask} placeholder="Letzte Aufgabe…" rows={2} />
+                <button className="chat-ta-toggle" onClick={() => setLastTaskExpanded((v) => !v)} title="Expand">⤢</button>
+              </div>
+              <Splitter orientation="horizontal" onDrag={(d) => setLastTaskH((h) => Math.max(40, h + d))} />
+            </>
+          ) : null}
+          <div className="chat-messages" ref={messagesRef} onScroll={onMessagesScroll}>
             {messages.length === 0 ? <p style={{ color: '#999' }}>Keine Nachrichten.</p> : (
               <>
                 {messages.length > visibleMessages.length ? <button onClick={() => setMessageWindow((w) => w + 100)} style={{ marginBottom: 8, fontSize: 11 }}>Ältere Nachrichten laden ({messages.length - visibleMessages.length})</button> : null}
@@ -435,13 +554,19 @@ export default function ChatPage() {
           <div className={'chat-inputbar' + (inputExpanded ? ' expanded' : '')} style={inputExpanded ? undefined : { height: inputH, flex: '0 0 auto' }}>
             <button className="chat-ta-toggle" onClick={() => setInputExpanded((v) => !v)} title="Expand">⤢</button>
             <textarea
+              data-testid="chat-input"
               value={input} onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send() } }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); void send() }
+                else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send() }
+              }}
               placeholder="Prompt eingeben…" rows={2}
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <button onClick={() => void send()} style={{ ...btnPrimary(sending ? 'Interrupt' : 'Send', !sessionId || !input.trim()), touchAction: 'manipulation' }}>{sending ? 'Interrupt' : 'Send'}</button>
-              <button onClick={() => void interrupt()} style={{ ...btnDanger('Cancel', !sessionId), touchAction: 'manipulation' }}>Cancel</button>
+              <button data-testid="chat-send" onClick={() => void send()} disabled={sending || !sessionId || !input.trim()} style={{ ...btnPrimary('Senden', sending || !sessionId || !input.trim()), touchAction: 'manipulation' }}>
+                {sending ? 'Läuft…' : 'Senden'}
+              </button>
+              <button data-testid="chat-interrupt" onClick={() => void interrupt()} disabled={!sessionId} style={{ ...btnDanger('Stop', !sessionId), touchAction: 'manipulation' }}>Stop</button>
             </div>
           </div>
         </div>

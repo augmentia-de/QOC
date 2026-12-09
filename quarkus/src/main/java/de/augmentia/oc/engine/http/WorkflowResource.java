@@ -65,6 +65,22 @@ public class WorkflowResource {
     }
 
     /**
+     * Runs a definition transiently with the authenticated principal (roles and
+     * claims included). The string-only overload loses roles, which breaks
+     * policy-aware nodes such as {@code team_apply}.
+     */
+    private WorkflowExecution executeTransient(WorkflowDefinition def, String input, String user) {
+        if (accessGuard != null) {
+            de.augmentia.oc.engine.core.model.Principal principal = accessGuard.currentPrincipal();
+            if (principal != null && principal.id() != null && !principal.id().isBlank()
+                    && !"anonymous".equals(principal.id())) {
+                return executor().executeRun(def, input, principal, null, "", "", false);
+            }
+        }
+        return executor().executeRunTransient(def, input, user);
+    }
+
+    /**
      * Non-admins can create workflows but cannot transfer an existing
      * workflow to another owner. Admins may set an explicit owner.
      */
@@ -350,7 +366,7 @@ public class WorkflowResource {
         try {
             execution = principalUser == null || principalUser.isBlank()
                     ? executor().executeRun(authoring, inputJson)
-                    : executor().executeRun(authoring, inputJson, principalUser);
+                    : executeTransient(authoring, inputJson, principalUser);
         } catch (RuntimeException e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(Map.of("error", "workflow authoring failed: " + e.getMessage())).build();
@@ -443,8 +459,7 @@ public class WorkflowResource {
                 }
             }
             String principalUser = accessGuard == null ? null : accessGuard.resolveUser(user);
-            WorkflowExecutor executor = executor();
-            WorkflowExecution execution = executor.executeRunTransient(def, input, principalUser);
+            WorkflowExecution execution = executeTransient(def, input, principalUser);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
             body.put("valid", true);
@@ -496,8 +511,7 @@ public class WorkflowResource {
                 }
             }
             String principalUser = accessGuard == null ? null : accessGuard.resolveUser(user);
-            WorkflowExecutor executor = executor();
-            WorkflowExecution execution = executor.executeRunTransient(def, input, principalUser);
+            WorkflowExecution execution = executeTransient(def, input, principalUser);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("result", execution.result());
             body.put("valid", true);

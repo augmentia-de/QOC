@@ -11,7 +11,7 @@
 | If you want to … | Start here |
 |---|---|
 | get an overview | [`INDEX.md`](./INDEX.md) |
-| see the current feature inventory | [`meta/STATUS.md`](../meta/STATUS.md) |
+| see the current feature inventory | [`FEATURES.md`](../FEATURES.md) |
 | see the implementation status | [`STATUS.md`](./STATUS.md) |
 | implement | [`ROADMAP.md`](./ROADMAP.md) → [`spec/README.md`](../spec/README.md) |
 | understand the architecture | [`overview.md`](../history/overview.md) → [`diagrams/`](../diagrams/README.md) |

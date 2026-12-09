@@ -80,6 +80,7 @@ class JdbcTeamStoreTest {
         store.save(team);
         assertThat(store.find(team.id()).orElseThrow().name()).isEqualTo("Team");
         assertThat(store.list(project)).hasSize(1);
+        assertThat(store.list(null)).hasSize(1);
         store.saveMember(team.id(), lead, "lead", true);
         AgentId dev = AgentId.create();
         store.saveMember(team.id(), dev, "dev", false);

@@ -96,7 +96,10 @@ final class JdbcTeamStore implements TeamTx {
 
     @Override
     public List<Team> list(ProjectId project) {
-        return queryMany("select * from team where project_id = ? order by created_at", project.value(),
+        String sql = project == null
+                ? "select * from team order by created_at"
+                : "select * from team where project_id = ? order by created_at";
+        return queryMany(sql, project == null ? null : project.value(),
                 rs -> new Team(
                         new TeamId(rs.getString("id")),
                         ProjectId.parse(rs.getString("project_id")),

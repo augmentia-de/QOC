@@ -9,7 +9,8 @@
 | I want to … | Start here |
 |---|---|
 | understand the architecture | `history/overview.md` -> `diagrams/` |
-| see the current feature inventory | `meta/STATUS.md` |
+| see the current feature inventory | `FEATURES.md` |
+| see the documentation status | `meta/STATUS.md` |
 | implement the Java engine | `ROADMAP.md` -> `spec/module-plan.md` -> `spec/java-packages.md` |
 | understand the session engine flow | `spec/session-engine/README.md` -> `spec/session-engine/04-algorithms.md` |
 | build or check tools | `spec/tools/README.md` -> `spec/tools/05-contract-invariants.md` |

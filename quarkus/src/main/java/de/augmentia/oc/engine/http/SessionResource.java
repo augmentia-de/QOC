@@ -6,9 +6,12 @@ import de.augmentia.oc.engine.core.json.Result;
 import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.oc.engine.core.model.SessionInfo;
 import de.augmentia.oc.engine.http.spi.WorkflowAgentProvider;
 import de.augmentia.oc.engine.http.spi.WorkflowAgentView;
 import de.augmentia.qoc.team.api.TeamError;
+import de.augmentia.qoc.team.api.TeamFacade;
+import de.augmentia.qoc.team.api.TeamSession;
 import de.augmentia.qoc.team.port.TeamChatPort;
 import de.augmentia.qoc.team.port.TeamChatResult;
 
@@ -41,6 +44,10 @@ public class SessionResource {
     /** Optional team chat; unresolvable without the team extension. */
     @Inject
     jakarta.enterprise.inject.Instance<TeamChatPort> teamChat;
+
+    /** Optional team facade; used only to label team sessions in chat. */
+    @Inject
+    jakarta.enterprise.inject.Instance<TeamFacade> teamFacade;
 
     /**
      * Agent used when a session/run request names no agent. Defaults to the
@@ -81,7 +88,7 @@ public class SessionResource {
                 mode == null ? "workspace" : mode, retain, accessGuard.currentRoles());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", id.value());
-        engine.session(id).ifPresent(info -> body.put("data", SessionDtos.session(info)));
+        engine.session(id).ifPresent(info -> body.put("data", sessionDto(info)));
         return Response.ok(body).build();
     }
 
@@ -144,7 +151,7 @@ public class SessionResource {
     public Response listSessions() {
         String current = accessGuard.currentUser();
         List<?> data = engine.listSessions(current, accessGuard.isAdmin()).stream()
-                .map(SessionDtos::session)
+                .map(this::sessionDto)
                 .toList();
         return Response.ok(Map.of("data", data)).build();
     }
@@ -158,7 +165,7 @@ public class SessionResource {
             if (!accessGuard.isOwner(info.orElseThrow(), accessGuard.currentUser())) {
                 return Response.status(Response.Status.FORBIDDEN).build();
             }
-            return Response.ok(SessionDtos.session(info.orElseThrow())).build();
+            return Response.ok(sessionDto(info.orElseThrow())).build();
         } catch (IllegalArgumentException e) {
             return badRequest("invalid session id");
         }
@@ -223,6 +230,27 @@ public class SessionResource {
         } catch (RuntimeException e) {
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(Map.of("_tag", "ResumeFailed", "message", e.getMessage())).build();
+        }
+    }
+
+    /** Adds the team binding to a session DTO when the team extension is present. */
+    private SessionDto sessionDto(SessionInfo info) {
+        if (teamFacade == null || !teamFacade.isResolvable()) {
+            return SessionDtos.session(info);
+        }
+        try {
+            java.util.Optional<TeamSession> binding = teamFacade.get().sessionOf(info.id());
+            if (binding.isEmpty()) return SessionDtos.session(info);
+            String name = "";
+            try {
+                name = teamFacade.get().find(binding.get().teamId(), accessGuard.currentPrincipal())
+                        .map(view -> view.name()).orElse("");
+            } catch (RuntimeException ignored) {
+                // Flag off or access lost: keep the binding visible without a name.
+            }
+            return SessionDtos.session(info, binding.get().teamId().value(), name);
+        } catch (RuntimeException e) {
+            return SessionDtos.session(info);
         }
     }
 

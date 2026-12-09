@@ -1,6 +1,8 @@
 import { apiFetch } from '../../shared/auth'
 import { openSse } from '../../shared/sse'
 import { useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '../hooks/useMediaQuery';
+import { useUiMode } from '../uiMode';
 
 interface Run { runId: string; sessionId: string; workflowId: string; workflowName?: string; status: string; currentNodeId: string; startedAt: string; updatedAt: string; error?: string; active?: boolean; resumable?: boolean; nodeSessions?: Record<string, string>; nodeOutputs?: Record<string, any>; }
 
@@ -24,19 +26,28 @@ export default function Runs() {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<RunEntry | null>(null);
   const [detail, setDetail] = useState<any>(null);
-  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [streamEvents, setStreamEvents] = useState<any[]>([]);
   const [resumingRunId, setResumingRunId] = useState<string | null>(null);
   const [showAgentRuns, setShowAgentRuns] = useState(false);
   const [showLeftPanel, setShowLeftPanel] = useState(true);
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  const isMobile = useIsMobile();
+  const { isExpert } = useUiMode();
   const [details, setDetails] = useState<Record<string, any>>({});
   const [pendingQuestions, setPendingQuestions] = useState<Record<string, any>>({});
   const [detailQuestion, setDetailQuestion] = useState<any>(null);
   const [detailAnswer, setDetailAnswer] = useState('');
   const [detailSelected, setDetailSelected] = useState<string[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const streamRef = useRef<{ close: () => void } | null>(null);
+
+  // Info notices fade out on their own; errors stay until the next action.
+  useEffect(() => {
+    if (!notice || notice.kind !== 'info') return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const safeJson = async (res: Response) => {
     const text = await res.text();
@@ -66,7 +77,7 @@ export default function Runs() {
   useEffect(() => {
     if (!autoRefresh) return;
     let t: ReturnType<typeof setInterval> | null = null;
-    const start = () => { if (t === null && document.visibilityState === 'visible') t = setInterval(load, 3000); };
+    const start = () => { if (t === null && document.visibilityState === 'visible') t = setInterval(load, 5000); };
     const stop = () => { if (t !== null) { clearInterval(t); t = null; } };
     const onVis = () => { if (document.visibilityState === 'visible') { load(); start(); } else stop(); };
     start();
@@ -164,7 +175,7 @@ export default function Runs() {
         await apiFetch(`/api/session/${encodeURIComponent(sessionId)}/interrupt`, { method: 'POST', headers });
       }
       load();
-    } catch (e) { console.error(e); alert('Beenden fehlgeschlagen'); }
+    } catch (e) { console.error(e); setNotice({ kind: 'error', text: 'Beenden fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e)) }); }
   };
 
   const terminate = (run: Run) => terminateRun(run.runId, run.sessionId);
@@ -178,7 +189,7 @@ export default function Runs() {
         headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') },
       });
       load();
-    } catch (e) { console.error(e); alert('Stoppen fehlgeschlagen'); }
+    } catch (e) { console.error(e); setNotice({ kind: 'error', text: 'Stoppen fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e)) }); }
   };
 
   const resumeRun = async (run: Run) => {
@@ -194,10 +205,10 @@ export default function Runs() {
       const res = await apiFetch(`/api/workflows/runs/${encodeURIComponent(run.runId)}/resume`, { method: 'POST', headers: { 'X-QOC-User': (localStorage.getItem('qoc-user') || 'dev') } });
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || 'Resume fehlgeschlagen');
-      alert('Run fortgesetzt: ' + (data.result || 'OK'));
+      setNotice({ kind: 'info', text: 'Run fortgesetzt: ' + (data.result || 'OK') });
       load();
       if (selected === run.runId) showDetail(run.runId);
-    } catch (e) { console.error(e); alert('Resume fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { console.error(e); setNotice({ kind: 'error', text: 'Resume fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e)) }); }
     finally { setResumingRunId(null); }
   };
 
@@ -206,6 +217,11 @@ export default function Runs() {
   return (
     <div style={{ padding: 24, color: '#d4d4d4' }}>
       <h1 style={{ fontSize: 22, color: '#5bc0de', marginBottom: 12 }}>Runs</h1>
+      {notice ? (
+        <div style={{ padding: 10, marginBottom: 12, borderRadius: 4, background: notice.kind === 'error' ? '#3a1f1f' : '#12240f', border: '1px solid ' + (notice.kind === 'error' ? '#8b3a3a' : '#1f3a2a'), color: notice.kind === 'error' ? '#ffb4b4' : '#7ee787', fontSize: 12 }}>
+          {notice.text}
+        </div>
+      ) : null}
       <div style={{ marginBottom: 12 }}>
         <button onClick={load} disabled={loading} style={{ padding: '6px 12px', background: '#555', color: '#fff', border: 'none', borderRadius: 4, fontSize: 12, opacity: loading ? 0.5 : 1, cursor: loading ? 'not-allowed' : 'pointer' }}>Aktualisieren</button>
         <button onClick={() => setAutoRefresh(!autoRefresh)} style={{ padding: '6px 12px', background: autoRefresh ? '#27ae60' : '#555', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, marginLeft: 8 }}>Auto-Refresh: {autoRefresh ? 'AN' : 'AUS'}</button>
@@ -287,16 +303,24 @@ export default function Runs() {
               <div style={{ background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <h3 style={{ fontSize: 14, color: '#5bc0de' }}>Detail</h3>
-                  {streaming ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button> : <button onClick={() => startStream()} disabled={!(selectedEntry?.sessionId || detail?.sessionId)} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: (selectedEntry?.sessionId || detail?.sessionId) ? 1 : 0.5 }}>Live Stream</button>}
+                  {isExpert ? (streaming
+                    ? <button onClick={stopStream} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Stop Stream</button>
+                    : <button onClick={() => startStream()} disabled={!(selectedEntry?.sessionId || detail?.sessionId)} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: (selectedEntry?.sessionId || detail?.sessionId) ? 1 : 0.5 }}>Live Stream</button>) : null}
                   {(detail.status === 'RUNNING' || detail.status === 'PAUSED') && <button onClick={() => terminateRun(detail.runId || detail.sessionId || selectedEntry?.runId, detail.sessionId)} style={{ padding: '4px 8px', background: '#c0392b', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, marginLeft: 6 }}>Terminate</button>}
                   {detail.resumable && detail.status !== 'TERMINATED' && detail.status !== 'CANCELLED' && <button onClick={() => resumeRun(detail as any)} disabled={resumingRunId === (detail.runId || detail.sessionId)} style={{ padding: '4px 8px', background: '#f0ad4e', color: '#000', border: 'none', borderRadius: 4, cursor: resumingRunId === (detail.runId || detail.sessionId) ? 'not-allowed' : 'pointer', opacity: resumingRunId === (detail.runId || detail.sessionId) ? 0.6 : 1, fontSize: 11, marginLeft: 6 }}>{resumingRunId === (detail.runId || detail.sessionId) ? 'Resume…' : 'Resume'}</button>}
                 </div>
                 <div style={{ marginBottom: 8, fontSize: 11 }}>
                   <div><strong style={{ color: '#5bc0de' }}>Typ:</strong> {selectedEntry?.kind || 'workflow'}</div>
                   <div><strong style={{ color: '#5bc0de' }}>Name:</strong> {selectedEntry?.name || detail.workflowName || detail.workflowId || detail.id || '—'}</div>
-                  <div><strong style={{ color: '#5bc0de' }}>Status:</strong> {detailQuestion?.id ? 'WAITING (question)' : (detail.status || '—')}</div>
+                  <div><strong style={{ color: '#5bc0de' }}>Status:</strong> <span style={{ color: statusColor(detail.status || '—'), fontWeight: 'bold' }}>{detailQuestion?.id ? 'wartet auf Antwort' : (detail.status || '—')}</span></div>
                   <div><strong style={{ color: '#5bc0de' }}>Ergebnis:</strong> {String(detail.workflowState?.lastResult ?? detail.nodeOutputs?.[detail.currentNodeId] ?? detail.result ?? '—')}</div>
-                  {(detail.sessionId || selectedEntry?.sessionId) && <div style={{ fontSize: 10, color: '#666', fontFamily: 'monospace' }}>Session: {detail.sessionId || selectedEntry?.sessionId}</div>}
+                  <div><strong style={{ color: '#5bc0de' }}>Aktueller Node:</strong> {detail.currentNodeId || '—'}</div>
+                  {isExpert ? (
+                    <>
+                      <div>{(detail.sessionId || selectedEntry?.sessionId) && <span style={{ fontSize: 10, color: '#666', fontFamily: 'monospace' }}>Session: {detail.sessionId || selectedEntry?.sessionId}</span>}</div>
+                      <div>{detail.startedAt ? <span style={{ fontSize: 10, color: '#666' }}>Gestartet: {new Date(detail.startedAt).toLocaleString()}</span> : null}</div>
+                    </>
+                  ) : null}
                 </div>
                 {detailQuestion?.id && (
                   <div style={{ marginBottom: 8, padding: 8, border: '1px solid #333', borderRadius: 4, background: '#161616' }}>
@@ -329,8 +353,10 @@ export default function Runs() {
                     }} style={{ padding: '4px 8px', background: '#337ab7', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>Antworten</button>
                   </div>
                 )}
-                <pre style={{ fontSize: 11, color: '#5cb85c', overflow: 'auto', maxHeight: 450, background: '#161616', padding: 8, borderRadius: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere', maxWidth: '100%', boxSizing: 'border-box' }}>{JSON.stringify(detail, null, 2)}</pre>
-                {streamEvents.length > 0 && (
+                {isExpert ? (
+                  <pre style={{ fontSize: 11, color: '#5cb85c', overflow: 'auto', maxHeight: 450, background: '#161616', padding: 8, borderRadius: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere', maxWidth: '100%', boxSizing: 'border-box' }}>{JSON.stringify(detail, null, 2)}</pre>
+                ) : null}
+                {isExpert && streamEvents.length > 0 && (
                   <div style={{ marginTop: 8 }}>
                     <h4 style={{ fontSize: 12, color: '#5bc0de', marginBottom: 4 }}>Live Events ({streamEvents.length})</h4>
                     <div style={{ maxHeight: 450, overflow: 'auto', fontSize: 11, fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>

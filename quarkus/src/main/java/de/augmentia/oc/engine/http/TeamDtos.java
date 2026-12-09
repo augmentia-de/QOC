@@ -3,11 +3,15 @@ package de.augmentia.oc.engine.http;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.augmentia.oc.engine.core.model.Option;
 import de.augmentia.oc.engine.core.model.ProjectId;
+import de.augmentia.qoc.team.api.CollaborationHint;
+import de.augmentia.qoc.team.api.HireDecision;
 import de.augmentia.qoc.team.api.HireProposal;
 import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamMember;
 import de.augmentia.qoc.team.api.TeamPolicy;
+import de.augmentia.qoc.team.api.TeamResult;
 import de.augmentia.qoc.team.api.TeamSpec;
+import de.augmentia.qoc.team.api.TeamView;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -141,6 +145,96 @@ public final class TeamDtos {
 
         public de.augmentia.qoc.team.api.CollaborationHint toHint() {
             return hint == null ? null : hint.toHint();
+        }
+    }
+
+    /** Stable chat-facing view of a team; avoids record-id JSON objects. */
+    public record TeamSummaryDto(
+            String id,
+            String name,
+            String description,
+            String projectId,
+            String leadAgentId,
+            int memberCount
+    ) {
+        public static TeamSummaryDto from(de.augmentia.qoc.team.api.TeamView view) {
+            return new TeamSummaryDto(view.id().value(), view.name(), view.description(),
+                    view.projectId().value(), view.leadAgentId().value(),
+                    view.members() == null ? 0 : view.members().size());
+        }
+    }
+
+    /** Session-to-team binding for the chat UI. */
+    public record SessionTeamDto(String sessionId, String teamId, String teamName) {
+    }
+
+    /** Stable HTTP view of a team; all IDs are strings. */
+    public record TeamViewDto(
+            String id,
+            String projectId,
+            String name,
+            String description,
+            String leadAgentId,
+            List<MemberViewDto> members,
+            TeamPolicy policy,
+            String createdAt
+    ) {
+        public static TeamViewDto from(TeamView view) {
+            List<MemberViewDto> mapped = view.members() == null ? List.of()
+                    : view.members().stream()
+                    .map(member -> new MemberViewDto(member.agentId().value(), member.role(), member.lead()))
+                    .toList();
+            return new TeamViewDto(view.id().value(), view.projectId().value(), view.name(),
+                    view.description(), view.leadAgentId().value(), mapped, view.policy(),
+                    view.createdAt() == null ? "" : view.createdAt().toString());
+        }
+    }
+
+    public record MemberViewDto(String agentId, String role, boolean lead) {
+    }
+
+    /** Stable HTTP view of a provisioning result; all IDs are strings. */
+    public record TeamResultDto(
+            String teamId,
+            List<String> createdAgentIds,
+            List<String> createdSkillIds,
+            List<String> createdRoutineIds,
+            String creationId
+    ) {
+        public static TeamResultDto from(TeamResult result) {
+            return new TeamResultDto(result.teamId().value(),
+                    result.createdAgentIds().stream()
+                            .map(de.augmentia.oc.engine.core.model.AgentId::value).toList(),
+                    result.createdSkillIds(), result.createdRoutineIds(),
+                    result.creationId().value());
+        }
+    }
+
+    /** Stable HTTP view of a hire decision; all IDs are strings. */
+    public record HireDecisionDto(
+            String hireId,
+            boolean accepted,
+            String teamId,
+            List<String> createdAgentIds
+    ) {
+        public static HireDecisionDto from(HireDecision decision) {
+            return new HireDecisionDto(decision.hireId().value(), decision.accepted(),
+                    decision.teamId().value(), decision.createdAgentIds().stream()
+                    .map(de.augmentia.oc.engine.core.model.AgentId::value).toList());
+        }
+    }
+
+    /** Advisory routing result with string speaker IDs. */
+    public record CollaborationHintDto(
+            String kind,
+            List<String> suggestedSpeakers,
+            String reason
+    ) {
+        public static CollaborationHintDto from(CollaborationHint hint) {
+            return new CollaborationHintDto(hint.kind().name(),
+                    hint.suggestedSpeakers().stream()
+                            .map(de.augmentia.oc.engine.core.model.AgentId::value).toList(),
+                    hint.reason());
         }
     }
 

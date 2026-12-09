@@ -155,6 +155,13 @@ class TeamCollaborationTest {
     }
 
     @Test
+    void listAllReturnsTeamsAcrossProjects() {
+        createTeam("All One");
+        createTeam("All Two");
+        assertThat(facade.listAll(TeamTestSupport.OWNER)).hasSize(2);
+    }
+
+    @Test
     void missingTeamIsNotFound() {
         assertThatThrownBy(() -> facade.route(new de.augmentia.qoc.team.api.TeamId("nope"),
                 "hi", TeamTestSupport.OWNER)).isInstanceOf(TeamError.NotFound.class);

@@ -1,6 +1,8 @@
 import { apiFetch } from '../../shared/auth'
 import { useEffect, useState } from 'react';
 import { HITL_TASKS_CHANGED_EVENT } from '../hooks/useHitlTaskCount.ts';
+import { useIsMobile } from '../hooks/useMediaQuery.ts';
+import { useUiMode } from '../uiMode';
 
 interface QuestionOption {
   label: string;
@@ -64,7 +66,10 @@ async function readJson(res: Response) {
 
 export default function HITL() {
   const workflowsEnabled = typeof window === 'undefined' || (window as any).QOC_AUTH?.workflowsEnabled !== false;
+  const isMobile = useIsMobile();
+  const { isExpert } = useUiMode();
   const [tab, setTab] = useState<Tab>('questions');
+  const [actionError, setActionError] = useState('');
 
   const [questions, setQuestions] = useState<QuestionInfo[]>([]);
   const [questionsLoading, setQuestionsLoading] = useState(true);
@@ -133,6 +138,22 @@ export default function HITL() {
     void loadQuestions();
     void loadPermissions();
     void loadTasks();
+    // The page must stay current while it is open: the nav badge polls, so
+    // the inbox must too. Refresh on visibility and after every decision.
+    const refreshAll = () => {
+      void loadQuestions();
+      void loadPermissions();
+      void loadTasks();
+    };
+    const onChanged = () => { if (document.visibilityState === 'visible') refreshAll(); };
+    const timer = window.setInterval(onChanged, 5000);
+    window.addEventListener(HITL_TASKS_CHANGED_EVENT, onChanged);
+    document.addEventListener('visibilitychange', onChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(HITL_TASKS_CHANGED_EVENT, onChanged);
+      document.removeEventListener('visibilitychange', onChanged);
+    };
   }, []);
 
   const replyQuestion = async (q: QuestionInfo) => {
@@ -157,10 +178,11 @@ export default function HITL() {
         return next;
       });
       await Promise.all([loadQuestions(), loadPermissions()]);
+      setActionError('');
       window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : 'Antwort fehlgeschlagen');
+      setActionError(e instanceof Error ? e.message : 'Antwort fehlgeschlagen');
     } finally {
       setQuestionBusy(null);
     }
@@ -180,10 +202,11 @@ export default function HITL() {
       }
       setPermissionFeedback((prev) => ({ ...prev, [p.id]: '' }));
       await Promise.all([loadPermissions(), loadQuestions()]);
+      setActionError('');
       window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
+      setActionError(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
     } finally {
       setPermissionBusy(null);
     }
@@ -203,10 +226,11 @@ export default function HITL() {
       setSelectedTask(null);
       setFeedback('');
       await loadTasks();
+      setActionError('');
       window.dispatchEvent(new Event(HITL_TASKS_CHANGED_EVENT));
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
+      setActionError(e instanceof Error ? e.message : 'Entscheidung fehlgeschlagen');
     } finally {
       setBusy(false);
     }
@@ -240,6 +264,12 @@ export default function HITL() {
       <p style={{ color: '#999', fontSize: 13, marginBottom: 12 }}>
         Fragen beantworten, Tool-Permissions entscheiden{workflowsEnabled ? ' und Workflow-Gates freigeben' : ''}.
       </p>
+
+      {actionError ? (
+        <div style={{ padding: 10, marginBottom: 12, background: '#3a1f1f', border: '1px solid #8b3a3a', borderRadius: 4, color: '#ffb4b4' }}>
+          Aktion fehlgeschlagen: {actionError}
+        </div>
+      ) : null}
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         <button style={tabStyle(tab === 'questions')} onClick={() => setTab('questions')}>
@@ -354,7 +384,7 @@ export default function HITL() {
       )}
 
       {tab === 'workflow' && workflowsEnabled && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 12 }}>
           <div style={{ display: 'grid', gap: 6 }}>
             {tasksLoading ? (
               <p style={{ color: '#999' }}>Loading...</p>
@@ -394,7 +424,7 @@ export default function HITL() {
                   <div>Run: {selectedTask.runId}</div>
                   <div>Pausiert seit: {selectedTask.updatedAt}</div>
                 </div>
-                {selectedTask.input && (
+                {isExpert && selectedTask.input && (
                   <pre style={{ marginTop: 10, padding: 8, background: '#111', color: '#bbb', fontSize: 11, maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
                     {selectedTask.input}
                   </pre>

@@ -9,7 +9,9 @@ import de.augmentia.qoc.team.api.CreationId;
 import de.augmentia.qoc.team.api.HireDecision;
 import de.augmentia.qoc.team.api.HireId;
 import de.augmentia.qoc.team.api.HireProposal;
+import de.augmentia.qoc.team.api.HireView;
 import de.augmentia.qoc.team.api.IdempotencyKey;
+import de.augmentia.qoc.team.api.PackView;
 import de.augmentia.qoc.team.api.TeamAnswer;
 import de.augmentia.qoc.team.api.TeamCreation;
 import de.augmentia.qoc.team.api.TeamError;
@@ -24,6 +26,8 @@ import de.augmentia.qoc.team.api.TeamSpec;
 import de.augmentia.qoc.team.api.TeamView;
 import de.augmentia.qoc.team.api.UndoResult;
 import de.augmentia.qoc.team.domain.Team;
+import de.augmentia.qoc.team.domain.TeamHire;
+import de.augmentia.qoc.team.domain.TeamPack;
 import de.augmentia.qoc.team.port.AgentDirectory;
 import de.augmentia.qoc.team.port.AgentInfo;
 import de.augmentia.qoc.team.port.Clock;
@@ -157,6 +161,33 @@ final class DefaultTeamFacade implements TeamFacade {
                 .filter(team -> !team.archived())
                 .filter(team -> mayAccess(team, principal))
                 .map(this::view)
+                .toList();
+    }
+
+    @Override
+    public List<TeamView> listAll(Principal principal) {
+        requireEnabled();
+        return store.list(null).stream()
+                .filter(team -> !team.archived())
+                .filter(team -> mayAccess(team, principal))
+                .map(this::view)
+                .toList();
+    }
+
+    @Override
+    public Optional<PackView> pack(String packId) {
+        requireEnabled();
+        if (packId == null || packId.isBlank()) return Optional.empty();
+        return Optional.ofNullable(provisioner.pack(packId.trim()))
+                .map(DefaultTeamFacade::packView);
+    }
+
+    @Override
+    public List<HireView> hires(TeamId teamId, Principal principal) {
+        requireEnabled();
+        Team team = requireTeam(teamId, principal);
+        return store.hires(team.id(), "pending").stream()
+                .map(DefaultTeamFacade::hireView)
                 .toList();
     }
 
@@ -335,6 +366,28 @@ final class DefaultTeamFacade implements TeamFacade {
         List<TeamMember> members = store.members(team.id());
         return new TeamView(team.id(), team.projectId(), team.name(), team.description(),
                 team.leadAgentId(), members, team.policy(), team.createdAt());
+    }
+
+    /** Pack content projection for the UI: slots, asks and texts, never authority. */
+    private static PackView packView(TeamPack pack) {
+        List<PackView.SlotView> slots = pack.agents().stream()
+                .map(slot -> new PackView.SlotView(slot.slot(), slot.lead(), slot.name(),
+                        slot.role(), slot.model()))
+                .toList();
+        List<PackView.AskView> asks = pack.asks().stream()
+                .map(ask -> new PackView.AskView(ask.id(), ask.label(), ask.example()))
+                .toList();
+        return new PackView(pack.id(), pack.version(), pack.label(), pack.description(),
+                pack.instructions(), pack.workspaceHint(), slots, asks, pack.firstPrompts(),
+                pack.skills().size(), pack.routines().size());
+    }
+
+    /** Persisted hire projection; the created agent id stays empty until accepted. */
+    private static HireView hireView(TeamHire hire) {
+        return new HireView(hire.id().value(), hire.teamId().value(), hire.name(), hire.role(),
+                hire.instructions(), hire.model(), hire.tools(), hire.evidence(), hire.status(),
+                hire.proposedBy(), hire.createdAgentId() == null ? "" : hire.createdAgentId().value(),
+                hire.createdAt(), hire.decidedAt(), hire.decidedBy());
     }
 
     private void emit(String type, Map<String, Object> data) {

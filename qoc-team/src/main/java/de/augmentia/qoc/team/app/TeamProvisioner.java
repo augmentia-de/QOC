@@ -72,6 +72,12 @@ final class TeamProvisioner {
         this.clock = clock;
     }
 
+    /** One pack by id, or null when the host does not carry it. Read-only. */
+    TeamPack pack(String id) {
+        if (id == null || id.isBlank() || packs == null) return null;
+        return packs.find(id).orElse(null);
+    }
+
     TeamPreview preview(TeamSpec spec, Principal principal) {
         if (spec == null) throw new TeamError.Invalid("spec must not be null");
         List<String> errors = new ArrayList<>();

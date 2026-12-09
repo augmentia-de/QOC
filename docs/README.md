@@ -3,6 +3,7 @@
 This directory has been restructured. Entry points:
 
 - **Overview/status:** [`meta/README.md`](./meta/README.md)
+- **Feature inventory:** [`FEATURES.md`](./FEATURES.md)
 - **Role-based entry:** [`meta/INDEX.md`](./meta/INDEX.md)
 - **Roadmap:** [`meta/ROADMAP.md`](./meta/ROADMAP.md)
 - **Status:** [`meta/STATUS.md`](./meta/STATUS.md)

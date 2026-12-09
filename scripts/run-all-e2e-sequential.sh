@@ -31,12 +31,17 @@ FAILED=0
 PASSED=0
 TOTAL=0
 
+PLAYWRIGHT=("$QOC_DIR/reactflow/node_modules/.bin/playwright")
+if [ ! -x "${PLAYWRIGHT[0]}" ]; then
+    PLAYWRIGHT=(npx playwright)
+fi
+
 run_playwright() {
     local file="$1"
     local desc="$2"
     TOTAL=$((TOTAL + 1))
     echo "[$TOTAL] Running: $desc ($file)"
-    if npx playwright test "$file" --reporter=list 2>&1 | tail -3; then
+    if "${PLAYWRIGHT[@]}" test "$file" --reporter=list 2>&1 | tail -3; then
         PASSED=$((PASSED + 1))
         echo "  ✅ PASSED"
     else
@@ -65,6 +70,9 @@ run_bash() {
 if [ "$MODE" = "standard" ]; then
     echo "=== Core E2E Tests ==="
     run_playwright "tests/e2e-comprehensive.spec.js" "Comprehensive API Tests"
+    run_playwright "tests/e2e-chat-features.spec.js" "Chat Session Features"
+    run_playwright "tests/e2e-workflow-lifecycle.spec.js" "Workflow HITL and Run Lifecycle"
+    run_playwright "tests/e2e-team-features.spec.js" "Team Features (skips without team module)"
     run_playwright "tests/agent-config-roundtrip.spec.js" "Agent Config Roundtrip"
     run_playwright "tests/e2e-subworkflows.spec.js" "Subworkflows"
     run_playwright "tests/e2e-decision-nodes.spec.js" "Decision Nodes"

@@ -195,6 +195,62 @@ export const QocApi = {
   },
 }
 
+export const Teams = {
+  list: () => request('/teams'),
+  get: (teamId: string) => request('/teams/' + encodeURIComponent(teamId)),
+  /** Pack content for the team wizard: slots, asks, texts. Never authority. */
+  pack: (packId: string) => request('/teams/packs/' + encodeURIComponent(packId)),
+  preview: (spec: unknown) => request('/teams/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(spec),
+  }),
+  /** Apply is idempotent per key; the caller generates one UUID per attempt. */
+  create: (spec: unknown, idempotencyKey: string) => request('/teams', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(spec),
+  }),
+  undo: (teamId: string, creationId: string) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/undo?creation=' + encodeURIComponent(creationId), {
+      method: 'POST',
+    }),
+  /** Pending hire proposals of one team: the owner's inbox. */
+  hires: (teamId: string) => request('/teams/' + encodeURIComponent(teamId) + '/hires'),
+  decideHire: (hireId: string, accept: boolean) =>
+    request('/teams/hires/' + encodeURIComponent(hireId) + '/decision?accept=' + (accept ? 'true' : 'false'), {
+      method: 'POST',
+    }),
+  route: (teamId: string, prompt: string) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }),
+  answer: (teamId: string, prompt: string, hint?: { kind: string; speakers?: string[]; reason?: string }) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, hint }),
+    }),
+  discuss: (teamId: string, prompt: string) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/discuss', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }),
+  delegate: (teamId: string, prompt: string) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/delegate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }),
+  openSession: (teamId: string) => request('/teams/' + encodeURIComponent(teamId) + '/sessions', {
+    method: 'POST',
+  }),
+  session: (sessionId: string) => request('/teams/sessions/' + encodeURIComponent(sessionId)),
+}
+
 export const Sessions = {
   list: () => request('/session'),
   get: (id: string) => request('/session/' + encodeURIComponent(id)),

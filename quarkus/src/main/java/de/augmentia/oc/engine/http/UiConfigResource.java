@@ -1,6 +1,9 @@
 package de.augmentia.oc.engine.http;
 
+import de.augmentia.qoc.team.api.TeamFacade;
+
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -22,6 +25,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  *   <li>{@code ENGINE_UI_OIDC_AUDIENCE} – optional API audience (Auth0)</li>
  *   <li>{@code ENGINE_UI_OIDC_API_SCOPE} – optional API scope (Auth0)</li>
  * </ul>
+ *
+ * <p>Besides OIDC, the script exposes the feature flags the UI needs to
+ * decide what to render: {@code workflowsEnabled}, {@code generateEnabled}
+ * and {@code teamsEnabled} (team module present <em>and</em>
+ * {@code qoc.team.enabled}/{@code QOC_TEAM_ENABLED} on).</p>
  *
  * <p>All values can also be set as system properties, e.g.
  * {@code -Dengine.ui.oidc.issuer=...}. Environment variables win.
@@ -48,6 +56,23 @@ public class UiConfigResource {
     @ConfigProperty(name = "engine.default-agent", defaultValue = "build")
     String defaultAgent;
 
+    /**
+     * Teams are an optional module: the implementation only exists with the
+     * {@code team} profile, the flag only turns it on. The UI needs both
+     * facts in one value, otherwise it cannot distinguish "not installed"
+     * from "disabled" and hides options silently.
+     */
+    @Inject
+    Instance<TeamFacade> teamFacade;
+
+    @Inject
+    @ConfigProperty(name = "qoc.team.enabled", defaultValue = "false")
+    boolean teamFlag;
+
+    private boolean teamsAvailable() {
+        return teamFacade != null && teamFacade.isResolvable() && teamFlag;
+    }
+
     @GET
     @Produces("application/javascript")
     public String config() {
@@ -62,6 +87,7 @@ public class UiConfigResource {
         json.append(",\"workflowHitlEnabled\":").append(workflowsEnabled);
         json.append(",\"hitlEnabled\":true");
         json.append(",\"generateEnabled\":").append(workflowsEnabled && generateEnabled);
+        json.append(",\"teamsEnabled\":").append(teamsAvailable());
         appendString(json, "defaultAgent", defaultAgent == null ? "" : defaultAgent);
         json.append('}');
         return "window.QOC_AUTH = " + json + ";\n";

@@ -1031,11 +1031,91 @@ const [openContributors, setOpenContributors] = useState(() => {
     }
   };
 
+  // Overlays shared by both layouts: run, list and the JSON export. They are
+  // plain fixed-position dialogs, so the mobile editor gets the same actions.
+  const sharedOverlays = (
+    <>
+      {showJsonOverlay && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 'min(640px, 92vw)', maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Workflow (JSON)</h3>
+              <button onClick={() => setShowJsonOverlay(false)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>x</button>
+            </div>
+            <textarea readOnly value={JSON.stringify({ id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null }, null, 2)} style={{ width: '100%', height: '60vh', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'none' }} />
+          </div>
+        </div>
+      )}
+
+      {showRunOverlay && (
+        <div data-testid="run-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 'min(520px, 92vw)', maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>Run workflow – initial input</h3>
+              <button onClick={() => setShowRunOverlay(false)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>x</button>
+            </div>
+            <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>Provide the initial data for this run. Prefilled with an example; use JSON when a structure is defined.</p>
+            <textarea value={runInput} onChange={(e) => setRunInput(e.target.value)} style={{ width: '100%', height: 140, background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'vertical' }} />
+            <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
+              <button onClick={runWorkflow} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Run</button>
+              <button onClick={() => setShowRunOverlay(false)} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showListOverlay && (
+        <div data-testid="list-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 'min(400px, 92vw)', maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
+            <h3 style={{ margin: '0 0 8px' }}>Workflows</h3>
+            {listWorkflows().length === 0 && remoteWorkflows.length === 0 && <p style={{ color: '#999' }}>No saved workflows.</p>}
+            {[...new Map<string, string>([
+              ...remoteWorkflows.map((w): [string, string] => [w.id, w.name]),
+              ...listWorkflows().map((w): [string, string] => [w.id, w.name || w.id]),
+            ]).entries()].map(([id, name]) => (
+              <div key={id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 6, border: '1px solid #555', borderRadius: 4, marginBottom: 6 }}>
+                <span title={id}>{name}</span>
+                <div>
+                  <button onClick={() => handleLoad(id)} style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, marginRight: 4, fontSize: 11 }}>Load</button>
+                  <button onClick={() => handleDelete(id)} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>Delete</button>
+                </div>
+              </div>
+            ))}
+            <div style={{ marginTop: 8 }}>
+              <label style={{ fontSize: 11, color: '#999' }}>Import from file: <input type="file" accept=".json" onChange={handleLoadFromFile} style={{ fontSize: 11 }} /></label>
+            </div>
+            <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
+              <button onClick={handleNew} style={{ background: '#5cb85c', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4 }}>New (Start+End)</button>
+              <button onClick={() => setShowListOverlay(false)} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4 }}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  const mobileBtn = (bg: string, disabled = false) => ({
+    flex: '0 0 auto' as const, padding: '4px 10px', background: disabled ? '#333' : bg,
+    color: disabled ? '#777' : '#fff', border: 'none', borderRadius: 4,
+    cursor: disabled ? ('not-allowed' as const) : ('pointer' as const), fontSize: 12,
+    opacity: disabled ? 0.6 : 1,
+  });
+
   if (isMobile) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
         <div style={{ padding: 8, background: '#161616', color: '#d4d4d4', borderBottom: '1px solid #333' }}>
           <input data-testid="workflow-name" aria-label="Workflow-Name" value={workflowName} onChange={(e) => setWorkflowName(e.target.value)} placeholder="Workflow name" style={{ background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, padding: '4px 8px', fontSize: 12, width: '100%' }} />
+        </div>
+        {/* The mobile editor is not a viewer: save, validate and run stay available. */}
+        <div style={{ display: 'flex', gap: 4, padding: 6, background: '#161616', overflowX: 'auto', borderBottom: '1px solid #333' }}>
+          <button data-testid="toolbar-new" onClick={handleNew} style={mobileBtn('#5cb85c')}>Neu</button>
+          <button data-testid="toolbar-save" onClick={handleSave} style={mobileBtn('#5cb85c')}>Speichern</button>
+          <button data-testid="toolbar-undo" onClick={undo} disabled={historyIndex <= 0} style={mobileBtn('#6c757d', historyIndex <= 0)}>Undo</button>
+          <button data-testid="toolbar-redo" onClick={redo} disabled={historyIndex >= history.length - 1} style={mobileBtn('#6c757d', historyIndex >= history.length - 1)}>Redo</button>
+          <button data-testid="toolbar-validate" onClick={handleValidate} style={mobileBtn('#f0ad4e')}>Prüfen</button>
+          <button data-testid="toolbar-run" onClick={() => { setRunInput('Hello'); setShowRunOverlay(true) }} style={mobileBtn('#d9534f')}>Run</button>
+          <button data-testid="toolbar-list" onClick={() => setShowListOverlay(true)} style={mobileBtn('#337ab7')}>Liste</button>
         </div>
         <div style={{ display: 'flex', gap: 4, padding: 6, background: '#161616', overflowX: 'auto', borderBottom: '1px solid #333' }}>
           {palette.map((n) => (
@@ -1052,7 +1132,7 @@ const [openContributors, setOpenContributors] = useState(() => {
         </div>
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <div style={{ width: 200, borderRight: '1px solid #333', overflow: 'auto' }}>
-            <NodeListView nodes={nodes} selectedId={selected?.id} onSelect={(id) => setSelected(nodes.find((n) => n.id === id) || null)} onAddNode={() => { const t = prompt('Node-Typ:', 'agent'); if (t) addNode(t); }} onDeleteNode={(id) => setNodes((nds) => nds.filter((n) => n.id !== id))} />
+            <NodeListView nodes={nodes} selectedId={selected?.id} onSelect={(id) => setSelected(nodes.find((n) => n.id === id) || null)} onAddNode={() => addNode('agent')} onDeleteNode={(id) => setNodes((nds) => nds.filter((n) => n.id !== id))} />
           </div>
           <div data-testid="workflow-canvas" style={{ flex: 1 }}>
             <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={onNodeClick} nodeTypes={flowNodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={{ type: 'labeled' }} deleteKeyCode={['Backspace', 'Delete']} fitView>
@@ -1069,6 +1149,7 @@ const [openContributors, setOpenContributors] = useState(() => {
             </div>
           )}
         </BottomSheet>
+        {sharedOverlays}
         <Toast message={toast} onClose={() => setToast(null)} />
         <ConfirmDialog
           message={confirmState?.message ?? null}
@@ -1080,8 +1161,8 @@ const [openContributors, setOpenContributors] = useState(() => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh' }}>
-      <div style={{ display: 'flex', gap: 8, padding: 8, background: '#161616', color: '#d4d4d4', borderBottom: '1px solid #333', alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+      <div style={{ display: 'flex', gap: 8, padding: 8, background: '#161616', color: '#d4d4d4', borderBottom: '1px solid #333', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ fontWeight: 'bold', color: '#5bc0de' }}>Workflow Editor</span>
         <input data-testid="workflow-name" aria-label="Workflow-Name" value={workflowName} onChange={(e) => setWorkflowName(e.target.value)} placeholder="Workflow name" style={{ background: '#2d2d2d', color: '#d4d4d4', border: '1px solid #555', borderRadius: 4, padding: '4px 8px', fontSize: 12 }} />
         <button data-testid="toolbar-new" aria-label="New (Start+End)" onClick={handleNew} style={{ background: '#5cb85c', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>New (Start+End)</button>
@@ -1095,7 +1176,6 @@ const [openContributors, setOpenContributors] = useState(() => {
         <button data-testid="toolbar-reload-node-types" aria-label="Reload node types" onClick={handleReloadNodeTypes} style={{ background: '#0d9488', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Reload Node Types</button>
         <button data-testid="toolbar-layout" aria-label="Auto-Layout" onClick={handleAutoLayout} style={{ background: '#6f42c1', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Auto-Layout</button>
         <button data-testid="toolbar-json" aria-label="JSON" onClick={() => setShowJsonOverlay(true)} style={{ background: '#6c757d', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>JSON</button>
-        <a href="/core/" style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none' }}>Chat (Core)</a>
         <button data-testid="toolbar-run" aria-label="Run" onClick={() => { setRunInput('Hello'); setShowRunOverlay(true); }} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '4px 12px', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>Run</button>
       </div>
       {isMobile && (
@@ -1428,34 +1508,7 @@ const [openContributors, setOpenContributors] = useState(() => {
           </div>
         )}
 
-        {showJsonOverlay && (
-          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-            <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 640, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <h3 style={{ margin: 0 }}>Workflow (JSON)</h3>
-                <button onClick={() => setShowJsonOverlay(false)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>x</button>
-              </div>
-              <textarea readOnly value={JSON.stringify({ id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', version: '1.0.0', status: 'draft', nodes, edges, agents: [], ownerId: '', systemPrompt: '', inputSchema: null }, null, 2)} style={{ width: '100%', height: '60vh', background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'none' }} />
-            </div>
-          </div>
-        )}
-
-        {showRunOverlay && (
-          <div data-testid="run-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-            <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 520, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <h3 style={{ margin: 0 }}>Run workflow – initial input</h3>
-                <button onClick={() => setShowRunOverlay(false)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>x</button>
-              </div>
-              <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>Provide the initial data for this run. Prefilled with an example; use JSON when a structure is defined.</p>
-              <textarea value={runInput} onChange={(e) => setRunInput(e.target.value)} style={{ width: '100%', height: 140, background: '#1e1e1e', color: '#d4d4d4', border: '1px solid #555', fontFamily: 'monospace', fontSize: 11, resize: 'vertical' }} />
-              <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-                <button onClick={runWorkflow} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Run</button>
-                <button onClick={() => setShowRunOverlay(false)} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4, cursor: 'pointer' }}>Cancel</button>
-              </div>
-            </div>
-          </div>
-        )}
+        {sharedOverlays}
 
         {showDecisionOverlay && selectedNode && selectedNode.type === 'classify' && (
           <DecisionConfigOverlay
@@ -1504,50 +1557,6 @@ if (patch.permissionPreset !== undefined) setAgentPermissionPreset(patch.permiss
             onResetToRef={() => { resetAgentOverlayToRef(); }}
             showWorkflowActions={true}
           />
-        )}
-
-        {showListOverlay && (
-          <div data-testid="list-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-            <div style={{ background: '#2d2d2d', padding: 16, borderRadius: 8, width: 400, maxHeight: '80vh', overflow: 'auto', color: '#d4d4d4', fontSize: 12 }}>
-              <h3 style={{ margin: '0 0 8px' }}>Workflows</h3>
-              {listWorkflows().length === 0 && remoteWorkflows.length === 0 && <p style={{ color: '#999' }}>No saved workflows.</p>}
-              {[...new Map<string, string>([
-                ...remoteWorkflows.map((w): [string, string] => [w.id, w.name]),
-                ...listWorkflows().map((w): [string, string] => [w.id, w.name || w.id]),
-              ]).entries()].map(([id, name]) => (
-                <div key={id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 6, border: '1px solid #555', borderRadius: 4, marginBottom: 6 }}>
-                  <span title={id}>{name}</span>
-                  <div>
-                    <button onClick={() => handleLoad(id)} style={{ background: '#337ab7', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, marginRight: 4, fontSize: 11 }}>Load</button>
-                    <button onClick={() => handleDelete(id)} style={{ background: '#d9534f', color: '#fff', border: 'none', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>Delete</button>
-                  </div>
-                </div>
-              ))}
-              <div style={{ marginTop: 8 }}>
-                <label style={{ fontSize: 11, color: '#999' }}>Import from file: <input type="file" accept=".json" onChange={handleLoadFromFile} style={{ fontSize: 11 }} /></label>
-              </div>
-              <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-                <button onClick={() => {
-                  setNodes([
-                    { id: 'start-1', type: 'start', position: { x: 50, y: 100 }, data: { title: 'Start' } },
-                    { id: 'end-1', type: 'end', position: { x: 300, y: 100 }, data: { title: 'End' } },
-                  ]);
-                  setEdges([{ id: 'e-start-end', source: 'start-1', target: 'end-1', type: 'labeled' }]);
-                  setWorkflowName('');
-                  setWorkflowId('');
-                  pushHistory(
-                    [
-                      { id: 'start-1', type: 'start', position: { x: 50, y: 100 }, data: { title: 'Start' } },
-                      { id: 'end-1', type: 'end', position: { x: 300, y: 100 }, data: { title: 'End' } },
-                    ],
-                    [{ id: 'e-start-end', source: 'start-1', target: 'end-1', type: 'labeled' }]
-                  );
-                  setShowListOverlay(false);
-                }} style={{ background: '#5cb85c', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4 }}>New (Start+End)</button>
-                <button onClick={() => setShowListOverlay(false)} style={{ background: '#555', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 4 }}>Close</button>
-              </div>
-            </div>
-          </div>
         )}
 
       </div>

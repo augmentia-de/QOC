@@ -9,6 +9,7 @@ import de.augmentia.qoc.team.api.TeamAnswer;
 import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamFacade;
 import de.augmentia.qoc.team.api.TeamId;
+import de.augmentia.qoc.team.api.TeamView;
 
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -71,13 +72,49 @@ public class TeamResource {
     @GET
     public Response list(@QueryParam("project") String project) {
         try {
-            ProjectId id;
-            try {
-                id = ProjectId.parse(project);
-            } catch (IllegalArgumentException e) {
-                throw new TeamError.Invalid("invalid project: " + project);
+            java.util.List<de.augmentia.qoc.team.api.TeamView> teams;
+            if (project == null || project.isBlank()) {
+                teams = facade().listAll(accessGuard.currentPrincipal());
+            } else {
+                ProjectId id;
+                try {
+                    id = ProjectId.parse(project);
+                } catch (IllegalArgumentException e) {
+                    throw new TeamError.Invalid("invalid project: " + project);
+                }
+                teams = facade().list(id, accessGuard.currentPrincipal());
             }
-            return Response.ok(facade().list(id, accessGuard.currentPrincipal())).build();
+            return Response.ok(teams.stream().map(TeamDtos.TeamSummaryDto::from).toList()).build();
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
+    /** Team binding of one session; 404 for an ordinary single-agent session. */
+    @GET
+    @Path("/sessions/{sessionId}")
+    public Response sessionTeam(@PathParam("sessionId") String sessionId) {
+        try {
+            SessionId session;
+            try {
+                session = SessionId.parse(sessionId);
+            } catch (IllegalArgumentException e) {
+                throw new TeamError.Invalid("invalid session id: " + sessionId);
+            }
+            var binding = facade().sessionOf(session);
+            if (binding.isEmpty()) {
+                return Response.status(Response.Status.NOT_FOUND).build();
+            }
+            String name = "";
+            try {
+                name = facade().find(binding.get().teamId(), accessGuard.currentPrincipal())
+                        .map(view -> view.name()).orElse("");
+            } catch (TeamError.Disabled ignored) {
+                // The binding stays visible while teams are disabled; the
+                // prompt path then returns 409 team_disabled.
+            }
+            return Response.ok(new TeamDtos.SessionTeamDto(sessionId,
+                    binding.get().teamId().value(), name)).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -88,8 +125,35 @@ public class TeamResource {
     public Response get(@PathParam("id") String id) {
         try {
             return facade().find(teamId(id), accessGuard.currentPrincipal())
+                    .map(view -> Response.ok(TeamDtos.TeamViewDto.from(view)).build())
+                    .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
+    /**
+     * One pack by id, content only. The UI renders the ask form and the
+     * planned slots from this view before it calls {@code preview}/{@code apply}.
+     */
+    @GET
+    @Path("/packs/{packId}")
+    public Response pack(@PathParam("packId") String packId) {
+        try {
+            return facade().pack(packId)
                     .map(view -> Response.ok(view).build())
                     .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
+    /** Pending hire proposals of one team: the owner's inbox in the UI. */
+    @GET
+    @Path("/{id}/hires")
+    public Response hires(@PathParam("id") String id) {
+        try {
+            return Response.ok(facade().hires(teamId(id), accessGuard.currentPrincipal())).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -118,7 +182,8 @@ public class TeamResource {
             } catch (IllegalArgumentException e) {
                 throw new TeamError.Invalid("invalid idempotency key");
             }
-            return Response.ok(facade().apply(spec.toSpec(), key, accessGuard.currentPrincipal())).build();
+            return Response.ok(TeamDtos.TeamResultDto.from(
+                    facade().apply(spec.toSpec(), key, accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -142,8 +207,9 @@ public class TeamResource {
     @Path("/{id}/sessions")
     public Response openSession(@PathParam("id") String id) {
         try {
-            return Response.ok(facade().openSession(teamId(id),
-                    accessGuard.currentPrincipal())).build();
+            var session = facade().openSession(teamId(id), accessGuard.currentPrincipal());
+            return Response.ok(new TeamDtos.SessionTeamDto(session.sessionId().value(),
+                    session.teamId().value(), "")).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -159,8 +225,10 @@ public class TeamResource {
             } catch (IllegalArgumentException e) {
                 throw new TeamError.Invalid("invalid session id: " + sessionId);
             }
-            return Response.ok(facade().attachSession(teamId(id), session,
-                    accessGuard.currentPrincipal())).build();
+            var attached = facade().attachSession(teamId(id), session,
+                    accessGuard.currentPrincipal());
+            return Response.ok(new TeamDtos.SessionTeamDto(attached.sessionId().value(),
+                    attached.teamId().value(), "")).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -171,8 +239,9 @@ public class TeamResource {
     public Response route(@PathParam("id") String id, TeamDtos.PromptDto prompt) {
         try {
             if (prompt == null) throw new TeamError.Invalid("request body is required");
-            return Response.ok(facade().route(teamId(id), prompt.requirePrompt(),
-                    accessGuard.currentPrincipal())).build();
+            return Response.ok(TeamDtos.CollaborationHintDto.from(
+                    facade().route(teamId(id), prompt.requirePrompt(),
+                            accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -225,8 +294,9 @@ public class TeamResource {
     public Response proposeHire(@PathParam("id") String id, TeamDtos.HireProposalDto proposal) {
         try {
             if (proposal == null) throw new TeamError.Invalid("request body is required");
-            return Response.ok(facade().proposeHire(teamId(id), proposal.toProposal(),
-                    accessGuard.currentPrincipal())).build();
+            return Response.ok(TeamDtos.HireDecisionDto.from(
+                    facade().proposeHire(teamId(id), proposal.toProposal(),
+                            accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
@@ -237,8 +307,9 @@ public class TeamResource {
     public Response decideHire(@PathParam("hireId") String hireId,
                                @QueryParam("accept") boolean accept) {
         try {
-            return Response.ok(facade().decideHire(hireId(hireId), accept,
-                    accessGuard.currentPrincipal())).build();
+            return Response.ok(TeamDtos.HireDecisionDto.from(
+                    facade().decideHire(hireId(hireId), accept,
+                            accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }

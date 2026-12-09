@@ -2,6 +2,7 @@ export {
   Api,
   QocApi,
   Sessions,
+  Teams,
   Runs,
   Questions,
   Files,

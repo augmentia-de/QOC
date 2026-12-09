@@ -1,4 +1,4 @@
-const { test, expect } = require('/home/torsten/.nvm/versions/node/v22.16.0/lib/node_modules/@playwright/test');
+const { test, expect } = require('./playwright');
 
 const UI_BASE = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 const API_BASE = process.env.E2E_API_URL ?? 'http://localhost:8090';

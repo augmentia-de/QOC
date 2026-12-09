@@ -50,8 +50,13 @@ class TeamExtensionWiringTest {
             given().get("/api/teams?project=" + project)
                     .then().statusCode(409)
                     .body("code", equalTo("team_disabled"));
+            given().get("/api/teams")
+                    .then().statusCode(409)
+                    .body("code", equalTo("team_disabled"));
         } else {
             given().get("/api/teams?project=" + project)
+                    .then().statusCode(404);
+            given().get("/api/teams")
                     .then().statusCode(404);
         }
     }

@@ -15,10 +15,15 @@ final class SessionDtos {
     private SessionDtos() {}
 
     static SessionDto session(SessionInfo session) {
+        return session(session, "", "");
+    }
+
+    static SessionDto session(SessionInfo session, String teamId, String teamName) {
         return new SessionDto(session.id().value(), session.title(), session.agent().value(),
                 session.location().directory().toString(), session.cost().toString(),
                 session.tokens().total(),
-                session.created() == null ? "" : session.created().toString());
+                session.created() == null ? "" : session.created().toString(),
+                teamId == null ? "" : teamId, teamName == null ? "" : teamName);
     }
 
     static MessageDto message(de.augmentia.oc.engine.core.model.Message message) {

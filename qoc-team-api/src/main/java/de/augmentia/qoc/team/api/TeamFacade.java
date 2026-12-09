@@ -33,6 +33,25 @@ public interface TeamFacade {
 
     List<TeamView> list(ProjectId project, Principal principal);
 
+    /**
+     * All teams the caller may see, across projects. Used by the chat UI to
+     * offer team sessions without knowing the workspace project id.
+     */
+    List<TeamView> listAll(Principal principal);
+
+    /**
+     * One team pack by id, content only: agent slots, asks and texts.
+     * Empty when the host does not carry the pack.
+     */
+    Optional<PackView> pack(String packId);
+
+    /**
+     * Pending hire proposals of a team the caller may see. The UI renders
+     * them as the team owner's inbox; deciding happens via
+     * {@link #decideHire}.
+     */
+    List<HireView> hires(TeamId team, Principal principal);
+
     // --- Collaboration ----------------------------------------------------
 
     /** Advisory hint for the UI; not an execution permission. */

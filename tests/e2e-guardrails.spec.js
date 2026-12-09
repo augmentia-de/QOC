@@ -1,4 +1,4 @@
-const { test, expect } = require('/home/torsten/.nvm/versions/node/v22.16.0/lib/node_modules/@playwright/test');
+const { test, expect } = require('./playwright');
 
 const API_BASE = process.env.E2E_API_URL ?? 'http://localhost:8090';
 
@@ -16,6 +16,10 @@ function makeWorkflow(id, name, nodes, edges, agents) {
   return { id, name, version: '1.0.0', status: 'draft', nodes, edges, agents: agents || [] };
 }
 
+function startNode(id, title) {
+  return { id, type: 'start', position: { x: 0, y: 0 }, data: { title: title || 'Start' } };
+}
+
 function agentNode(id, title, agentRef, guardrailsInput, guardrailsOutput) {
   return { id, type: 'agent', position: { x: 0, y: 0 }, data: { title, agentRef: agentRef || id, requiresHumanApproval: false, guardrailsInput: guardrailsInput || [], guardrailsOutput: guardrailsOutput || [] } };
 }
@@ -28,7 +32,7 @@ function makeAgent(id, name, prompt, guardrailsInput, guardrailsOutput) {
   return { id, name, version: '1.0.0', category: 'test', model: 'deepseek-v4.1-flash', temperature: 0.3, maxTokens: 256, topP: 1.0, tools: [], guardrailsInput: guardrailsInput || [], guardrailsOutput: guardrailsOutput || [], hooks: [], jsonOutput: false, active: true, systemPrompt: prompt || 'Reply briefly.' };
 }
 
-test.describe('Guardrails', () => {
+test.describe.serial('Guardrails', () => {
   let wfId;
   let agentWithGuardrail;
 
@@ -60,9 +64,13 @@ test.describe('Guardrails', () => {
     wfId = body.id;
 
     const wf = makeWorkflow(wfId, 'E2E Guardrail Workflow', [
-      agentNode('start', 'Guarded Agent', 'guardrail-test-agent', ['pii-redaction'], ['secret-scan']),
+      startNode('start', 'Start'),
+      agentNode('guarded', 'Guarded Agent', 'guardrail-test-agent', ['pii-redaction'], ['secret-scan']),
       endNode('end', 'Done')
-    ], [{ id: 'e1', source: 'start', target: 'end', type: 'default' }],
+    ], [
+      { id: 'e1', source: 'start', target: 'guarded', type: 'default' },
+      { id: 'e2', source: 'guarded', target: 'end', type: 'default' }
+    ],
     [makeAgent('guardrail-test-agent', 'Guardrail Test Agent', 'Reply briefly.', ['pii-redaction'], ['secret-scan'])]);
 
     const { status: s2 } = await api('PUT', `/api/workflows/${wfId}`, wf);

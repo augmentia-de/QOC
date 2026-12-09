@@ -9,7 +9,7 @@
 |---|---:|---:|---:|
 | `engine` | 208 | 1301 | 0 |
 | `workflow-runner` | 95 | 489 | 0 |
-| `quarkus` | 78 | 229 | 0 |
+| `quarkus` | 80 | 238 | 0 |
 | `cli` | 2 | 17 | 0 |
 | `engine-addon-web` | 5 | 35 | 0 |
 | `engine-addon-undo` | 4 | 32 | 0 |
@@ -22,7 +22,7 @@
 | `engine-addon-agent-authoring` | 1 | 4 | 0 |
 | `workflow-runner-utils` | 4 | 16 | 0 |
 | `qoc-team-api` | 1 | 10 | 0 |
-| `qoc-team` | 14 | 74 | 0 |
+| `qoc-team` | 15 | 80 | 0 |
 | `qoc-team-quarkus` | 1 | 3 | 0 |
-| **Total** | **426** | **2305** | **0** |
+| **Total** | **429** | **2320** | **0** |
 <!-- test-inventory:end -->

@@ -91,6 +91,9 @@ When changing any spec or milestone:
 
 ## Consolidated: Feature Inventory (former `docs/meta/STATUS.md`)
 
+> **Current inventory:** [`FEATURES.md`](../FEATURES.md). The section below is
+> kept as a historical snapshot (2026-11-22) and is not the current feature list.
+
 # Features – QOC Engine and Workflow Runner
 
 > **Purpose:** Compact feature inventory of the current state.
