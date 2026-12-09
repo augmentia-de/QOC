@@ -44,6 +44,9 @@ class SpringHostSmokeTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    de.augmentia.oc.engine.core.wiring.Stores stores;
+
     @Test
     void healthEndpointAnswers() {
         ResponseEntity<Map> response = rest.getForEntity("/health", Map.class);
@@ -66,6 +69,39 @@ class SpringHostSmokeTest {
 
     @Test
     void theSpringJournalIsTheStoreBundleJournal() {
-        assertThat(rest.getForEntity("/health", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(stores.journal()).isInstanceOf(de.augmentia.qoc.persistence.spring.QocSessionJournal.class);
+    }
+
+    @Test
+    void messageHistoryIsServedFromTheConversationStore() throws Exception {
+        de.augmentia.oc.engine.core.model.SessionId session =
+                de.augmentia.oc.engine.core.model.SessionId.create();
+        java.time.Instant now = java.time.Instant.now();
+        de.augmentia.oc.engine.core.model.ProjectId project =
+                de.augmentia.oc.engine.core.model.ProjectId.create();
+        stores.sessions().put(new de.augmentia.oc.engine.core.model.SessionInfo(session, project,
+                new de.augmentia.oc.engine.core.model.Location(java.nio.file.Path.of("workspace"), project,
+                        de.augmentia.oc.engine.core.model.Option.none()),
+                "title", de.augmentia.oc.engine.core.model.AgentId.create(),
+                de.augmentia.oc.engine.core.model.Option.none(), java.util.List.of(),
+                de.augmentia.oc.engine.core.model.Money.zero(),
+                de.augmentia.oc.engine.core.model.TokenCount.zero(), now, now,
+                de.augmentia.oc.engine.core.model.Option.none(),
+                de.augmentia.oc.engine.core.model.Option.none(), 0,
+                de.augmentia.oc.engine.core.model.Option.none(), "local"));
+        stores.conversation().insert(session, stores.conversation().nextSeq(session),
+                new de.augmentia.oc.engine.core.model.Message.UserMessage(
+                        de.augmentia.oc.engine.core.model.MessageId.create(), "hello", java.util.List.of(),
+                        java.util.List.of(), java.util.List.of(), java.util.Map.of(), now));
+
+        mvc.perform(get("/api/session/" + session.value() + "/messages"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.data[0].type").value("UserMessage"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.data[0].text").value("hello"));
+
+        mvc.perform(get("/api/session/not-a-session/messages"))
+                .andExpect(status().isBadRequest());
     }
 }

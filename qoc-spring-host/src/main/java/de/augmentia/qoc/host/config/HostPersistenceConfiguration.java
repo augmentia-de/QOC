@@ -54,6 +54,13 @@ public class HostPersistenceConfiguration {
     }
 
     @Bean
+    public de.augmentia.qoc.host.http.SessionAccess sessionAccess(Stores stores) {
+        // Local mode until a Spring Security integration supplies the principal.
+        return new de.augmentia.qoc.host.http.SessionAccess(stores.sessionReader(),
+                de.augmentia.oc.engine.core.model.Principal::localAdmin);
+    }
+
+    @Bean
     public SessionService sessionService(SessionRepository sessionRepository) {
         return DefaultSessionService.builder().sessionRepository(sessionRepository).build();
     }
