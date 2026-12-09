@@ -1,0 +1,121 @@
+# Plan: Migration QOC → Spring AI / Spring AI Agent
+
+> **Status:** In Progress — 2026-12-09
+> **Source of truth:** `../../../spring2qoc/migrationsanleitung-spring.md`
+> **Branch:** `spring-harness`
+> **Principle:** Strangler Fig. Each phase is independently mergeable, testable
+> and reversible. No big bang.
+
+This plan is the working checklist for executing the migration guide in this
+repository. Phase numbering, invariants and acceptance criteria follow the
+guide; the concrete module/file mapping is adapted to this checkout.
+
+## Invariants (must hold in every phase)
+
+1. Append-only journal; an event is written once and never changed.
+2. Gapless sequence per aggregate, no duplicates.
+3. CAS: concurrent writers lose on `expectedVersion`.
+4. One claim per session; claim presence means "started, not finished".
+5. Recovery: at most 10 continuation attempts, counter durable.
+6. Permission precedence `deny > ask > allow`; no match means `ask`.
+7. Idempotency: repeated requests with the same key change nothing.
+8. No data loss on rollback: old tables stay readable until cut-over.
+
+---
+
+## Phase 0 – Baseline and safety net
+
+- [ ] Freeze build: clean offline build works (`mvn -o -DskipTests package`).
+- [ ] Baseline counts captured in `docs/migration/baseline.md`.
+- [ ] Parity corpus skeleton in `docs/migration/parity/`.
+- [ ] CI gate documented.
+
+**Acceptance:** baseline documented, corpus versioned, HTTP paths and config
+keys listed, schema dumps described.
+
+## Phase 1 – Persistence substrate (Journal)
+
+- [ ] New module `qoc-persistence-jdbc`.
+- [ ] `QocEventTypeMapping` (`QOC.<SNAKE_CASE>` event types, stable mapping table).
+- [ ] `QocSessionJournal implements Journal` over `SessionService`.
+- [ ] CAS retry, gapless check, `historyOfType`, `deleteAggregate`, retention.
+- [ ] Event payload envelope `{schema,type,sessionId,data}`.
+- [ ] Contract tests against the new adapter (in-memory Spring repository).
+- [ ] Spring `@Configuration` for the journal.
+
+**Acceptance:** contract tests green, no `MESSAGE` misuse, mapping documented,
+legacy adapter still selectable.
+
+## Phase 2 – Stores, claims, recovery, projections
+
+- [ ] One `DataSource`, documented Flyway order.
+- [ ] `SpringStoreConfiguration` wires existing QOC stores + Spring journal.
+- [ ] Claim/recovery semantics unchanged, multi-instance test.
+- [ ] Projection rebuild reproducible.
+- [ ] Retention split (audit vs session).
+
+**Acceptance:** store tests green on the Spring data source, claim/recovery
+chaos tests green, no double execution.
+
+## Phase 3 – Model and tool layer
+
+- [ ] `SpringChatModelProvider implements ProviderAdapter` (ChatModel → ModelEvent).
+- [ ] QOC tool → Spring `ToolCallback` bridge.
+- [ ] Spring `ToolCallback` → QOC `ToolRuntime` bridge.
+- [ ] Retry/failure classification via QOC classifier.
+- [ ] Provider parity tests (recorded responses).
+
+**Acceptance:** real model call via Spring in test, tools bridged both ways,
+429 classified correctly, no QOC provider adapter in the default path.
+
+## Phase 4 – Agent features from `core/eval`
+
+- [ ] `TurnBudgetFeature`, `ToolCallLeakFeature`, `OutputBudgetFeature`,
+      `OutputBoundingInterceptor`, `FailureClassifier`, `PermissionInterceptor`,
+      `HitlFeature`, `ClaimFeature`.
+- [ ] Each feature individually enableable, no global default changes.
+- [ ] Regression gate: test fails before, passes after.
+
+## Phase 5 – Permissions and durable HITL
+
+- [ ] Permission adapter (`ToolCallConfirmationPolicy`).
+- [ ] Hard `deny` via `ToolCallInterceptor`.
+- [ ] Question identity in interruption payload.
+- [ ] `QUESTION_ASKED/ANSWERED` as `QOC.*` events; table stays read model.
+- [ ] Compaction never hides open questions; expiry job.
+
+## Phase 6 – Workflow runner
+
+- [ ] `SpringGraphBridge`, `NodeHandlerNodeAdapter`, `JournalWorkflowEventSink`.
+- [ ] Port groups W1–W5 with parity tests.
+- [ ] HITL resume across process boundary, parallel determinism.
+
+## Phase 7 – Team
+
+- [ ] `SpringAgentSessionGateway`, `ChatModelDecisionModel`.
+- [ ] Team parity corpus, hiring idempotency.
+
+## Phase 8 – Spring Boot host
+
+- [ ] `qoc-spring-host` module (Spring Boot, web, security, jdbc, actuator).
+- [ ] Port resource groups (sessions, agents, team, workflow, mcp/a2a, admin, ui).
+- [ ] Security mapping (OIDC → resource server, filters).
+- [ ] SSE event bus bridge.
+- [ ] `@ConfigurationProperties` for all Quarkus keys.
+- [ ] HTTP parity corpus against both hosts.
+
+## Phase 9 – Cut-over
+
+- [ ] Final parity run (HTTP, workflow, team, chaos).
+- [ ] Remove `quarkus` module and Quarkus dependencies.
+- [ ] Remove LangChain4j adapters if replaced.
+- [ ] Start scripts, Dockerfile, README, architecture docs.
+- [ ] Release notes and license notes.
+
+---
+
+## Progress log
+
+| Date | Phase | State | Commit |
+|---|---|---|---|
+| 2026-12-09 | 0 | started | – |
