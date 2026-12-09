@@ -109,7 +109,9 @@ chaos tests green, no double execution.
 ## Phase 9 – Cut-over
 
 - [ ] Final parity run (HTTP, workflow, team, chaos).
-- [ ] Remove `quarkus` module and Quarkus dependencies.
+- [ ] Remove `quarkus` module and Quarkus dependencies. (Der Spring-Host hängt
+      nicht mehr von Quarkus ab; das Modul bleibt nur für A2A-Server-Auth und
+      Native-Config im Build - siehe `spring-host-port.md` S6.)
 - [ ] Remove LangChain4j adapters if replaced.
 - [ ] Start scripts, Dockerfile, README, architecture docs.
 - [ ] Release notes and license notes.
