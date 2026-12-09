@@ -48,22 +48,22 @@ legacy adapter still selectable.
 
 ## Phase 2 – Stores, claims, recovery, projections
 
-- [ ] One `DataSource`, documented Flyway order.
-- [ ] `SpringStoreConfiguration` wires existing QOC stores + Spring journal.
-- [ ] Claim/recovery semantics unchanged, multi-instance test.
-- [ ] Projection rebuild reproducible.
-- [ ] Retention split (audit vs session).
+- [x] One `DataSource`, documented Flyway order.
+- [x] `SpringStoreConfiguration` wires existing QOC stores + Spring journal.
+- [x] Claim/recovery semantics unchanged, multi-instance test.
+- [ ] Projection rebuild reproducible. (host projection: Phase 8)
+- [x] Retention split (audit vs session).
 
 **Acceptance:** store tests green on the Spring data source, claim/recovery
 chaos tests green, no double execution.
 
 ## Phase 3 – Model and tool layer
 
-- [ ] `SpringChatModelProvider implements ProviderAdapter` (ChatModel → ModelEvent).
-- [ ] QOC tool → Spring `ToolCallback` bridge.
-- [ ] Spring `ToolCallback` → QOC `ToolRuntime` bridge.
-- [ ] Retry/failure classification via QOC classifier.
-- [ ] Provider parity tests (recorded responses).
+- [x] `SpringChatModelProvider implements ProviderAdapter` (ChatModel → ModelEvent).
+- [x] QOC tool → Spring `ToolCallback` bridge.
+- [x] Spring `ToolCallback` → QOC `ToolRuntime` bridge.
+- [x] Retry/failure classification via QOC classifier.
+- [x] Provider parity tests (scripted responses).
 
 **Acceptance:** real model call via Spring in test, tools bridged both ways,
 429 classified correctly, no QOC provider adapter in the default path.
@@ -120,3 +120,5 @@ chaos tests green, no double execution.
 |---|---|---|---|
 | 2026-12-09 | 0 | done | docs(migration): bootstrap … |
 | 2026-12-09 | 1 | done (JDBC integration test in phase 2) | feat(persistence): Spring Session journal |
+| 2026-12-09 | 2 | done (projection rebuild with host port in phase 8) | feat(persistence): stores on Spring data source |
+| 2026-12-09 | 3 | done | feat(runtime): Spring AI chat model provider and tool bridge |
