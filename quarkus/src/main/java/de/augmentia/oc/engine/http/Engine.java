@@ -320,6 +320,16 @@ public class Engine {
     @Inject
     jakarta.enterprise.inject.Instance<dev.langchain4j.model.embedding.EmbeddingModel> toolSearchEmbeddingModel;
 
+    @Inject
+    @ConfigProperty(name = "engine.guardrails.provider", defaultValue = "internal")
+    String guardrailsProvider;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<dev.langchain4j.guardrail.InputGuardrail> lcInputGuardrails;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<dev.langchain4j.guardrail.OutputGuardrail> lcOutputGuardrails;
+
 
     @Inject
     @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "259200")
@@ -1513,7 +1523,7 @@ commandLoader = new CommandLoader(workspacePath,
         webhookAlerter = new WebhookAlerter.Default(webhookUrl, webhookFormat);
         modelRef = new ModelRef(ProviderId.create(), ModelId.create());
         titleGenerator = new TitleGenerator(provider, modelRef);
-        step = new Step(provider, toolRuntime);
+        step = new Step(provider, toolRuntime, null, modelHooks());
         qocEngine.setStep(step);
         if (subagentTool != null) {
             subagentTool.setRunner((parent, agentName, prompt, depth, principal) ->
@@ -2520,12 +2530,12 @@ commandLoader = new CommandLoader(workspacePath,
             ToolRuntime rt = new ToolRuntime(agentToolSnapshot,
                     effectiveAuthorizer, structuredGate, effectiveHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
             if (resolvedDataPolicy != null) rt.setDataPolicy(resolvedDataPolicy);
-            runStep = new Step(provider, rt);
+            runStep = new Step(provider, rt, null, modelHooks());
         } else if (agentToolSnapshot != runSnapshot) {
             ToolRuntime rt = new ToolRuntime(agentToolSnapshot,
                     effectiveAuthorizer, permissionGate, effectiveHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
             if (resolvedDataPolicy != null) rt.setDataPolicy(resolvedDataPolicy);
-            runStep = new Step(provider, rt);
+            runStep = new Step(provider, rt, null, modelHooks());
         }
 
         // MODE-PLAN: log synthetic message when entering/leaving plan mode (PR-7).
@@ -2809,6 +2819,31 @@ commandLoader = new CommandLoader(workspacePath,
                     "engine.tool.search=decision is not supported by LangChain4j 1.19.3");
             default -> throw new IllegalStateException("unknown engine.tool.search value: " + toolSearchMode);
         };
+    }
+
+    /**
+     * Model-call hooks, selected by {@code engine.guardrails.provider}:
+     * {@code internal} (default) keeps the current behaviour, {@code langchain4j}
+     * bridges LC input/output guardrails. Tool guardrails stay on the QOC path.
+     */
+    private de.augmentia.oc.engine.runtime.hook.HookRegistry modelHooks() {
+        String provider = guardrailsProvider == null
+                ? "internal" : guardrailsProvider.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("internal".equals(provider)) {
+            return de.augmentia.oc.engine.runtime.hook.HookRegistry.empty();
+        }
+        if (!"langchain4j".equals(provider)) {
+            throw new IllegalStateException("unknown engine.guardrails.provider value: " + guardrailsProvider);
+        }
+        java.util.List<dev.langchain4j.guardrail.InputGuardrail> inputs = lcInputGuardrails == null
+                ? java.util.List.of() : lcInputGuardrails.stream().toList();
+        java.util.List<dev.langchain4j.guardrail.OutputGuardrail> outputs = lcOutputGuardrails == null
+                ? java.util.List.of() : lcOutputGuardrails.stream().toList();
+        de.augmentia.oc.engine.adapter.langchain4j.guardrails.LangChain4jModelGuardrails bridge =
+                new de.augmentia.oc.engine.adapter.langchain4j.guardrails.LangChain4jModelGuardrails(inputs, outputs);
+        return bridge.isEmpty()
+                ? de.augmentia.oc.engine.runtime.hook.HookRegistry.empty()
+                : new de.augmentia.oc.engine.runtime.hook.HookRegistry(java.util.List.of(bridge));
     }
 
     AgentProfile agentProfile(AgentId id, String name, EngineConfig.AgentConfig config) {
@@ -3186,7 +3221,7 @@ commandLoader = new CommandLoader(workspacePath,
         toolRuntime = new ToolRuntime(toolSnapshot, effectiveAuthorizer,
                 permissionGate, toolHooks, toolOutput, toolResultCache, stepTimeoutSeconds);
         toolRuntimeRef.set(toolRuntime);
-        step = new Step(provider, toolRuntime);
+        step = new Step(provider, toolRuntime, null, modelHooks());
         if (qocEngine != null) qocEngine.setStep(step);
         contextBuilder = new ContextBuilder(conversation, skillCatalog, instructionLoader,
                 instructions == null ? Option.none() : Option.some(instructions), config.skillFilter(),

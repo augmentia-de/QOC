@@ -85,12 +85,16 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A3 – Guardrail-Brücke
 
-- [ ] LC-Adapter für `ToolInputGuardrail`/`ToolOutputGuardrail`
-- [ ] LC `InputGuardrail`/`OutputGuardrail` am Model-Call-Hook
-- [ ] Reihenfolge: Guardrail-Hook → Permission → Tool → After-Hook → Bounding
-- [ ] Rewrite-Semantik: rewritten args werden ausgeführt, Original ins Journal
-- [ ] Konfiguration `engine.guardrails.provider=internal|langchain4j`
-- [ ] Tests: Reihenfolge, Rewrite, fataler Abbruch, Streaming
+- [x] LC-Adapter für `InputGuardrail`/`OutputGuardrail` (Tool-Guardrails
+      existieren in LC 1.19.3 nicht → QOC-Tool-Pfad bleibt unverändert)
+- [x] LC `InputGuardrail`/`OutputGuardrail` am Model-Call-Hook
+      (`LangChain4jModelGuardrails` als `EngineHook`)
+- [x] Reihenfolge: Guardrail-Hook → Permission → Tool → After-Hook → Bounding
+      (Hook läuft vor dem Modell, Permission bleibt im ToolRuntime)
+- [x] Rewrite-Semantik: rewritten args werden ausgeführt, Original ins Journal
+      (Input-Rewrite ersetzt den User-Text; Output-Rewrite ersetzt Textevents)
+- [x] Konfiguration `engine.guardrails.provider=internal|langchain4j`
+- [x] Tests: Reihenfolge, Rewrite, fataler Abbruch, Retry ohne zweiten Call
 
 ### A4 – RAG-Addon
 

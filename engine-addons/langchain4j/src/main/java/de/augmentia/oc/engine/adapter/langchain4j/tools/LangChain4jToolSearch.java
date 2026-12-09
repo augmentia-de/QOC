@@ -93,15 +93,8 @@ public final class LangChain4jToolSearch implements ToolSearch {
      * LC invocation; the fields identify the port call for listeners.
      */
     private static dev.langchain4j.invocation.InvocationContext invocationContext(ToolSearchQuery query) {
-        return dev.langchain4j.invocation.InvocationContext.builder()
-                .invocationId(java.util.UUID.randomUUID())
-                .interfaceName("de.augmentia.oc.engine.core.contract.tool.ToolSearch")
-                .methodName("discover")
-                .methodArguments(List.of(query.text()))
-                .chatMemoryId("qoc")
-                .invocationParameters(dev.langchain4j.invocation.InvocationParameters.from(Map.of()))
-                .timestamp(java.time.Instant.now())
-                .build();
+        return de.augmentia.oc.engine.adapter.langchain4j.support.InvocationContexts.minimal(
+                "de.augmentia.oc.engine.core.contract.tool.ToolSearch", "discover", List.of(query.text()));
     }
 
     private static List<JsonValue> terms(String text) {
