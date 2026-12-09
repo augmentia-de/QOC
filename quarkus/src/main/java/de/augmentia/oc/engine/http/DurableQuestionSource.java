@@ -304,7 +304,23 @@ public class DurableQuestionSource implements QuestionSource {
 
     /** The current pending question for a session, if any. */
     public de.augmentia.oc.engine.core.model.Option<WebQuestionSource.Pending> pending(SessionId session) {
-        return webQuestionSource.pending(session);
+        de.augmentia.oc.engine.core.model.Option<WebQuestionSource.Pending> pending =
+                webQuestionSource.pending(session);
+        if (pending.isPresent() || session == null) return pending;
+        // The in-memory registration can diverge from the durable row (e.g. a
+        // resumed turn that lost its thread). Fall back to the database so the
+        // UI still discovers the question; resolving it loads it on demand.
+        DataSource dataSource = ds();
+        if (dataSource == null) return pending;
+        try {
+            QuestionSql.PendingQuestion row = QuestionSql.findPendingBySession(dataSource, session.value());
+            if (row != null && ensurePendingLoaded(row.id())) {
+                return webQuestionSource.pending(session);
+            }
+        } catch (Exception e) {
+            LOG.warning("pending question lookup failed for " + session.value() + ": " + e.getMessage());
+        }
+        return pending;
     }
 
     /** Resolves a pending question by token (from email reply). */

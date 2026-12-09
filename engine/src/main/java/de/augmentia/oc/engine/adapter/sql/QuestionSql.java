@@ -113,6 +113,25 @@ public final class QuestionSql {
         }
     }
 
+    /**
+     * The newest open question of one session, or {@code null}. Used as a
+     * durable fallback when the in-memory registration lost the pending
+     * question (the row survives restarts and memory divergence).
+     */
+    public static PendingQuestion findPendingBySession(DataSource dataSource, String sessionId) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select id, session_id, questions_json, created_at, deadline_at " +
+                             "from question_request where session_id = ? and status = 'pending' " +
+                             "and deadline_at > ? order by created_at desc limit 1")) {
+            statement.setString(1, sessionId);
+            statement.setTimestamp(2, Timestamp.from(Instant.now()));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? readPending(resultSet) : null;
+            }
+        }
+    }
+
     private static PendingQuestion readPending(ResultSet resultSet) throws SQLException {
         return new PendingQuestion(
                 resultSet.getString("id"),

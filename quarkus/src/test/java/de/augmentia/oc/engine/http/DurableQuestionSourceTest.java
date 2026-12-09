@@ -23,6 +23,32 @@ class DurableQuestionSourceTest {
     DataSource dataSource;
 
     @Test
+    void pendingFallsBackToTheDurableRowWhenMemoryLostIt() throws Exception {
+        // Live finding 2026-12-09: a Stage-6 gate existed as a pending durable
+        // row, but GET /session/{id}/question returned "no question" because
+        // the in-memory registration was gone. The pending lookup must fall
+        // back to the database.
+        String sessionId = SessionId.create().value();
+        String questionId = "q-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        try {
+            QuestionSql.persistPending(dataSource, questionId, sessionId,
+                    "[{\"header\":\"Gate\",\"question\":\"Continue?\",\"multiple\":false,"
+                            + "\"options\":[{\"label\":\"yes\",\"description\":\"go on\"}]}]",
+                    now, now.plusSeconds(120), "hash-" + UUID.randomUUID());
+
+            SessionId session = SessionId.parse(sessionId);
+            assertThat(source.pending(session).isEmpty()).isFalse();
+            assertThat(source.pending(session).orElseThrow().id()).isEqualTo(questionId);
+            assertThat(source.pending(session).orElseThrow().questions().get(0).question())
+                    .isEqualTo("Continue?");
+        } finally {
+            source.cancel(SessionId.parse(sessionId));
+            QuestionSql.deleteBySession(dataSource, sessionId);
+        }
+    }
+
+    @Test
     void rehydratesPendingQuestionAndRejectsSecondAnswer() throws Exception {
         String sessionId = SessionId.create().value();
         String questionId = "q-" + UUID.randomUUID();
