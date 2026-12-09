@@ -1,0 +1,19 @@
+{
+  "scenario": "session-tool-call",
+  "recordedAt": "2026-12-09T10:00:00Z",
+  "source": "qoc",
+  "normalization": {
+    "drop": ["timestamps", "generatedIds", "mapOrder"],
+    "version": 1
+  },
+  "events": [
+    {"seq": 1, "type": "ExecutionStarted", "data": {"sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 2, "type": "StepStarted", "data": {"started": "2026-12-09T10:00:00Z", "model": {"provider": "prv_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "model": "mdl_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}, "agent": "agt_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 3, "type": "ToolCalled", "data": {"toolName": "shell", "callId": "call_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "executed": false, "input": {"command": "ls"}, "sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 4, "type": "ToolSucceeded", "data": {"callId": "call_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "executed": false, "content": [{"_type": "TextItem", "text": "file.txt"}], "metadata": {}, "sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 5, "type": "TextEnded", "data": {"sessionId": "ses_0123456789abcdef0123456789abcdef", "text": "one file", "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
+    {"seq": 6, "type": "StepEnded", "data": {"finish": "NORMAL", "tokens": {"output": 5, "input": 10}, "cost": {"amount": 0}, "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 7, "type": "ExecutionSucceeded", "data": {"sessionId": "ses_0123456789abcdef0123456789abcdef"}}
+  ],
+  "result": {"answer": "one file", "toolCalls": 1}
+}

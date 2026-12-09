@@ -34,6 +34,7 @@
         <module>qoc-runtime-spring</module>
         <module>qoc-workflow-spring</module>
         <module>qoc-spring-host</module>
+        <module>qoc-team-spring</module>
     </modules>
 
     <properties>

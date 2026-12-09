@@ -1,0 +1,14 @@
+{
+  "scenario": "crash-mid-step",
+  "recordedAt": "2026-12-09T10:30:00Z",
+  "source": "qoc",
+  "normalization": {
+    "drop": ["timestamps", "generatedIds", "mapOrder"],
+    "version": 1
+  },
+  "events": [
+    {"seq": 1, "type": "ExecutionStarted", "data": {"sessionId": "ses_0123456789abcdef0123456789abcdef"}},
+    {"seq": 2, "type": "StepStarted", "data": {"started": "2026-12-09T10:00:00Z", "model": {"provider": "prv_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "model": "mdl_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}, "agent": "agt_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "assistantMessageId": "msg_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "sessionId": "ses_0123456789abcdef0123456789abcdef"}}
+  ],
+  "result": {"openClaim": true, "resumeAttempts": 0, "expectedAfterRecovery": "ExecutionFailed after 10 attempts"}
+}

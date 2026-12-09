@@ -1,0 +1,16 @@
+{
+  "scenario": "workflow-run",
+  "recordedAt": "2026-12-09T10:10:00Z",
+  "source": "qoc",
+  "normalization": {
+    "drop": ["timestamps", "generatedIds", "mapOrder"],
+    "version": 1
+  },
+  "events": [
+    {"seq": 1, "type": "WorkflowRunStarted", "data": {"parentNodeId": "", "workflowId": "wf-1", "agentConfigHash": "", "runId": "run-1", "input": "input", "workflowName": "demo", "parentRunId": "", "time": "2026-12-09T10:10:00Z", "sessionId": "ses_0123456789abcdef0123456789abcdef", "definitionVersion": "1.0.0", "ownerId": "owner", "contentHash": "hash"}},
+    {"seq": 2, "type": "WorkflowNodeStarted", "data": {"sessionId": "ses_0123456789abcdef0123456789abcdef", "nodeId": "node-a", "attempt": 1, "time": "2026-12-09T10:10:01Z", "runId": "run-1"}},
+    {"seq": 3, "type": "WorkflowNodeCompleted", "data": {"status": "COMPLETED", "sessionId": "ses_0123456789abcdef0123456789abcdef", "runId": "run-1", "nodeId": "node-a", "childSessionId": "", "stateDelta": {}, "output": {"status": "ok"}, "outputText": "done", "time": "2026-12-09T10:10:02Z"}},
+    {"seq": 4, "type": "WorkflowRunFinished", "data": {"runId": "run-1", "sessionId": "ses_0123456789abcdef0123456789abcdef", "status": "COMPLETED", "time": "2026-12-09T10:10:03Z"}}
+  ],
+  "result": {"status": "COMPLETED", "nodeOrder": ["node-a"]}
+}

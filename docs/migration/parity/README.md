@@ -42,8 +42,8 @@ Comparison rules (from the guide §15.3):
 ## Status
 
 - [x] Skeleton and format
-- [ ] Scenario 1 recorded
-- [ ] Scenario 2 recorded
-- [ ] Scenario 3 recorded
-- [ ] Scenario 4 recorded
-- [ ] Scenario 5 recorded
+- [x] Scenario 1 recorded (`session-tool-call.json`)
+- [x] Scenario 2 recorded (`hitl-interrupt-resume.json`)
+- [x] Scenario 3 recorded (`workflow-run.json`)
+- [ ] Scenario 4 recorded (`team-answer.json` pending, blocked on SessionGateway)
+- [x] Scenario 5 recorded (`crash-mid-step.json`)

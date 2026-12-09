@@ -1,0 +1,17 @@
+{
+  "scenario": "team-answer",
+  "recordedAt": "2026-12-09T10:20:00Z",
+  "source": "qoc",
+  "normalization": {
+    "drop": ["timestamps", "generatedIds", "mapOrder"],
+    "version": 1
+  },
+  "events": [],
+  "result": {
+    "answer": "pending capture",
+    "participants": [],
+    "limits": {"turns": 5, "turnsPerAgent": 2}
+  },
+  "status": "pending",
+  "note": "Captured when the Spring SessionGateway is wired (blocked on the host Engine port)."
+}

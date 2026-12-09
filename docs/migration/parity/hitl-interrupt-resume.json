@@ -1,0 +1,14 @@
+{
+  "scenario": "hitl-interrupt-resume",
+  "recordedAt": "2026-12-09T10:05:00Z",
+  "source": "qoc",
+  "normalization": {
+    "drop": ["timestamps", "generatedIds", "mapOrder"],
+    "version": 1
+  },
+  "events": [
+    {"seq": 1, "type": "QuestionAsked", "data": {"deadline": "2026-12-09T10:05:00Z", "sessionId": "ses_0123456789abcdef0123456789abcdef", "questionId": "q_1", "questionsJson": "{\"payload\":\"approval required\"}"}},
+    {"seq": 2, "type": "QuestionAnswered", "data": {"questionId": "q_1", "answered": true, "sessionId": "ses_0123456789abcdef0123456789abcdef"}}
+  ],
+  "result": {"selected": "once", "text": "ok", "secondAnswerWins": false}
+}
