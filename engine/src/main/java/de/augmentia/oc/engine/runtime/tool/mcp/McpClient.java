@@ -1,9 +1,14 @@
 package de.augmentia.oc.engine.runtime.tool.mcp;
 
 import de.augmentia.oc.engine.core.json.JsonValue;
+
 import java.util.List;
 
-/** One MCP server connection, reduced to the call the tool needs. */
+/**
+ * One MCP server connection reduced to what QOC needs. This is the
+ * consumer-owned port: the internal stdio/HTTP clients and the optional
+ * LangChain4j backend both implement it.
+ */
 public interface McpClient {
 
     JsonValue call(String toolName, JsonValue arguments);
@@ -26,5 +31,19 @@ public interface McpClient {
 
     default List<McpResource.Content> readResource(String uri) {
         return List.of();
+    }
+
+    default List<McpPrompt.Prompt> listPrompts() {
+        return List.of();
+    }
+
+    default void subscribe(String uri) {
+    }
+
+    default void unsubscribe(String uri) {
+    }
+
+    /** Releases the underlying transport; the default client owns no resources. */
+    default void close() {
     }
 }

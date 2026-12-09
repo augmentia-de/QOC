@@ -80,8 +80,34 @@ public final class ToolSpecifications {
         };
     }
 
-    private static JsonObjectSchema objectSchema(Schema.Obj obj, boolean strict) {
-        JsonObjectSchema.Builder builder = JsonObjectSchema.builder();
+    /**
+     * Reverse mapping for tools discovered from external systems (MCP):
+     * LangChain4j schema to QOC schema. Unknown elements become {@code Any}.
+     */
+    public static Schema toSchema(JsonSchemaElement element) {
+        if (element == null) return Schema.any();
+        if (element instanceof JsonStringSchema) return Schema.str();
+        if (element instanceof JsonIntegerSchema) return Schema.intg();
+        if (element instanceof JsonNumberSchema) return Schema.num();
+        if (element instanceof JsonBooleanSchema) return Schema.bool();
+        if (element instanceof JsonEnumSchema en) return Schema.enm(en.enumValues());
+        if (element instanceof JsonArraySchema arr) {
+            return Schema.arr(toSchema(arr.items()));
+        }
+        if (element instanceof JsonAnyOfSchema anyOf) {
+            return Schema.union(anyOf.anyOf().stream().map(ToolSpecifications::toSchema).toList());
+        }
+        if (element instanceof JsonObjectSchema object) {
+            Map<String, Schema> fields = new java.util.LinkedHashMap<>();
+            List<String> required = object.required() == null ? List.of() : object.required();
+            object.properties().forEach((name, inner) -> fields.put(name,
+                    required.contains(name) ? toSchema(inner) : Schema.opt(toSchema(inner))));
+            return Schema.obj(fields, Boolean.TRUE.equals(object.additionalProperties()));
+        }
+        return Schema.any();
+    }
+
+    private static JsonObjectSchema objectSchema(Schema.Obj obj, boolean strict) {        JsonObjectSchema.Builder builder = JsonObjectSchema.builder();
         List<String> required = new ArrayList<>();
         for (Map.Entry<String, Schema> field : obj.fields().entrySet()) {
             Schema inner = field.getValue();

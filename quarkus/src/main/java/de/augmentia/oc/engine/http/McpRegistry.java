@@ -29,7 +29,43 @@ public final class McpRegistry {
     public McpRegistry(ToolRegistry registry, HttpTransport http,
                        ProcessRunner processRunner,
                        Option<CredentialStore> credentialStore) {
-        this.mcp = new McpServerManager(registry, http, processRunner, credentialStore);
+        this(registry, http, processRunner, credentialStore, "internal");
+    }
+
+    public McpRegistry(ToolRegistry registry, HttpTransport http,
+                       ProcessRunner processRunner,
+                       Option<CredentialStore> credentialStore,
+                       String clientMode) {
+        this.mcp = new McpServerManager(registry, http, processRunner, credentialStore,
+                clientFactory(clientMode, credentialStore));
+    }
+
+    /**
+     * Selects the MCP backend: {@code internal} keeps QOC's stdio/HTTP clients,
+     * {@code langchain4j} uses the LC MCP client behind the same QOC port.
+     * Unknown values fail fast instead of silently falling back.
+     */
+    private static de.augmentia.oc.engine.runtime.tool.mcp.McpClientFactory clientFactory(
+            String clientMode, Option<CredentialStore> credentialStore) {
+        String mode = clientMode == null ? "internal" : clientMode.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (mode) {
+            case "internal" -> null;
+            case "langchain4j" -> new de.augmentia.oc.engine.adapter.langchain4j.mcp.LangChain4jMcpClientFactory(
+                    server -> authHeaders(server, credentialStore));
+            default -> throw new IllegalStateException("unknown engine.mcp.client value: " + clientMode);
+        };
+    }
+
+    /** Mirrors the internal client: the active credential of {@code mcp:<server>} becomes a bearer token. */
+    private static Map<String, String> authHeaders(String server, Option<CredentialStore> credentialStore) {
+        if (credentialStore == null || credentialStore.isEmpty()) return Map.of();
+        for (de.augmentia.oc.engine.core.model.Credential credential
+                : credentialStore.orElseThrow().saved("mcp:" + server)) {
+            if (credential.active() && credential.secret().isPresent()) {
+                return Map.of("Authorization", "Bearer " + credential.secret().orElseThrow());
+            }
+        }
+        return Map.of();
     }
 
     public void setup(ToolRegistry registry, EngineConfig config,

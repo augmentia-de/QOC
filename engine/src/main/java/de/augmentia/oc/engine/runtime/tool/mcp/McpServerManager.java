@@ -22,6 +22,7 @@ public final class McpServerManager {
     private final HttpTransport httpTransport;
     private final ProcessRunner processRunner;
     private final Option<CredentialStore> credentials;
+    private final McpClientFactory clientFactory;
     private final Map<String, ServerEntry> servers = new LinkedHashMap<>();
 
     public McpServerManager(ToolRegistry registry, HttpTransport httpTransport, ProcessRunner processRunner) {
@@ -30,11 +31,17 @@ public final class McpServerManager {
 
     public McpServerManager(ToolRegistry registry, HttpTransport httpTransport, ProcessRunner processRunner,
                             Option<CredentialStore> credentials) {
+        this(registry, httpTransport, processRunner, credentials, null);
+    }
+
+    public McpServerManager(ToolRegistry registry, HttpTransport httpTransport, ProcessRunner processRunner,
+                            Option<CredentialStore> credentials, McpClientFactory clientFactory) {
         if (registry == null) throw new IllegalArgumentException("registry must not be null");
         this.registry = registry;
         this.httpTransport = httpTransport;
         this.processRunner = processRunner;
         this.credentials = credentials == null ? Option.none() : credentials;
+        this.clientFactory = clientFactory;
     }
 
     public void add(McpServerConfig config) {
@@ -189,12 +196,17 @@ public final class McpServerManager {
         if (entry == null) return;
         for (Registration registration : entry.registrations) registration.close();
         entry.registrations.clear();
+        if (entry.client != null) entry.client.close();
         entry.client = null;
         entry.tools = List.of();
         entry.status = McpServerStatus.DISABLED;
     }
 
     private McpClient client(McpServerConfig config) {
+        if (clientFactory != null) {
+            McpClient external = clientFactory.create(config);
+            if (external != null) return external;
+        }
         return switch (config) {
             case McpServerConfig.Remote remote -> new McpDiscoveryClient(httpTransport, remote,
                     credentials, "mcp:" + remote.name());

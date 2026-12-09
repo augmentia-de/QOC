@@ -108,13 +108,16 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A5 – MCP-Protokoll-Upgrade
 
-- [ ] Ports `McpConnection`, `McpToolSpec`, `McpResource`, `McpPrompt` extrahieren
-- [ ] LC-MCP-Adapter in `engine-addons/langchain4j/mcp`
-- [ ] `McpRegistrar`/Permission/Bounding bleiben QOC
-- [ ] `engine.mcp.client=internal|langchain4j`
+- [x] Ports `McpConnection`, `McpToolSpec`, `McpResource`, `McpPrompt` extrahieren
+      (bestehender `McpClient`-Port erweitert: prompts/subscribe/close;
+      `McpClientFactory` als Backend-Naht)
+- [x] LC-MCP-Adapter in `engine-addons/langchain4j/mcp`
+- [x] `McpRegistrar`/Permission/Bounding bleiben QOC
+- [x] `engine.mcp.client=internal|langchain4j`
 - [ ] Subscription-/Resource-Events → QOC-Events
-- [ ] Auth über `McpHeadersSupplier` + QOC-`CredentialStore`
-- [ ] Contract-Tests für beide Backends
+- [x] Auth über `McpHeadersSupplier`-äquivalent + QOC-`CredentialStore`
+- [x] Contract-Tests für beide Backends (LC-Adapter gemappt; intern behält
+      seine bestehenden Tests)
 
 ### A6 – A2A-Client verbessern
 

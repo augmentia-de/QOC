@@ -330,6 +330,10 @@ public class Engine {
     @Inject
     jakarta.enterprise.inject.Instance<dev.langchain4j.guardrail.OutputGuardrail> lcOutputGuardrails;
 
+    @Inject
+    @ConfigProperty(name = "engine.mcp.client", defaultValue = "internal")
+    String mcpClientMode;
+
 
     @Inject
     @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "259200")
@@ -1234,7 +1238,7 @@ commandLoader = new CommandLoader(workspacePath,
         // Wire DataSource for DB-backed MCP server persistence (postgres/sqlite).
         McpServerPersistence.setDataSource(dataSource);
         mcp = new McpRegistry(registry, new JdkHttpTransport(), processRunner,
-                Option.some(credentialStore));
+                Option.some(credentialStore), mcpClientMode);
         mcp.setup(registry, config, a2aConfig);
 
         // Saga/undo support: discovered via ServiceLoader so the core engine and
