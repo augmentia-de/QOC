@@ -9,8 +9,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INVENTORY="$ROOT/docs/meta/TEST-INVENTORY.md"
-MODULE_DIRS=(engine workflow-runner quarkus cli engine-addons/web engine-addons/undo engine-addons/worktree engine-addons/memory engine-addons/email engine-addons/guardrails engine-addons/decision engine-addons/provenance engine-addons/agent-authoring workflow-runner-utils team/api team/impl team/quarkus)
-MODULE_LABELS=(engine workflow-runner quarkus cli engine-addon-web engine-addon-undo engine-addon-worktree engine-addon-memory engine-addon-email engine-addon-guardrails engine-addon-decision engine-addon-provenance engine-addon-agent-authoring workflow-runner-utils qoc-team-api qoc-team qoc-team-quarkus)
+MODULE_DIRS=(engine workflow-runner quarkus cli engine-addons/web engine-addons/undo engine-addons/worktree engine-addons/memory engine-addons/email engine-addons/guardrails engine-addons/decision engine-addons/provenance engine-addons/agent-authoring engine-addons/langchain4j workflow-runner-utils team/api team/impl team/quarkus)
+MODULE_LABELS=(engine workflow-runner quarkus cli engine-addon-web engine-addon-undo engine-addon-worktree engine-addon-memory engine-addon-email engine-addon-guardrails engine-addon-decision engine-addon-provenance engine-addon-agent-authoring engine-addon-langchain4j workflow-runner-utils qoc-team-api qoc-team qoc-team-quarkus)
 START_MARKER='<!-- test-inventory:start -->'
 END_MARKER='<!-- test-inventory:end -->'
 
