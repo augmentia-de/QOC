@@ -19,6 +19,7 @@ import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransportConfigBuilder
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentInterface;
+import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.TransportProtocol;
 import org.junit.jupiter.api.Test;
 
@@ -70,6 +71,72 @@ class A2AToolProviderAndToolTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void executeContinuesTaskAndReportsTurnMetadata() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        String base = "http://127.0.0.1:" + port;
+        String cardJson = org.a2aproject.sdk.jsonrpc.common.json.JsonUtil.toJson(card(base));
+        java.util.concurrent.atomic.AtomicReference<String> receivedBody = new java.util.concurrent.atomic.AtomicReference<>();
+        server.createContext("/.well-known/agent-card.json", ex -> {
+            byte[] b = cardJson.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            try (var o = ex.getResponseBody()) { o.write(b); }
+        });
+        server.createContext("/", ex -> {
+            receivedBody.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String resp = "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"task\":{\"id\":\"t2\",\"contextId\":\"c1\","
+                    + "\"status\":{\"state\":\"TASK_STATE_COMPLETED\",\"timestamp\":\"2026-01-01T00:00:00Z\"},"
+                    + "\"artifacts\":[],\"history\":[],\"metadata\":{}}}}";
+            byte[] b = resp.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            try (var o = ex.getResponseBody()) { o.write(b); }
+        });
+        server.setExecutor(Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
+        server.start();
+        try {
+            AgentCard c = A2A.getAgentCard(base);
+            ClientConfig cfg = new ClientConfig.Builder().setStreaming(false).setUseClientPreference(true).build();
+            Client client = Client.builder(c)
+                    .withTransport(JSONRPCTransport.class, new JSONRPCTransportConfigBuilder())
+                    .clientConfig(cfg)
+                    .build();
+            var tool = A2ATool.definition(c, client, "a2a_stub");
+            var outcome = tool.execute().execute(
+                    JsonValue.of(Map.of(
+                            "text", JsonValue.of("continue"),
+                            "context_id", JsonValue.of("c-prev"),
+                            "task_id", JsonValue.of("t-prev"))),
+                    new de.augmentia.oc.engine.core.contract.tool.ToolContext(
+                            de.augmentia.oc.engine.core.model.SessionId.create(),
+                            de.augmentia.oc.engine.core.model.AgentId.create(),
+                            de.augmentia.oc.engine.core.model.MessageId.create(),
+                            de.augmentia.oc.engine.core.model.CallId.create()));
+
+            assertThat(outcome).isInstanceOf(ToolOutcome.Ok.class);
+            assertThat(receivedBody.get()).contains("c-prev").contains("t-prev");
+            ToolResult result = ((ToolOutcome.Ok) outcome).result();
+            assertThat(result.metadata()).containsEntry("context_id", "c1")
+                    .containsEntry("task_id", "t2")
+                    .containsEntry("task_state", "TASK_STATE_COMPLETED");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void buildMessageOmitsBlankTurnIds() {
+        Message message = A2ATool.buildMessage("hello", "ctx-1", "task-1");
+        assertThat(message.contextId()).isEqualTo("ctx-1");
+        assertThat(message.taskId()).isEqualTo("task-1");
+
+        Message plain = A2ATool.buildMessage("hello", " ", null);
+        assertThat(plain.contextId()).isNull();
+        assertThat(plain.taskId()).isNull();
     }
 
     @Test

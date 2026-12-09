@@ -80,7 +80,9 @@ public final class A2ATool {
         Schema schema = Schema.object(Map.of(
                 "message", Schema.object(Map.of("text", Schema.string()), false),
                 "text", Schema.string(),
-                "skill", Schema.string()
+                "skill", Schema.string(),
+                "context_id", Schema.optional(Schema.string()),
+                "task_id", Schema.optional(Schema.string())
         ), false);
         Map<String, String> finalHeaders = h;
         return new ToolDefinition(new ToolName(name), description, schema, Option.none(),
@@ -107,8 +109,9 @@ public final class A2ATool {
             if (skill != null && !skill.isBlank()) {
                 text = "[" + skill + "] " + text;
             }
-            Message message = A2A.toUserMessage(text);
+            Message message = buildMessage(text, extractString(input, "context_id"), extractString(input, "task_id"));
             List<Object> results = new ArrayList<>();
+            Map<String, Object> turnMetadata = new LinkedHashMap<>();
             Throwable[] error = new Throwable[1];
             Map<String, String> effectiveHeaders = new java.util.LinkedHashMap<>(headers == null ? Map.of() : headers);
             if (context != null && context.toolTokenService() != null && context.toolTokenService().isEnabled()
@@ -126,7 +129,7 @@ public final class A2ATool {
                     ? null
                     : new ClientCallContext(Map.of(), effectiveHeaders);
             client.sendMessage(message,
-                    List.of((java.util.function.BiConsumer<ClientEvent, AgentCard>) (event, agentCard) -> collect(event, results)),
+                    List.of((java.util.function.BiConsumer<ClientEvent, AgentCard>) (event, agentCard) -> collect(event, results, turnMetadata)),
                     throwable -> error[0] = throwable,
                     callContext);
             if (error[0] != null) {
@@ -135,6 +138,7 @@ public final class A2ATool {
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("agent", card.name());
             if (skill != null && !skill.isBlank()) meta.put("skill", skill);
+            meta.putAll(turnMetadata);
             return new ToolOutcome.Ok(new ToolResult(Option.none(), toContent(results), meta));
         } catch (Exception e) {
             LOG.warning("A2A tool failed: " + e.getMessage());
@@ -143,13 +147,50 @@ public final class A2ATool {
     }
 
     private static void collect(ClientEvent event, List<Object> results) {
+        collect(event, results, new LinkedHashMap<>());
+    }
+
+    private static void collect(ClientEvent event, List<Object> results, Map<String, Object> turnMetadata) {
         if (event instanceof MessageEvent messageEvent) {
             addMessage(messageEvent.getMessage(), results);
+            remember(messageEvent.getMessage() == null ? null : messageEvent.getMessage().contextId(),
+                    messageEvent.getMessage() == null ? null : messageEvent.getMessage().taskId(),
+                    null, turnMetadata);
         } else if (event instanceof TaskEvent taskEvent) {
             addTask(taskEvent.getTask(), results);
+            rememberTask(taskEvent.getTask(), turnMetadata);
         } else if (event instanceof TaskUpdateEvent updateEvent) {
             addTask(updateEvent.getTask(), results);
+            rememberTask(updateEvent.getTask(), turnMetadata);
         }
+    }
+
+    private static void rememberTask(Task task, Map<String, Object> turnMetadata) {
+        if (task == null) return;
+        remember(task.contextId(), task.id(),
+                task.status() == null || task.status().state() == null
+                        ? null : task.status().state().name(),
+                turnMetadata);
+    }
+
+    private static void remember(String contextId, String taskId, String taskState,
+                                 Map<String, Object> turnMetadata) {
+        if (contextId != null && !contextId.isBlank()) turnMetadata.put("context_id", contextId);
+        if (taskId != null && !taskId.isBlank()) turnMetadata.put("task_id", taskId);
+        if (taskState != null && !taskState.isBlank()) turnMetadata.put("task_state", taskState);
+    }
+
+    /** Builds the outgoing message; context/task ids continue a remote conversation. */
+    static Message buildMessage(String text, String contextId, String taskId) {
+        Message.Builder builder = Message.builder(A2A.toUserMessage(text));
+        if (contextId != null && !contextId.isBlank()) builder.contextId(contextId);
+        if (taskId != null && !taskId.isBlank()) builder.taskId(taskId);
+        return builder.build();
+    }
+
+    private static String extractString(JsonValue input, String key) {
+        if (!(input instanceof JsonValue.Obj obj)) return null;
+        return obj.values().get(key) instanceof JsonValue.Str str ? str.value() : null;
     }
 
     private static void addTask(Task task, List<Object> results) {

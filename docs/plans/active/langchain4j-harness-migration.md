@@ -121,11 +121,13 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A6 – A2A-Client verbessern
 
-- [ ] A2A-Tool um `contextId`/`taskId` (Multi-Turn) erweitern
-- [ ] Streaming-Listener-Events → `ModelEvent`/`ToolOutcome`
-- [ ] Tenant/Header aus `CredentialStore`
-- [ ] Server unverändert
-- [ ] Contract-Tests gegen lokalen A2A-Testserver
+- [x] A2A-Tool um `contextId`/`taskId` (Multi-Turn) erweitern
+- [x] Streaming-Listener-Events → `ToolOutcome`-Metadata (task_state,
+      context_id, task_id; ein Tool emittiert keine `ModelEvent`s)
+- [x] Tenant/Header aus `CredentialStore` (`a2a:<id>` als Bearer-Fallback)
+- [x] Server unverändert
+- [x] Contract-Tests gegen lokalen A2A-Testserver (Multi-Turn-Body,
+      Turn-Metadaten, bestehender Text-Test)
 
 ### A7 – Agentic Patterns als Workflow-Nodes
 
