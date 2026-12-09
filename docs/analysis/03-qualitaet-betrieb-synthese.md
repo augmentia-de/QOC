@@ -137,11 +137,11 @@ vollständig beschrieben.
 #### P3-F001 – CI/Test-Gate deckt die Produktgrenzen nicht ab
 
 - **Severity:** P2. **Confidence:** hoch. **Kategorie:** Test/CI.
-- **Evidenz:** `.github/workflows/ci.yml:1-25` (nur `./scripts/ci.sh`);
-  `scripts/ci.sh:7-17` (`mvn verify`, Docs-Check, Test-Inventar,
+- **Evidenz:** `.github/workflows/ci.yml:1-25` (nur `./run/ci.sh`);
+  `run/ci.sh:7-17` (`mvn verify`, Docs-Check, Test-Inventar,
   Catch-Guardrail); `quarkus/pom.xml:188-235` (`engine-only` mit
   `maven.test.skip=true`); `playwright.config.js:1` (absoluter Home-Pfad);
-  `scripts/check-coverage.sh` wird von `ci.sh` nicht aufgerufen;
+  `run/check-coverage.sh` wird von `ci.sh` nicht aufgerufen;
   `quarkus/pom.xml:156-186` (Frontend-Profil nicht default aktiv).
 - **Impact:** CI kann grün sein, obwohl Frontend/TUI, Playwright, Native,
   Container, Coverage-Floor und `engine-only` ungetestet sind. Die
@@ -172,11 +172,11 @@ vollständig beschrieben.
 #### P3-F003 – Test-/Qualitätshygiene: Inventar, Catch-Gate, Coverage-Wahrheit, Supply Chain
 
 - **Severity:** P3. **Confidence:** hoch. **Kategorie:** Qualitätspolitik.
-- **Evidenz:** `scripts/count-tests.sh:12` (`MODULES=(engine workflow-runner
+- **Evidenz:** `run/count-tests.sh:12` (`MODULES=(engine workflow-runner
   quarkus cli)`; 182 Methoden/27 Dateien in Addons/Utils fehlen);
   `check-no-catch-exception.sh:6,13-14` (Warning-only, nur Engine; 36 Treffer
-  in Engine, 101 in Quarkus, 75 im Runner); `scripts/check-coverage.sh:4-5`
-  (0,78-Ausnahme) vs. `engine/pom.xml:126-162` (0,80); `scripts/e2e-security.sh:13`
+  in Engine, 101 in Quarkus, 75 im Runner); `run/check-coverage.sh:4-5`
+  (0,78-Ausnahme) vs. `engine/pom.xml:126-162` (0,80); `run/e2e-security.sh:13`
   verweist auf nicht existierendes `webhook-guardrail/`;
   `.github/workflows/ci.yml` nutzt Actions per Tag, keine Scans/SBOM.
 - **Impact:** Das Test-Inventar ist blind für 27 Dateien; „0 disabled“ ist
@@ -192,15 +192,15 @@ vollständig beschrieben.
 
 - **Severity:** P2 (P1 bei exponierten Multi-User-Deployments).
   **Confidence:** hoch. **Kategorie:** UI/Client.
-- **Evidenz:** `reactflow/src/pages/Runs.tsx:48,144,157,173` (rohes `fetch`
+- **Evidenz:** `apps/reactflow/src/pages/Runs.tsx:48,144,157,173` (rohes `fetch`
   bzw. `EventSource` mit `X-QOC-User`, kein Bearer);
-  `reactflow/src/pages/HITL.tsx:51-56,88,103,119` (rohes `fetch` mit
-  `X-QOC-User`); `reactflow/src/pages/Observe.tsx:10` (ungenutzt, gleiches
-  Muster); `reactflow/shared/auth.ts:186-210` (zentraler `apiFetch`);
+  `apps/reactflow/src/pages/HITL.tsx:51-56,88,103,119` (rohes `fetch` mit
+  `X-QOC-User`); `apps/reactflow/src/pages/Observe.tsx:10` (ungenutzt, gleiches
+  Muster); `apps/reactflow/shared/auth.ts:186-210` (zentraler `apiFetch`);
   `SessionAccessGuard.java:41-56` (`X-QOC-User` nur in `AuthMode.NONE`);
-  `reactflow/shared/markdown.ts:12-18` (escaped nur `&`, `<`, `>`; Link-Href
+  `apps/reactflow/shared/markdown.ts:12-18` (escaped nur `&`, `<`, `>`; Link-Href
   ohne Quote-/Schema-Validierung); `ChatPage.tsx:417` und
-  `reactflow/core/src/main.ts:96,105` (`dangerouslySetInnerHTML` mit
+  `apps/reactflow/core/src/main.ts:96,105` (`dangerouslySetInnerHTML` mit
   `renderMarkdown`); `shared/auth.ts:119-122` (Access-/Refresh-Token in
   `sessionStorage`).
 - **Impact:** Im OIDC-Modus erhalten `Runs`/`HITL` 401, weil sie keinen
@@ -284,7 +284,7 @@ vollständig beschrieben.
   `RetentionService.start:84` (`if (sessionRetentionDays <= 0) return;` —
   dann laufen auch Audit-, Approval- und Cache-Purges nicht);
   `application.properties:108` (Session 7 Tage), `:256` (Audit 2 Tage);
-  keine `pg_dump`/Backup-/Restore-Skripte in `scripts/`/`deploy/`;
+  keine `pg_dump`/Backup-/Restore-Skripte in `run/`/`deploy/`;
   `P2-F013/P2-F019` (Approval-/Question-Reste).
 - **Impact:** Fehlgeschlagene Migration oder versehentliches Löschen ist ohne
   PITR nicht rückholbar; `SESSION_RETENTION_DAYS=0` deaktiviert still das
@@ -319,7 +319,7 @@ vollständig beschrieben.
   unbedingt, ohne `disabledWithoutDocker`; sechs `@QuarkusTest`-Klassen ohne
   Profil hängen an DevServices-PostgreSQL (`application.properties:139`);
   `playwright.config.js:1` require't Playwright aus einem absoluten
-  Home-Pfad; `scripts/e2e-security.sh:13` verweist auf ein fehlendes
+  Home-Pfad; `run/e2e-security.sh:13` verweist auf ein fehlendes
   `webhook-guardrail/`.
 - **Impact:** Contract-Tests schlagen ohne Docker fehl statt zu skippen;
   E2E/Security-Skripte sind nicht portabel; CI/Developer-Setup divergiert.

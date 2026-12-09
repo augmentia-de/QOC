@@ -142,23 +142,18 @@ de.augmentia.oc.engine.core.contract.provider.ProviderAdapter`, because
 
 ### UI integration
 
-- `workflow-ui/vite.config.ts`: `/api` is forwarded **unchanged** to
-  `VITE_API_TARGET` (default `http://localhost:8080`). The previous `rewrite`
-  stripped `/api`, but the engine expects `/api/...`.
-- `deploy/Dockerfile.workflow-ui`: nginx template with `API_UPSTREAM`,
-  `proxy_pass` without a trailing slash (path is preserved), SSE-friendly
-  (`proxy_buffering off`, long `proxy_read_timeout`).
-- `deploy/docker-compose.yml`: new service `qoc-native-ui` (profile
-  `native`, port 5174), `API_UPSTREAM=http://qoc-native:8080`.
-- `workflow-ui/.dockerignore` prevents host `node_modules` from overwriting
-  the container's `npm install`.
+- `apps/reactflow/vite.config.js` proxies `/api` to `VITE_API_TARGET`
+  (default `http://localhost:8090`); paths are forwarded unchanged.
+- `npm run build:qoc` copies the built UI into
+  `quarkus/src/main/resources/META-INF/resources`.
+- The Quarkus host serves the bundled UI; there is no separate `workflow-ui`
+  container anymore.
 
 ### Dev scripts
 
-- `scripts/start-all.sh` starts the engine via `start.sh`
-  (Quarkus Dev Mode, `/api/health`) and the UI with a matching
-  `VITE_API_TARGET`.
-- `scripts/stop-all.sh` stops `quarkus:dev` and Vite.
+- `./start-host.sh up [profile]` starts the Quarkus host and the bundled UI.
+  Profiles are documented in `run/config/profiles/README.md`.
+- `./start-host.sh down` stops the host.
 
 ## Two Build Paths
 
@@ -303,23 +298,18 @@ de.augmentia.oc.engine.core.contract.provider.ProviderAdapter`, because
 
 ### UI integration
 
-- `workflow-ui/vite.config.ts`: `/api` is forwarded **unchanged** to
-  `VITE_API_TARGET` (default `http://localhost:8080`). The previous `rewrite`
-  stripped `/api`, but the engine expects `/api/...`.
-- `deploy/Dockerfile.workflow-ui`: nginx template with `API_UPSTREAM`,
-  `proxy_pass` without a trailing slash (path is preserved), SSE-friendly
-  (`proxy_buffering off`, long `proxy_read_timeout`).
-- `deploy/docker-compose.yml`: new service `qoc-native-ui` (profile
-  `native`, port 5174), `API_UPSTREAM=http://qoc-native:8080`.
-- `workflow-ui/.dockerignore` prevents host `node_modules` from overwriting
-  the container's `npm install`.
+- `apps/reactflow/vite.config.js` proxies `/api` to `VITE_API_TARGET`
+  (default `http://localhost:8090`); paths are forwarded unchanged.
+- `npm run build:qoc` copies the built UI into
+  `quarkus/src/main/resources/META-INF/resources`.
+- The Quarkus host serves the bundled UI; there is no separate `workflow-ui`
+  container anymore.
 
 ### Dev scripts
 
-- `scripts/start-all.sh` starts the engine via `start.sh`
-  (Quarkus Dev Mode, `/api/health`) and the UI with a matching
-  `VITE_API_TARGET`.
-- `scripts/stop-all.sh` stops `quarkus:dev` and Vite.
+- `./start-host.sh up [profile]` starts the Quarkus host and the bundled UI.
+  Profiles are documented in `run/config/profiles/README.md`.
+- `./start-host.sh down` stops the host.
 
 ## Two Build Paths
 

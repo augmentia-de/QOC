@@ -290,7 +290,7 @@ reactively and may trigger retries.
 **Files:**
 - `engine/.../core/json/Schema.java`
 - `quarkus/.../http/LangChain4jProviderAdapter.java`
-- `docs/config/README.md`
+- `run/config/README.md`
 
 **Tests:**
 - Unit: strict schema transformation.

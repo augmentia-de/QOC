@@ -754,7 +754,7 @@ JSON-Handarbeit konfigurierbar.
       `ui.fields` nutzen.
 - [ ] Bestehende Workflows und `wf_all_tools` bleiben grün.
 - [ ] Neue Tests decken Parsing, Merge, Defaults, Reload, E2E und UI ab.
-- [ ] `mvn verify` und `./scripts/ci.sh` grün.
+- [ ] `mvn verify` und `./run/ci.sh` grün.
 
 ---
 

@@ -467,7 +467,7 @@ und gegen eine neue Version verglichen werden.
 - Workflow-Tests für Run → Node → Subworkflow → Agent-Step.
 - HITL-/Resume-Tests für Paused/Resumed-Spans.
 - Regression: bestehende Event-, Message- und LLM-Trace-Tests bleiben grün.
-- Gates: `mvn test`, `./scripts/ci.sh`, `node docs/tools/check-docs.mjs`,
+- Gates: `mvn test`, `./run/ci.sh`, `node docs/tools/check-docs.mjs`,
   Testinventar bei neuen Tests.
 
 ## Risiken und offene Fragen

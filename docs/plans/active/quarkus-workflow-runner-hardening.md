@@ -9,7 +9,7 @@
 
 Die im Review identifizierten Sicherheits-, Datenintegritäts-, Recovery- und
 Ausführungslücken schließen. Jeder Schritt wird mit Tests abgesichert und über
-`./scripts/ci.sh` verifiziert.
+`./run/ci.sh` verifiziert.
 
 ## Arbeitspakete
 
@@ -206,19 +206,19 @@ Artefakt-Roundtrip.
 2. QW-04, QW-05, QW-06 (Sandbox/HITL/Exposition)
 3. QW-07, QW-08 (Persistenz/Workflow-Semantik)
 4. QW-09, QW-10 (Rest/Qualität)
-5. Nach jedem Paket: betroffene Maven-Tests; am Ende `./scripts/ci.sh`.
+5. Nach jedem Paket: betroffene Maven-Tests; am Ende `./run/ci.sh`.
 
 ## Akzeptanz
 
 - Jede Änderung hat einen reproduzierbaren Test.
 - Keine stillen Fehler in den geänderten Pfaden.
-- `./scripts/ci.sh` ist grün.
+- `./run/ci.sh` ist grün.
 - `docs/meta/TEST-INVENTORY.md` ist bei Teständerungen aktualisiert.
 - `.ai/FACTS.md` und `.ai/memory/LESSONS_LEARNED.md` sind chronologisch ergänzt.
 
 ## Verifikation (2026-12-06 09:10)
 
-`./scripts/ci.sh` ist grün: Maven `verify` inklusive JaCoCo/ArchUnit,
+`./run/ci.sh` ist grün: Maven `verify` inklusive JaCoCo/ArchUnit,
 Docs-Check (247 Markdown-Dateien), Testinventar und Catch-Guardrail.
 Testinventar: 357 Testdateien / 1.971 Tests. Kein Commit erstellt
 (nicht beauftragt).

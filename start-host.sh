@@ -47,7 +47,7 @@ PROFILE_DIR=""
 if [ -n "$PROFILE" ]; then
     case "$PROFILE" in
         chat|factory|inmemory|team-chat|team-factory)
-            PROFILE_DIR="$REPO_ROOT/docs/config/profiles/$PROFILE"
+            PROFILE_DIR="$REPO_ROOT/run/config/profiles/$PROFILE"
             ;;
         *)
             echo "Unknown profile: $PROFILE" >&2

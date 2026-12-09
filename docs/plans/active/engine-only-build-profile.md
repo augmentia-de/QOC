@@ -3,7 +3,7 @@
 > **Status:** Implemented (first iteration) · 2026-12-04
 > **Project:** `qoc`
 > **Scope:** Maven/Quarkus build profile, core SPI, UI feature flags, core HITL
-> **Related:** [`../active/hitl-implementation.md`](hitl-implementation.md), [`../../config/profiles/README.md`](../../config/profiles/README.md), [`../../guides/01-system-overview.md`](../../guides/01-system-overview.md)
+> **Related:** [`../active/hitl-implementation.md`](hitl-implementation.md), [`../../../run/config/profiles/README.md`](../../../run/config/profiles/README.md), [`../../guides/01-system-overview.md`](../../guides/01-system-overview.md)
 
 ---
 

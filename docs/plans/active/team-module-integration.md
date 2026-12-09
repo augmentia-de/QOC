@@ -1,5 +1,10 @@
 # QOC Team-Modul – Integrationsplan (v3)
 
+> **Layout-Hinweis (2026-12-09):** Die Team-Module wurden nach `team/api`
+> (`qoc-team-api`), `team/impl` (`qoc-team`) und `team/quarkus`
+> (`qoc-team-quarkus`) verschoben. Pfadangaben unten beziehen sich auf den
+> Stand vor dem Move.
+>
 > **Version:** 3 (2026-12-08) – Variante 2: `qoc-team-api` (immer), `qoc-team` (Impl), `qoc-team-quarkus` (Extension im `team`-Profil)
 >
 > **Status:** Entwurf / Design – keine Produktivänderung

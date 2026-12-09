@@ -50,10 +50,10 @@ sources_newer_than() {
     [ -n "$reference" ] || return 1
     [ -n "$(find \
         engine/src/main/java engine/src/main/resources \
-        engine-addon-*/src/main/java engine-addon-*/src/main/resources \
+        engine-addons/*/src/main/java engine-addons/*/src/main/resources \
         workflow-runner/src/main/java workflow-runner/src/main/resources \
         quarkus/src/main/java quarkus/src/main/resources \
-        pom.xml */pom.xml \
+        pom.xml */pom.xml engine-addons/*/pom.xml \
         -newer "$reference" -print -quit 2>/dev/null)" ]
 }
 

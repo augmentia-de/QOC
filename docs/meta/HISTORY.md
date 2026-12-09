@@ -14,7 +14,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
 ## 1. Architecture & modules
 
 - Repository split into `engine`, `quarkus`, `workflow-runner`, `cli`; the React frontend
-  lives in `reactflow/`, the terminal UI in `tui/`, deployment assets in `deploy/`.
+  lives in `apps/reactflow/`, the terminal UI in `apps/tui/`, deployment assets in `deploy/`.
 - `workflow-runner` is a **library** (no Temporal dependency): store, compiler, executor,
   sub-workflows, node contracts, context assembly, generation and main runner.
   Temporal and `temporal-ui` were removed.
@@ -41,7 +41,7 @@ tool configuration and the saga/undo MVP. Individual commits are referenced wher
 - `WorkflowGenerator`, `GenerateConfig`, `TypeSafeDecisionClient` (env config, validation,
   retries, logging, input truncation).
 
-## 3. Workflow UI (`reactflow/`, served under `/workflow/`)
+## 3. Workflow UI (`apps/reactflow/`, served under `/workflow/`)
 
 - Pages: Workflows, Runs, Agents, Dashboard, Generate, HITL, LLM trace, MCP servers,
   Observe, Settings, Testbench, Files, A2A.

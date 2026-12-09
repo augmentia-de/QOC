@@ -2,7 +2,7 @@
 
 QOC speichert Sessions, Events, Projektionen und Workflow-Spezifikationen in
 der konfigurierten Datenbank. Dieses Runbook beschreibt den operativen
-Mindeststandard. Die Skripte liegen unter `scripts/`.
+Mindeststandard. Die Skripte liegen unter `run/`.
 
 ## Verantwortlichkeiten
 
@@ -22,7 +22,7 @@ externen PostgreSQL-Instanz.
 export PGDATABASE=qoc
 export BACKUP_DIR=/var/backups/qoc
 cd /path/to/qoc
-./scripts/db-backup.sh
+./run/db-backup.sh
 ```
 
 Das Skript ruft `pg_dump --format=custom` auf. Für große Datenbanken ist ein
@@ -34,7 +34,7 @@ Restore:
 
 ```bash
 export PGDATABASE=qoc
-./scripts/db-restore.sh /var/backups/qoc/qoc-<stamp>.dump --force
+./run/db-restore.sh /var/backups/qoc/qoc-<stamp>.dump --force
 ```
 
 `--force` ist Absicht: der Restore überschreibt die Zieldatenbank. Vorher
@@ -83,7 +83,7 @@ Checkpoint ausführen, dann die Datei kopieren:
 
 ```bash
 sqlite3 "$ENGINE_DB_PATH" 'PRAGMA wal_checkpoint(TRUNCATE);'
-ENGINE_DB_KIND=sqlite ./scripts/db-backup.sh
+ENGINE_DB_KIND=sqlite ./run/db-backup.sh
 ```
 
 Restore wie bei PostgreSQL mit `--force`; QOC vorher stoppen.

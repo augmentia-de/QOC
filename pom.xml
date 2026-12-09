@@ -13,23 +13,23 @@
 
     <modules>
         <module>engine</module>
-        <module>engine-addon-web</module>
-        <module>engine-addon-worktree</module>
-        <module>engine-addon-memory</module>
-        <module>engine-addon-email</module>
-        <module>engine-addon-guardrails</module>
-        <module>engine-addon-undo</module>
-        <module>engine-addon-decision</module>
-        <module>engine-addon-provenance</module>
-        <module>engine-addon-agent-authoring</module>
+        <module>engine-addons/web</module>
+        <module>engine-addons/worktree</module>
+        <module>engine-addons/memory</module>
+        <module>engine-addons/email</module>
+        <module>engine-addons/guardrails</module>
+        <module>engine-addons/undo</module>
+        <module>engine-addons/decision</module>
+        <module>engine-addons/provenance</module>
+        <module>engine-addons/agent-authoring</module>
         <module>engine-all</module>
         <module>quarkus</module>
         <module>cli</module>
         <module>workflow-runner</module>
         <module>workflow-runner-utils</module>
-        <module>qoc-team-api</module>
-        <module>qoc-team</module>
-        <module>qoc-team-quarkus</module>
+        <module>team/api</module>
+        <module>team/impl</module>
+        <module>team/quarkus</module>
     </modules>
 
     <properties>

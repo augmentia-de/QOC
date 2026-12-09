@@ -764,7 +764,7 @@ Diese Funktionen gelten für Chat, Workflow und Team gleichermaßen.
 | Team | `-Pteam` bzw. `-Pteam,addons-full` |
 | CLI | Java-Client unter `cli/` (HTTP) |
 
-Konfigurationsprofile unter `docs/config/profiles/`: `chat`, `factory`,
+Konfigurationsprofile unter `run/config/profiles/`: `chat`, `factory`,
 `secure`, `inmemory`, `serverless`, `registry`, `ci`.
 
 Betriebsmodi: `server` (implementiert), `registry` (implementiert, keine
@@ -951,7 +951,7 @@ implementierte Features.
 - [Greenfield-Workflow](guides/10-workflow-greenfield.md)
 - [Scheduled Trigger](guides/18-scheduled-trigger.md)
 - [Konfigurierbare Nodes](guides/20-configurable-nodes.md)
-- [Config-Profile](config/profiles/README.md)
+- [Config-Profile](../run/config/profiles/README.md)
 - [Team-Integrationsplan](plans/active/team-module-integration.md)
 - [Session-Engine-Spezifikation](spec/session-engine/README.md)
 - [Permissions-Spezifikation](spec/permissions/README.md)
@@ -961,4 +961,4 @@ implementierte Features.
 - [Persistence-Spezifikation](spec/persistence/README.md)
 - [Dokumentationsstatus](meta/STATUS.md)
 - [Roadmap](meta/ROADMAP.md)
-- [E2E-Abdeckung und Testläufe](../tests/README.md)
+- [E2E-Abdeckung und Testläufe](../run/e2e/README.md)

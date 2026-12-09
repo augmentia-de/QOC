@@ -450,9 +450,9 @@ default-off.
   erreichbar.
 - **Module:** `engine-addon-web`, `engine`, `quarkus`, Tests.
 - **Code-Links:**
-  - [SecureRestTool.java](../../engine-addon-web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/SecureRestTool.java):57 — Token-Egress.
-  - [UrlSafety.java](../../engine-addon-web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/UrlSafety.java):17 — Literal-Blocklist.
-  - [WebFetchTool.java](../../engine-addon-web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/WebFetchTool.java):66 — `webfetch`.
+  - [SecureRestTool.java](../../engine-addons/web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/SecureRestTool.java):57 — Token-Egress.
+  - [UrlSafety.java](../../engine-addons/web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/UrlSafety.java):17 — Literal-Blocklist.
+  - [WebFetchTool.java](../../engine-addons/web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/WebFetchTool.java):66 — `webfetch`.
   - [HttpEgressPolicy.java](../../workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/security/HttpEgressPolicy.java):96 — DNS-aware.
   - [McpClientResource.java](../../quarkus/src/main/java/de/augmentia/oc/engine/http/McpClientResource.java):122 — Remote-URL.
 - **Umsetzung:**
@@ -593,12 +593,12 @@ default-off.
   stehlen.
 - **Module:** `reactflow`, `tui`, `cli`, Tests.
 - **Code-Links:**
-  - [Runs.tsx](../../reactflow/src/pages/Runs.tsx):48 — rohes `fetch`.
-  - [Runs.tsx](../../reactflow/src/pages/Runs.tsx):144 — `EventSource` ohne Auth.
-  - [HITL.tsx](../../reactflow/src/pages/HITL.tsx):51 — `X-QOC-User`.
-  - [markdown.ts](../../reactflow/shared/markdown.ts):12 — Link-Href.
-  - [ChatPage.tsx](../../reactflow/src/features/chat/ChatPage.tsx):417 — `dangerouslySetInnerHTML`.
-  - [auth.ts](../../reactflow/shared/auth.ts):186 — `apiFetch`.
+  - [Runs.tsx](../../apps/reactflow/src/pages/Runs.tsx):48 — rohes `fetch`.
+  - [Runs.tsx](../../apps/reactflow/src/pages/Runs.tsx):144 — `EventSource` ohne Auth.
+  - [HITL.tsx](../../apps/reactflow/src/pages/HITL.tsx):51 — `X-QOC-User`.
+  - [markdown.ts](../../apps/reactflow/shared/markdown.ts):12 — Link-Href.
+  - [ChatPage.tsx](../../apps/reactflow/src/features/chat/ChatPage.tsx):417 — `dangerouslySetInnerHTML`.
+  - [auth.ts](../../apps/reactflow/shared/auth.ts):186 — `apiFetch`.
 - **Umsetzung:**
   1. `Runs`/`HITL`/`Observe` auf `apiFetch`/`openSse`; fetch-basiertes SSE
      mit Bearer.
@@ -618,14 +618,14 @@ default-off.
   die P0/P1-Negativtests ab; Test-Inventar/Portabilität sind korrekt.
 - **Analysebezug:** `P3-F001`, `P3-F002`, `P3-F003`, `P3-F010`.
 - **Warum jetzt:** P1; ohne dieses Paket sind die P0-Fixes unfalsifizierbar.
-- **Module:** CI, `scripts/`, `pom.xml`, Tests.
+- **Module:** CI, `run/`, `pom.xml`, Tests.
 - **Code-Links:**
   - [.github/workflows/ci.yml](../../.github/workflows/ci.yml):1 — nur `ci.sh`.
-  - [ci.sh](../../scripts/ci.sh):7 — Maven/Docs/Inventory/Catch.
-  - [count-tests.sh](../../scripts/count-tests.sh):12 — vier Module.
-  - [check-no-catch-exception.sh](../../check-no-catch-exception.sh):13 — Warning-only.
-  - [check-coverage.sh](../../scripts/check-coverage.sh):4 — 0,78-Ausnahme.
-  - [playwright.config.js](../../playwright.config.js):1 — absoluter Pfad.
+  - [ci.sh](../../run/ci.sh):7 — Maven/Docs/Inventory/Catch.
+  - [count-tests.sh](../../run/count-tests.sh):12 — vier Module.
+  - [check-no-catch-exception.sh](../../run/check-no-catch-exception.sh):13 — Warning-only.
+  - [check-coverage.sh](../../run/check-coverage.sh):4 — 0,78-Ausnahme.
+  - [playwright.config.js](../../run/e2e/playwright.config.js):1 — absoluter Pfad.
 - **Umsetzung:**
   1. CI-Jobs: `npm run typecheck/test` (reactflow, tui), Playwright,
      `-Pengine-only`, Native `native-core`, JaCoCo-`check` für Quarkus.
@@ -831,7 +831,7 @@ default-off.
   - [AdminResource.java](../../quarkus/src/main/java/de/augmentia/oc/engine/http/AdminResource.java):118 — Config/Location.
   - [QocEngine.java](../../engine/src/main/java/de/augmentia/oc/engine/runtime/QocEngine.java):1819 — Prompt-Leak.
   - [application.properties](../../quarkus/src/main/resources/application.properties):29 — Provider scripted.
-  - [EmailLimits.java](../../engine-addon-email/src/main/java/de/augmentia/oc/engine/runtime/tool/email/EmailLimits.java):41 — Allowlist.
+  - [EmailLimits.java](../../engine-addons/email/src/main/java/de/augmentia/oc/engine/runtime/tool/email/EmailLimits.java):41 — Allowlist.
   - [BasicAuthFilter.java](../../quarkus/src/main/java/de/augmentia/oc/engine/http/BasicAuthFilter.java):126 — String.equals.
   - [Admission.java](../../engine/src/main/java/de/augmentia/oc/engine/runtime/session/core/Admission.java):64 — `enqueuedSeq`.
 - **Umsetzung:**
@@ -1125,13 +1125,13 @@ geratenen Anker.
 | [DefaultNodeDispatcher.java](../../workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/DefaultNodeDispatcher.java) | 1362 | Snapshot-Filter | WP-09 |
 | [WorkflowRunControl.java](../../workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowRunControl.java) | 13 | prozesslokal | WP-19 |
 | [WorkflowRunJournal.java](../../workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/runner/WorkflowRunJournal.java) | 184 | N+1/Replay | WP-14 |
-| [SecureRestTool.java](../../engine-addon-web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/SecureRestTool.java) | 57 | Token | WP-06 |
-| [UrlSafety.java](../../engine-addon-web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/UrlSafety.java) | 17 | Blocklist | WP-06 |
-| [EmailLimits.java](../../engine-addon-email/src/main/java/de/augmentia/oc/engine/runtime/tool/email/EmailLimits.java) | 41 | Allowlist | WP-22 |
-| [Runs.tsx](../../reactflow/src/pages/Runs.tsx) | 48 | rohes `fetch` | WP-11 |
-| [HITL.tsx](../../reactflow/src/pages/HITL.tsx) | 51 | `X-QOC-User` | WP-11 |
-| [markdown.ts](../../reactflow/shared/markdown.ts) | 12 | Link-Href | WP-11 |
-| [ChatPage.tsx](../../reactflow/src/features/chat/ChatPage.tsx) | 417 | `dangerouslySetInnerHTML` | WP-11 |
+| [SecureRestTool.java](../../engine-addons/web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/SecureRestTool.java) | 57 | Token | WP-06 |
+| [UrlSafety.java](../../engine-addons/web/src/main/java/de/augmentia/oc/engine/runtime/tool/web/UrlSafety.java) | 17 | Blocklist | WP-06 |
+| [EmailLimits.java](../../engine-addons/email/src/main/java/de/augmentia/oc/engine/runtime/tool/email/EmailLimits.java) | 41 | Allowlist | WP-22 |
+| [Runs.tsx](../../apps/reactflow/src/pages/Runs.tsx) | 48 | rohes `fetch` | WP-11 |
+| [HITL.tsx](../../apps/reactflow/src/pages/HITL.tsx) | 51 | `X-QOC-User` | WP-11 |
+| [markdown.ts](../../apps/reactflow/shared/markdown.ts) | 12 | Link-Href | WP-11 |
+| [ChatPage.tsx](../../apps/reactflow/src/features/chat/ChatPage.tsx) | 417 | `dangerouslySetInnerHTML` | WP-11 |
 | [QocClient.java](../../cli/src/main/java/de/augmentia/qoc/cli/client/QocClient.java) | 48 | Bearer | WP-11 |
 
 ### 10.4 Tests, CI, Deployment
@@ -1139,11 +1139,11 @@ geratenen Anker.
 | Datei | Zeile | Zweck | Arbeitspaket |
 |---|---:|---|---|
 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | 1 | CI-Gate | WP-12 |
-| [ci.sh](../../scripts/ci.sh) | 7 | Maven/Docs/Inventory | WP-12 |
-| [count-tests.sh](../../scripts/count-tests.sh) | 12 | vier Module | WP-12 |
-| [check-no-catch-exception.sh](../../check-no-catch-exception.sh) | 13 | Warning-only | WP-12 |
-| [check-coverage.sh](../../scripts/check-coverage.sh) | 4 | 0,78-Ausnahme | WP-12 |
-| [playwright.config.js](../../playwright.config.js) | 1 | absoluter Pfad | WP-12 |
+| [ci.sh](../../run/ci.sh) | 7 | Maven/Docs/Inventory | WP-12 |
+| [count-tests.sh](../../run/count-tests.sh) | 12 | vier Module | WP-12 |
+| [check-no-catch-exception.sh](../../run/check-no-catch-exception.sh) | 13 | Warning-only | WP-12 |
+| [check-coverage.sh](../../run/check-coverage.sh) | 4 | 0,78-Ausnahme | WP-12 |
+| [playwright.config.js](../../run/e2e/playwright.config.js) | 1 | absoluter Pfad | WP-12 |
 | [PostgresSupport.java](../../engine/src/test/java/de/augmentia/oc/engine/contract/PostgresSupport.java) | 18 | Docker | WP-12 |
 | [start-host.sh](../../start-host.sh) | 70 | allow-all/Sandbox | WP-21 |
 | [start-secure.sh](../../start-secure.sh) | 55 | Sandbox aus | WP-21 |

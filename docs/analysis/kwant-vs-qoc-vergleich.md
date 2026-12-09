@@ -390,7 +390,7 @@ Damit sind `~/.ssh`, `~/.aws`, `~/.config`, `/etc`-Secrets lesbar, solange der P
 
 `ContextBuilder` warnt vor Substring-Regeln (`ContextBuilder.java:64-69`), aber Nutzer/Agenten können sie weiterhin konfigurieren.
 
-Die HITL-UI zeigt `save`-Patterns nicht an (`reactflow/src/pages/HITL.tsx:320-350`): „Immer erlauben“ speichert etwas, das der Nutzer nicht sieht.
+Die HITL-UI zeigt `save`-Patterns nicht an (`apps/reactflow/src/pages/HITL.tsx:320-350`): „Immer erlauben“ speichert etwas, das der Nutzer nicht sieht.
 
 **Kwant-Muster:**
 
@@ -534,7 +534,7 @@ Die HITL-UI zeigt `save`-Patterns nicht an (`reactflow/src/pages/HITL.tsx:320-35
 **Änderung:**
 
 1. CI-Matrix: Linux + Windows (Path/Process/bwrap-Fallback), optional macOS; Postgres-Testcontainers-Job; Playwright für React Flow + HITL.
-2. `scripts/check-skips.sh`: `@Disabled` und `assumeTrue` ohne Reason/Inventar lassen CI rot werden.
+2. `run/check-skips.sh`: `@Disabled` und `assumeTrue` ohne Reason/Inventar lassen CI rot werden.
 3. Security-Regressionstests: Shell-Classifier-Bypässe, SSRF/DNS-Rebinding, Symlink-Escape, Prozessbaum-Kill, Approval-Restart/Resume, Remote-Auth, `/mcp`-Token, gespeicherte Approvals widerrufen.
 4. `qoc doctor`: DB/Flyway, Auth-Mode, Sandbox-Status, Egress-Policy, Credential-Store, MCP-Server, offene Approvals; mit konkreten Fix-Kommandos.
 5. `qoc audit`/`qoc run-check` als CLI, nicht nur Admin-HTTP.
@@ -636,7 +636,7 @@ Die HITL-UI zeigt `save`-Patterns nicht an (`reactflow/src/pages/HITL.tsx:320-35
 - Remote ohne Token → 401; `/mcp` ohne Token → 401; `X-QOC-User` remote → 403.
 - Eingeschränkter Agent kann keinen mächtigeren Agenten erzeugen.
 - Sandbox fehlt → Turn wird abgelehnt, nicht still auf Host ausgeführt.
-- `mvn verify` + `./scripts/ci.sh` + Docs-Check grün.
+- `mvn verify` + `./run/ci.sh` + Docs-Check grün.
 - Neue Security-Tests sind im Testinventar und schlagen ohne Fix fehl.
 
 ### 9.3 Phase 2 – „Jede Freigabe ist sichtbar und widerrufbar“ (KW-05 bis KW-07)
@@ -771,8 +771,8 @@ Die HITL-UI zeigt `save`-Patterns nicht an (`reactflow/src/pages/HITL.tsx:320-35
 | Egress | `workflow-runner/src/main/java/de/augmentia/qoc/workflowrunner/security/HttpEgressPolicy.java` |
 | File Access | `engine/src/main/java/de/augmentia/oc/engine/runtime/tool/fs/FileAccess.java` |
 | CI | `.github/workflows/ci.yml` |
-| Test-Gate | `scripts/ci.sh` |
-| HITL UI | `reactflow/src/pages/HITL.tsx` |
+| Test-Gate | `run/ci.sh` |
+| HITL UI | `apps/reactflow/src/pages/HITL.tsx` |
 | Settings | `quarkus/src/main/resources/application.properties` |
 | Startskript | `start-host.sh` |
 

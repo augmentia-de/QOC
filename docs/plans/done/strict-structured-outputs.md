@@ -141,7 +141,7 @@ private JsonObjectSchema toJsonObjectSchema(Schema schema) {
 
 ### Step 4: Documentation
 
-- `docs/config/README.md`: new property `qoc.structured-output.strict`.
+- `run/config/README.md`: new property `qoc.structured-output.strict`.
 - `docs/guides/13-provider-langchain4j.md`: Strict-Mode explanation.
 
 ## 4. Risks

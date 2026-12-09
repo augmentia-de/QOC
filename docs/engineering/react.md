@@ -21,7 +21,7 @@ Every step must be **implementable and testable in isolation**, without the subs
 
 **What:** `mvn test` in `workflow-runner` must be green (TopologicalSort, ConditionEvaluator, WorkflowExecutor, WorkflowStore).
 
-**Test:** Existing unit tests + E2E script `scripts/e2e-workflow-test.sh`.
+**Test:** Existing unit tests + E2E script `run/e2e-workflow-test-8090.sh`.
 
 **Why first:** Every subsequent step builds on this; regressions must be visible immediately.
 

@@ -202,7 +202,7 @@ com.fasterxml.jackson.databind.exc.InvalidDefinitionException: No fallback sette
 ## 6. Task 1-8 Implementation (2026-12-01)
 
 ### Task 1: Workflow File Validation
-- **File:** `scripts/validate-workflows.sh`
+- **File:** `run/validate-workflows.sh`
 - **Status:** ✅ implemented
 - **Result:** 22 workflows validated, 0 errors
 

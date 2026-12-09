@@ -1399,7 +1399,7 @@ jeweils testbaren Schritten.
 ### 13.3 Verifikation
 
 ```text
-./scripts/ci.sh                     → CI gate passed
+./run/ci.sh                     → CI gate passed
 Maven verify (alle Module)          → grün
 Documentation check                 → 246 Markdown-Dateien, grün
 Test inventory                      → 350 Dateien / 1.939 Tests

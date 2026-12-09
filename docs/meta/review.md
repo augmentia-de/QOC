@@ -186,7 +186,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 3. Make DNS and HTTP checks separately configurable (`engine.preflight.dns.enabled`, `engine.preflight.http-check.enabled`).
 4. Check whether workspace/database checks can also be cached (DB health is cheap, workspace writability too).
 5. Add metrics: `qoc_preflight_cache_hits_total`, `qoc_preflight_cache_misses_total`, `qoc_preflight_duration_seconds`.
-6. Add config docs in `docs/config/settings.md` and `deploy/.env.example`.
+6. Add config docs in `run/config/settings.md` and `deploy/.env.example`.
 
 **Tests/acceptance:**
 - Test with fake `HttpClient`: first check calls DNS/HTTP, second check within the TTL does not; after TTL expiry again.
@@ -194,7 +194,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Test: HTTP 404/405 are treated as reachable (already implemented, regression guard).
 - Acceptance: `runPrompt` overhead on cache hit < 5 ms; no preflight warning in normal operation.
 
-**Affected files:** `engine/runtime/resilience/DefaultPreflightChecker.java`, `quarkus/.../http/Engine.java`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`, `docs/config/settings.md`.
+**Affected files:** `engine/runtime/resilience/DefaultPreflightChecker.java`, `quarkus/.../http/Engine.java`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`, `run/config/settings.md`.
 
 **Effort:** 0.5–1 day · **Risk:** low
 
@@ -524,7 +524,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Doc review: every property used in `application.properties` has an entry in `config/settings.md`.
 - No contradictory defaults between code, `.env.example` and docs.
 
-**Affected files:** `docs/config/settings.md`, `docs/engineering/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
+**Affected files:** `run/config/settings.md`, `docs/engineering/resilience.md`, `quarkus/src/main/resources/application.properties`, `deploy/.env.example`.
 
 **Effort:** 0.5 day · **Risk:** low
 
@@ -564,7 +564,7 @@ The measures are sorted by priority, dependency and risk. Recommended order: **c
 - Two-user isolation test green (user B → 403/404, admin → access).
 - No `catch (ignored)` blocks in critical paths without justification.
 - `Engine.java` < 800 lines, `HttpApi.java` < 300 lines, `index.html` < 300 lines.
-- `docs/config/settings.md`, `application.properties` and `deploy/.env.example` are consistent.
+- `run/config/settings.md`, `application.properties` and `deploy/.env.example` are consistent.
 
 ---
 

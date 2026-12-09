@@ -336,7 +336,7 @@ needed — `system` is recognized automatically. Documentation only.
 **Goal:** Workflow-OIDC.md in the engineering folder (already created), update config/README.md.
 
 **Files:**
-- `qoc/docs/config/README.md` (add system-user keys)
+- `qoc/run/config/README.md` (add system-user keys)
 - `qoc/docs/engineering/Workflow-OIDC.md` (already created)
 
 **Tests:** none.

@@ -101,7 +101,7 @@ können driften, ohne dass es auffällt.
    - `mvn -q -pl workflow-runner -am verify`,
    - `mvn -q -pl quarkus -am verify`,
    - `mvn -q -pl cli -am verify`.
-2. `scripts/count-tests.sh`:
+2. `run/count-tests.sh`:
    - zählt `@Test`/`@Disabled` je Testklasse,
    - prüft Surefire-Default-Includes (`Test*`, `*Test`, `*Tests`, `*TestCase`),
    - `--check` vergleicht eine markierte Tabelle in `docs/meta/STATUS.md` oder
@@ -110,7 +110,7 @@ können driften, ohne dass es auffällt.
    - prüft relative Links, Markdown-Anker und Tabellen-Marker,
    - prüft, dass jede Zeile mit Status `implemented` einen Code-/Test-Link hat,
    - schlägt bei fehlenden Dateien oder toten Links fehl.
-4. `scripts/check-no-catch-exception.sh` in CI aufnehmen; bestehende Treffer
+4. `run/check-no-catch-exception.sh` in CI aufnehmen; bestehende Treffer
    entweder fixen oder mit Begründung in eine Allowlist.
 5. `AGENTS.md` angleichen:
    - schneller Loop: `mvn test`,
@@ -764,7 +764,7 @@ Ein Arbeitsblock ist nur „done“, wenn:
 
 | Bereich | Dateien |
 |---|---|
-| CI/Gates | `.github/workflows/ci.yml`, `scripts/count-tests.sh`, `docs/tools/check-docs.mjs`, `scripts/check-no-catch-exception.sh`, `AGENTS.md` |
+| CI/Gates | `.github/workflows/ci.yml`, `run/count-tests.sh`, `docs/tools/check-docs.mjs`, `run/check-no-catch-exception.sh`, `AGENTS.md` |
 | Persistenz | `engine/core/port/store/PendingApprovalStore.java`, `QuestionStore.java`, `ToolResultCache.java`; `engine/adapter/sql/*`, `engine/adapter/sqlite/*`; `quarkus/.../DurableApprovalSource.java`, `DurableQuestionSource.java`, `Engine.java` |
 | Security | `engine/src/test/.../tool/fs/*`, `runtime/tool/web/*`, `runtime/tool/shell/PortableScanner*`, `quarkus/src/test/.../HttpApi*` |
 | Hooks | `engine/core/contract/hook/*`, `engine/runtime/hook/*`, `runtime/step/Step.java`, `runtime/ToolRuntime.java`, `runtime/guardrail/*`, `runtime/QocEngine.java` |
@@ -801,7 +801,7 @@ ein Sicherheitsnetz.**
 
 | ID | Status | Beleg |
 |---|---|---|
-| QP-01 | **done** | `.github/workflows/ci.yml`, `scripts/ci.sh`, `docs/tools/check-docs.mjs`, `scripts/count-tests.sh`, `docs/meta/TEST-INVENTORY.md` |
+| QP-01 | **done** | `.github/workflows/ci.yml`, `run/ci.sh`, `docs/tools/check-docs.mjs`, `run/count-tests.sh`, `docs/meta/TEST-INVENTORY.md` |
 | QP-02 | **done** | toten Docs-Link entfernt, `STATUS.md`/`workflow.md` konsistent, Docs-Check grün (243 Dateien) |
 | QP-03 | **done** | Ports `PendingApprovalStore`/`QuestionStore`, `ToolResultCache.deleteCreatedBefore`, `RetentionService`, ArchUnit `javaSqlOnlyInSqlAdapter` bereits vorhanden und verifiziert |
 | QP-04 | **done (Basis)** | `FileAccessSecurityTest` (Traversal/Symlink), `WebFetchToolTest` (IPv6/Private/Metadata, inkl. Fix für `[::1]`), `SecureRestToolTest` (SSRF/Non-HTTP), `UrlSafety` als gemeinsamer Guard |
@@ -822,7 +822,7 @@ ein Sicherheitsnetz.**
 - `workflow-runner`: `mvn -q -pl workflow-runner test` grün.
 - `engine-addon-web`: `mvn -q -pl engine-addon-web test` grün.
 - Docs: `node docs/tools/check-docs.mjs` grün.
-- Testinventar: `./scripts/count-tests.sh --check` grün.
+- Testinventar: `./run/count-tests.sh --check` grün.
 
 ### 13.2 Bewusst noch nicht umgesetzt
 

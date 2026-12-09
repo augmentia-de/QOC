@@ -1,6 +1,6 @@
 # 16 — Idea Loop App Guide
 
-> **Status:** Implemented app bundle (`idea-loop-app/`); verify the workflow and agent files before production use.
+> **Status:** Implemented app bundle (`apps/idea-loop-app/`); verify the workflow and agent files before production use.
 
 The Idea Loop app is an independent QOC application for iterative idea development
 (Human → Researcher → Validator → Critic → Human) with Markdown/Mermaid artifacts.
@@ -21,28 +21,28 @@ Under `<ENGINE_WORKSPACE>/ideas/active/<slug>/`:
 
 ```bash
 cd qoc
-cp idea-loop-app/.env.example idea-loop-app/.env
-# enter OPENAI_API_KEY in idea-loop-app/.env
-./idea-loop-app/run.sh up
+cp apps/idea-loop-app/.env.example apps/idea-loop-app/.env
+# enter OPENAI_API_KEY in apps/idea-loop-app/.env
+./apps/idea-loop-app/run.sh up
 ```
 
-`run.sh` prefers `idea-loop-app/.env`; without this file it falls back to
+`run.sh` prefers `apps/idea-loop-app/.env`; without this file it falls back to
 `.env.example` and warns. Alternatively:
 
 ```bash
-ENV_FILE=idea-loop-app/.env ./start-host.sh up
+ENV_FILE=apps/idea-loop-app/.env ./start-host.sh up
 ```
 
 UI: `http://localhost:<PORT>/app/` (default port from `.env.example`: 8080).
 
 ## Configuration
 
-See `idea-loop-app/.env.example`. Important variables currently in effect:
+See `apps/idea-loop-app/.env.example`. Important variables currently in effect:
 
-- `ENGINE_FACTORY_DATA_DIR` / `ENGINE_QOC_CONFIG_DIR` → `idea-loop-app/config`
-- `ENGINE_DATA_DIR` → `idea-loop-app/data` (writable store)
-- `ENGINE_WORKSPACE` → `idea-loop-app/workspace`
-- `ENGINE_UI_DIR` → `idea-loop-app/ui`
+- `ENGINE_FACTORY_DATA_DIR` / `ENGINE_QOC_CONFIG_DIR` → `apps/idea-loop-app/config`
+- `ENGINE_DATA_DIR` → `apps/idea-loop-app/data` (writable store)
+- `ENGINE_WORKSPACE` → `apps/idea-loop-app/workspace`
+- `ENGINE_UI_DIR` → `apps/idea-loop-app/ui`
 - `ENGINE_STORAGE=memory` (dev, no DB)
 - `ENGINE_WORKFLOW_MAX_STEPS=1000`, `ENGINE_WORKFLOW_NODE_MAX_REPETITIONS=60`
 

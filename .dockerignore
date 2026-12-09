@@ -12,6 +12,9 @@ deploy/docker-dev/data/
 deploy/docker-dev/workspace/
 deploy/docker-dev-native/data/
 deploy/docker-dev-native/workspace/
+apps/idea-loop-app/.home/
+apps/idea-loop-app/data/
+apps/idea-loop-app/workspace/
 
 # Keep quarkus/target for production builds (needed for Dockerfile COPY)
 !quarkus/target/quarkus-app

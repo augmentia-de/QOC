@@ -14,7 +14,6 @@ This directory has been restructured. Entry points:
 |---|---|
 | `spec/` | Operative specification (source of truth) |
 | `history/` | Reference analysis of OpenCode (non-normative) |
-| `config/` | Configuration reference and templates |
 | `diagrams/` | Architecture diagrams |
 | `guides/` | How-tos |
 | `deployment/` | Deployment documentation |
@@ -24,3 +23,6 @@ This directory has been restructured. Entry points:
 | `meta/` | Status, roadmap, index, history, review, open questions |
 | `templates/` | Templates |
 | `tools/` | Doc tooling |
+
+Configuration profiles and templates live outside `docs/` under
+`run/config/` because `start-host.sh` loads them at runtime.

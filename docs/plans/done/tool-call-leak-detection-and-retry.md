@@ -149,7 +149,7 @@ input, string/JSON parameters.
 
 - `Step`: `WARNING` log on detection/salvage.
 - `QocEngine`: `WARNING` log on retry/final error, live status line.
-- `scripts/find-tool-call-leaks.sql`: finds assistant messages without a
+- `run/find-tool-call-leaks.sql`: finds assistant messages without a
   tool card whose text contains DSML/tool markup (fullwidth bars tolerated),
   including session, seq, time, length, preview.
 - Optional operational note: daily run against `qoc.session_message`.
@@ -173,7 +173,7 @@ input, string/JSON parameters.
 - `mvn -pl engine clean test` → **BUILD SUCCESS**.
 - `mvn -DskipTests compile` (entire reactor) → **BUILD SUCCESS**.
 - `mvn test` → **BUILD SUCCESS** (all modules: engine, workflow-runner, quarkus, cli).
-- Audit SQL `scripts/find-tool-call-leaks.sql` finds the production leak
+- Audit SQL `run/find-tool-call-leaks.sql` finds the production leak
   `ses_825b704fbbf9859f87ae3e6499c06f6b`, Seq `40`, 3342 characters.
 - New tests:
   - `ToolCallLeakTest` — double bar, box drawing, `▁`, production payload,

@@ -77,7 +77,7 @@ therefore built **inside the container** (`quay.io/quarkus/ubi-quarkus-mandrel-b
 - Set a memory cap, otherwise GraalVM uses ~80% of RAM and the host OOM
   killer terminates the build with exit 137:
   `-Dquarkus.native.native-image-xmx=8g`
-- Build UI changes first: `(cd reactflow && npm run build:qoc)`
+- Build UI changes first: `(cd apps/reactflow && npm run build:qoc)`
 - Quarkus 3.40 requires Mandrel/JDK 25; the JDK 21 Mandrel images fail the
   version check.
 

@@ -106,15 +106,16 @@ Der Root-Aggregator enthält 16 Module (`pom.xml:14-31`). Zählung mit
 | `qoc-plugin-api` | Deklarierter Plugin-Vertrag | 2 / 0 | `qoc-plugin-api/pom.xml:13-14` |
 | `test-client` | Separater Spring-Boot-Testclient, **nicht** im Root-Reaktor | 2 / 0 | `test-client/pom.xml` |
 
-Nicht-Maven-Projekte: `reactflow` (React 19/Vite/xyflow, 60 Dateien in `src`,
-davon 54 TS/TSX), `tui` (Bun/TypeScript, 7 Dateien), `tests` (8 JS-Dateien,
-davon 7 Playwright-Specs plus Webhook-Helfer). `factory/`, `deploy/`,
-`idea-loop-app/`, `wf-data/`, `data/`, `log/` und `tools/` sind Betriebs-/
-Datenverzeichnisse, kein Reactor-Produktionscode.
+Nicht-Maven-Projekte: `apps/reactflow` (React 19/Vite/xyflow, 60 Dateien in
+`src`, davon 54 TS/TSX), `apps/tui` (Bun/TypeScript, 7 Dateien) und
+`apps/idea-loop-app` (App-Bundle). Die API-E2E-Suite liegt unter
+`run/e2e` (Playwright-Specs plus Webhook-Helfer). `factory/`, `deploy/`,
+`wf-data/`, `data/`, `log/` und `run/` sind Betriebs-/Werkzeugverzeichnisse,
+kein Reactor-Produktionscode.
 
 ### 2.2 Build- und Laufzeitprofile
 
-- `frontend`: baut `../reactflow` via `npm run build:qoc` und kopiert die UI
+- `frontend`: baut `../apps/reactflow` via `npm run build:qoc` und kopiert die UI
   nach `quarkus/src/main/resources/META-INF/resources` (`quarkus/pom.xml:156-186`).
 - `engine-only`: setzt `workflow.scope=provided`, `maven.test.skip=true` und
   kopiert `src/main/java` nach `target/engine-only-src` mit einer festen
@@ -134,7 +135,7 @@ Datenverzeichnisse, kein Reactor-Produktionscode.
 | REST `/api/**` | Sessions, Prompts, Permissions, Approvals, Questions, Memory, Workflows, Agents, MCP, A2A, Admin, Health | `HttpApi.java:15`; Ressourceninventar |
 | SSE | `/api/event` (Replay-then-Subscribe, Access-Guard), `/api/events` (admin-only) | `HttpApi.java:31-55,60-70` |
 | CLI | `de.augmentia.qoc.cli.QocCli`, Shade-Jar | `cli/pom.xml:65,86-88` |
-| TUI | Bun/TypeScript-Client gegen REST/SSE | `tui/src/index.ts` |
+| TUI | Bun/TypeScript-Client gegen REST/SSE | `apps/tui/src/index.ts` |
 | Workflow-Runner standalone | JDK-`HttpServer` Port 8097, Bind default `127.0.0.1` (`QOC_RUNNER_HOST`), In-Memory-Engine | `WorkflowRunnerMain.java:53-58,90-95` |
 | A2A-Server | JSON-RPC plus AgentCard; default aus | `application.properties:217`; `QocAgentExecutor.java:54-63` |
 | ACP-Server | stdio JSON-RPC; default aus (`ENGINE_ACP_ENABLED`) | `AcpConfig.java:10-14`; `AcpStartup.java:22-39` |
@@ -493,7 +494,7 @@ konsolidierte Fassung widerspruchsfrei; die Quelldateien bleiben unverändert.
 | W15 | A3: Event-Log ist unvollständige Historie; A1/A2: Sessions event-sourced | **A3 ist korrekt für die Chat-Historie:** Workflow-State ist event-sourced; Chat liegt in `session_message`; viele Events werden nie emittiert; kein Rebuild. | `SessionEvent.java:19-153`; `EventCodec.java:22-73`; `TurnPersistence.java:30-110` |
 | W16 | A2: Recovery schluckt Fehler; A3: max. 10 Versuche | **Beides:** max. 10 und `ExecutionFailed`, aber `RuntimeException` wird pro Claim/Scan geloggt und übersprungen. | `QocEngine.java:892-975`; `Recovery.java:19-65` |
 | W17 | A3: Provider default scripted; A1/A2: OpenAI-Provider | **A3 ist korrekt:** `scripted=true`; nur `start.sh` setzt false. | `application.properties:29`; `start.sh:16-17` |
-| W18 | A3: CLI/TUI unterstützen Basic nicht; A1/A2 erwähnen es nicht | **A3 ist korrekt:** Clients senden nur Bearer; BasicAuthFilter erwartet Basic. | `QocClient.java:48-50`; `tui/src/client.ts:32-34`; `BasicAuthFilter.java:99-125` |
+| W18 | A3: CLI/TUI unterstützen Basic nicht; A1/A2 erwähnen es nicht | **A3 ist korrekt:** Clients senden nur Bearer; BasicAuthFilter erwartet Basic. | `QocClient.java:48-50`; `apps/tui/src/client.ts:32-34`; `BasicAuthFilter.java:99-125` |
 | W19 | A3: `FAIL_TURN` ist ein Fehlerzustand; Code-Kommentar sagt „forced final step“ | **Der Code behandelt `FAIL_TURN` wie `ANSWER_NOW`.** Das ist bewusst implementiert, aber semantisch irreführend; keine harte Fehlerbehandlung. | `TurnPolicy.java:26-39`; `QocEngine.java:1732-1745` |
 | W20 | A1: Policy-Allow hebt ein matchendes DENY auf; A3: ein DENY blockiert die gesamte Ressourcenliste | **Beides ist richtig:** Der Denial-Pre-Check blockiert bei Regel-DENY; eine Policy-Allow-Regel kann diese Regel-DENY im `evaluate` überspringen; Policy-Deny bleibt final. | `PermissionRules.java:56-70,111-123` |
 | W21 | A1: 9 `create()`-Überladungen, 25+ `engine.*`-Properties; A2: 113 `@ConfigProperty` in `Engine.java` | **A2 ist präziser:** 8 `create()`-Überladungen; 113 `@ConfigProperty`-Injektionen in `Engine.java` (davon 113 distinct Namen), 209 im Quarkus-Modul. | `QocEngine.java:417-679`; `Engine.java:188-300` |
@@ -522,7 +523,7 @@ niedrig. „Quellen“ nennt die abweichenden IDs der drei Läufe.
 | P1-F008 | Secret at rest | P1 | hoch | `credential.secret` ist eine Klartextspalte in PostgreSQL und SQLite; `AbstractJdbcCredentials.create` speichert den Secret direkt; keine Cipher-/Encrypt-Nutzung im Engine-Code. | `V1__engine.sql:82-91`; `migration-sqlite/V1__engine.sql:82-89`; `AbstractJdbcCredentials.java:68-72` | A1:P1-F02 |
 | P1-F009 | MCP/Prozessausführung | P2 | mittel-hoch | Lokale MCP-Server erlauben beliebige Kommandos, `cwd` und Environment; `McpStdioClient.ensureStarted` startet sie über den injizierten `ProcessRunner`. Der Host kann sandboxen, aber die Konfigurationsfläche bleibt eine Prozessausführungsgrenze. | `McpServerConfig.java:17-30`; `McpStdioClient.java:140-150`; `Engine.java:3246` | A2:P1-F002 |
 | P1-F010 | Egress/SSRF | P2 | hoch | `UrlSafety` blockt nur literale private/loopback/link-local/metadata-Ziele, keine DNS-Auflösung; `A2AEgress` ist default-open, wenn keine Listen/TLS-Pflicht konfiguriert sind. | `UrlSafety.java:8-70`; `A2AEgress.java:10-27,48-70` | A2:P1-F003 |
-| P1-F011 | Auth/Client | P2 | hoch | `AuthMode.NONE` mit leerem Passwort setzt `Principal.localAdmin()`; `X-QOC-User` gilt nur in NONE. CLI/TUI senden nur Bearer, der Basic-Modus erwartet Basic. Loopback-Bind ist der Hauptschutz. | `BasicAuthFilter.java:80-85,99-125`; `SessionAccessGuard.java:41-56`; `application.properties:142`; `QocClient.java:48-50`; `tui/src/client.ts:32-34` | A2:P1-F004; A3:P3-F011 |
+| P1-F011 | Auth/Client | P2 | hoch | `AuthMode.NONE` mit leerem Passwort setzt `Principal.localAdmin()`; `X-QOC-User` gilt nur in NONE. CLI/TUI senden nur Bearer, der Basic-Modus erwartet Basic. Loopback-Bind ist der Hauptschutz. | `BasicAuthFilter.java:80-85,99-125`; `SessionAccessGuard.java:41-56`; `application.properties:142`; `QocClient.java:48-50`; `apps/tui/src/client.ts:32-34` | A2:P1-F004; A3:P3-F011 |
 | P1-F012 | Ownership/Autorisierung | P2 | hoch | Session-Ownership ist erzwungen; Workflow-/Agent-Owner liegen im JSON. Leerer Workflow-Owner = „shared“; `saveWorkflow` stempelt nur leere Owner und übernimmt sonst den Body-Wert; `AgentStoreResource` setzt bei Updates `owner=null` und nutzt `body.ownerId()`. `validate`/`generate` haben keinen Access-Guard. | `SessionAccessGuard.java:86-99`; `WorkflowResource.java:63-80,190-207,224,255`; `AgentStoreResource.java:135-136,201-202`; `V10`, `V11` | A2:P1-F004; A3:P2-F010; A1:§4.3(5) |
 | P1-F013 | Perimeter | P2 | hoch | HTTP-Policy ist permit-all; Approval-/Question-Reply sind token-basiert und policy-öffentlich; kein Rate-Limit/429 in HTTP-Ressourcen gefunden. `/api/config` und `/api/location` haben keinen Rollencheck; `/api/config` maskiert nur `auth.password`. Der Standalone-Runner (:8097) hat keine Auth. | `application.properties:345-351`; `HttpApi.java:72-117`; `AdminResource.java:118-140`; `EngineConfig.java:321-329`; `WorkflowRunnerMain.java:90-95,100-230` | A1:P1-F03; A2:P1-F012,P1-F013 |
 | P1-F014 | Datenkonsistenz/Migrationen | P2 | hoch | 22 Flyway-Versionen je Dialekt; 17 von 22 Dateien unterscheiden sich. Schemaänderungen müssen manuell in beiden Dialekten gepflegt werden; kein Drift-Test gefunden. | `db/migration/V1..V22`; `db/migration-sqlite/V1..V22`; `diff -rq`; `DatabaseMigration.java:34-70` | A2:P1-F005; A3:P1-F025 |
@@ -670,7 +671,7 @@ E2E) war nicht Teil dieser Phase.
 | `quarkus/src/main/resources/application.properties` | 1-397 (Auszüge) | Defaults/Gating |
 | `engine/src/main/resources/db/migration/V1__engine.sql`; `migration-sqlite/V1__engine.sql` | 1-130 | Schema/Secrets |
 | `engine/src/test/.../arch/ArchitectureTest.java`; `.../core/PermissionRulesTest.java`; `.../runtime/PermissionEngineTest.java`; `.../runtime/CoordinatorTest.java`; `quarkus/.../WorkflowApiTest.java`; `.../EngineConfigTest.java` | ausgewählte Tests | ausführbare Spezifikation |
-| `cli/.../QocClient.java`; `tui/src/client.ts`; `reactflow/src/EditorPage.tsx`; `workflowStore.ts`; `agentStore.ts`; `playwright.config.js` | Auth/Persistenz/Testbarkeit | Client-/UI-Prüfung |
+| `cli/.../QocClient.java`; `apps/tui/src/client.ts`; `apps/reactflow/src/EditorPage.tsx`; `workflowStore.ts`; `agentStore.ts`; `playwright.config.js` | Auth/Persistenz/Testbarkeit | Client-/UI-Prüfung |
 
 ### Verifizierte Fakten
 
@@ -710,7 +711,7 @@ E2E) war nicht Teil dieser Phase.
   — `UrlSafety.java:8-70`; `A2AEgress.java:10-27,48-70`.
 - [P1-F011] `AuthMode.NONE` ohne Passwort = `localAdmin`; `X-QOC-User` nur in
   NONE; CLI/TUI senden nur Bearer. — `BasicAuthFilter.java:80-85,99-125`;
-  `SessionAccessGuard.java:41-56`; `QocClient.java:48-50`; `tui/src/client.ts:32-34`.
+  `SessionAccessGuard.java:41-56`; `QocClient.java:48-50`; `apps/tui/src/client.ts:32-34`.
 - [P1-F012] Workflow-/Agent-Owner liegen im JSON; leerer Owner = shared;
   `saveWorkflow`/`AgentStoreResource` übernehmen Owner aus dem Body;
   `validate`/`generate` ohne Guard. — `SessionAccessGuard.java:86-99`;
@@ -872,7 +873,7 @@ Die aufgelösten Widersprüche sind in §4.4 vollständig dokumentiert. Kurz:
 - `grep -h "create table"` über die PostgreSQL-Migrationen.
 - `grep -n "workspaceSettingsEnabled|settings.workspace|security.mode|
   trustedProxies"` in EngineConfig/SecurityConfig/Properties.
-- `grep -n "localStorage"` in `reactflow/src`.
+- `grep -n "localStorage"` in `apps/reactflow/src`.
 - `sed -n`-Lesungen der in §4.4 und §5 genannten Codebereiche.
 - Keine `mvn`-Builds, keine Playwright-Läufe, keine Commits.
 

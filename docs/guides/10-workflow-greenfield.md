@@ -294,7 +294,7 @@ via a file in the run workspace:
 
 **Advantage:** The human gates are now not only pause points, but can
 transport **structured decisions with reasons** — analogous to the
-idea loop app pattern (`idea-loop-app/ui/app.js` + `human-gate.json`).
+idea loop app pattern (`apps/idea-loop-app/ui/app.js` + `human-gate.json`).
 
 ### 9.1 HITL with Structured Input (Analogous to Idea Loop)
 

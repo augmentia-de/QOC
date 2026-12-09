@@ -77,7 +77,7 @@ workflow/agent definitions had to be fixed first:
     - Unit-test failures route back to test authoring; compile failures route to
       the build loop.
 12. **Auto-resume script**
-    - `scripts/run-workflow-auto-resume.sh` now uses the synchronous run/resume
+    - `run/run-workflow-auto-resume.sh` now uses the synchronous run/resume
       endpoints with long timeouts. Polling plus short resume timeouts caused
       concurrent executions of the same run and corrupted workspaces.
 
@@ -87,7 +87,7 @@ workflow/agent definitions had to be fixed first:
 cd /home/torsten/dev/my-projects/2oc/qoc
 ./start-host.sh up          # development host, port 8090
 rm -rf docs/temp/project-workspace && mkdir -p docs/temp/project-workspace
-scripts/run-workflow-auto-resume.sh \
+run/run-workflow-auto-resume.sh \
   wf_system_orchestration_debezium \
   /tmp/system-input.json
 ```

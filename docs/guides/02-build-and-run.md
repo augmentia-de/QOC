@@ -10,41 +10,47 @@ storage modes, addon profiles and runtime properties interact.
 
 QOC is a multi-module Maven project rooted at `qoc/`.
 
-| Module | Purpose |
-|---|---|
-| `engine` | Pure-Java session engine and SPI kernel (no Quarkus/HTTP) |
-| `engine-addon-web` | Web tools (`websearch`, `webfetch`, `securerest`) |
-| `engine-addon-worktree` | Git worktree tools (`git_worktree_*`) |
-| `engine-addon-memory` | Memory tools (`memory_write`, `memory_query`) |
-| `engine-addon-email` | Email tools (`email_send`, …) |
-| `engine-addon-guardrails` | Built-in guardrails + YAML rules |
-| `engine-addon-undo` | Undo tool family (`undo_<tool>`) |
-| `engine-addon-decision` | Decision-model triage/loop wrappers |
-| `engine-addon-provenance` | In-memory / SQL / SQLite provenance stores |
-| `engine-addon-agent-authoring` | `agent_create`, `agent_list` |
-| `engine-all` | Aggregator: engine + all addons (backwards compatible classpath) |
-| `workflow-runner` | Workflow definitions, nodes, gates, factory workflows |
-| `quarkus` | Quarkus outer skin (REST/SSE, config, wiring) |
-| `cli` | Command-line client |
+| Module | Directory | Purpose |
+|---|---|---|
+| `engine` | `engine/` | Pure-Java session engine and SPI kernel (no Quarkus/HTTP) |
+| `engine-addon-web` | `engine-addons/web/` | Web tools (`websearch`, `webfetch`, `securerest`) |
+| `engine-addon-worktree` | `engine-addons/worktree/` | Git worktree tools (`git_worktree_*`) |
+| `engine-addon-memory` | `engine-addons/memory/` | Memory tools (`memory_write`, `memory_query`) |
+| `engine-addon-email` | `engine-addons/email/` | Email tools (`email_send`, …) |
+| `engine-addon-guardrails` | `engine-addons/guardrails/` | Built-in guardrails + YAML rules |
+| `engine-addon-undo` | `engine-addons/undo/` | Undo tool family (`undo_<tool>`) |
+| `engine-addon-decision` | `engine-addons/decision/` | Decision-model triage/loop wrappers |
+| `engine-addon-provenance` | `engine-addons/provenance/` | In-memory / SQL / SQLite provenance stores |
+| `engine-addon-agent-authoring` | `engine-addons/agent-authoring/` | `agent_create`, `agent_list` |
+| `engine-all` | `engine-all/` | Aggregator: engine + all addons (backwards compatible classpath) |
+| `workflow-runner` | `workflow-runner/` | Workflow definitions, nodes, gates, factory workflows |
+| `workflow-runner-utils` | `workflow-runner-utils/` | Additional deterministic nodes |
+| `qoc-team-api` | `team/api/` | Team facade and host ports |
+| `qoc-team` | `team/impl/` | Team domain, use cases and stores |
+| `qoc-team-quarkus` | `team/quarkus/` | CDI, chat port and reconciler |
+| `quarkus` | `quarkus/` | Quarkus outer skin (REST/SSE, config, wiring) |
+| `cli` | `cli/` | Command-line client |
 
-Optional families are discovered through `ServiceLoader`. The `engine` jar
-contains only the SPI interfaces, never the addon implementations.
+The UI and demo apps live under `apps/` (`reactflow`, `tui`,
+`idea-loop-app`). Optional families are discovered through `ServiceLoader`.
+The `engine` jar contains only the SPI interfaces, never the addon
+implementations.
 
 ---
 
 ### 1.1 Build helper
 
-`scripts/build.sh` is the single entry point for the supported build variants.
+`run/build.sh` is the single entry point for the supported build variants.
 Without arguments it prints all variants and options:
 
 ```bash
-./scripts/build.sh
-./scripts/build.sh jvm --skip-tests
-./scripts/build.sh engine-only
-./scripts/build.sh engine-only-native-core --docker-native
-./scripts/build.sh native-full --native-xmx=12g
-./scripts/build.sh test-quarkus
-./scripts/build.sh coverage
+./run/build.sh
+./run/build.sh jvm --skip-tests
+./run/build.sh engine-only
+./run/build.sh engine-only-native-core --docker-native
+./run/build.sh native-full --native-xmx=12g
+./run/build.sh test-quarkus
+./run/build.sh coverage
 ```
 
 Packaging/install variants always run `clean` to avoid stale workflow classes
@@ -615,7 +621,7 @@ Do not use `start-host.sh` defaults as production defaults.
 
 ```bash
 cd qoc
-ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
+ENV_FILE=apps/idea-loop-app/.env.example ./start-host.sh up
 # UI: http://localhost:8080/app/   (Idea-Loop)
 #     http://localhost:8080/       (QOC)
 ```
@@ -623,7 +629,7 @@ ENV_FILE=idea-loop-app/.env.example ./start-host.sh up
 Or with the app's own launcher:
 
 ```bash
-cd qoc/idea-loop-app
+cd qoc/apps/idea-loop-app
 ./run.sh up
 ```
 
@@ -697,7 +703,7 @@ on audit persistence.
 
 ## 10. Reference
 
-- `docs/config/README.md` – example `.env`/property configurations per profile.
+- `run/config/README.md` – example `.env`/property configurations per profile.
 - `docs/spec/` – operative specification.
 - `docs/factory/` – factory workflows, agents and prompts.
 - `deploy/docker-dev/` – JVM dev container.

@@ -1,0 +1,13 @@
+const { defineConfig } = require('./playwright');
+
+module.exports = defineConfig({
+    testDir: '.',
+    timeout: 45000,
+    retries: 0,
+    use: {
+        baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8091',
+        trace: 'retain-on-failure',
+        screenshot: 'only-on-failure',
+    },
+    reporter: [['list'], ['html', { open: 'never' }]],
+});

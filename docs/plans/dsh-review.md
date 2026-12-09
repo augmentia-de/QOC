@@ -102,7 +102,7 @@ Diese Pläne liegen in `done/`, sind aber nicht vollständig abgeschlossen:
 eingefügten Implementierungs-Prompt („Now implement. Step 1: …“), `next/ideen-summary.md`
 enthält am Ende ein Shell-Fragment. Beides sollte QP-14/QP-02 bereinigen.
 
-**Aktueller Gate-Drift (2026-12-07):** `./scripts/count-tests.sh --check` ist rot.
+**Aktueller Gate-Drift (2026-12-07):** `./run/count-tests.sh --check` ist rot.
 Das Inventar nennt für `engine` 206 Testklassen / 1295 Tests, der Baum enthält
 207 / 1297 (Gesamt 391 / 2178 vs. 392 / 2180). Der Docs-Check ist grün. Das ist
 ein QP-01/QP-02-Fall und sollte vor dem nächsten Commit bereinigt werden; die
@@ -444,7 +444,7 @@ erfinden. Die qoc-Team-Domäne (Packs, Routing, Hiring) ist **nicht** DSH-Team;
 6. **Testmatrix parallel aufbauen:** E2E-Security/UI-Security/Workflow-Editor plus
    ACP/Background/Saga-Szenarien; jeder P0-Fix bekommt einen Test, der ohne Fix rot ist.
 7. **Nach jeder Welle:** `docs/meta/STATUS.md`, `docs/meta/TEST-INVENTORY.md`,
-   `.ai/FACTS.md` und `.ai/ARCHITECTURE.md` aktualisieren; `./scripts/ci.sh` laufen lassen.
+   `.ai/FACTS.md` und `.ai/ARCHITECTURE.md` aktualisieren; `./run/ci.sh` laufen lassen.
 
 ---
 

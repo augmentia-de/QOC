@@ -422,7 +422,7 @@ werden; Doku beschreibt, was bleibt.
 
 - `mvn test` im betroffenen Modul.
 - `node docs/tools/check-docs.mjs`.
-- `./scripts/count-tests.sh --check`.
+- `./run/count-tests.sh --check`.
 - Bei Engine-Änderungen: `mvn -q -pl engine verify` (JaCoCo ≥ 80 %).
 
 ---
@@ -650,7 +650,7 @@ dafür ist SQL erforderlich.
 - `MemoryResourceTest`: **6** Tests grün; `HttpMemoryEmbeddingProviderTest`: grün.
 - `MemoryStoreContract`: In-Memory **9**, SQLite **10**, PostgreSQL **10** Tests grün.
 - `engine-addon-provenance`: In-Memory- und SQLite-Deletionstests grün.
-- `node docs/tools/check-docs.mjs` und `./scripts/count-tests.sh --check`: grün.
+- `node docs/tools/check-docs.mjs` und `./run/count-tests.sh --check`: grün.
 
 **Bewusste Architekturgrenze:** In-Memory-Sharing gilt nur innerhalb einer JVM.
 Mehrere Prozesse benötigen den SQL-Backend; ein prozessübergreifender

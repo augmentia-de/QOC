@@ -24,24 +24,29 @@ The project is a Java/Quarkus reimplementation of the OpenCode engine. The `oc/`
 
 Root: `qoc/`.
 
-| Module | Purpose |
-|---|---|
-| `engine` | Pure-Java session engine and SPI kernel |
-| `engine-addon-web` | `websearch`, `webfetch`, `securerest` |
-| `engine-addon-worktree` | `git_worktree_*` tools |
-| `engine-addon-memory` | `memory_write`, `memory_query` |
-| `engine-addon-email` | `email_send`, … |
-| `engine-addon-guardrails` | Guardrails and YAML rules |
-| `engine-addon-undo` | `undo_<tool>` family |
-| `engine-addon-decision` | Decision-model triage/loop wrappers |
-| `engine-addon-provenance` | In-memory / SQL / SQLite provenance stores |
-| `engine-addon-agent-authoring` | `agent_create`, `agent_list` |
-| `engine-all` | Aggregator: engine + all addons |
-| `workflow-runner` | Workflow definitions, nodes, gates, factory workflows |
-| `workflow-runner-utils` | Additional deterministic nodes (e.g. scheduled trigger) |
-| `quarkus` | HTTP/SSE, OIDC, MCP/A2A, UI, wiring |
-| `cli` | Command-line client |
-| `reactflow/` | React UI (chat and workflow editor), not a Maven module |
+| Module | Directory | Purpose |
+|---|---|---|
+| `engine` | `engine/` | Pure-Java session engine and SPI kernel |
+| `engine-addon-web` | `engine-addons/web/` | `websearch`, `webfetch`, `securerest` |
+| `engine-addon-worktree` | `engine-addons/worktree/` | `git_worktree_*` tools |
+| `engine-addon-memory` | `engine-addons/memory/` | `memory_write`, `memory_query` |
+| `engine-addon-email` | `engine-addons/email/` | `email_send`, … |
+| `engine-addon-guardrails` | `engine-addons/guardrails/` | Guardrails and YAML rules |
+| `engine-addon-undo` | `engine-addons/undo/` | `undo_<tool>` family |
+| `engine-addon-decision` | `engine-addons/decision/` | Decision-model triage/loop wrappers |
+| `engine-addon-provenance` | `engine-addons/provenance/` | In-memory / SQL / SQLite provenance stores |
+| `engine-addon-agent-authoring` | `engine-addons/agent-authoring/` | `agent_create`, `agent_list` |
+| `engine-all` | `engine-all/` | Aggregator: engine + all addons |
+| `workflow-runner` | `workflow-runner/` | Workflow definitions, nodes, gates, factory workflows |
+| `workflow-runner-utils` | `workflow-runner-utils/` | Additional deterministic nodes (e.g. scheduled trigger) |
+| `qoc-team-api` | `team/api/` | Team facade, records and host ports |
+| `qoc-team` | `team/impl/` | Team domain, use cases and stores |
+| `qoc-team-quarkus` | `team/quarkus/` | CDI, chat port and reconciler |
+| `quarkus` | `quarkus/` | HTTP/SSE, OIDC, MCP/A2A, UI, wiring |
+| `cli` | `cli/` | Command-line client |
+| `reactflow` | `apps/reactflow/` | React UI (chat and workflow editor), not a Maven module |
+| `tui` | `apps/tui/` | TypeScript terminal client |
+| `idea-loop-app` | `apps/idea-loop-app/` | Idea-loop demo app |
 
 ---
 
@@ -152,7 +157,7 @@ Authentication modes: `none`, `basic`, `oidc`, `proxy`, `mcp-oauth`. Authenticat
 
 | Axis | Main properties / files | Guide |
 |---|---|---|
-| Use-case presets | `docs/config/profiles/` (chat, factory, secure, inmemory, serverless, CI, team-chat, team-factory) | [`profiles/README.md`](../config/profiles/README.md) |
+| Use-case presets | `run/config/profiles/` (chat, factory, secure, inmemory, serverless, CI, team-chat, team-factory) | [`profiles/README.md`](../../run/config/profiles/README.md) |
 | Build profile | `engine-only`, `addons-full`, `native-core`, `native-standard`, `native-full` | [02](02-build-and-run.md) |
 | Storage | `engine.storage`, `engine.workflow.storage`, `engine.db.kind`, `engine.db.path` | [02](02-build-and-run.md) |
 | App roots | `ENGINE_CONFIG_DIR`, `ENGINE_DATA_DIR`, `ENGINE_WORKSPACE`, `ENGINE_UI_DIR` | [02](02-build-and-run.md) |

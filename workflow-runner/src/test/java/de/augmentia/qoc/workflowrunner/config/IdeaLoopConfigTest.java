@@ -70,7 +70,7 @@ class IdeaLoopConfigTest {
     }
 
     private static Path ideaLoopAppRoot() {
-        return findDirectory("../idea-loop-app", "idea-loop-app");
+        return findDirectory("../apps/idea-loop-app", "apps/idea-loop-app");
     }
 
     private static Path findDirectory(String... candidates) {

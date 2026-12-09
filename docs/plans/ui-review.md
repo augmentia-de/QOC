@@ -639,7 +639,7 @@ Implementierung: `reactflow/src/uiMode.ts` (persisted, Custom-Event,
 `TeamChatApiTest`, `UiConfigResourceTest`, neues `UiConfigTeamsFlagTest` grün
 im Default- **und** `-Pteam,addons-full`-Profil; `TeamArchitectureTest`/
 `TeamExtensionWiringTest` 9/9; Docs-Check grün. Vollständiges
-`./scripts/ci.sh` (ganzes Reaktor, JaCoCo, ArchUnit) wurde nicht durchgeführt.
+`./run/ci.sh` (ganzes Reaktor, JaCoCo, ArchUnit) wurde nicht durchgeführt.
 
 ---
 

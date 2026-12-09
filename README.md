@@ -122,13 +122,18 @@ ENGINE_WORKFLOW_NODE_MAX_REPETITIONS=3
 
 ```
 qoc/
-├── engine/     Pure-Java core and adapters
-│   ├── core/       models, ports, contracts (no framework dependency)
-│   ├── runtime/    session, execution, compaction, tools, skills, provider
-│   └── adapter/    SQL, SQLite, HTTP, processes, filesystem, logging
-├── quarkus/    outer skin: REST/SSE, CDI wiring, configuration, web UI
-├── deploy/     Docker, Compose, systemd, runtime AGENTS
-└── docs/       specification, guides, analyses, diagrams
+├── engine/          Pure-Java core and adapters
+│   ├── core/        models, ports, contracts (no framework dependency)
+│   ├── runtime/     session, execution, compaction, tools, skills, provider
+│   └── adapter/     SQL, SQLite, HTTP, processes, filesystem, logging
+├── engine-addons/   optional tool/SPI families (web, worktree, memory, …)
+├── team/            optional team bounded context (api, impl, quarkus)
+├── workflow-runner/ workflow definitions, nodes, gates, factory workflows
+├── quarkus/         outer skin: REST/SSE, CDI wiring, configuration, web UI
+├── apps/            reactflow UI, TUI and idea-loop demo
+├── run/         build, CI, E2E, inventory and config profiles
+├── deploy/          Docker, Compose, systemd, runtime AGENTS
+└── docs/            specification, guides, analyses, diagrams
 ```
 
 Dependency direction: `quarkus` → `engine` → `engine.core`. The core knows no
@@ -298,19 +303,19 @@ java -jar quarkus/target/quarkus-app/quarkus-run.jar
 
 ### Build helper
 
-`scripts/build.sh` lists all supported build variants when called without
+`run/build.sh` lists all supported build variants when called without
 arguments and wraps the Maven/UI commands:
 
 ```bash
-./scripts/build.sh                       # help + all variants/options
-./scripts/build.sh jvm --skip-tests      # full app, JVM
-./scripts/build.sh engine-only           # no workflow runner/API/UI, core HITL stays
-./scripts/build.sh engine-only-native-core --docker-native
-./scripts/build.sh test-quarkus
-./scripts/build.sh coverage
+./run/build.sh                       # help + all variants/options
+./run/build.sh jvm --skip-tests      # full app, JVM
+./run/build.sh engine-only           # no workflow runner/API/UI, core HITL stays
+./run/build.sh engine-only-native-core --docker-native
+./run/build.sh test-quarkus
+./run/build.sh coverage
 ```
 
-See `./scripts/build.sh --help` for all variants and options.
+See `./run/build.sh --help` for all variants and options.
 
 Quality rules:
 
@@ -387,8 +392,17 @@ qoc/
 │   │   ├── runtime/             session, execution, compaction, tools
 │   │   └── adapter/             SQL, HTTP, processes, filesystem
 │   └── src/test/java/           unit, contract, and ArchUnit tests
+├── engine-addons/               optional addon modules
+├── engine-all/                  aggregator for engine + addons
+├── team/                        optional team modules (api, impl, quarkus)
+├── workflow-runner/             workflows, nodes, gates
+├── workflow-runner-utils/       additional deterministic nodes
 ├── quarkus/                     Quarkus outer skin
 │   └── src/main/java/de/augmentia/oc/engine/http/   REST/SSE, wiring
+├── apps/reactflow/              web UI (chat and workflow editor)
+├── apps/tui/                    terminal client
+├── apps/idea-loop-app/          idea-loop demo app
+├── run/                     build, CI, E2E, inventory and config profiles
 ├── deploy/                      Docker, Compose, systemd, AGENTS
 ├── docs/                        spec, guides, analyses, diagrams
 ├── start.sh                     local dev start with .env
@@ -402,7 +416,7 @@ qoc/
 | Goal | Entry point |
 |---|---|
 | Guides and reading order | [`docs/guides/README.md`](./docs/guides/README.md) |
-| Config profiles (chat/factory/secure/inmemory/…) | [`docs/config/profiles/README.md`](./docs/config/profiles/README.md) |
+| Config profiles (chat/factory/secure/inmemory/…) | [`run/config/profiles/README.md`](./run/config/profiles/README.md) |
 | Documentation index | [`docs/meta/INDEX.md`](./docs/meta/INDEX.md) |
 | Implementation status | [`docs/meta/STATUS.md`](./docs/meta/STATUS.md) |
 | Implementation order | [`docs/meta/ROADMAP.md`](./docs/meta/ROADMAP.md) |

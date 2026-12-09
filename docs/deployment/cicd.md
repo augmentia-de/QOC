@@ -167,7 +167,7 @@ qoc/
 │       ├── task-definition.json       # ECS task (new)
 │       ├── service.json               # ECS service (new)
 │       └── alb-cognito.md             # ALB/Cognito (new)
-├── scripts/
+├── run/
 │   ├── build-native.sh                # encapsulate native build (new)
 │   ├── build-images.sh                # build both images (new)
 │   ├── deploy-gcp-vm.sh               # scp + systemd (new)
@@ -676,8 +676,8 @@ reproducible). Only persist mutable session/tool data.
 
 1. **Create CI workflows:** `.github/workflows/ci.yml`,
    `deploy-gcp-vm.yml`, `deploy-gcp-cloudrun.yml`, `deploy-aws-fargate.yml`.
-2. **Encapsulate build scripts:** `scripts/build-native.sh`,
-   `scripts/build-images.sh`, `scripts/deploy-*.sh`.
+2. **Encapsulate build scripts:** `run/build-native.sh`,
+   `run/build-images.sh`, `run/deploy-*.sh`.
 3. **Extend TrustedProxyFilter:** GCP/AWS header mapping.
 4. **Cloud Run/ECS templates:** `deploy/gcp/`, `deploy/aws/`.
 5. **Optional IaC:** Terraform modules for GCP and AWS so infrastructure

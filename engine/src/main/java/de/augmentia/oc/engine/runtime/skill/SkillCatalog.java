@@ -254,7 +254,7 @@ public final class SkillCatalog {
                 .append(skill.body());
         if (!skill.body().endsWith("\n")) text.append('\n');
         text.append("\nBase directory for this skill: ").append(skill.baseDirectory()).append('\n')
-                .append("Relative paths in this skill (e.g. scripts/, reference/) are relative to this base directory.\n");
+                .append("Relative paths in this skill (e.g. run/, reference/) are relative to this base directory.\n");
         if (!skill.files().isEmpty()) {
             text.append("Note: file list is sampled.\n\n<skill_files>\n");
             for (var file : skill.files()) {

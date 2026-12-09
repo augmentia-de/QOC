@@ -78,7 +78,7 @@ the host OOM killer kills the build with exit 137):
 ```bash
 cd /home/torsten/dev/my-projects/2oc/qoc
 # UI (if changed):
-(cd reactflow && npm run build:qoc)
+(cd apps/reactflow && npm run build:qoc)
 # Native binary in the container:
 docker run --rm \
   -v "$PWD":/app -v "$HOME/.m2:/home/qoc/.m2" \

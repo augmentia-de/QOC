@@ -21,7 +21,7 @@
 | understand structured output | `engineering/core.md` |
 | integrate MCP servers/tools in the UI | `engineering/MCP-UI-Integration.md` |
 | understand the ACP adapter | `plans/active/acp-adapter.md` |
-| choose a config profile (chat/factory/secure/inmemory) | `config/profiles/README.md` |
+| choose a config profile (chat/factory/secure/inmemory) | `run/config/profiles/README.md` |
 | configure tools and permissions | `plans/active/tool-configuration.md` -> `spec/permissions/` |
 | understand rights and policies | `spec/permissions/README.md` -> `spec/permissions/02-evaluation.md` |
 | integrate providers | `spec/provider/README.md` -> `spec/provider/02-event-stream.md` |
@@ -99,11 +99,14 @@ Numbered reading order: [`guides/README.md`](../guides/README.md). QOC-specific 
 | Module | Role |
 |---|---|
 | `engine/` | Pure Java core: contract, model, ports, runtime, adapters; no Quarkus/Jackson/CDI/HTTP in `core` |
+| `engine-addons/` | Optional tool/SPI addons (`web`, `worktree`, `memory`, …) |
+| `team/` | Optional team bounded context (`api`, `impl`, `quarkus`) |
 | `quarkus/` | Outer skin: HTTP/SSE, OIDC/Keycloak, MCP/A2A, ACP, RBAC guards, static UI |
 | `workflow-runner/` | Workflow library: store, graph compiler, executor, sub-workflows, node contracts, context agents |
-| `reactflow/` | React UI: chat at `/`, workflow editor at `/workflow/` |
+| `apps/reactflow/` | React UI: chat at `/`, workflow editor at `/workflow/` |
 | `cli/` | Java CLI client |
-| `tui/` | Terminal UI |
+| `apps/tui/` | Terminal UI |
+| `apps/idea-loop-app/` | Idea-loop demo app bundle |
 | `deploy/` | Docker, GCP native memory, AWS ECS, Keycloak, dev stacks |
 
 ## Engineering

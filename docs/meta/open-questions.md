@@ -898,7 +898,7 @@ updated separately.
 | # | Decision (short) | Date | Evidence |
 |---|---|---|---|
 | WF-1 | `workflow-runner` is a library; Temporal and `temporal-ui` were removed | 2026-11-11 | `c59d97e4`; `workflow-runner/pom.xml` |
-| WF-2 | ReactFlow UI is served under `/workflow/`; the agent chat UI stays at `/` | 2026-11-11+ | `reactflow/`, `quarkus/.../META-INF/resources/` |
+| WF-2 | ReactFlow UI is served under `/workflow/`; the agent chat UI stays at `/` | 2026-11-11+ | `apps/reactflow/`, `quarkus/.../META-INF/resources/` |
 | WF-3 | Workflow/agent stores are pluggable (memory/SQLite/Postgres) | 2026-11-11+ | `workflow-runner/.../store`, `adapter/sql*` |
 | WF-4 | Node contracts + `verifyOnStop`; structured output from Java/YAML/OpenAPI schemas; `strict` flag | 2026-11-15 | `NodeContractValidator`, `JavaSourceToJsonSchema`, `YamlToJsonSchema`, `StructuredOutputConverter` |
 | SEC-1 | Principal propagation + HMAC tool tokens + `SecureRest`; A2A/MCP token forwarding | 2026-11-11 | `45faab9a`…`6c6b993f`; `HmacToolTokenService`, `SecureRestTool` |

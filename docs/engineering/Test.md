@@ -2327,7 +2327,7 @@ The decision model provides fast, deterministic classifications (milliseconds), 
 
 ### 1.1 SyntaxError on empty 401 response (Runs page)
 - **Phase:** 2, 3
-- **File:** `reactflow/shared/api.ts` → `request()`
+- **File:** `apps/reactflow/shared/api.ts` → `request()`
 - **Problem:** API returns 401 with an empty body. UI calls `response.json()` → `SyntaxError: Failed to execute 'json' on 'Response': Unexpected end of JSON input`.
 - **Fix:** When response is not OK, check whether the body is JSON before calling `response.json()`.
 - **Status:** Fixed in shared/api.ts, HITL.tsx, Runs.tsx, SchemaSource.tsx.

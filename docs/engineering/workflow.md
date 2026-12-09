@@ -287,21 +287,14 @@ Option A: Use the ReactFlow format directly, no v2 format (dependsOn).
 - **Provider:** Optional (HttpProviderAdapter from OPENAI_API_KEY/OPENAI_BASE_URL/OPENAI_MODEL)
 - **Verified:** End-to-end LLM call works (deepseek-v4.1-flash)
 
-### 9.5 QocEngineMain
-
-- Main class in `temporal/QocEngineMain.java`
-- Wired provider from .env variables
-- Runs a prompt and returns the LLM response
-- Script: `scripts/run-qoc-engine-main.sh`
-
-### 9.6 Scripts
+### 9.5 Scripts
 
 | Script | Description |
 |---|---|
-| `scripts/run-qoc-engine-main.sh` | Loads .env, runs QocEngineMain |
-| `scripts/run-workflow-runner.sh` | Loads .env, starts WorkflowRunnerServer (port 8097) |
+| `run/start-workflow.sh` | Starts or validates a workflow through the REST API |
+| `run/run-workflow-auto-resume.sh` | Runs a workflow and auto-approves every HITL gate |
 
-### 9.7 Agent Naming: `wf:AgentName:Version`
+### 9.6 Agent Naming: `wf:AgentName:Version`
 
 Workflow agents receive the prefix `wf:` + name + `:` + version to avoid name
 conflicts with QOC-internal agents (e.g. "build", "plan").
@@ -1081,8 +1074,8 @@ http://localhost:8233 – shows all workflows, history, and status
 
 ## Tests
 ```bash
-# E2E Test
-bash scripts/e2e-workflow-test.sh
+# E2E Test (requires a running host on port 8090)
+bash run/e2e-workflow-test-8090.sh
 
 # Unit Tests
 cd qoc && mvn test

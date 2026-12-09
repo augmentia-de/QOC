@@ -327,7 +327,7 @@ agent-kernel/
 
 - `engine.adapter.*` – SQL/SQLite, FS, Process, SSH, Net, Logging
 - `quarkus/` – HTTP-API, SSE, Security (OIDC/Basic), UI, Metrics, Native-Config
-- `deploy/`, `cli/`, `tui/`, `test-client/` – Tools and skins
+- `deploy/`, `cli/`, `apps/tui/`, `test-client/` – Tools and skins
 - UI, Auth0, Deployment
 
 ### 8.3 Dependency rules
