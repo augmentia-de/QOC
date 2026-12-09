@@ -309,6 +309,17 @@ public class Engine {
     @ConfigProperty(name = "engine.model.output-limit", defaultValue = "128000")
     int modelOutputLimit;
 
+    @Inject
+    @ConfigProperty(name = "engine.tool.search", defaultValue = "none")
+    String toolSearchMode;
+
+    @Inject
+    @ConfigProperty(name = "engine.tool.search.max-results", defaultValue = "5")
+    int toolSearchMaxResults;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<dev.langchain4j.model.embedding.EmbeddingModel> toolSearchEmbeddingModel;
+
 
     @Inject
     @ConfigProperty(name = "engine.question.timeout-seconds", defaultValue = "259200")
@@ -1240,6 +1251,10 @@ commandLoader = new CommandLoader(workspacePath,
                 ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
         LOG.infof("context builder skill(s): %d", contextBuilder.skillCount());
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
+        if (contextBuilder != null) {
+            contextBuilder.setToolSearch(toolSearch());
+            contextBuilder.setToolSearchMaxResults(toolSearchMaxResults);
+        }
         if (contextBuilder != null && memoryStore() != null) contextBuilder.setMemoryStore(memoryStore());
         if (contextBuilder != null) {
             contextBuilder.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
@@ -2772,6 +2787,30 @@ commandLoader = new CommandLoader(workspacePath,
         return java.nio.file.Files.isRegularFile(candidate) ? candidate : null;
     }
 
+    /**
+     * Optional tool search, selected by {@code engine.tool.search}. Unknown or
+     * unavailable values fail fast at startup instead of silently falling back.
+     */
+    private de.augmentia.oc.engine.core.contract.tool.ToolSearch toolSearch() {
+        String mode = toolSearchMode == null ? "none" : toolSearchMode.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (mode) {
+            case "none" -> null;
+            case "simple" -> de.augmentia.oc.engine.adapter.langchain4j.tools.LangChain4jToolSearch
+                    .simple(toolSearchMaxResults);
+            case "vector" -> {
+                if (toolSearchEmbeddingModel == null || toolSearchEmbeddingModel.isUnsatisfied()) {
+                    throw new IllegalStateException(
+                            "engine.tool.search=vector requires a LangChain4j EmbeddingModel bean");
+                }
+                yield de.augmentia.oc.engine.adapter.langchain4j.tools.LangChain4jToolSearch
+                        .vector(toolSearchEmbeddingModel.get(), toolSearchMaxResults);
+            }
+            case "decision" -> throw new IllegalStateException(
+                    "engine.tool.search=decision is not supported by LangChain4j 1.19.3");
+            default -> throw new IllegalStateException("unknown engine.tool.search value: " + toolSearchMode);
+        };
+    }
+
     AgentProfile agentProfile(AgentId id, String name, EngineConfig.AgentConfig config) {
         // Agent-specific rules override defaults (last matching rule wins).
         List<Rule> rules = new ArrayList<>(ContextBuilder.defaults(permissionDefault, permissionDefaultsFile()));
@@ -3158,6 +3197,10 @@ commandLoader = new CommandLoader(workspacePath,
             qocEngine.setContextBuilder(contextBuilder);
         }
         if (contextBuilder != null && qocEngine != null) contextBuilder.setDecisionModel(qocEngine.decisionModel());
+        if (contextBuilder != null) {
+            contextBuilder.setToolSearch(toolSearch());
+            contextBuilder.setToolSearchMaxResults(toolSearchMaxResults);
+        }
         LOG.infof("reloaded config: %d agent(s), %d skill(s)",
                 agentCatalogue.list().size(), skillCatalog.all().size());
         // SSOT: re-import QOC agents into the unified store after reload.

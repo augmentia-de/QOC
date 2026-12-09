@@ -142,6 +142,9 @@ public final class ContextBuilder {
     private final SkillFilterOptions skillFilter;
     private final List<Rule> defaultPermissions;
     private volatile de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel;
+    private volatile de.augmentia.oc.engine.core.contract.tool.ToolSearch toolSearch;
+    private volatile int toolSearchMaxResults =
+            de.augmentia.oc.engine.core.contract.tool.ToolSearchQuery.DEFAULT_MAX_RESULTS;
     private volatile de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore;
     private volatile MemoryScope memoryScope = MemoryScope.global();
     private volatile boolean memoryScopeExplicit;
@@ -200,6 +203,26 @@ public final class ContextBuilder {
 
     public de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel() {
         return decisionModel;
+    }
+
+    /**
+     * Optional tool-discovery strategy. Discovered tools are added to the
+     * permission-filtered snapshot of the next request only; {@code null}
+     * disables the search (default).
+     */
+    public void setToolSearch(de.augmentia.oc.engine.core.contract.tool.ToolSearch search) {
+        this.toolSearch = search;
+    }
+
+    public de.augmentia.oc.engine.core.contract.tool.ToolSearch toolSearch() {
+        return toolSearch;
+    }
+
+    /** Bounds how many tools one search may add (default 5). */
+    public void setToolSearchMaxResults(int maxResults) {
+        this.toolSearchMaxResults = maxResults <= 0
+                ? de.augmentia.oc.engine.core.contract.tool.ToolSearchQuery.DEFAULT_MAX_RESULTS
+                : maxResults;
     }
 
     /** Optional MemoryStore for semantic long-term memory (fail-open). */
@@ -497,6 +520,9 @@ public final class ContextBuilder {
         // DENY, so the LLM only sees tools it can actually execute. ASK tools
         // are kept (they may still prompt the user in interactive mode).
         ToolSnapshot filteredTools = filterDeniedTools(tools, rules);
+        if (toolSearch != null && query != null && query.isPresent() && !query.orElseThrow().isBlank()) {
+            filteredTools = discoverAdditionalTools(filteredTools, tools, rules, query.orElseThrow());
+        }
 
         List<String> system = new ArrayList<>();
         String base = agent.system().orElse(basePrompt(filteredTools));
@@ -644,8 +670,7 @@ public final class ContextBuilder {
         return false;
     }
 
-    private static ToolSnapshot filterDeniedTools(ToolSnapshot tools, List<Rule> rules) {
-        if (tools == null || tools.definitions().isEmpty()) return tools == null ? ToolSnapshot.empty() : tools;
+    private static ToolSnapshot filterDeniedTools(ToolSnapshot tools, List<Rule> rules) {        if (tools == null || tools.definitions().isEmpty()) return tools == null ? ToolSnapshot.empty() : tools;
         Map<ToolName, ToolDefinition> kept = new LinkedHashMap<>();
         for (Map.Entry<ToolName, ToolDefinition> e : tools.definitions().entrySet()) {
             // The synthetic submit_result tool carries the agent's structured
@@ -665,6 +690,36 @@ public final class ContextBuilder {
             }
         }
         return new ToolSnapshot(kept);
+    }
+
+    /**
+     * Runs the optional tool search and adds discovered tools to the frozen
+     * snapshot. Re-applies the permission rules after the search (the search
+     * must never widen visibility) and ignores names that are unknown to the
+     * registered snapshot (they stay unavailable).
+     */
+    private ToolSnapshot discoverAdditionalTools(ToolSnapshot allowed, ToolSnapshot all,
+                                                 List<Rule> rules, String queryText) {
+        java.util.Set<ToolName> discovered;
+        try {
+            discovered = toolSearch.discover(
+                    new de.augmentia.oc.engine.core.contract.tool.ToolSearchQuery(
+                            queryText, toolSearchMaxResults), allowed);
+        } catch (RuntimeException e) {
+            LOG.fine("tool search failed, keeping snapshot: " + e.getMessage());
+            return allowed;
+        }
+        if (discovered == null || discovered.isEmpty()) return allowed;
+        Map<ToolName, ToolDefinition> merged = new LinkedHashMap<>(allowed.definitions());
+        for (ToolName name : discovered) {
+            if (name == null || merged.containsKey(name)) continue;
+            ToolDefinition definition = all.definitions().get(name);
+            if (definition == null) continue;
+            String action = definition.options().permission().orElse(definition.effectiveName());
+            if (PermissionRules.evaluate(rules, action, "*") == Effect.DENY) continue;
+            merged.put(name, definition);
+        }
+        return new ToolSnapshot(merged);
     }
 
     private static String basePrompt(ToolSnapshot tools) {

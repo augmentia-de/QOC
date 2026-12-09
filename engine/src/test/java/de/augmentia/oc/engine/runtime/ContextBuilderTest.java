@@ -460,4 +460,64 @@ class ContextBuilderTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void toolSearchAddsOnlyPermittedToolsToTheFrozenSnapshot() {
+        ToolName extra = new ToolName("web_search");
+        ToolName shell = new ToolName("shell");
+        ToolSnapshot all = new ToolSnapshot(Map.of(
+                new ToolName("read"), definition(new ToolName("read"), "read", ToolOptions.defaults()),
+                extra, definition(extra, "search the web", ToolOptions.defaults()),
+                shell, definition(shell, "run commands", ToolOptions.defaults())));
+        ContextBuilder cb = new ContextBuilder(conversation, skills, InstructionLoader.none(),
+                Option.none(), SkillFilterOptions.defaults(),
+                List.of(new Rule("read", "*", Effect.ALLOW),
+                        new Rule("web_search", "*", Effect.ALLOW),
+                        new Rule("shell", "*", Effect.DENY)));
+        cb.setToolSearch((query, snapshot) -> {
+            assertThat(query.text()).contains("search");
+            assertThat(snapshot.definitions()).doesNotContainKey(shell);
+            return java.util.Set.of(extra, shell, new ToolName("unknown_tool"));
+        });
+
+        Prepared prepared = cb.prepare(session, agent(Option.none(), 0), model, all, Seq.zero(), 0,
+                Option.none(), Option.some("search the web"), null, Option.none());
+
+        assertThat(prepared.tools()).extracting(ToolDefinition::effectiveName)
+                .contains("read", "web_search")
+                .doesNotContain("shell", "unknown_tool");
+    }
+
+    @Test
+    void toolSearchRunsOnlyWithAQuery() {
+        ToolName extra = new ToolName("web_search");
+        ToolSnapshot all = new ToolSnapshot(Map.of(
+                new ToolName("read"), definition(new ToolName("read"), "read", ToolOptions.defaults()),
+                extra, definition(extra, "search the web", ToolOptions.defaults())));
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        ContextBuilder cb = new ContextBuilder(conversation, skills);
+        cb.setToolSearch((query, snapshot) -> {
+            calls.incrementAndGet();
+            return java.util.Set.of(extra);
+        });
+
+        Prepared prepared = cb.prepare(session, agent(Option.none(), 0), model, all, Seq.zero(), 0);
+
+        assertThat(calls.get()).isZero();
+        assertThat(prepared.tools()).extracting(ToolDefinition::effectiveName)
+                .containsExactlyInAnyOrder("read", "web_search");
+    }
+
+    @Test
+    void failingToolSearchKeepsTheSnapshot() {
+        ContextBuilder cb = new ContextBuilder(conversation, skills);
+        cb.setToolSearch((query, snapshot) -> {
+            throw new IllegalStateException("search backend down");
+        });
+
+        Prepared prepared = cb.prepare(session, agent(Option.none(), 0), model, tools, Seq.zero(), 0,
+                Option.none(), Option.some("anything"), null, Option.none());
+
+        assertThat(prepared.tools()).extracting(ToolDefinition::effectiveName).containsExactly("read");
+    }
+
 }

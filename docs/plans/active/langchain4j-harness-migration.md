@@ -70,14 +70,18 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A2 – Tool-Schema und Tool-Search
 
-- [ ] Port `ToolSearch` (+ `ToolSearchQuery`, `ToolSnapshot`) in `engine`
-- [ ] `ToolDefinition → ToolSpecification` zentral in
+- [x] Port `ToolSearch` (+ `ToolSearchQuery`, `ToolSnapshot`) in `engine`
+      (Paket `core.contract.tool`, weil die S0-Schichtregel `core.port` →
+      `core.contract` verbietet)
+- [x] `ToolDefinition → ToolSpecification` zentral in
       `engine-addons/langchain4j/tools`
-- [ ] `Schema → JsonObjectSchema` für alle Varianten
-- [ ] LC `ToolSearchStrategy`-Adapter (`simple`, `vector`, `decision`)
-- [ ] Permission-Filter nach der Suche (`ToolRegistry.snapshot(rules)`)
-- [ ] Konfiguration `engine.tool.search=none|simple|vector|decision`
-- [ ] Tests: Schema-Roundtrip, nur erlaubte Tools, stabiler Snapshot
+- [x] `Schema → JsonObjectSchema` für alle Varianten
+- [x] LC `ToolSearchStrategy`-Adapter (`simple`, `vector`; `decision` gibt es
+      in LC 1.19.3 nicht → expliziter Startfehler)
+- [x] Permission-Filter nach der Suche (`ContextBuilder` wendet Regeln erneut an)
+- [x] Konfiguration `engine.tool.search=none|simple|vector|decision`
+- [x] Tests: Schema-Roundtrip, nur erlaubte Tools, stabiler Snapshot,
+      fail-open bei Suchfehler
 
 ### A3 – Guardrail-Brücke
 
