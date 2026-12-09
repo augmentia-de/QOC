@@ -114,8 +114,8 @@ export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
 # Single host workspace for every profile. Profiles do not override it.
 export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
-# Writable data root for file/sqlite stores. Profiles may pick a subdirectory
-# (factory -> data/factory, team-factory -> data/team-factory).
+# Writable data root for file/sqlite stores. All profiles share data/;
+# do not run two file-storage profiles against it at the same time.
 export ENGINE_DATA_DIR="${ENGINE_DATA_DIR:-$REPO_ROOT/data}"
 
 # Resolve relative roots against the repository root (qoc/), never against the

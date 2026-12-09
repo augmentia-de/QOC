@@ -29,7 +29,8 @@ The defaults are deliberately boring:
 
 - local profiles bind to `127.0.0.1`
 - container/serverless profiles bind to `0.0.0.0`
-- real-LLM profiles require `OPENAI_API_KEY`
+- real-LLM profiles require `OPENAI_API_KEY` from `deploy/.env` or the
+  environment; the profiles do not set the model, base URL or key
 - the in-memory demo uses the scripted provider and needs no key
 - `secure` and `serverless` use `ask-mode=deny` (no human in the loop)
 - `factory`, `chat`, `team-chat` and `team-factory` use `ask-mode=interactive` (local UI can approve)
@@ -214,9 +215,9 @@ The property file carries the non-secret profile defaults; the `.env.example` ca
 
 | Variable | Meaning |
 |---|---|
-| `OPENAI_API_KEY` | LLM key |
-| `OPENAI_BASE_URL` | OpenAI-compatible base URL (optional) |
-| `ENGINE_MODEL_ID` | model id |
+| `OPENAI_API_KEY` | LLM key (from `deploy/.env` or environment; never from a profile) |
+| `OPENAI_BASE_URL` | OpenAI-compatible base URL (optional, environment) |
+| `ENGINE_MODEL_ID` | model id (from `deploy/.env` or environment) |
 | `ENGINE_WORKSPACE` | project/workspace directory |
 | `ENGINE_FACTORY_DATA_DIR` | read-only `qoc-config` root |
 | `ENGINE_DATA_DIR` | writable data root |
@@ -249,10 +250,10 @@ profiles set it explicitly.
 | Profile | `ENGINE_WORKSPACE` | `ENGINE_FACTORY_DATA_DIR` | `ENGINE_DATA_DIR` |
 |---|---|---|---|
 | `chat` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (PostgreSQL) |
-| `factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data/factory` |
+| `factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data` |
 | `inmemory` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (memory) |
 | `team-chat` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (PostgreSQL) |
-| `team-factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data/team-factory` |
+| `team-factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data` |
 | `ci` | `./workspace/ci` (isolated) | `./qoc-config` (default) | n/a (memory) |
 | `secure` | `/data/workspace` (isolated) | `/data/config` | `/data/data` |
 | `serverless` | `/tmp/workspace` (isolated) | n/a (memory) | n/a (memory) |
