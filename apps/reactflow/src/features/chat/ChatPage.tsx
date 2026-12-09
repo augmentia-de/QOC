@@ -67,7 +67,11 @@ export default function ChatPage() {
   const [status, setStatus] = useState('ready')
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [agent, setAgent] = useState('')
-  const [showDetails, setShowDetails] = useState(() => localStorage.getItem('qoc.showDetails') === 'true')
+  // Expert mode shows tool calls by default; an explicit toggle still wins.
+  const [showDetails, setShowDetails] = useState(() => {
+    const stored = localStorage.getItem('qoc.showDetails')
+    return stored === null ? isExpert : stored === 'true'
+  })
   const [showLlm, setShowLlm] = useState(() => localStorage.getItem('qoc.showLlm') === 'true')
   const [events, setEvents] = useState<string[]>([])
   const [tasks, setTasks] = useState<TaskInfo[]>([])
@@ -88,6 +92,12 @@ export default function ChatPage() {
   const [inputH, setInputH] = useState(90)
   const sseRef = useRef<SseConnection | null>(null)
   const sessionIdRef = useRef<string | null>(null)
+  // Reconciliation after a reconnect: events emitted while the chat page was
+  // unmounted (e.g. during a HITL approval) are not replayed, so the persisted
+  // messages are reloaded when the live stream stays quiet after connecting.
+  const lastEventAtRef = useRef(0)
+  const reconcileTimerRef = useRef<number | null>(null)
+  const repliedPermissionIdsRef = useRef<Set<string>>(new Set())
   // Agent of the currently selected session, applied when the agent options
   // finish loading (switchSession may run before loadSelectors resolves).
   const sessionAgentRef = useRef('')
@@ -150,8 +160,12 @@ export default function ChatPage() {
 
   const handleSseEvent = (event: unknown) => {
     const ev = event as Record<string, unknown>
+    lastEventAtRef.current = Date.now()
     if (ev && typeof ev._type === 'string') {
       switch (ev._type) {
+        // A finished step is fully persisted: replace the streamed view with
+        // the authoritative history so missed deltas cannot leave it partial.
+        case 'StepEnded': { if (sessionIdRef.current) void loadMessages(sessionIdRef.current); break }
         case 'TextStarted': { sawStreamedRef.current = true; const id = addMessage('assistant', '', typeof ev.time === 'string' ? ev.time : undefined); currentAssistantIdRef.current = id; assistantRawRef.current = ''; break }
         case 'TextDelta': { sawStreamedRef.current = true; if (!currentAssistantIdRef.current) { const id = addMessage('assistant', '', typeof ev.time === 'string' ? ev.time : undefined); currentAssistantIdRef.current = id } assistantRawRef.current += typeof ev.text === 'string' ? ev.text : ''; const id = currentAssistantIdRef.current; if (id) updateMessage(id, assistantRawRef.current); break }
         case 'TextEnded': { if (typeof ev.text === 'string' && !assistantRawRef.current) assistantRawRef.current = ev.text; const id = currentAssistantIdRef.current; if (id) updateMessage(id, assistantRawRef.current || (typeof ev.text === 'string' ? ev.text : '')); currentAssistantIdRef.current = null; assistantRawRef.current = ''; break }
@@ -175,7 +189,19 @@ export default function ChatPage() {
 
   const connectSse = (id: string) => {
     sseRef.current?.close(); sseRef.current = null; if (!id) return
+    const connectedAt = Date.now()
+    if (reconcileTimerRef.current !== null) { window.clearTimeout(reconcileTimerRef.current); reconcileTimerRef.current = null }
     const connection = openSse(`/api/event?session=${encodeURIComponent(id)}&live=true`, {
+      onOpen: () => {
+        // If the server turn finished while this page was unmounted, no live
+        // event follows the reconnect. Reload the history only when the
+        // stream stays quiet, so an active stream is not overwritten.
+        reconcileTimerRef.current = window.setTimeout(() => {
+          reconcileTimerRef.current = null
+          if (sessionIdRef.current !== id || lastEventAtRef.current > connectedAt) return
+          void loadMessages(id)
+        }, 2000)
+      },
       onEvent: handleSseEvent,
       onError: () => { if (sessionIdRef.current !== id) return; setStatus('SSE getrennt – reconnecting...'); window.setTimeout(() => { if (sessionIdRef.current === id) connectSse(id) }, 3000) },
     })
@@ -245,8 +271,9 @@ export default function ChatPage() {
     } catch (e) { pushEvent('selectors: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
-  const switchSession = async (id: string) => {
-    if (!id || id === sessionId) return
+  /** Selects a session; returns false when the server does not know it. */
+  const switchSession = async (id: string): Promise<boolean> => {
+    if (!id || id === sessionId) return true
     closeSse(); sessionIdRef.current = id; setSessionId(id); setMessages([])
     stickToBottomRef.current = true
     currentAssistantIdRef.current = null; assistantRawRef.current = ''; sawStreamedRef.current = false
@@ -262,8 +289,12 @@ export default function ChatPage() {
         setCurrentTeam(null)
       }
       if (sessionAgent && agents.some((o) => o.value === sessionAgent)) setAgent(sessionAgent)
-    } catch { /* ignore */ }
+    } catch (e) {
+      pushEvent('session: ' + (e instanceof Error ? e.message : String(e)))
+      return false
+    }
     await loadMessages(id); connectSse(id); setStatus('Session ' + id.slice(0, 12) + '…'); await loadTasks(id); void loadProcesses(id)
+    return true
   }
 
   const loadSessions = async () => {
@@ -271,9 +302,14 @@ export default function ChatPage() {
       const data = await Sessions.list(); const list = Array.isArray(data?.data) ? data.data as SessionInfo[] : []
       setSessions(list)
       if (!sessionIdRef.current) {
+        // The stored session stays authoritative: the list may be filtered
+        // or paginated and must not silently switch the user elsewhere.
         const stored = localStorage.getItem('qoc.sessionId')
-        const next = stored && list.some((i) => i.id === stored) ? stored : list[0]?.id
-        if (next) await switchSession(next)
+        const next = stored || list[0]?.id
+        if (next) {
+          const restored = await switchSession(next)
+          if (!restored && list[0]?.id && list[0].id !== next) await switchSession(list[0].id)
+        }
       }
     } catch (e) { pushEvent('sessions: ' + (e instanceof Error ? e.message : String(e))) }
   }
@@ -311,18 +347,27 @@ export default function ChatPage() {
     } catch (e) { pushEvent('delete: ' + (e instanceof Error ? e.message : String(e))) }
   }
 
+  // The pending approval may also be answered on the HITL page. Always
+  // reconcile against the server list: drop a stale dialog and pick up one
+  // that was opened while this page was unmounted.
   const checkPermissions = async () => {
-    if (!sessionIdRef.current || pendingPermission) return
+    const id = sessionIdRef.current
+    if (!id) return
     try {
-      const data = await Sessions.permissions(sessionIdRef.current, true)
-      const list = Array.isArray(data?.data) ? data.data as PermissionInfo[] : []
-      if (list.length > 0) setPendingPermission(list[0])
+      const data = await Sessions.permissions(id, true)
+      const list = (Array.isArray(data?.data) ? data.data as PermissionInfo[] : [])
+        .filter((p) => !repliedPermissionIdsRef.current.has(p.id))
+      setPendingPermission((prev) => {
+        if (prev && !list.some((p) => p.id === prev.id)) return null
+        return prev ?? list[0] ?? null
+      })
     } catch { /* ignore */ }
   }
   const replyPermission = async (reply: 'ONCE' | 'ALWAYS' | 'REJECT') => {
     if (!pendingPermission) return
     const target = pendingPermission.sessionId || sessionIdRef.current
     if (!target) return
+    repliedPermissionIdsRef.current.add(pendingPermission.id)
     try { await Sessions.replyPermission(target, pendingPermission.id, reply) } catch (e) { pushEvent('permission: ' + (e instanceof Error ? e.message : String(e))) }
     setPendingPermission(null)
   }
@@ -419,9 +464,10 @@ export default function ChatPage() {
       await (async () => { const { handleOidcCallback } = await import('@shared/auth'); await handleOidcCallback() })()
       await loadSelectors(); await loadSessions(); await loadQuestions()
     })()
-    questionTimerRef.current = window.setInterval(() => { void loadQuestions() }, 5000)
+    questionTimerRef.current = window.setInterval(() => { void loadQuestions(); void checkPermissions() }, 5000)
     return () => {
       closeSse()
+      if (reconcileTimerRef.current !== null) window.clearTimeout(reconcileTimerRef.current)
       if (permissionTimerRef.current !== null) window.clearInterval(permissionTimerRef.current)
       if (taskTimerRef.current !== null) window.clearInterval(taskTimerRef.current)
       if (questionTimerRef.current !== null) window.clearInterval(questionTimerRef.current)
