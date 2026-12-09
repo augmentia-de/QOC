@@ -33,6 +33,7 @@
         <module>qoc-persistence-jdbc</module>
         <module>qoc-runtime-spring</module>
         <module>qoc-workflow-spring</module>
+        <module>qoc-spring-host</module>
     </modules>
 
     <properties>

@@ -93,16 +93,17 @@ chaos tests green, no double execution.
 
 ## Phase 7 – Team
 
-- [ ] `SpringAgentSessionGateway`, `ChatModelDecisionModel`.
-- [ ] Team parity corpus, hiring idempotency.
+- [ ] `SpringAgentSessionGateway` (needs the host Engine wiring).
+- [x] `ChatModelDecisionModel`.
+- [ ] Team parity corpus, hiring idempotency. (blocked on SessionGateway)
 
 ## Phase 8 – Spring Boot host
 
-- [ ] `qoc-spring-host` module (Spring Boot, web, security, jdbc, actuator).
-- [ ] Port resource groups (sessions, agents, team, workflow, mcp/a2a, admin, ui).
+- [x] `qoc-spring-host` module (Spring Boot, web, jdbc; security not yet).
+- [ ] Port resource groups (sessions, agents, team, workflow, mcp/a2a, admin, ui). (started: health, workflow redirect)
 - [ ] Security mapping (OIDC → resource server, filters).
 - [ ] SSE event bus bridge.
-- [ ] `@ConfigurationProperties` for all Quarkus keys.
+- [ ] `@ConfigurationProperties` for all Quarkus keys. (QocProperties covers engine/models/retry)
 - [ ] HTTP parity corpus against both hosts.
 
 ## Phase 9 – Cut-over
@@ -126,3 +127,5 @@ chaos tests green, no double execution.
 | 2026-12-09 | 4 | done except HitlFeature (phase 5) | feat(agent): QOC features for spring-ai-agent |
 | 2026-12-09 | 5 | done (scheduler in phase 8) | feat(agent): durable HITL and permission confirmation |
 | 2026-12-09 | 6 | bridge done, parity harness open | feat(workflow): spring-ai-graph bridge for QOC workflows |
+| 2026-12-09 | 7 | DecisionModel done, SessionGateway blocked on host Engine | feat(runtime): ChatModel decision model |
+| 2026-12-09 | 8 | host skeleton (health, workflow redirect), security/SSE/resources open | feat(host): Spring Boot host |

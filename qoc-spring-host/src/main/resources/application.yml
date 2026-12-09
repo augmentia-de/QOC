@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: qoc-spring-host
+  datasource:
+    url: ${QOC_DB_URL:jdbc:postgresql://localhost:5432/qoc}
+    username: ${QOC_DB_USER:qoc}
+    password: ${QOC_DB_PASSWORD:qoc}
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${QOC_PORT:8090}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+qoc:
+  engine:
+    workspace: ${QOC_WORKSPACE:./workspace}
+    storage: ${QOC_STORAGE:postgres}
+  models:
+    default: ${QOC_MODEL:granite4.2:3b}
+  retry:
+    max-attempts: ${QOC_RETRY_MAX_ATTEMPTS:4}
+    on-http-codes: [429]
