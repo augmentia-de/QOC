@@ -31,8 +31,10 @@ if [ -z "${ENGINE_MODEL_ID:-}" ] && [ -n "${OPENAI_MODEL:-}" ]; then
 fi
 
 export OPENAI_API_KEY="${OPENAI_API_KEY:-${ENGINE_PROVIDER_API_KEY:-}}"
-# Arbeitsverzeichnis aus .env (ENGINE_WORKSPACE oder WORKSPACE/OPENCODE_WORKSPACE/PROJECT_DIR).
-# Relative Pfade (./... oder ../...) werden gegen das Projektroot (qoc/) aufgeloest.
+# Workspace from .env (ENGINE_WORKSPACE or WORKSPACE/OPENCODE_WORKSPACE/PROJECT_DIR).
+# Relative paths (./... or ../...) are resolved against the project root (qoc/).
+# Default is ./workspace, not the repository root: the agent must not edit the
+# build tree (pom.xml, quarkus/) just because no workspace was configured.
 if [ -z "${ENGINE_WORKSPACE:-}" ]; then
     if [ -n "${WORKSPACE:-}" ]; then
         ENGINE_WORKSPACE="$WORKSPACE"
@@ -41,11 +43,8 @@ if [ -z "${ENGINE_WORKSPACE:-}" ]; then
     elif [ -n "${PROJECT_DIR:-}" ]; then
         ENGINE_WORKSPACE="$PROJECT_DIR"
     else
-        ENGINE_WORKSPACE="."
+        ENGINE_WORKSPACE="workspace"
     fi
-fi
-if [ "$ENGINE_WORKSPACE" = "." ]; then
-    ENGINE_WORKSPACE="$(cd "$(dirname "$0")" && pwd)"
 fi
 case "$ENGINE_WORKSPACE" in
     /*) : ;;

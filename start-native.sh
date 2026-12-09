@@ -13,7 +13,7 @@ if [[ -f "$SCRIPT_DIR/.env" ]]; then
 fi
 
 # Defaults
-export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$SCRIPT_DIR/data/workspace}"
+export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$SCRIPT_DIR/workspace}"
 export LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/log}"
 export QUARKUS_LOG_FILE_PATH="${QUARKUS_LOG_FILE_PATH:-$LOG_DIR/qoc.log}"
 export HOME="${QOC_HOME:-$SCRIPT_DIR/.home}"

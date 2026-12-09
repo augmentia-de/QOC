@@ -111,7 +111,7 @@ export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 
 # Defaults (mirror docker-dev-native compose)
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
-export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/docs/temp/project-workspace}"
+export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
 # Development host: qoc-config/agents is authoritative, so prompt edits take
 # effect on restart without deleting rows from the agent store.

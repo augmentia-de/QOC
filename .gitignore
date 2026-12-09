@@ -52,3 +52,6 @@ dependency-reduced-pom.xml
 /factory/
 /docs/factory-spec/
 /apps/idea-loop-app/.home/
+
+# Default agent workspace of the start scripts (runtime data)
+/workspace/
