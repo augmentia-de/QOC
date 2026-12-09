@@ -83,7 +83,9 @@ class EngineHttpTest {
                 .get("/api/session/" + id)
                 .then().statusCode(200)
                 .body("id", equalTo(id))
-                .body("directory", containsString("qoc"));
+                // The session workspace is this module directory; the parent
+                // checkout name varies (qoc, langchain4j-agent-harness, ...).
+                .body("directory", containsString("quarkus"));
 
         given()
                 .get("/api/session/" + id + "/messages")

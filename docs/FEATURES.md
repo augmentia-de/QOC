@@ -216,6 +216,20 @@ Deklarationsreihenfolge. Die globale Obergrenze steuert
 | Sicherheit | HMAC-Tool-Tokens, Basic/OIDC/Proxy/MCP-OAuth, Trusted-Proxy-Prüfung, Security-Header |
 | Persistenz | Memory, Datei, SQLite, PostgreSQL; Recovery nur bei SQL-Backends |
 
+LangChain4j-Addon (`engine-addons/langchain4j`, alles opt-in):
+
+- Provider-Adapter mit typisiertem Fehler-Mapping, begrenztem
+  Tool-Call-ID-Mapping und queue-basiertem Streaming.
+- Tool-Search (`engine.tool.search`), Guardrail-Brücke für
+  Model-Call-Hooks (`engine.guardrails.provider`), RAG mit
+  `knowledge_search` (`engine.rag.enabled`), MCP-Backend
+  (`engine.mcp.client`), Decision über `ChatModel`
+  (`engine.decision.provider`).
+- Observability-Listener auf `MetricsPort`, Skill-Source und Tool-Scoping,
+  Voting-Pattern, declarative Agent-Definitionen und Supervisor-Port.
+- Ohne Konfiguration verhält sich QOC unverändert; Details in
+  `guides/13-provider-langchain4j.md`.
+
 ### 2.7 Chat-UI
 
 - Sessions oben auswählen, anlegen, löschen; Teams als eigener Eintrag.
@@ -238,6 +252,11 @@ Deklarationsreihenfolge. Die globale Obergrenze steuert
 | `engine.storage` | `postgres` | `memory`, `file`, `sqlite`, `postgres` |
 | `engine.provider.type` | `http` | `http`, `langchain4j`; `scripted` separat |
 | `engine.provider.scripted` | `false` | Scripted-Provider für Demos/Tests |
+| `engine.tool.search` | `none` | `none`, `simple`, `vector` (LC-Tool-Search) |
+| `engine.guardrails.provider` | `internal` | `internal`, `langchain4j` (Model-Call-Hooks) |
+| `engine.rag.enabled` | `false` | RAG-Addon + `knowledge_search` |
+| `engine.mcp.client` | `internal` | `internal`, `langchain4j` |
+| `engine.decision.provider` | `auto` | `auto`, `noop`, `typesafe`, `langchain4j` |
 | `engine.provider.url` / `engine.provider.api-key` | OpenAI / `demo-key` | Provider-Endpunkt und Schlüssel |
 | `engine.model.id` | `gpt-4o-mini` | Standardmodell |
 | `engine.model.context-limit` | `512000` | Kontextfenster für Kompaktierung |
