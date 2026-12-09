@@ -98,13 +98,13 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A4 – RAG-Addon
 
-- [ ] Ports `DocumentIngestion`, `DocumentRetrieval` + `RetrievedChunk`
-- [ ] LC-Adapter (Loader → Parser → Splitter → EmbeddingModel → Store → Retriever)
-- [ ] Tool `knowledge_search` (Permission/Bounding/Data Policy)
-- [ ] Ingestion-Kommando/Admin-Endpoint
+- [x] Ports `DocumentIngestion`, `DocumentRetrieval` + `RetrievedChunk`
+- [x] LC-Adapter (Loader → Splitter → EmbeddingModel → Store → Retriever)
+- [x] Tool `knowledge_search` (Permission/Bounding/Data Policy)
+- [x] Ingestion-Kommando/Admin-Endpoint (`/api/knowledge/ingest`, `search`)
 - [ ] Optional: `MemoryEmbeddingProvider` über LC `EmbeddingModel`
-- [ ] Tests: Ingestion→Retrieval, Bounding, Permission, Data Policy
-- [ ] Konfiguration `engine.rag.enabled=false` (Default aus)
+- [x] Tests: Ingestion→Retrieval, Bounding, Tool-Outcomes, Data Policy
+- [x] Konfiguration `engine.rag.enabled=false` (Default aus)
 
 ### A5 – MCP-Protokoll-Upgrade
 
