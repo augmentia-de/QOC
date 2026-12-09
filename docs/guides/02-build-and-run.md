@@ -608,12 +608,15 @@ The script uses `${VAR:-default}` for these values, so anything set in `deploy/.
 
 - `ENGINE_STORAGE=postgres`, `ENGINE_DB_KIND=postgresql`
 - `ENGINE_FACTORY_DATA_DIR=./qoc-config`
-- `ENGINE_WORKSPACE=./docs/archive/temp/project-workspace` when `deploy/.env` sets it (the normal path)
+- `ENGINE_WORKSPACE=$REPO_ROOT/workspace` (one shared workspace for every profile)
 - `ENGINE_PERMISSION_DEFAULT=allow-all` for local runs
 - all optional addons enabled (`web`, `worktree`, `memory`, `email`, `skills`, `agent-authoring`, `question`, `mcp`, `sessions`)
 - question timeout `259200` seconds (3 days)
 
-> **Fallback note:** If neither `deploy/.env` nor `ENV_FILE` sets `ENGINE_WORKSPACE`, the script falls back to `$REPO_ROOT/docs/archive/temp/project-workspace`. Set `ENGINE_WORKSPACE` explicitly when running without `deploy/.env`.
+> **Workspace note:** `start-host.sh` creates `qoc/workspace` and uses it for
+> all host profiles; profile `.env.example` files do not set
+> `ENGINE_WORKSPACE`. An explicit value in `deploy/.env`, `ENV_FILE` or the
+> shell still wins. Relative overrides resolve against `qoc/`.
 
 Do not use `start-host.sh` defaults as production defaults.
 

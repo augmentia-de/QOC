@@ -45,6 +45,24 @@ export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
 export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
+export ENGINE_DATA_DIR="${ENGINE_DATA_DIR:-$REPO_ROOT/data}"
+
+# Resolve relative roots against the repository root (qoc/).
+resolve_repo_path() {
+    case "$1" in
+        /*) printf '%s' "$1" ;;
+        *) printf '%s/%s' "$REPO_ROOT" "${1#./}" ;;
+    esac
+}
+for var in ENGINE_WORKSPACE ENGINE_FACTORY_DATA_DIR ENGINE_QOC_CONFIG_DIR \
+           ENGINE_DATA_DIR ENGINE_WORKFLOW_STORAGE_DIR ENGINE_AGENT_STORAGE_DIR ENGINE_UI_DIR; do
+    val="${!var:-}"
+    if [ -n "$val" ]; then
+        printf -v "$var" '%s' "$(resolve_repo_path "$val")"
+        export "$var"
+    fi
+done
+mkdir -p "$ENGINE_WORKSPACE" "$ENGINE_DATA_DIR"
 export ENGINE_STORAGE="${ENGINE_STORAGE:-postgres}"
 export ENGINE_DB_KIND="${ENGINE_DB_KIND:-postgresql}"
 export ENGINE_DB_DRIVER="${ENGINE_DB_DRIVER:-org.postgresql.Driver}"

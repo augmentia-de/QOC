@@ -63,6 +63,18 @@ echo
 # Logs by default into project ./log (absolute), so the folder is predictable.
 : "${LOG_DIR:=$PWD/log}"
 export LOG_DIR
+# Writable data root for file/sqlite stores (absolute, outside the build tree).
+: "${ENGINE_DATA_DIR:=$PWD/data}"
+mkdir -p "$ENGINE_DATA_DIR"
+export ENGINE_DATA_DIR
+# Resolve the read-only config root the same way.
+if [ -n "${ENGINE_FACTORY_DATA_DIR:-}" ]; then
+    case "$ENGINE_FACTORY_DATA_DIR" in
+        /*) : ;;
+        *) ENGINE_FACTORY_DATA_DIR="$PWD/${ENGINE_FACTORY_DATA_DIR#./}" ;;
+    esac
+    export ENGINE_FACTORY_DATA_DIR
+fi
 
 # Remote debug for IntelliJ (JVM debug). Default port 5005; overridable via DEBUG_PORT=...
 : "${DEBUG_PORT:=5005}"

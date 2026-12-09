@@ -109,10 +109,32 @@ export QUARKUS_DATASOURCE_JDBC_URL="${QUARKUS_DATASOURCE_JDBC_URL//host.docker.i
 export ENGINE_LLM_LOG_PATH=../log/llm.log
 export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 
-# Defaults (mirror docker-dev-native compose)
+# Defaults for host runs (profile values may override switches, not the workspace).
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
+# Single host workspace for every profile. Profiles do not override it.
 export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
+# Writable data root for file/sqlite stores. Profiles may pick a subdirectory
+# (factory -> data/factory, team-factory -> data/team-factory).
+export ENGINE_DATA_DIR="${ENGINE_DATA_DIR:-$REPO_ROOT/data}"
+
+# Resolve relative roots against the repository root (qoc/), never against the
+# Maven module directory.
+resolve_repo_path() {
+    case "$1" in
+        /*) printf '%s' "$1" ;;
+        *) printf '%s/%s' "$REPO_ROOT" "${1#./}" ;;
+    esac
+}
+for var in ENGINE_WORKSPACE ENGINE_FACTORY_DATA_DIR ENGINE_QOC_CONFIG_DIR \
+           ENGINE_DATA_DIR ENGINE_WORKFLOW_STORAGE_DIR ENGINE_AGENT_STORAGE_DIR ENGINE_UI_DIR; do
+    val="${!var:-}"
+    if [ -n "$val" ]; then
+        printf -v "$var" '%s' "$(resolve_repo_path "$val")"
+        export "$var"
+    fi
+done
+mkdir -p "$ENGINE_WORKSPACE" "$ENGINE_DATA_DIR"
 # Development host: qoc-config/agents is authoritative, so prompt edits take
 # effect on restart without deleting rows from the agent store.
 export ENGINE_AGENT_IMPORT_OVERWRITE="${ENGINE_AGENT_IMPORT_OVERWRITE:-true}"
@@ -187,6 +209,7 @@ case "$ACTION" in
         cd "$REPO_ROOT"
         mvn -q "${TEAM_MAVEN_PROFILE[@]}" -pl quarkus -am clean install -DskipTests -Djacoco.skip=true
         echo "Starting Quarkus dev mode on port $PORT (profile=${PROFILE:-default}, team=$TEAM_ENABLED)..."
+        echo "Workspace: $ENGINE_WORKSPACE"
         cd "$QUARKUS_DIR"
         # Remote debugging (JDWP): enabled via DEBUG_ENABLED=true or 'debug' action
         DEBUG_ARGS=()

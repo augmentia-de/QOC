@@ -4,6 +4,7 @@
 set -e
 
 mkdir -p "$ENGINE_WORKFLOW_STORAGE_DIR" \
+         "${ENGINE_AGENT_STORAGE_DIR:-$ENGINE_WORKSPACE/agents}" \
          "$ENGINE_WORKSPACE/plans" \
          "$HOME/.opencode/agents" \
          "$LOG_DIR"

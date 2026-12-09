@@ -165,7 +165,7 @@ OIDC/proxy deployments, ephemeral containers and CI.
 
 ```bash
 cp run/config/profiles/factory/.env.example deploy/.env
-# edit deploy/.env: API key, database password, workspace
+# edit deploy/.env: API key, database password
 ./start-host.sh up
 ```
 
@@ -234,6 +234,31 @@ The property file carries the non-secret profile defaults; the `.env.example` ca
 | `QOC_TEAM_PACKS_LOCATION` | `classpath:` or `file:/path/to/team-packs` |
 | `QOC_TEAM_ALLOWED_MODELS` | CSV of model names allowed in packs |
 | `QOC_TEAM_ROUTING_DEFAULT` / `QOC_TEAM_HIRING_MODE` | team policy defaults |
+
+## Workspace and roots
+
+Keep the four roots separate: read-only config, writable data, workspace, UI.
+All host profiles (`chat`, `factory`, `inmemory`, `team-chat`, `team-factory`)
+share the single workspace `qoc/workspace`; they do not set
+`ENGINE_WORKSPACE` themselves. `start-host.sh` creates it and resolves relative
+overrides against `qoc/`. Only the non-host profiles keep isolated paths.
+
+`ENGINE_QOC_CONFIG_DIR` defaults to `ENGINE_FACTORY_DATA_DIR`; the factory
+profiles set it explicitly.
+
+| Profile | `ENGINE_WORKSPACE` | `ENGINE_FACTORY_DATA_DIR` | `ENGINE_DATA_DIR` |
+|---|---|---|---|
+| `chat` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (PostgreSQL) |
+| `factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data/factory` |
+| `inmemory` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (memory) |
+| `team-chat` | `qoc/workspace` (shared) | `./qoc-config` (default) | n/a (PostgreSQL) |
+| `team-factory` | `qoc/workspace` (shared) | `./qoc-config` | `${REPO_ROOT}/data/team-factory` |
+| `ci` | `./workspace/ci` (isolated) | `./qoc-config` (default) | n/a (memory) |
+| `secure` | `/data/workspace` (isolated) | `/data/config` | `/data/data` |
+| `serverless` | `/tmp/workspace` (isolated) | n/a (memory) | n/a (memory) |
+
+The full precedence and per-store overrides are documented in
+[`docs/guides/02-build-and-run.md`](../../../docs/guides/02-build-and-run.md) §6.3.
 
 ---
 

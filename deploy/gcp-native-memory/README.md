@@ -10,6 +10,7 @@ as files**. **No database** is used.
 |---|---|
 | Engine Storage | `memory` (sessions/journal in heap) |
 | Workflow Storage | `file` (`/data/wf`) |
+| Agent Storage | `file` (`/data/agents`) |
 | Recovery | disabled (stateless by design) |
 | Database | none (no JDBC URL, no Flyway) |
 | Binary | GraalVM native image |
@@ -18,7 +19,7 @@ as files**. **No database** is used.
 
 - GCP VM (e.g., `e2-micro`), zone `us-central1-a`, running.
 - gcloud CLI configured (`gcloud auth login`, `gcloud config set project`).
-- GraalVM 21+ with `native-image`, Maven 3.9+.
+- GraalVM/Mandrel 25 with `native-image`, Maven 3.9+ (Quarkus 3.40 requires JDK 25).
 - SSH/sudo access to the VM.
 
 ## Files
