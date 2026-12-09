@@ -32,6 +32,21 @@ public sealed interface SessionEvent extends Payload {
     record QuestionAnswered(SessionId sessionId, String questionId,
                             boolean answered) implements SessionEvent {}
 
+    /**
+     * A question was opened durably and is waiting for a human answer. The
+     * question table stays the read model; this event is the journal record.
+     */
+    record QuestionAsked(SessionId sessionId, String questionId, String questionsJson,
+                         Instant deadline) implements SessionEvent {
+        public QuestionAsked {
+            if (questionId == null || questionId.isBlank()) {
+                throw new IllegalArgumentException("questionId must not be blank");
+            }
+            if (questionsJson == null) questionsJson = "{}";
+            if (deadline == null) deadline = Instant.EPOCH;
+        }
+    }
+
     record SessionAgentSelected(SessionId sessionId, AgentId agent, Option<AgentId> previous) implements SessionEvent {}
 
     record SessionModelSelected(SessionId sessionId, ModelRef model, Option<ModelRef> previous) implements SessionEvent {}

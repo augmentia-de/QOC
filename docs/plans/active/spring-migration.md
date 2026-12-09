@@ -79,11 +79,11 @@ chaos tests green, no double execution.
 
 ## Phase 5 – Permissions and durable HITL
 
-- [ ] Permission adapter (`ToolCallConfirmationPolicy`).
-- [ ] Hard `deny` via `ToolCallInterceptor`.
-- [ ] Question identity in interruption payload.
-- [ ] `QUESTION_ASKED/ANSWERED` as `QOC.*` events; table stays read model.
-- [ ] Compaction never hides open questions; expiry job.
+- [x] Permission adapter (`ToolCallConfirmationPolicy`).
+- [x] Hard `deny` via `ToolCallInterceptor`.
+- [ ] Question identity in interruption payload. (durable id attached to the run, payload wrapper in HitlFeature; original exception payload unchanged)
+- [x] `QUESTION_ASKED/ANSWERED` as `QOC.*` events; table stays read model.
+- [x] Compaction never hides open questions (journal reads `EventFilter.all()`); expiry via deadline + `expirePending` (scheduler in the host, Phase 8).
 
 ## Phase 6 – Workflow runner
 
@@ -124,3 +124,4 @@ chaos tests green, no double execution.
 | 2026-12-09 | 2 | done (projection rebuild with host port in phase 8) | feat(persistence): stores on Spring data source |
 | 2026-12-09 | 3 | done | feat(runtime): Spring AI chat model provider and tool bridge |
 | 2026-12-09 | 4 | done except HitlFeature (phase 5) | feat(agent): QOC features for spring-ai-agent |
+| 2026-12-09 | 5 | done (scheduler in phase 8) | feat(agent): durable HITL and permission confirmation |

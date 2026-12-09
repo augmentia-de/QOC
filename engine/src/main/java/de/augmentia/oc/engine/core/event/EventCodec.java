@@ -29,6 +29,7 @@ public final class EventCodec {
         register(registry, SessionEvent.SessionPermissions.class);
         register(registry, SessionEvent.PermissionDecided.class);
         register(registry, SessionEvent.QuestionAnswered.class);
+        register(registry, SessionEvent.QuestionAsked.class);
         register(registry, SessionEvent.SessionAgentSelected.class);
         register(registry, SessionEvent.SessionModelSelected.class);
         register(registry, SessionEvent.SessionViewed.class);
