@@ -70,11 +70,12 @@ chaos tests green, no double execution.
 
 ## Phase 4 – Agent features from `core/eval`
 
-- [ ] `TurnBudgetFeature`, `ToolCallLeakFeature`, `OutputBudgetFeature`,
+- [x] `TurnBudgetFeature`, `ToolCallLeakFeature`, `OutputBudgetFeature`,
       `OutputBoundingInterceptor`, `FailureClassifier`, `PermissionInterceptor`,
-      `HitlFeature`, `ClaimFeature`.
-- [ ] Each feature individually enableable, no global default changes.
-- [ ] Regression gate: test fails before, passes after.
+      `ClaimFeature`.
+- [ ] `HitlFeature` (moves to Phase 5: needs the question registry).
+- [x] Each feature individually enableable, no global default changes.
+- [x] Regression gate: test fails before, passes after.
 
 ## Phase 5 – Permissions and durable HITL
 
@@ -122,3 +123,4 @@ chaos tests green, no double execution.
 | 2026-12-09 | 1 | done (JDBC integration test in phase 2) | feat(persistence): Spring Session journal |
 | 2026-12-09 | 2 | done (projection rebuild with host port in phase 8) | feat(persistence): stores on Spring data source |
 | 2026-12-09 | 3 | done | feat(runtime): Spring AI chat model provider and tool bridge |
+| 2026-12-09 | 4 | done except HitlFeature (phase 5) | feat(agent): QOC features for spring-ai-agent |
