@@ -41,7 +41,7 @@ if [ "$#" -gt 0 ]; then
         up|down|logs|debug) ACTION="$1"; shift ;;
     esac
 fi
-PROFILE="${PROFILE:-${1:-}}"
+PROFILE="${PROFILE:-${1:-team-factory}}"
 
 PROFILE_DIR=""
 if [ -n "$PROFILE" ]; then
@@ -97,7 +97,7 @@ if [ -n "$PROFILE_DIR" ] && [ -f "$PROFILE_DIR/.env.example" ]; then
 fi
 
 # Now resolve defaults that may have been overridden by the env files
-LOG_FILE="${LOG_DIR:-../log}/qoc-host.log"
+LOG_FILE="${LOG_DIR:-$REPO_ROOT/log}/qoc-host.log"
 PORT="${PORT:-${QUARKUS_HTTP_PORT:-8090}}"
 DEBUG_PORT="${DEBUG_PORT:-5005}"
 DEBUG_ENABLED="${DEBUG_ENABLED:-false}"

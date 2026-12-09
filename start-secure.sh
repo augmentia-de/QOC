@@ -20,7 +20,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
 QUARKUS_DIR="$REPO_ROOT/quarkus"
-LOG_FILE="${LOG_DIR:-../log}/qoc-secure.log"
+LOG_FILE="${LOG_DIR:-$REPO_ROOT/log}/qoc-secure.log"
 PORT="${PORT:-8091}"
 KEYCLOAK_PORT="${KEYCLOAK_PORT:-8180}"
 KEYCLOAK_CONTAINER="${KEYCLOAK_CONTAINER:-keycloak-local}"
@@ -43,7 +43,7 @@ export ENGINE_LLM_LOG_LIMIT_BYTES=200000
 
 # Defaults
 export ENGINE_MODEL_ID="${ENGINE_MODEL_ID:-deepseek-v4.1-flash}"
-export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/qoc/docs/temp/project-workspace}"
+export ENGINE_WORKSPACE="${ENGINE_WORKSPACE:-$REPO_ROOT/docs/temp/project-workspace}"
 export ENGINE_FACTORY_DATA_DIR="${ENGINE_FACTORY_DATA_DIR:-$REPO_ROOT/qoc-config}"
 export ENGINE_STORAGE="${ENGINE_STORAGE:-postgres}"
 export ENGINE_DB_KIND="${ENGINE_DB_KIND:-postgresql}"
