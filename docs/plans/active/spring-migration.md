@@ -100,7 +100,7 @@ chaos tests green, no double execution.
 ## Phase 8 – Spring Boot host
 
 - [x] `qoc-spring-host` module (Spring Boot, web, jdbc; security not yet).
-- [ ] Port resource groups (sessions, agents, team, workflow, mcp/a2a, admin, ui). (started: health, workflow redirect)
+- [ ] Port resource groups (sessions, agents, team, workflow, mcp/a2a, admin, ui). (ported: health, workflow redirect, session messages; `Engine` facade still Quarkus-bound)
 - [ ] Security mapping (OIDC → resource server, filters).
 - [ ] SSE event bus bridge.
 - [ ] `@ConfigurationProperties` for all Quarkus keys. (QocProperties covers engine/models/retry)
