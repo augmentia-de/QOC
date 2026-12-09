@@ -148,11 +148,13 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A9 – Observability-Brücke
 
-- [ ] Bridge-Klassen (LC Listener → `MetricsPort`) + Mapping-Tabelle
-- [ ] Korrelation: Session-/Turn-ID in LC `InvocationContext`-Attribute
-- [ ] `LlmTrace` um LC-Request-ID ergänzen
-- [ ] Micrometer nur im Quarkus-Modul verdrahten
-- [ ] Tests: Fake-Metrics, Fehler-Event, keine Doppelzählung
+- [x] Bridge-Klassen (LC Listener → `MetricsPort`) + Mapping-Tabelle
+      (`ListenerMetricsBridge`, `AiServiceMetricsListener`)
+- [x] Korrelation: Session-/Turn-ID in LC `InvocationContext`-Attribute
+- [ ] `LlmTrace` um LC-Request-ID ergänzen (LC-Modelle liefern keine
+      Request-ID an den Listener; `LlmTrace` bleibt beim HTTP-Adapter)
+- [x] Micrometer nur im Quarkus-Modul verdrahten (`ObservabilityBeans`)
+- [x] Tests: Fake-Metrics, Fehler-Event, keine Doppelzählung
 
 ### A10 – Decision-Model-Adapter
 

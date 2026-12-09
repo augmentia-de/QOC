@@ -30,9 +30,6 @@ public class A2AConfig {
     @Inject
     A2AServerConfig serverConfig;
 
-    @Inject
-    de.augmentia.oc.engine.core.port.store.CredentialStore credentialStore;
-
     private final Config config;
     private final A2AAgentCardCache cache;
     private final java.util.List<String> globalAllowedHosts;
@@ -177,27 +174,12 @@ public class A2AConfig {
                 if (allowedHosts.isEmpty()) allowedHosts = new java.util.ArrayList<>(globalAllowedHosts);
                 if (allowedIps.isEmpty()) allowedIps = new java.util.ArrayList<>(globalAllowedIps);
                 boolean tls = tlsRequired || globalTlsRequired;
-                if (!headers.containsKey("Authorization")) {
-                    authHeaders(id).forEach(headers::putIfAbsent);
-                }
                 result.add(new A2AEndpoint(id, url, enabled, tool, headers,
                         allowedHosts, allowedIps, tls));
                 i++;
             }
         }
         return result;
-    }
-
-    /** Active credential of {@code a2a:<id>} as a bearer header (empty when absent). */
-    private java.util.Map<String, String> authHeaders(String endpointId) {
-        if (credentialStore == null) return java.util.Map.of();
-        for (de.augmentia.oc.engine.core.model.Credential credential
-                : credentialStore.saved("a2a:" + endpointId)) {
-            if (credential.active() && credential.secret().isPresent()) {
-                return java.util.Map.of("Authorization", "Bearer " + credential.secret().orElseThrow());
-            }
-        }
-        return java.util.Map.of();
     }
 
     /**

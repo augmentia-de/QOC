@@ -25,6 +25,7 @@ public final class McpRegistry {
     private static final Logger LOG = Logger.getLogger(McpRegistry.class.getName());
 
     private final McpServerManager mcp;
+    private final Option<CredentialStore> credentials;
 
     public McpRegistry(ToolRegistry registry, HttpTransport http,
                        ProcessRunner processRunner,
@@ -36,6 +37,7 @@ public final class McpRegistry {
                        ProcessRunner processRunner,
                        Option<CredentialStore> credentialStore,
                        String clientMode) {
+        this.credentials = credentialStore == null ? Option.none() : credentialStore;
         this.mcp = new McpServerManager(registry, http, processRunner, credentialStore,
                 clientFactory(clientMode, credentialStore));
     }
@@ -89,7 +91,8 @@ public final class McpRegistry {
         registry.register(McpResourceTools.read(mcp));
         try {
             List<de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.A2AEndpoint> endpoints =
-                    a2aConfig == null ? List.of() : a2aConfig.endpoints();
+                    a2aConfig == null ? List.of()
+                            : a2aConfig.endpoints().stream().map(this::withCredentialHeaders).toList();
             de.augmentia.oc.engine.runtime.tool.a2a.A2AAgentCardCache cards =
                     a2aConfig == null ? null : a2aConfig.cards();
             for (de.augmentia.oc.engine.core.contract.tool.ToolDefinition a2aTool :
@@ -101,8 +104,34 @@ public final class McpRegistry {
         }
     }
 
-    /** Resolves relative MCP server URLs to absolute using the runtime port. */
-    private static McpServerConfig resolveRelativeUrl(McpServerConfig server) {
+    /**
+     * Adds a bearer header from the credential store ({@code a2a:<id>}) when the
+     * endpoint configuration has no Authorization header.
+     */
+    private de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.A2AEndpoint withCredentialHeaders(
+            de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.A2AEndpoint endpoint) {
+        if (endpoint == null || endpoint.headers().containsKey("Authorization")) return endpoint;
+        String token = bearerFor("a2a:" + endpoint.id());
+        if (token == null) return endpoint;
+        Map<String, String> headers = new java.util.LinkedHashMap<>(endpoint.headers());
+        headers.put("Authorization", "Bearer " + token);
+        return new de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.A2AEndpoint(
+                endpoint.id(), endpoint.url(), endpoint.enabled(), endpoint.toolName(), headers,
+                endpoint.allowedHosts(), endpoint.allowedIps(), endpoint.tlsRequired());
+    }
+
+    private String bearerFor(String integrationId) {
+        if (credentials == null || credentials.isEmpty()) return null;
+        for (de.augmentia.oc.engine.core.model.Credential credential
+                : credentials.orElseThrow().saved(integrationId)) {
+            if (credential.active() && credential.secret().isPresent()) {
+                return credential.secret().orElseThrow();
+            }
+        }
+        return null;
+    }
+
+    /** Resolves relative MCP server URLs to absolute using the runtime port. */    private static McpServerConfig resolveRelativeUrl(McpServerConfig server) {
         if (server instanceof McpServerConfig.Remote r && r.url() != null && r.url().startsWith("/")) {
             String port = System.getProperty("quarkus.http.port", "8080");
             String url = "http://localhost:" + port + r.url();
