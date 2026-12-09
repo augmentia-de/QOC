@@ -129,3 +129,33 @@ chaos tests green, no double execution.
 | 2026-12-09 | 6 | bridge done, parity harness open | feat(workflow): spring-ai-graph bridge for QOC workflows |
 | 2026-12-09 | 7 | ChatModel SessionGateway + DecisionModel done; team parity corpus pending | feat(team): ChatModel SessionGateway |
 | 2026-12-09 | 8 | host skeleton (health, workflow redirect), security/SSE/resources open | feat(host): Spring Boot host |
+
+---
+
+## Result of the 2026-12-09 execution
+
+Delivered and committed on `spring-harness` (12 commits):
+
+| Area | Artifact | Tests |
+|---|---|---|
+| Journal on Spring Session | `qoc-persistence-jdbc` (`QocSessionJournal`, `QocEventCodec`, `QocEventTypes`) | contract (in-memory) + JDBC/PostgreSQL |
+| Stores on one data source | `SpringStoreConfiguration`, `QocMigrationLocations`, `SqlStores` journal override | claims/fencing/resume/multi-instance |
+| Model/tool layer | `qoc-runtime-spring` (`SpringChatModelProvider`, `QocToolCallbackAdapter`, `SpringToolCallbackAdapter`, `SpringFailureClassifier`, `JsonSchemaWriter`) | scripted model + both tool directions |
+| Agent features | `TurnBudgetFeature`, `ToolCallLeakFeature`, `OutputBoundingFeature`, `OutputBudgetFeature`, `PermissionGateFeature`, `ClaimFeature` | pipeline interception |
+| HITL | `QuestionAsked` event, `DurableQuestionRegistry`, `HitlFeature`, `PermissionConfirmationPolicy` | PostgreSQL question table + journal |
+| Workflow | `qoc-workflow-spring` (`SpringGraphBridge`, `NodeHandlerNodeAdapter`) | graph walk, conditions, pause/fail |
+| Team | `qoc-team-spring` (`ChatModelSessionGateway`), `ChatModelDecisionModel` | session/conversation/ownership |
+| Host | `qoc-spring-host` (Spring Boot, Flyway, actuator, session JDBC) | context + `/health`, `/workflow/**`, `/app/**`, `/config.js`, session messages |
+
+Full reactor test state at the end of the run:
+
+- `engine`, `workflow-runner`, `workflow-runner-utils`, `team/*`, `cli`, `engine-addons/*` and all new modules: **green**.
+- `quarkus` host tests: 18 failures / 3 errors out of 252 in this environment
+  (`Storage mode postgres requires an active datasource` – the Quarkus test
+  profile expects the shared PostgreSQL on :20000 or dev services; no code
+  regression from the migration modules).
+
+Open work (the reason Phase 9 is not possible yet): the 3 968-line Quarkus
+`Engine` facade and its web services (23k LOC), the remaining 22 resource
+groups, the SSE event bus, Spring Security, and then the cut-over. The
+migration modules are built so this port can proceed without touching them.
