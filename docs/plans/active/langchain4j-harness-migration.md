@@ -167,11 +167,15 @@ Ziel: `engine-addons/langchain4j` als eigenes Modul; Adapter raus aus `quarkus`.
 
 ### A11 – Skills: LC-Tool-Scoping ergänzen
 
-- [ ] Port `SkillSource` (list/get/resources)
-- [ ] LC-Loader-Adapter
-- [ ] Aktivierte Skill-Tools in den nächsten `ToolRegistry`-Snapshot
-- [ ] Shell-Mode experimentell, nur mit Permission
-- [ ] Tests: Sichtbarkeit, Ranking, Tool-Scoping, Deaktivierung
+- [x] Port `SkillSource` (list/get/resources) + `SkillDescriptor`/`SkillResourceRef`
+- [x] LC-Loader-Adapter (`LangChain4jSkillSource`: FileSystem/Classpath)
+- [x] Aktivierte Skill-Tools in den nächsten `ToolRegistry`-Snapshot
+      (`SkillToolScope`: activate/deactivate/clear pro Session, keine
+      rückwirkende Injektion)
+- [x] Shell-Mode nicht übernommen (LC-Skill-Tools laufen durch QOC
+      ToolRuntime; experimenteller Shell-Mode bleibt außen vor)
+- [x] Tests: Sichtbarkeit, Session-Isolation, Tool-Scoping, Deaktivierung,
+      LC-Mapping
 
 ### A12 – Supervisor als QOC-Baustein
 
