@@ -32,6 +32,7 @@ import java.util.List;
  */
 public final class LegacyComponentRegistrar implements ImportBeanDefinitionRegistrar {
 
+
     @Override
     public void registerBeanDefinitions(AnnotationMetadata metadata, BeanDefinitionRegistry registry) {
         Object configured = metadata.getAnnotationAttributes(EnableLegacyBridge.class.getName()).get("basePackage");
@@ -43,10 +44,10 @@ public final class LegacyComponentRegistrar implements ImportBeanDefinitionRegis
             if (!isConcrete(type)) continue;
             String beanName = beanName(type.getName());
             if (registry.containsBeanDefinition(beanName)) continue;
-            registry.registerBeanDefinition(beanName,
-                    BeanDefinitionBuilder.rootBeanDefinition(LegacyFactoryBean.class)
-                            .addConstructorArgValue(type)
-                            .getBeanDefinition());
+            BeanDefinition definition = BeanDefinitionBuilder.rootBeanDefinition(LegacyFactoryBean.class)
+                    .addConstructorArgValue(type)
+                    .getBeanDefinition();
+            register(beanName, definition, registry);
             registerProducers(type, beanName, registry);
         }
     }
@@ -82,17 +83,27 @@ public final class LegacyComponentRegistrar implements ImportBeanDefinitionRegis
         return Character.toLowerCase(simple.charAt(0)) + simple.substring(1);
     }
 
+    /**
+     * Registers as singleton. CDI request scope is not bridged yet: the legacy
+     * components are touched during startup and the local mode has one
+     * principal anyway (S3 open).
+     */
+    private static void register(String beanName, BeanDefinition definition, BeanDefinitionRegistry registry) {
+        definition.setScope(BeanDefinition.SCOPE_SINGLETON);
+        registry.registerBeanDefinition(beanName, definition);
+    }
+
     private static void registerProducers(Class<?> type, String beanName, BeanDefinitionRegistry registry) {
         for (Method method : type.getDeclaredMethods()) {
             if (!method.isAnnotationPresent(Produces.class)) continue;
             if (method.getReturnType() == void.class) continue;
             String producerName = beanName + "#" + method.getName();
             if (registry.containsBeanDefinition(producerName)) continue;
-            registry.registerBeanDefinition(producerName,
-                    BeanDefinitionBuilder.rootBeanDefinition(LegacyFactoryBean.class)
-                            .addConstructorArgValue(type)
-                            .addConstructorArgValue(method)
-                            .getBeanDefinition());
+            BeanDefinition definition = BeanDefinitionBuilder.rootBeanDefinition(LegacyFactoryBean.class)
+                    .addConstructorArgValue(type)
+                    .addConstructorArgValue(method)
+                    .getBeanDefinition();
+            register(producerName, definition, registry);
         }
     }
 }

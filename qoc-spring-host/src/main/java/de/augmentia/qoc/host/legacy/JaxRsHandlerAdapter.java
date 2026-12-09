@@ -29,7 +29,22 @@ import java.util.Map;
  */
 public final class JaxRsHandlerAdapter implements HandlerAdapter {
 
+    /** Upper bound for one SSE connection on a servlet thread. */
+    public static final java.time.Duration DEFAULT_STREAM_TIMEOUT = java.time.Duration.ofMinutes(5);
+
     private final ObjectMapper json = new ObjectMapper();
+    private final java.time.Duration streamTimeout;
+
+    public JaxRsHandlerAdapter() {
+        this(DEFAULT_STREAM_TIMEOUT);
+    }
+
+    public JaxRsHandlerAdapter(java.time.Duration streamTimeout) {
+        if (streamTimeout == null || streamTimeout.isNegative() || streamTimeout.isZero()) {
+            throw new IllegalArgumentException("streamTimeout must be positive");
+        }
+        this.streamTimeout = streamTimeout;
+    }
 
     @Override
     public boolean supports(Object handler) {
@@ -136,6 +151,10 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
         }
+        if (result instanceof org.reactivestreams.Publisher<?> publisher) {
+            streamServerSentEvents(publisher, response);
+            return;
+        }
         if (result instanceof Response jaxRs) {
             response.setStatus(jaxRs.getStatus());
             jaxRs.getHeaders().forEach((name, values) -> {
@@ -151,6 +170,77 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
         }
         response.setStatus(HttpServletResponse.SC_OK);
         writeEntity(result, mediaType(legacy.produces()), response);
+    }
+
+    /**
+     * Bridges a reactive stream (SmallRye {@code Multi}, Reactor, ...) to a
+     * server-sent-events response. Each item is one JSON/text event and is
+     * written as {@code data:} lines. The servlet thread blocks until the
+     * stream completes, fails or the timeout expires.
+     */
+    private void streamServerSentEvents(org.reactivestreams.Publisher<?> publisher,
+            HttpServletResponse response) throws IOException {
+        java.io.PrintWriter writer = response.getWriter();
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean committed = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<org.reactivestreams.Subscription> subscription =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        publisher.subscribe(new org.reactivestreams.Subscriber<Object>() {
+            @Override
+            public void onSubscribe(org.reactivestreams.Subscription value) {
+                subscription.set(value);
+                value.request(1);
+            }
+
+            @Override
+            public void onNext(Object item) {
+                try {
+                    if (committed.compareAndSet(false, true)) {
+                        response.setStatus(HttpServletResponse.SC_OK);
+                        response.setContentType("text/event-stream");
+                        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                    }
+                    writeSseData(writer, String.valueOf(item));
+                    writer.flush();
+                    subscription.get().request(1);
+                } catch (RuntimeException e) {
+                    subscription.get().cancel();
+                    done.countDown();
+                }
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                failure.set(error);
+                done.countDown();
+            }
+
+            @Override
+            public void onComplete() {
+                done.countDown();
+            }
+        });
+        try {
+            done.await(this.streamTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        org.reactivestreams.Subscription active = subscription.get();
+        if (active != null && done.getCount() > 0) {
+            active.cancel();
+        }
+        Throwable error = failure.get();
+        if (error != null && !committed.get()) {
+            writeFailure(error, response);
+        }
+    }
+
+    private static void writeSseData(java.io.PrintWriter writer, String item) {
+        for (String line : item.split("\n", -1)) {
+            writer.write("data: " + line + "\n");
+        }
+        writer.write("\n");
     }
 
     private void writeEntity(Object entity, MediaType mediaType, HttpServletResponse response)

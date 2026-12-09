@@ -55,16 +55,23 @@ die Verdrahtung nach Spring gebracht, nicht die Fachlogik neu geschrieben.
 
 ### S3 – Security-Brücke
 
-- [ ] `PrincipalContext` mit Spring-Prinzipal füllen; local mode = lokal Admin.
-- [ ] Quarkus-Security-Klassen (`SecurityIdentity`, `ChallengeData`, …) als
-      No-Op-Shims für den No-Auth-Modus.
-- **Abnahme:** Auth-Mode-Matrix (`NONE`, `BASIC` ohne/mit Prinzipal).
+- [x] `PrincipalContext` mit Prinzipal füllen; local mode = lokal Admin
+      (`LegacyPrincipalInitializer`).
+- [x] `LegacySecurityFilter`: Port des `BasicAuthFilter` (local mode, HTTP
+      Basic, System-Token, Bearer-Challenge für OIDC).
+- [ ] OIDC/PROXY/MCP-OAuth-Bridge (Spring Security Resource Server).
+- [ ] Echte Request-Scope-Brücke (PrincipalContext/SessionAccessGuard laufen
+      als Singleton, weil Engine sie beim Start anfasst).
+- **Abnahme:** Auth-Mode-Matrix (`NONE`, `BASIC` ohne/mit Prinzipal,
+      OIDC-Challenge) per MockMvc.
 - **Rollback:** Operations laufen weiter im Quarkus-Host.
 
 ### S4 – SSE/EventBus
 
-- [ ] Vert.x `EventBus` im Spring-Kontext (echte Instanz).
-- [ ] SSE-Endpunkte über `SseEmitter`.
+- [x] Vert.x `EventBus` im Spring-Kontext (echte Instanz).
+- [x] SSE-Bridge: `Publisher`/`Multi<String>` wird als `text/event-stream`
+      geschrieben (data-Zeilen, Flush, Timeout, Cancel bei Fehler).
+- [ ] SSE über `SseEmitter`/Async statt blockierendem Servlet-Thread.
 - **Abnahme:** Eventreihenfolge und Format gegen Golden-Stream.
 
 ### S5 – Ressourcen nativ portieren (Gruppe für Gruppe)
