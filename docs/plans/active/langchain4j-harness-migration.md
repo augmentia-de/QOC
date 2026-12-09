@@ -258,5 +258,7 @@ Stand der Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8:
 - [x] Jedes Paket ohne LC-Konfiguration rückwärtskompatibel
 - [x] Docs aktualisiert und `check-docs.mjs` grün
 
-Offene Folgearbeit: Native-Reflection und Native-E2E für das LC-Addon
-(GraalVM-Native-Lauf in dieser Umgebung nicht verfügbar).
+Offene Folgearbeit: Native-E2E für das LC-Addon (GraalVM-Native-Lauf in
+dieser Umgebung nicht verfügbar). Die Reflection-Registrierung für den
+ServiceLoader-Pattern-Provider liegt unter
+`engine-addons/langchain4j/src/main/resources/META-INF/native-image/`.

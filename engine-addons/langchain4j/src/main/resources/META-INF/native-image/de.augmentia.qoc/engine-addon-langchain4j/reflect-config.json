@@ -1,0 +1,7 @@
+[
+  {
+    "name": "de.augmentia.oc.engine.adapter.langchain4j.patterns.LangChain4jVotingPattern",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true
+  }
+]
