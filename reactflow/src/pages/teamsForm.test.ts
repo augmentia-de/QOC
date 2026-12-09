@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersCoverAsks, buildTeamSpec, previewVerdict, teamLabel } from './teamsForm'
+import { answersCoverAsks, buildTeamSpec, membersAreComplete, previewVerdict, teamLabel } from './teamsForm'
 
 const form = {
   projectId: ' prj_x ',
@@ -79,6 +79,26 @@ describe('previewVerdict', () => {
 
   it('treats a missing preview as neutral', () => {
     expect(previewVerdict(null)).toEqual({ blockers: [], warnings: [], approval: null, agentCount: 0 })
+  })
+})
+
+describe('membersAreComplete', () => {
+  it('requires at least one complete row and exactly one lead', () => {
+    expect(membersAreComplete([{ agentId: 'agt_1', role: 'dev', lead: true }])).toBe(true)
+    expect(membersAreComplete([
+      { agentId: 'agt_1', role: 'dev', lead: true },
+      { agentId: 'agt_2', role: 'review', lead: false },
+    ])).toBe(true)
+  })
+
+  it('rejects empty selections, incomplete rows and missing or double leads', () => {
+    expect(membersAreComplete([])).toBe(false)
+    expect(membersAreComplete([{ agentId: '', role: 'dev', lead: true }])).toBe(false)
+    expect(membersAreComplete([{ agentId: 'agt_1', role: 'dev', lead: false }])).toBe(false)
+    expect(membersAreComplete([
+      { agentId: 'agt_1', role: 'dev', lead: true },
+      { agentId: 'agt_2', role: 'review', lead: true },
+    ])).toBe(false)
   })
 })
 

@@ -159,6 +159,31 @@ public class TeamResource {
         }
     }
 
+    /**
+     * Catalogue agents the caller may use as team members for a project,
+     * with tools and the persistence flag. The UI renders its member picker
+     * from this list; the team spec itself never carries tools or rights.
+     */
+    @GET
+    @Path("/agents")
+    public Response agentOptions(@QueryParam("project") String project) {
+        try {
+            if (project == null || project.isBlank()) {
+                throw new TeamError.Invalid("project is required");
+            }
+            ProjectId id;
+            try {
+                id = ProjectId.parse(project);
+            } catch (IllegalArgumentException e) {
+                throw new TeamError.Invalid("invalid project: " + project);
+            }
+            return Response.ok(facade().agents(id, accessGuard.currentPrincipal())
+                    .stream().map(TeamDtos.AgentOptionDto::from).toList()).build();
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
     @POST
     @Path("/preview")
     public Response preview(TeamDtos.TeamSpecDto spec) {

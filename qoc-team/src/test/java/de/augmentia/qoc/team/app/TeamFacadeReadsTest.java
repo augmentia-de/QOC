@@ -1,6 +1,8 @@
 package de.augmentia.qoc.team.app;
 
 import de.augmentia.oc.engine.core.model.AgentId;
+import de.augmentia.oc.engine.core.model.Principal;
+import de.augmentia.oc.engine.core.model.ProjectId;
 import de.augmentia.qoc.team.api.HireProposal;
 import de.augmentia.qoc.team.api.PackView;
 import de.augmentia.qoc.team.api.TeamError;
@@ -10,12 +12,17 @@ import de.augmentia.qoc.team.api.TeamMember;
 import de.augmentia.qoc.team.api.TeamPolicy;
 import de.augmentia.qoc.team.api.TeamResult;
 import de.augmentia.qoc.team.api.TeamSpec;
+import de.augmentia.qoc.team.port.AgentDirectory;
+import de.augmentia.qoc.team.port.AgentInfo;
+import de.augmentia.qoc.team.port.NewAgent;
 import de.augmentia.qoc.team.store.TeamStore;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +59,49 @@ class TeamFacadeReadsTest {
                 "need a specialist",
                 Map.of("basis", "specialist", "needs", List.of("tools"),
                         "gap", "we need a dedicated database migration specialist"));
+    }
+
+    /** Delegates everything except one denied agent; proves the mayUse filter. */
+    private record DenyingDirectory(AgentDirectory delegate, AgentId denied) implements AgentDirectory {
+        @Override
+        public Optional<AgentInfo> find(AgentId id) {
+            return delegate.find(id);
+        }
+
+        @Override
+        public List<AgentInfo> list(ProjectId project) {
+            return delegate.list(project);
+        }
+
+        @Override
+        public boolean mayUse(AgentId id, Principal principal, ProjectId project) {
+            return !denied.equals(id) && delegate.mayUse(id, principal, project);
+        }
+
+        @Override
+        public boolean mayCreateTeam(ProjectId project, Principal principal) {
+            return delegate.mayCreateTeam(project, principal);
+        }
+
+        @Override
+        public boolean exists(ProjectId project, String name) {
+            return delegate.exists(project, name);
+        }
+
+        @Override
+        public AgentId create(NewAgent agent, Principal principal) {
+            return delegate.create(agent, principal);
+        }
+
+        @Override
+        public boolean remove(AgentId id, Principal principal) {
+            return delegate.remove(id, principal);
+        }
+
+        @Override
+        public boolean hasNewWork(AgentId id, Instant since) {
+            return delegate.hasNewWork(id, since);
+        }
     }
 
     @Test
@@ -109,5 +159,36 @@ class TeamFacadeReadsTest {
     void hiresOfAnUnknownTeamAreNotFound() {
         assertThatThrownBy(() -> facade.hires(new TeamId("no-such-team"), TeamTestSupport.OWNER))
                 .isInstanceOf(TeamError.NotFound.class);
+    }
+
+    @Test
+    void agentOptionsAreFilteredByMayUse() {
+        // A directory that denies the stranger proves the facade filters
+        // with mayUse instead of listing the whole catalogue.
+        AgentId stranger = directory.add("Stranger");
+        TeamFacade filtered = TeamFacadeFactory.create(store, new DenyingDirectory(directory, stranger),
+                sessions, new TeamTestSupport.FakeMessages(), sink, clock, () -> true,
+                TeamTestSupport.packs(), null, null, null, Set.of("auto"));
+
+        var options = filtered.agents(TeamTestSupport.project(), TeamTestSupport.OWNER);
+
+        assertThat(options).extracting(AgentInfo::name).doesNotContain("Stranger");
+        assertThat(options).extracting(AgentInfo::name).contains("Lead", "Dev");
+        assertThat(options.getFirst().tools()).isNotNull();
+    }
+
+    @Test
+    void agentOptionsNeedAProject() {
+        assertThatThrownBy(() -> facade.agents(null, TeamTestSupport.OWNER))
+                .isInstanceOf(TeamError.Invalid.class);
+    }
+
+    @Test
+    void disabledFacadeRejectsAgentOptions() {
+        TeamFacade disabled = TeamFacadeFactory.create(store, directory, sessions,
+                new TeamTestSupport.FakeMessages(), sink, clock, () -> false,
+                TeamTestSupport.packs(), null, null, null, Set.of("auto"));
+        assertThatThrownBy(() -> disabled.agents(TeamTestSupport.project(), TeamTestSupport.OWNER))
+                .isInstanceOf(TeamError.Disabled.class);
     }
 }

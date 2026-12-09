@@ -96,6 +96,27 @@ class TeamChatApiTest {
     }
 
     @Test
+    void agentOptionsAreListedForAValidProject() {
+        Assumptions.assumeTrue(implementationPresent());
+        given().queryParam("project", "prj_" + "a".repeat(64))
+                .get("/api/teams/agents")
+                .then().statusCode(200)
+                .body("$", notNullValue());
+    }
+
+    @Test
+    void agentOptionsRequireAValidProject() {
+        Assumptions.assumeTrue(implementationPresent());
+        given().get("/api/teams/agents")
+                .then().statusCode(400)
+                .body("code", equalTo("team_invalid"));
+        given().queryParam("project", "prj_default")
+                .get("/api/teams/agents")
+                .then().statusCode(400)
+                .body("code", equalTo("team_invalid"));
+    }
+
+    @Test
     void unknownPackIsNotFound() {
         Assumptions.assumeTrue(implementationPresent());
         given().get("/api/teams/packs/does-not-exist")

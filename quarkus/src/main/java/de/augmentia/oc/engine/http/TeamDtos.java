@@ -193,6 +193,25 @@ public final class TeamDtos {
     public record MemberViewDto(String agentId, String role, boolean lead) {
     }
 
+    /**
+     * Candidate for the team member picker: one catalogue agent the caller
+     * may use, with tools and the persistence flag. Persistent agents are
+     * editable through the agent store; ephemeral pack agents are marked
+     * session-local by the UI.
+     */
+    public record AgentOptionDto(
+            String id,
+            String name,
+            String role,
+            List<String> tools,
+            boolean persistent
+    ) {
+        public static AgentOptionDto from(de.augmentia.qoc.team.port.AgentInfo info) {
+            return new AgentOptionDto(info.id().value(), info.name(), info.role(),
+                    info.tools(), info.persistent());
+        }
+    }
+
     /** Stable HTTP view of a provisioning result; all IDs are strings. */
     public record TeamResultDto(
             String teamId,

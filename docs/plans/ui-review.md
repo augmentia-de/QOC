@@ -620,6 +620,8 @@ Implementierung: `reactflow/src/uiMode.ts` (persisted, Custom-Event,
 | UI-16 (Teil) | Titel „QOC", `lang="de"`; Run-Button nicht mehr rot (Workflows) |
 | UI-22 + Sektion 3 | Team-Wizard `/teams` (Pack laden → `asks` → Preview → Apply mit Idempotency-Key → Undo), Team-Detail mit offenen Hires (Annehmen/Ablehnen), Team-Chat-CTA; `teamsEnabled` in `/config.js`; 404/409 unterscheidbar statt stillem `catch`; `GET /api/teams/packs/{id}` und `GET /api/teams/{id}/hires` ergänzt |
 | Blocker (2026-12-09): `projectId='prj_default'` war formatungültig → Preview/Apply 400 | Projekt-ID kommt jetzt aus `GET /api/workspace` (`location.project.id`, motor-seitig pro Workspace abgeleitet, sobald eine Session existiert); deterministischer Fallback `prj_` + 64 Hex-Zeichen sonst; `teams-features.spec.ts` assertiert die abgeleitete ID |
+| Member-Picker (2026-12-09, Plan-Review Punkt 1) | `GET /api/teams/agents?project=...` über `TeamFacade.agents` (mayUse-gefiltert, `AgentInfo` mit Tools und `persistent`); UI-Modus „Bestehende Agenten" mit Kandidatenliste, Rollenfeld und exklusivem Lead; Preview erst bei vollständiger Auswahl mit genau einem Lead (`membersAreComplete`) |
+| Pack-Tool-Hinweis + Detail-Links (2026-12-09, Plan-Review Punkte 3+4) | Hinweis unter der Pack-Beschreibung (Tools/Permissions kommen aus dem Host, nicht aus dem Pack); Team-Detail verlinkt persistente Mitglieder auf `/agents?agent=<name>` (Agent-Editor), Pack-Agenten werden als `session-lokal` gekennzeichnet |
 
 **Bewusst offen (Backlog, siehe Iterationen 3–4):**
 
@@ -629,6 +631,7 @@ Implementierung: `reactflow/src/uiMode.ts` (persisted, Custom-Event,
 - UI-16 Rest: A11y-Pass (Fokus-Ringe, Kontraste, klickbare `div`s zu Buttons).
 - UI-19/20: `React.lazy` (Bundle bleibt ~2,1 MB), Workflows-Liste ohne N+1, Markdown-Streaming-Throttle.
 - Team: Undo nur direkt nach dem Anlegen (creationId im UI-State); ein Auflisten früher Creations wäre ein neues GET.
+- Team-Detail: direkte Member-Bearbeitung (TeamFacade.updateMember mit Lead-Invariante) und Team-Archivierung sind bewusst verschobene Folgeslices; aktuell führt der Agent-Editor-Link für persistente Mitglieder, Pack-Agenten bleiben `session-lokal`.
 - Team-Projekt: echte Projekt-Auswahl (mehrere Projekte, Picker) existiert nicht; aktuell gilt die abgeleitete Workspace-Projekt-ID aus `GET /api/workspace` mit deterministischem Fallback, solange keine Session existiert.
 
 **Verifikation:** `npm run typecheck` grün; Vitest 30/30; Playwright 16/16;

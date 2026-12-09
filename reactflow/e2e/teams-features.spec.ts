@@ -36,6 +36,13 @@ const PREVIEW = {
   approvalReason: '',
 };
 
+/** Candidates of GET /api/teams/agents; tools and persistence are host-owned. */
+const AGENT_OPTIONS = [
+  { id: 'agt_lead', name: 'Lead Agent', role: 'lead', tools: ['read', 'write'], persistent: true },
+  { id: 'agt_dev', name: 'Dev Agent', role: 'dev', tools: ['read'], persistent: false },
+  { id: 'agt_ops', name: 'Ops Agent', role: 'ops', tools: [], persistent: true },
+];
+
 const UI_CONFIG = `
 window.QOC_AUTH = Object.assign({}, window.QOC_AUTH, {
   teamsEnabled: true,
@@ -117,6 +124,7 @@ test('team wizard loads a pack, previews and creates a team with a valid project
 
   await page.getByRole('button', { name: 'Pack laden', exact: true }).click();
   await expect(page.getByText('Coding Team')).toBeVisible();
+  await expect(page.getByText(/Tools und Permissions kommen aus dem Host/)).toBeVisible();
   await page.getByLabel('Which repository?').fill('owner/repo');
 
   await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
@@ -134,12 +142,65 @@ test('team wizard loads a pack, previews and creates a team with a valid project
   await expect.poll(() => undone).toBe(true);
 });
 
+test('member mode composes a team from existing catalogue agents', async ({ page }) => {
+  await mockTeamsConfig(page);
+  await page.route('**/api/teams/agents**', route => route.fulfill({ json: AGENT_OPTIONS }));
+  let previewBody: any = null;
+  let createBody: any = null;
+  await page.route('**/api/teams/preview', async route => {
+    previewBody = route.request().postDataJSON();
+    await route.fulfill({ json: PREVIEW });
+  });
+  await page.route('**/api/teams', async route => {
+    if (route.request().method() === 'POST') {
+      createBody = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          teamId: 'team-2',
+          creationId: 'creation-2',
+          createdAgentIds: ['agt_lead', 'agt_dev'],
+          createdSkillIds: [],
+          createdRoutineIds: [],
+        },
+      });
+    }
+    return route.fulfill({ json: [] });
+  });
+
+  await page.goto('/teams');
+  await page.getByRole('button', { name: 'Bestehende Agenten', exact: true }).click();
+
+  await expect(page.getByText('Dev Agent')).toBeVisible();
+  await expect(page.getByText('session-lokal').first()).toBeVisible();
+  // Without a complete selection with exactly one lead there is no preview.
+  await expect(page.getByRole('button', { name: 'Vorschau', exact: true })).toBeDisabled();
+
+  await page.getByRole('checkbox', { name: 'Lead Agent', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Dev Agent', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Lead: Dev Agent' }).check();
+  // Naming a second lead clears the first one: the lead is exclusive.
+  await expect(page.getByRole('checkbox', { name: 'Lead: Lead Agent' })).not.toBeChecked();
+
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  expect(previewBody.packId).toBeUndefined();
+  expect(previewBody.members).toEqual([
+    { agentId: 'agt_lead', role: 'lead', lead: false },
+    { agentId: 'agt_dev', role: 'dev', lead: true },
+  ]);
+
+  await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
+  await expect(page.getByText(/Team angelegt/)).toBeVisible();
+  expect(createBody.packId).toBeUndefined();
+  expect(createBody.members).toHaveLength(2);
+});
+
 test('team detail shows members and decides a hire proposal', async ({ page }) => {
   await mockTeamsConfig(page);
   await page.route('**/api/teams', route => route.fulfill({ json: [TEAM] }));
   await page.route('**/api/teams/team-1', route => route.fulfill({
     json: {
       id: 'team-1',
+      projectId: DERIVED_PROJECT,
       name: 'Coding Team',
       description: 'Plans, builds and reviews changes.',
       leadAgentId: 'agt_lead',
@@ -147,6 +208,14 @@ test('team detail shows members and decides a hire proposal', async ({ page }) =
       policy: { routingMode: 'auto', hiringMode: 'ask' },
       createdAt: '2026-12-09T10:00:00Z',
     },
+  }));
+  // The detail joins members with their catalogue entries: persistent
+  // agents get the editor link, ephemeral pack agents stay session-local.
+  await page.route('**/api/teams/agents**', route => route.fulfill({
+    json: [
+      { id: 'agt_lead', name: 'TechLead', role: 'Tech Lead', tools: ['read'], persistent: true },
+      { id: 'agt_builder', name: 'Builder', role: 'Implementation', tools: ['read', 'write'], persistent: false },
+    ],
   }));
   await page.route('**/api/teams/team-1/hires', route => route.fulfill({
     json: [{
@@ -171,9 +240,16 @@ test('team detail shows members and decides a hire proposal', async ({ page }) =
   await page.getByRole('button', { name: 'Detail', exact: true }).click();
   await expect(page.getByText('Tech Lead')).toBeVisible();
   await expect(page.getByText('Specialist')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Agent bearbeiten' })).toBeVisible();
+  await expect(page.getByText('session-lokal – nicht im Agent-Store')).toBeVisible();
   await page.getByRole('button', { name: 'Ablehnen', exact: true }).click();
 
   await expect.poll(() => decisionAccepted).toBe(false);
+
+  // The member link opens the existing agent editor by name.
+  await page.route('**/api/agents', route => route.fulfill({ json: { agents: [] } }));
+  await page.getByRole('button', { name: 'Agent bearbeiten' }).click();
+  await expect(page).toHaveURL(/\/agents\?agent=TechLead$/);
 });
 
 test('open team chat navigates to the chat with the team session', async ({ page }) => {

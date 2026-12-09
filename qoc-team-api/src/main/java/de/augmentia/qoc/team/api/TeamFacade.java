@@ -3,6 +3,7 @@ package de.augmentia.qoc.team.api;
 import de.augmentia.oc.engine.core.model.Principal;
 import de.augmentia.oc.engine.core.model.ProjectId;
 import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.qoc.team.port.AgentInfo;
 
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,14 @@ public interface TeamFacade {
      * {@link #decideHire}.
      */
     List<HireView> hires(TeamId team, Principal principal);
+
+    /**
+     * Catalogue agents the caller may use as team members for a project,
+     * with their tools and the persistence flag. The UI renders the member
+     * picker from this list; tools and permissions stay a host decision,
+     * a team spec can never grant them.
+     */
+    List<AgentInfo> agents(ProjectId project, Principal principal);
 
     // --- Collaboration ----------------------------------------------------
 

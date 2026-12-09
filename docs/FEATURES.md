@@ -629,11 +629,21 @@ Dependency-Zyklusprüfung. Ergebnisse werden als `team_delegation` persistiert.
   `409 team_disabled`; fehlt die Implementierung, existiert die Bindung nicht.
 - `GET /api/teams` ohne Projekt-ID liefert alle sichtbaren Teams für die
   Chat-Auswahl; `GET /api/teams?project=...` filtert nach Projekt.
+- `GET /api/teams/agents?project=...` liefert die Katalog-Agenten, die der
+  Aufrufer als Mitglieder nutzen darf, inklusive Tools und
+  Persistenz-Flag; `GET /api/teams/packs/{id}` den Pack-Inhalt (Slots,
+  Asks, Skills/Routinen – bewusst ohne Tools und Permissions).
 - Sichtbarkeit: wer den Lead oder mindestens ein Mitglied verwenden darf, darf
   das Team lesen; Zusammenarbeit prüft jeden Sprecher erneut.
-- Die React-Seite `/teams` bietet den Pack-Wizard: Pack laden, Asks
-  beantworten, Vorschau, Anlegen, Undo sowie Detailansicht mit Mitgliedern und
-  offenen Hire-Vorschlägen. `Chat öffnen` springt in die Team-Session.
+- Die React-Seite `/teams` bietet zwei Anlege-Modi: den Pack-Wizard (Pack
+  laden, Asks beantworten – mit Hinweis, dass Tools und Permissions aus dem
+  Host kommen, nicht aus dem Pack) und „Bestehende Agenten“ (Kandidaten aus
+  `GET /api/teams/agents` mit Tool-Chips, `global`/`session-lokal`-Kennzeichnung,
+  Rollenfeld und exklusivem Lead). Danach Vorschau, Anlegen, Undo sowie
+  Detailansicht mit Mitgliedern und offenen Hire-Vorschlägen; persistente
+  Mitglieder verlinken auf den Agent-Editor (`/agents?agent=<name>`),
+  Pack-Agenten bleiben `session-lokal`. `Chat öffnen` springt in die
+  Team-Session.
 - `teamsEnabled` aus `/config.js` blendet Navigation und Route aus, wenn die
   Team-Implementierung fehlt oder `qoc.team.enabled=false` ist.
 
@@ -677,12 +687,14 @@ HTTP, kein Chat-Tool. Die Tools werden nur bei vorhandener Fassade und
 - Architektur: `engine` und `workflow-runner` bleiben teamfrei; die App nutzt
   nur `qoc-team-api` und generische SPIs; die Extension importiert keine
   App-Klasse.
-- Grenzen: Die Teams-Seite deckt den Pack-Wizard, Detail, Hire-Entscheidungen
-  und das Öffnen einer Team-Session ab; eine explizite Mitgliederauswahl ohne
-  Pack sowie Editieren/Archivieren sind noch nicht in der UI. Packs mit
-  Skills/Routinen brauchen Host-Ports; `persistAgents` ist ohne Approval
-  fail-closed; das optionale Decision-Model für Routing ist im Quarkus-Wiring
-  nicht gesetzt, daher greift die Heuristik.
+- Grenzen: Die Teams-Seite deckt beide Anlege-Modi (Pack und bestehende
+  Agenten), Detail, Hire-Entscheidungen und das Öffnen einer Team-Session ab.
+  Direktes Editieren/Archivieren im Team-Detail ist noch nicht in der UI:
+  persistente Mitglieder gehen über den Agent-Editor, Pack-Agenten sind
+  `session-lokal`; eine Team-Update-API (`updateMember` mit Lead-Invariante)
+  ist ein eigener Folgeslice. Packs mit Skills/Routinen brauchen Host-Ports;
+  `persistAgents` ist ohne Approval fail-closed; das optionale Decision-Model
+  für Routing ist im Quarkus-Wiring nicht gesetzt, daher greift die Heuristik.
 
 ### 4.11 Wichtige Team-Optionen
 

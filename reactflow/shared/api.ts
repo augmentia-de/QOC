@@ -217,6 +217,8 @@ export const Teams = {
     }),
   /** Pending hire proposals of one team: the owner's inbox. */
   hires: (teamId: string) => request('/teams/' + encodeURIComponent(teamId) + '/hires'),
+  /** Catalogue agents the caller may use as members, with tools and persistence flag. */
+  agents: (projectId: string) => request('/teams/agents?project=' + encodeURIComponent(projectId)),
   decideHire: (hireId: string, accept: boolean) =>
     request('/teams/hires/' + encodeURIComponent(hireId) + '/decision?accept=' + (accept ? 'true' : 'false'), {
       method: 'POST',

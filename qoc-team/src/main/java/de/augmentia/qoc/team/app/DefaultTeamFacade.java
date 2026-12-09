@@ -191,6 +191,18 @@ final class DefaultTeamFacade implements TeamFacade {
                 .toList();
     }
 
+    @Override
+    public List<AgentInfo> agents(ProjectId project, Principal principal) {
+        requireEnabled();
+        if (project == null) throw new TeamError.Invalid("project must not be null");
+        Principal who = principal == null ? Principal.anonymous() : principal;
+        List<AgentInfo> out = new ArrayList<>();
+        for (AgentInfo info : agents.list(project)) {
+            if (agents.mayUse(info.id(), who, project)) out.add(info);
+        }
+        return List.copyOf(out);
+    }
+
     // --- collaboration ----------------------------------------------------
 
     @Override

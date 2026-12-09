@@ -58,6 +58,25 @@ export interface TeamPreviewResult {
   approvalReason?: string
 }
 
+/** One catalogue agent offered by GET /api/teams/agents (tools are host-owned). */
+export interface AgentOption {
+  id: string
+  name: string
+  role: string
+  tools: string[]
+  persistent: boolean
+}
+
+/**
+ * Wizard invariant for member mode: every selected row is complete and
+ * exactly one row is the lead. The backend preview re-checks mayUse and
+ * the lead itself; this keeps the button honest before the request.
+ */
+export function membersAreComplete(members: TeamMemberInput[]): boolean {
+  const complete = members.filter((member) => trimmed(member.agentId) !== '' && trimmed(member.role) !== '')
+  return complete.length > 0 && complete.filter((member) => member.lead).length === 1
+}
+
 function trimmed(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : ''
 }

@@ -6,8 +6,10 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import {
   answersCoverAsks,
   buildTeamSpec,
+  membersAreComplete,
   previewVerdict,
   teamLabel,
+  type AgentOption,
   type PackView,
   type TeamPreviewResult,
   type TeamSpecForm,
@@ -26,6 +28,7 @@ interface TeamDetailView {
   name?: string
   description?: string
   leadAgentId?: string
+  projectId?: string
   members?: Array<{ agentId?: string; role?: string; lead?: boolean }>
   policy?: { routingMode?: string; hiringMode?: string }
   createdAt?: string
@@ -113,6 +116,33 @@ export default function TeamsPage() {
   // Without sessions the endpoint invents a new id per call, so the
   // deterministic fallback keeps the wizard usable and stable.
   const [projectId, setProjectId] = useState(FALLBACK_PROJECT_ID)
+
+  // Member mode: catalogue candidates for the current project. Loaded once
+  // per project when the picker opens; tools and persistence come from the
+  // host, never from the team spec.
+  type WizardMode = 'pack' | 'existing'
+  const [mode, setMode] = useState<WizardMode>('pack')
+  const [options, setOptions] = useState<AgentOption[] | null>(null)
+  const [optionsError, setOptionsError] = useState('')
+  const [selection, setSelection] = useState<Record<string, { role: string; lead: boolean }>>({})
+  const [detailOptions, setDetailOptions] = useState<AgentOption[]>([])
+
+  const loadOptions = useCallback(async (project: string) => {
+    setOptionsError('')
+    try {
+      const list = await Teams.agents(project)
+      setOptions(Array.isArray(list) ? list : [])
+    } catch (e) {
+      setOptions([])
+      setOptionsError(e instanceof Error ? e.message : String(e))
+    }
+  }, [])
+
+  const switchMode = (next: WizardMode) => {
+    setMode(next)
+    if (next === 'existing' && options === null) void loadOptions(projectId)
+  }
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -121,11 +151,18 @@ export default function TeamsPage() {
         const hasSessions = Array.isArray(sessions?.data) && sessions.data.length > 0
         if (cancelled || !hasSessions) return
         const derived = validProjectId(workspace?.location?.project?.id)
-        if (derived) setProjectId(derived)
+        if (derived && derived !== projectId) {
+          setProjectId(derived)
+          // Candidates belong to one project; a different project needs a
+          // fresh list and a clean selection.
+          setOptions(null)
+          setSelection({})
+          setOptionsError('')
+        }
       } catch { /* fallback stays: constant and format-valid */ }
     })()
     return () => { cancelled = true }
-  }, [])
+  }, [projectId])
 
   const loadTeams = useCallback(async () => {
     setLoading(true)
@@ -146,6 +183,18 @@ export default function TeamsPage() {
     try {
       const view = await Teams.get(teamId)
       setDetail(view as TeamDetailView)
+      // Join members with their catalogue entries: names, tools and the
+      // persistence flag decide between the agent-editor link and the
+      // session-local hint.
+      const project = typeof (view as TeamDetailView)?.projectId === 'string' ? (view as TeamDetailView).projectId : ''
+      if (project) {
+        try {
+          const list = await Teams.agents(project)
+          setDetailOptions(Array.isArray(list) ? list : [])
+        } catch { setDetailOptions([]) }
+      } else {
+        setDetailOptions([])
+      }
       try {
         const pending = await Teams.hires(teamId)
         setHires(Array.isArray(pending) ? pending : [])
@@ -182,12 +231,40 @@ export default function TeamsPage() {
     projectId,
     name,
     description,
-    packId,
+    packId: mode === 'pack' ? packId : '',
     answers,
     names,
-    members: [],
-    workspaceHint: pack?.workspaceHint || '',
+    members: mode === 'existing'
+      ? Object.entries(selection).map(([agentId, value]) => ({ agentId, role: value.role, lead: value.lead }))
+      : [],
+    workspaceHint: mode === 'pack' ? (pack?.workspaceHint || '') : '',
   })
+
+  const toggleMember = (option: AgentOption, selected: boolean) => {
+    setSelection((prev) => {
+      const next = { ...prev }
+      if (selected) next[option.id] = { role: option.role || option.name, lead: false }
+      else delete next[option.id]
+      return next
+    })
+  }
+  const setMemberRole = (id: string, role: string) => {
+    setSelection((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], role } } : prev))
+  }
+  /** Lead is exclusive: naming one clears every other row. */
+  const setMemberLead = (id: string, lead: boolean) => {
+    setSelection((prev) => {
+      const next: Record<string, { role: string; lead: boolean }> = {}
+      for (const [key, value] of Object.entries(prev)) next[key] = { role: value.role, lead: false }
+      if (lead && next[id]) next[id] = { ...next[id], lead: true }
+      return next
+    })
+  }
+
+  const spec = buildTeamSpec(form())
+  const specMembers = Array.isArray(spec.members) ? spec.members as { agentId: string; role: string; lead?: boolean }[] : []
+  const membersReady = membersAreComplete(specMembers)
+  const canPreview = mode === 'pack' ? name.trim() !== '' : membersReady
 
   const runPreview = async () => {
     setBusy('preview')
@@ -267,7 +344,7 @@ export default function TeamsPage() {
     <div style={{ padding: 24, color: '#d4d4d4', maxWidth: 980, margin: '0 auto' }}>
       <h1 style={{ fontSize: 22, color: '#5bc0de', marginBottom: 4 }}>Teams</h1>
       <p style={{ color: '#999', fontSize: 13, marginBottom: 16 }}>
-        Teams aus Packs anlegen, Mitglieder einsehen und Team-Chats starten. Preview zeigt, was apply erstellt.
+        Teams aus Packs oder bestehenden Agenten anlegen, Mitglieder einsehen und Team-Chats starten. Preview zeigt, was apply erstellt.
       </p>
 
       {error ? <div style={{ padding: 10, marginBottom: 12, background: '#3a1f1f', border: '1px solid #8b3a3a', borderRadius: 4, color: '#ffb4b4' }}>{error}</div> : null}
@@ -296,34 +373,76 @@ export default function TeamsPage() {
 
       <div style={{ background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', padding: 16, marginBottom: 16 }}>
         <h2 style={{ fontSize: 14, color: '#5bc0de', margin: '0 0 10px' }}>Team anlegen</h2>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-          <input value={packId} onChange={(e) => setPackId(e.target.value)} placeholder="Pack-ID (z. B. coding-team)" style={{ ...inp, flex: '1 1 240px' }} />
-          <button onClick={() => void loadPack(packId)} disabled={busy === 'pack' || !packId.trim()} style={btn('#27ae60', busy === 'pack' || !packId.trim())}>
-            {busy === 'pack' ? 'Lädt…' : 'Pack laden'}
-          </button>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+          <button onClick={() => switchMode('pack')} style={btn(mode === 'pack' ? '#4f8cff' : '#555')}>Aus Pack</button>
+          <button onClick={() => switchMode('existing')} style={btn(mode === 'existing' ? '#4f8cff' : '#555')}>Bestehende Agenten</button>
         </div>
-        {packError ? <div style={{ color: '#f85149', fontSize: 12, marginBottom: 8 }}>Pack nicht ladbar: {packError}</div> : null}
-        {pack && (
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, marginBottom: 2 }}><strong>{pack.label}</strong>{pack.version ? <span style={{ color: '#777' }}> ({pack.version})</span> : null}</div>
-            {pack.description ? <div style={{ color: '#999', fontSize: 12, marginBottom: 6 }}>{pack.description}</div> : null}
-            <div style={{ fontSize: 12, color: '#aaa' }}>
-              Slots: {pack.agents.map((slot) => `${slot.name}${slot.lead ? ' (Lead)' : ''}`).join(', ')}
-              {pack.skillCount ? ` · ${pack.skillCount} Skill(s)` : ''}
-              {pack.routineCount ? ` · ${pack.routineCount} Routine(s)` : ''}
+        {mode === 'pack' && (
+          <>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              <input value={packId} onChange={(e) => setPackId(e.target.value)} placeholder="Pack-ID (z. B. coding-team)" style={{ ...inp, flex: '1 1 240px' }} />
+              <button onClick={() => void loadPack(packId)} disabled={busy === 'pack' || !packId.trim()} style={btn('#27ae60', busy === 'pack' || !packId.trim())}>
+                {busy === 'pack' ? 'Lädt…' : 'Pack laden'}
+              </button>
             </div>
-          </div>
+            {packError ? <div style={{ color: '#f85149', fontSize: 12, marginBottom: 8 }}>Pack nicht ladbar: {packError}</div> : null}
+            {pack && (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 13, marginBottom: 2 }}><strong>{pack.label}</strong>{pack.version ? <span style={{ color: '#777' }}> ({pack.version})</span> : null}</div>
+                {pack.description ? <div style={{ color: '#999', fontSize: 12, marginBottom: 6 }}>{pack.description}</div> : null}
+                <div style={{ fontSize: 12, color: '#aaa' }}>
+                  Slots: {pack.agents.map((slot) => `${slot.name}${slot.lead ? ' (Lead)' : ''}`).join(', ')}
+                  {pack.skillCount ? ` · ${pack.skillCount} Skill(s)` : ''}
+                  {pack.routineCount ? ` · ${pack.routineCount} Routine(s)` : ''}
+                </div>
+                <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
+                  Hinweis: Tools und Permissions kommen aus dem Host bzw. Agent-Store, nicht aus dem Pack. Ein Pack liefert nur Slots, Rollen, Personas, Skills/Routinen und Asks.
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        {mode === 'existing' && (
+          <>
+            {optionsError ? <div style={{ color: '#f85149', fontSize: 12, marginBottom: 8 }}>Kandidaten nicht lesbar: {optionsError}</div> : null}
+            {options === null ? <p style={{ color: '#999', fontSize: 12 }}>Lade Kandidaten…</p>
+              : options.length === 0 ? <p style={{ color: '#999', fontSize: 12 }}>Keine für dieses Projekt nutzbaren Agenten.</p>
+                : options.map((option) => {
+                  const chosen = Boolean(selection[option.id])
+                  return (
+                    <div key={option.id} style={{ padding: 8, border: '1px solid #333', borderRadius: 4, marginBottom: 6, fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={chosen} onChange={(e) => toggleMember(option, e.target.checked)} aria-label={option.name} />
+                        <strong>{option.name}</strong>
+                      </label>
+                      <input value={selection[option.id]?.role ?? ''} disabled={!chosen} onChange={(e) => setMemberRole(option.id, e.target.value)} placeholder="Team-Rolle" style={{ ...inp, width: 160 }} aria-label={`Rolle für ${option.name}`} />
+                      <label style={{ display: 'flex', gap: 4, alignItems: 'center', color: chosen ? '#d4d4d4' : '#555', cursor: chosen ? 'pointer' : 'not-allowed' }}>
+                        <input type="checkbox" checked={Boolean(selection[option.id]?.lead)} disabled={!chosen} onChange={(e) => setMemberLead(option.id, e.target.checked)} aria-label={`Lead: ${option.name}`} /> Lead
+                      </label>
+                      <span style={{ fontSize: 10, color: '#777' }}>
+                        {option.tools.length > 0 ? option.tools.join(', ') : 'keine Tools'}
+                      </span>
+                      <span
+                        style={{ fontSize: 10, color: option.persistent ? '#5cb85c' : '#f0ad4e' }}
+                        title={option.persistent ? 'Im Agent-Store, über den Agent-Editor bearbeitbar' : 'Nur im laufenden Prozess, nicht im Agent-Store'}
+                      >
+                        {option.persistent ? 'global' : 'session-lokal'}
+                      </span>
+                    </div>
+                  )
+                })}
+          </>
         )}
         <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
           <label style={{ fontSize: 12, color: '#999' }}>Name<input value={name} onChange={(e) => setName(e.target.value)} style={{ ...inp, display: 'block', marginTop: 2 }} /></label>
           <label style={{ fontSize: 12, color: '#999' }}>Beschreibung (optional)<input value={description} onChange={(e) => setDescription(e.target.value)} style={{ ...inp, display: 'block', marginTop: 2 }} /></label>
-          {pack?.asks.map((ask) => (
+          {mode === 'pack' && pack?.asks.map((ask) => (
             <label key={ask.id} style={{ fontSize: 12, color: '#999' }}>
               {ask.label || ask.id}{ask.example ? <span style={{ color: '#666' }}> (z. B. {ask.example})</span> : null}
               <input value={answers[ask.id] || ''} onChange={(e) => setAnswers((prev) => ({ ...prev, [ask.id]: e.target.value }))} style={{ ...inp, display: 'block', marginTop: 2 }} />
             </label>
           ))}
-          {isExpert && pack && pack.agents.map((slot) => (
+          {mode === 'pack' && isExpert && pack && pack.agents.map((slot) => (
             <label key={slot.slot} style={{ fontSize: 12, color: '#999' }}>
               Name für Slot „{slot.slot}“ (Standard: {slot.name})
               <input value={names[slot.slot] || ''} onChange={(e) => setNames((prev) => ({ ...prev, [slot.slot]: e.target.value }))} placeholder={slot.name} style={{ ...inp, display: 'block', marginTop: 2 }} />
@@ -331,13 +450,14 @@ export default function TeamsPage() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={() => void runPreview()} disabled={busy !== null || !name.trim()} style={btn('#f0ad4e', busy !== null || !name.trim())}>
+          <button onClick={() => void runPreview()} disabled={busy !== null || !canPreview} style={btn('#f0ad4e', busy !== null || !canPreview)}>
             {busy === 'preview' ? 'Prüft…' : 'Vorschau'}
           </button>
           <button onClick={() => void apply()} disabled={!canApply || busy !== null} style={btn('#27ae60', !canApply || busy !== null)} title={canApply ? '' : 'Zuerst eine fehlerfreie Vorschau'}>
             {busy === 'apply' ? 'Legt an…' : 'Anlegen'}
           </button>
-          {pack && !answersCoverAsks(pack, answers) ? <span style={{ fontSize: 11, color: '#f0ad4e', alignSelf: 'center' }}>Offene Fragen beantworten.</span> : null}
+          {mode === 'pack' && pack && !answersCoverAsks(pack, answers) ? <span style={{ fontSize: 11, color: '#f0ad4e', alignSelf: 'center' }}>Offene Fragen beantworten.</span> : null}
+          {mode === 'existing' && !membersReady ? <span style={{ fontSize: 11, color: '#f0ad4e', alignSelf: 'center' }}>Mindestens einen Agenten wählen, Rolle angeben und genau einen Lead setzen.</span> : null}
         </div>
         {preview && (
           <div style={{ marginTop: 12, padding: 10, background: '#161616', border: '1px solid #333', borderRadius: 4, fontSize: 12 }}>
@@ -370,13 +490,29 @@ export default function TeamsPage() {
           </div>
           {detail.description ? <p style={{ color: '#999', fontSize: 12, marginTop: 0 }}>{detail.description}</p> : null}
           <div style={{ fontSize: 12, display: 'grid', gap: 4, marginBottom: 10 }}>
-            {(detail.members || []).map((member, index) => (
-              <div key={`${member.agentId}-${index}`}>
-                <span style={{ color: member.lead ? '#f0ad4e' : '#d4d4d4' }}>{member.role || 'Mitglied'}</span>
-                {member.lead ? <span style={{ color: '#f0ad4e' }}> · Lead</span> : null}
-                {isExpert && member.agentId ? <span style={{ color: '#666', fontFamily: 'monospace' }}> · {member.agentId}</span> : null}
-              </div>
-            ))}
+            {(detail.members || []).map((member, index) => {
+              const option = detailOptions.find((candidate) => candidate.id === member.agentId)
+              return (
+                <div key={`${member.agentId}-${index}`} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ color: member.lead ? '#f0ad4e' : '#d4d4d4' }}>{member.role || 'Mitglied'}</span>
+                  {member.lead ? <span style={{ color: '#f0ad4e' }}> · Lead</span> : null}
+                  {option ? <span style={{ color: '#999' }}> · {option.name}</span> : null}
+                  {option && option.tools.length > 0 ? <span style={{ color: '#666' }}> · Tools: {option.tools.join(', ')}</span> : null}
+                  {isExpert && member.agentId ? <span style={{ color: '#666', fontFamily: 'monospace' }}> · {member.agentId}</span> : null}
+                  {option ? (option.persistent ? (
+                    <button
+                      onClick={() => navigate('/agents?agent=' + encodeURIComponent(option.name))}
+                      title="Agent-Store: Tools, Modell und Rollen im Agent-Editor bearbeiten"
+                      style={{ ...btn('#555'), fontSize: 11, padding: '2px 8px' }}
+                    >
+                      Agent bearbeiten
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 10, color: '#f0ad4e' }}>session-lokal – nicht im Agent-Store</span>
+                  )) : null}
+                </div>
+              )
+            })}
           </div>
           <div style={{ fontSize: 11, color: '#777', marginBottom: 10 }}>
             Routing: {detail.policy?.routingMode || 'auto'} · Hiring: {detail.policy?.hiringMode || 'ask'}
