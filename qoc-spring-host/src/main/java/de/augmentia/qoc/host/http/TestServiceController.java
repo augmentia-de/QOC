@@ -1,7 +1,7 @@
 package de.augmentia.qoc.host.http;
 
-import de.augmentia.qoc.host.security.PrincipalContext;
-import de.augmentia.qoc.host.security.SecuritySettings;
+import de.augmentia.oc.engine.http.security.PrincipalContext;
+import de.augmentia.oc.engine.http.security.SecurityConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,10 +25,10 @@ import java.util.regex.Pattern;
 @RequestMapping("/api/test")
 public class TestServiceController {
 
-    private final SecuritySettings security;
+    private final SecurityConfig security;
     private final PrincipalContext principalContext;
 
-    public TestServiceController(SecuritySettings security, PrincipalContext principalContext) {
+    public TestServiceController(SecurityConfig security, PrincipalContext principalContext) {
         this.security = security;
         this.principalContext = principalContext;
     }

@@ -203,7 +203,9 @@ public final class LegacyFactoryBean implements FactoryBean<Object>, Application
         String key = name == null || name.isBlank()
                 ? type.getName() + ".config" : name;
         String raw = environment.getProperty(key);
-        if (raw == null && defaultValue != null && !defaultValue.isEmpty()) {
+        // @ConfigProperty's default value is a sentinel when none is declared.
+        if (raw == null && defaultValue != null && !defaultValue.isEmpty()
+                && !ConfigProperty.UNCONFIGURED_VALUE.equals(defaultValue)) {
             raw = defaultValue;
         }
         if (fieldType == Optional.class) {

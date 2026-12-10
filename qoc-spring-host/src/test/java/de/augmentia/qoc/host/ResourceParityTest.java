@@ -1,0 +1,150 @@
+package de.augmentia.qoc.host;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.augmentia.qoc.host.legacy.JaxRsHandlerAdapter;
+import de.augmentia.qoc.host.legacy.JaxRsHandlerMapping;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.servlet.HandlerExecutionChain;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+/**
+ * Parity harness for the Strangler Fig port: the same request goes to the
+ * native Spring controller (through the servlet) and to the legacy JAX-RS
+ * resource (through the bridge, bypassing the servlet precedence). Status,
+ * content type and JSON body must be identical.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+class ResourceParityTest {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JaxRsHandlerMapping legacyMapping;
+
+    @Autowired
+    JaxRsHandlerAdapter legacyAdapter;
+
+    @Autowired
+    ObjectMapper json;
+
+    @Test
+    void testServiceDecrementGetHasTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/test/decrement", null, Map.of("value", "10"));
+    }
+
+    @Test
+    void testServiceDecrementPostHasTheSameContract() throws Exception {
+        assertJsonParity("POST", "/api/test/decrement", "{\"value\":4}", Map.of());
+    }
+
+    @Test
+    void schemaValidationHasTheSameContract() throws Exception {
+        assertJsonParity("POST", "/api/schema/validate",
+                "{\"schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}}", Map.of());
+    }
+
+    @Test
+    void nodeTypesHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/node-types", null, Map.of());
+    }
+
+    // ------------------------------------------------------------------
+
+    private void assertJsonParity(String method, String path, String body,
+            Map<String, String> parameters) throws Exception {
+        var nativeRequest = request(org.springframework.http.HttpMethod.valueOf(method), path);
+        parameters.forEach(nativeRequest::param);
+        if (body != null) {
+            nativeRequest.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+        MvcResult nativeResult = mvc.perform(nativeRequest).andReturn();
+
+        MockHttpServletRequest legacyRequest = new MockHttpServletRequest(method, path);
+        parameters.forEach(legacyRequest::addParameter);
+        if (body != null) {
+            legacyRequest.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            legacyRequest.setContent(body.getBytes(StandardCharsets.UTF_8));
+        }
+        HandlerExecutionChain chain = legacyMapping.getHandler(legacyRequest);
+        assertThat(chain).as("legacy route for " + method + " " + path).isNotNull();
+        MockHttpServletResponse legacyResponse = new MockHttpServletResponse();
+        legacyAdapter.handle(legacyRequest, legacyResponse, chain.getHandler());
+
+        assertThat(nativeResult.getResponse().getStatus())
+                .as("status of " + method + " " + path)
+                .isEqualTo(legacyResponse.getStatus());
+        assertThat(essence(nativeResult.getResponse().getContentType()))
+                .as("content type of " + method + " " + path)
+                .isEqualTo(essence(legacyResponse.getContentType()));
+        JsonNode nativeBody = json.readTree(nativeResult.getResponse().getContentAsString());
+        JsonNode legacyBody = json.readTree(legacyResponse.getContentAsString());
+        assertThat(normalize(nativeBody))
+                .as("body of " + method + " " + path)
+                .isEqualTo(normalize(legacyBody));
+    }
+
+    private static String essence(String contentType) {
+        if (contentType == null) return "";
+        int semicolon = contentType.indexOf(';');
+        return (semicolon < 0 ? contentType : contentType.substring(0, semicolon)).trim();
+    }
+
+    /** Drops volatile fields (timestamps, generated ids) before the comparison. */
+    private JsonNode normalize(JsonNode node) {
+        if (node.isObject()) {
+            com.fasterxml.jackson.databind.node.ObjectNode copy = json.createObjectNode();
+            java.util.Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String, JsonNode> entry = fields.next();
+                if (volatileField(entry.getKey(), entry.getValue())) continue;
+                copy.set(entry.getKey(), normalize(entry.getValue()));
+            }
+            return copy;
+        }
+        if (node.isArray()) {
+            com.fasterxml.jackson.databind.node.ArrayNode array = json.createArrayNode();
+            for (JsonNode item : node) array.add(normalize(item));
+            return array;
+        }
+        return node;
+    }
+
+    private static boolean volatileField(String name, JsonNode value) {
+        if (name.equals("createdAt") || name.equals("updatedAt") || name.equals("time")) return true;
+        return name.endsWith("At") || (name.equals("id") && value.isTextual()
+                && value.asText().matches("(q|msg|ses|call|agt|mdl|prv)_.*"));
+    }
+}
