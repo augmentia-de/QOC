@@ -13,6 +13,7 @@ import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.jdbc.JdbcSessionRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -72,8 +73,21 @@ public class HostPersistenceConfiguration {
         return DefaultSessionService.builder().sessionRepository(sessionRepository).build();
     }
 
+    /**
+     * In memory/file mode the engine owns its stores, so the host reads the
+     * same instances. In durable mode the journal is the Spring AI Session
+     * adapter while every other store stays the QOC JDBC store.
+     */
     @Bean
-    public Stores qocStores(DataSource dataSource, QocSessionJournal journal, Clock clock) {
+    public Stores qocStores(DataSource dataSource, QocSessionJournal journal, Clock clock,
+            org.springframework.beans.factory.ObjectProvider<de.augmentia.oc.engine.http.Engine> engineProvider,
+            @Value("${engine.storage:postgres}") String storage) {
+        if ("memory".equalsIgnoreCase(storage) || "file".equalsIgnoreCase(storage)) {
+            var engine = engineProvider.getObject();
+            if (engine.qocEngine() != null && engine.qocEngine().stores() != null) {
+                return engine.qocEngine().stores();
+            }
+        }
         Stores legacy = SqlStores.create(dataSource, clock, null);
         return new Stores(legacy.sessions(), legacy.sessionReader(), legacy.conversation(), journal,
                 legacy.claims(), legacy.approvals(), legacy.instructions(), legacy.workspaces(),
