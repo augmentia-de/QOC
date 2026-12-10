@@ -108,6 +108,18 @@ class ResourceParityTest {
     }
 
     @Test
+    void adminEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/health/live", null, Map.of());
+        assertJsonParity("GET", "/api/admin/ping", null, Map.of());
+        assertJsonParity("GET", "/api/location", null, Map.of());
+    }
+
+    @Test
+    void a2aAgentDiscoveryHasTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/a2a/agents", null, Map.of());
+    }
+
+    @Test
     void agentEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/agent", null, Map.of());
         assertJsonParity("GET", "/api/agent/build", null, Map.of());
