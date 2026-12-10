@@ -135,6 +135,7 @@ public final class LegacySecurityFilter extends OncePerRequestFilter {
         if (path == null) return false;
         return path.equals("/metrics") || path.equals("/audit")
                 || path.endsWith("/config.js")
+                || path.endsWith("/.well-known/agent-card.json")
                 || path.contains("/health/live") || path.contains("/health/ready")
                 || path.startsWith("/q/health/");
     }
