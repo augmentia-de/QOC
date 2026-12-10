@@ -234,7 +234,13 @@ Modul-Build. Nach jedem Meilenstein ein Integrations-Commit mit
   Coverage-Untergrenze (0.8036) und Catch-Guardrail: grün.
 - `./run/ci.sh` als Ganzes: erster Lauf scheiterte an flakigen
   DevServices-Postgres-Verbindungen (Umgebung, kein Codebezug); Wiederholung
-  siehe Commit-Historie.
+  grün („CI gate passed").
+- Native: Container-Build mit `quay.io/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25`
+  erfolgreich (135 MB Runner). Smoke-Test im Memory-Profil: `/api/health/live`
+  UP, Session angelegt, Prompt `COMPLETED` („Hallo aus der Session Engine.",
+  1/8 Tokens), Messages persistiert, `/api/metrics` completed=1.
+  Ein echter LC-Provider-Call ist ohne API-Key in dieser Umgebung nicht
+  getestet.
 
 ## 7. Abnahme
 
@@ -258,7 +264,6 @@ Stand der Checkboxen aus `docs/weg-a-lc-in-qoc.md` §8:
 - [x] Jedes Paket ohne LC-Konfiguration rückwärtskompatibel
 - [x] Docs aktualisiert und `check-docs.mjs` grün
 
-Offene Folgearbeit: Native-E2E für das LC-Addon (GraalVM-Native-Lauf in
-dieser Umgebung nicht verfügbar). Die Reflection-Registrierung für den
-ServiceLoader-Pattern-Provider liegt unter
+Native-E2E: Smoke-Test erfolgreich (siehe Verifikationsprotokoll). Die
+Reflection-Registrierung für den ServiceLoader-Pattern-Provider liegt unter
 `engine-addons/langchain4j/src/main/resources/META-INF/native-image/`.
