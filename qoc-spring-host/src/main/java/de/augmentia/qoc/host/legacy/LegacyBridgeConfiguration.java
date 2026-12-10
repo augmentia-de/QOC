@@ -62,8 +62,13 @@ public class LegacyBridgeConfiguration {
     }
 
     @Bean
+    @org.springframework.context.annotation.Primary
     public com.fasterxml.jackson.databind.ObjectMapper legacyObjectMapper() {
-        return new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return mapper;
     }
 
     /**
@@ -85,6 +90,30 @@ public class LegacyBridgeConfiguration {
         };
     }
 
+    /**
+     * After all MVC configurers ran, the converter list is normalized: one
+     * Jackson 2 converter with the legacy mapper first, no Jackson 3 JSON
+     * converter. The legacy domain types need Jackson 2 modules and custom
+     * deserializers.
+     */
+    @org.springframework.context.event.EventListener(
+            org.springframework.context.event.ContextRefreshedEvent.class)
+    public void normalizeJsonConverters(org.springframework.context.event.ContextRefreshedEvent event,
+            com.fasterxml.jackson.databind.ObjectMapper legacyObjectMapper) {
+        var adapter = event.getApplicationContext().getBeanProvider(
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.class)
+                .getIfAvailable();
+        if (adapter == null) return;
+        java.util.List<org.springframework.http.converter.HttpMessageConverter<?>> converters =
+                new java.util.ArrayList<>(adapter.getMessageConverters());
+        converters.removeIf(converter -> converter
+                instanceof org.springframework.http.converter.json.MappingJackson2HttpMessageConverter);
+        converters.removeIf(converter -> converter.getClass().getSimpleName()
+                .equals("JacksonJsonHttpMessageConverter"));
+        converters.add(0, new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                legacyObjectMapper));
+        adapter.setMessageConverters(converters);
+    }
 
     /**
      * Placeholder for the LangChain4j model injected by the legacy provider

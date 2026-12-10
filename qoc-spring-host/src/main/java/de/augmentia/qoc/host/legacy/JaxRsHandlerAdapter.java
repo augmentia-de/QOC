@@ -32,7 +32,15 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
     /** Upper bound for one SSE connection on a servlet thread. */
     public static final java.time.Duration DEFAULT_STREAM_TIMEOUT = java.time.Duration.ofMinutes(5);
 
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = legacyMapper();
+
+    /** Jackson 2 with the modules the legacy domain types rely on. */
+    private static ObjectMapper legacyMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return mapper;
+    }
     private final java.time.Duration streamTimeout;
 
     public JaxRsHandlerAdapter() {

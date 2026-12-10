@@ -101,8 +101,9 @@ public class A2AJsonRpcController {
     }
 
     @PostMapping(path = "/", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public void handle(@RequestBody String body, HttpServletRequest request,
-            HttpServletResponse response) throws IOException {
+    public void handle(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String body = new String(request.getInputStream().readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
         ServerCallContext context = callContext(request);
         A2AResponse<?> nonStreaming = null;
         Flow.Publisher<? extends A2AResponse<?>> streaming = null;

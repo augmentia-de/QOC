@@ -46,7 +46,7 @@ class A2AJsonRpcControllerTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"GetTask\",\"params\":{\"id\":\"task-1\"}}");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        controller.handle(new String(request.getContentAsByteArray()), request, response);
+        controller.handle(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).contains("application/json");
@@ -62,7 +62,7 @@ class A2AJsonRpcControllerTest {
         MockHttpServletRequest request = post("{not json");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        controller.handle(new String(request.getContentAsByteArray()), request, response);
+        controller.handle(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"code\":-32700");
