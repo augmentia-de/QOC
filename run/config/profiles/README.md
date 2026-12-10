@@ -10,14 +10,14 @@
 
 | Profile | Port | Storage | Factory | Auth | Permissions | Use it for |
 |---|---:|---|---|---|---|---|
-| **chat** | 8080 | PostgreSQL | off | none (loopback) | least-privilege + interactive | a single-user chat UI; no workflows, no factory |
-| **factory** | 8090 | PostgreSQL | on | none (loopback) | least-privilege + interactive | full workflow/factory development |
+| **chat** | 8080 | PostgreSQL | off | none (loopback) | allow-all + interactive | a single-user chat UI; no workflows, no factory |
+| **factory** | 8090 | PostgreSQL | on | none (loopback) | allow-all + interactive | full workflow/factory development |
 | **secure** | 8080 | PostgreSQL | on | OIDC | least-privilege + deny | hardened deployment behind TLS/reverse proxy |
 | **inmemory** | 8084 | in-memory | on | none (loopback) | allow-all + allow | zero-setup demo; data lost on restart |
-| **serverless** | 8080 | in-memory | off | OIDC | least-privilege + deny | ephemeral leaf worker for parallel subtasks |
+| **serverless** | 8080 | in-memory | off | OIDC | allow-all + deny | ephemeral leaf worker for parallel subtasks |
 | **ci** | 8080 | in-memory | on | none | allow-all + allow | deterministic tests, no DB, no network, no human |
-| **team-chat** | 8082 | PostgreSQL | off | none (loopback) | least-privilege + interactive | team chat; no workflow/factory usage |
-| **team-factory** | 8092 | PostgreSQL | on | none (loopback) | least-privilege + interactive | universal feature set: team + workflow/factory + all tool addons (A2A remains opt-in) |
+| **team-chat** | 8082 | PostgreSQL | off | none (loopback) | allow-all + interactive | team chat; no workflow/factory usage |
+| **team-factory** | 8092 | PostgreSQL | on | none (loopback) | allow-all + interactive | universal feature set: team + workflow/factory + all tool addons (A2A remains opt-in) |
 
 There are exactly **eight** profiles. The former `registry` preset was removed;
 the registry role (`ENGINE_ROLE=registry`) remains available as a deployment
@@ -32,9 +32,10 @@ The defaults are deliberately boring:
 - real-LLM profiles require `OPENAI_API_KEY` from `deploy/.env` or the
   environment; the profiles do not set the model, base URL or key
 - the in-memory demo uses the scripted provider and needs no key
+- only `secure` uses `least-privilege`; every other profile uses `allow-all`
 - `secure` and `serverless` use `ask-mode=deny` (no human in the loop)
 - `factory`, `chat`, `team-chat` and `team-factory` use `ask-mode=interactive` (local UI can approve)
-- `ci` uses the scripted provider, `allow-all` and `ask-mode=allow`
+- `ci` uses the scripted provider and `ask-mode=allow`
 - email, worktrees, MCP, skills and agent authoring are off unless the profile needs them
 
 
@@ -80,7 +81,7 @@ The script loads the profile defaults, sets `TEAM_ENABLED=true` and uses port
 - Team chat plus `team_apply`, `team_discuss`, `team_delegate`, `team_hire`
 - All tool addons on: web, worktree, memory, email, skills, MCP, sessions,
   question, agent authoring, provenance, decision and data policy
-- A2A server and permissive `allow-all` remain opt-in
+- A2A server remains opt-in
 - After the editor is already open, click **Reload Node Types** once
 
 ```bash
@@ -278,7 +279,7 @@ The full precedence and per-store overrides are documented in
 ## Safety notes
 
 - `chat` disables factory nodes in the full app; the bundled SPA still contains the workflow editor. For a chat-only surface without workflow APIs or workflow UI, use the engine-only build above (or restrict `/workflow/` at the reverse proxy in the full app).
-- `inmemory` uses `allow-all`; it is a demo profile, not a production profile.
+- All profiles except `secure` use `allow-all`; that is a local convenience, not a production configuration. `secure` is the only least-privilege profile.
 - `secure` intentionally fails if `ENGINE_TOOL_TOKEN_SIGNING_KEY` is missing.
 - The OIDC profiles (`secure`, `serverless`) need `ENGINE_SECURITY_MODE=oidc` in `.env` or `"security": {"mode": "oidc"}` in `settings.json`; enabling `quarkus.oidc` alone is not enough.
 - `secure` disables prompt logging (`engine.llm-log.enabled=false`); enable it only with a redaction/retention policy.
