@@ -109,9 +109,9 @@ chaos tests green, no double execution.
 ## Phase 9 – Cut-over
 
 - [ ] Final parity run (HTTP, workflow, team, chaos).
-- [ ] Remove `quarkus` module and Quarkus dependencies. (Der Spring-Host hängt
-      nicht mehr von Quarkus ab; das Modul bleibt nur für A2A-Server-Auth und
-      Native-Config im Build - siehe `spring-host-port.md` S6.)
+- [x] Remove `quarkus` module and Quarkus dependencies. (Das Modul ist aus dem
+      Reactor entfernt; die Anwendungsschicht lebt in `qoc-legacy-web`, der Host
+      in `qoc-spring-host`.)
 - [ ] Remove LangChain4j adapters if replaced.
 - [ ] Start scripts, Dockerfile, README, architecture docs.
 - [ ] Release notes and license notes.
@@ -161,3 +161,13 @@ Open work (the reason Phase 9 is not possible yet): the 3 968-line Quarkus
 `Engine` facade and its web services (23k LOC), the remaining 22 resource
 groups, the SSE event bus, Spring Security, and then the cut-over. The
 migration modules are built so this port can proceed without touching them.
+
+
+## Entscheidung: SQLite im Spring-Host
+
+Der Spring-Host unterstützt SQLite nicht: das Spring-AI-Session-Repository
+kennt SQLite nicht, und die Host-Verdrahtung zielt auf PostgreSQL (sowie die
+Memory-/File-Modi der Engine). SQLite bleibt als QOC-Adapter im `engine`-Modul
+für andere Konsumenten erhalten. `start-native.sh` bricht bei einer
+SQLite-URL mit einer klaren Meldung ab. Damit ist die in der Anleitung
+vorgesehene Entscheidung dokumentiert.

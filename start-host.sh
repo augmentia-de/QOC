@@ -33,7 +33,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
-QUARKUS_DIR="$REPO_ROOT/quarkus"
+HOST_DIR="$REPO_ROOT/qoc-spring-host"
+HOST_JAR="$HOST_DIR/target/qoc-spring-host-1.0.0-SNAPSHOT.jar"
 
 ACTION="up"
 if [ "$#" -gt 0 ]; then
@@ -207,25 +208,19 @@ case "$ACTION" in
         fi
         echo "Installing engine + workflow-runner into local Maven repo..."
         cd "$REPO_ROOT"
-        mvn -q "${TEAM_MAVEN_PROFILE[@]}" -pl quarkus -am clean install -DskipTests -Djacoco.skip=true
-        echo "Starting Quarkus dev mode on port $PORT (profile=${PROFILE:-default}, team=$TEAM_ENABLED)..."
+        mvn -q "${TEAM_MAVEN_PROFILE[@]}" -pl qoc-spring-host -am clean install -DskipTests -Djacoco.skip=true
+        echo "Starting Spring Boot host on port $PORT (team=$TEAM_ENABLED)..."
         echo "Workspace: $ENGINE_WORKSPACE"
-        cd "$QUARKUS_DIR"
         # Remote debugging (JDWP): enabled via DEBUG_ENABLED=true or 'debug' action
         DEBUG_ARGS=()
         if [ "$DEBUG_ENABLED" = "true" ]; then
-            DEBUG_ARGS+=("-Ddebug=${DEBUG_PORT}")
+            DEBUG_ARGS+=("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT}")
             echo "JDWP remote debug enabled on port ${DEBUG_PORT} (suspend=n)."
             echo "Attach your IDE to localhost:${DEBUG_PORT}"
         fi
-        nohup mvn "${TEAM_MAVEN_PROFILE[@]}" quarkus:dev \
-            -Dquarkus.dev-services.enabled=false \
-            -Dquarkus.observability.enabled=false \
-            -Dquarkus.http.host=0.0.0.0 \
-            -Dquarkus.http.port="$PORT" \
-            -Dquarkus.test.continuous-testing=disabled \
-            -Dmaven.test.skip=true \
-            "${DEBUG_ARGS[@]}" \
+        nohup java "${DEBUG_ARGS[@]}" -jar "$HOST_JAR" \
+            --server.port="$PORT" \
+            --server.address=0.0.0.0 \
             > "$LOG_FILE" 2>&1 &
         echo "PID: $!"
         echo "Logs: $LOG_FILE"
@@ -240,7 +235,7 @@ case "$ACTION" in
         fi
         ;;
     down)
-        pkill -f "quarkus.http.port=$PORT" 2>/dev/null || true
+        pkill -f "qoc-spring-host.*server.port=$PORT" || pkill -f "server.port=$PORT" 2>/dev/null || true
         echo "Stopped instance on port $PORT."
         ;;
     logs)

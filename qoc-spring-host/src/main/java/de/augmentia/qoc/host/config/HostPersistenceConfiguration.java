@@ -33,6 +33,13 @@ public class HostPersistenceConfiguration {
      * application layer, and the welcome page would answer {@code POST /}
      * with 405 instead of 404.
      */
+    /** Maps the ENGINE_* environment contract to engine.* properties before beans are created. */
+    @Bean
+    public static org.springframework.beans.factory.config.BeanFactoryPostProcessor engineEnvironmentMapping(
+            org.springframework.core.env.ConfigurableEnvironment environment) {
+        return beanFactory -> EngineEnvironmentPostProcessor.apply(environment);
+    }
+
     @Bean
     public static org.springframework.beans.factory.config.BeanFactoryPostProcessor withoutWelcomePage() {
         return beanFactory -> {

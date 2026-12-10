@@ -19,7 +19,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
-QUARKUS_DIR="$REPO_ROOT/quarkus"
+HOST_DIR="$REPO_ROOT/qoc-spring-host"
+HOST_JAR="$HOST_DIR/target/qoc-spring-host-1.0.0-SNAPSHOT.jar"
 LOG_FILE="${LOG_DIR:-$REPO_ROOT/log}/qoc-secure.log"
 PORT="${PORT:-8091}"
 KEYCLOAK_PORT="${KEYCLOAK_PORT:-8180}"
@@ -168,30 +169,19 @@ case "$ACTION" in
         start_keycloak
         echo "Installing engine + workflow-runner into local Maven repo..."
         cd "$REPO_ROOT"
-        mvn -q -pl engine,workflow-runner -am clean install -DskipTests -Djacoco.skip=true
-        echo "Starting Quarkus dev mode on port $PORT (SECURE/OIDC mode)..."
-        cd "$QUARKUS_DIR"
+        mvn -q -pl qoc-spring-host -am clean install -DskipTests -Djacoco.skip=true
+        echo "Starting Spring Boot host on port $PORT (SECURE/OIDC mode)..."
         DEBUG_ARGS=()
         if [ "$DEBUG_ENABLED" = "true" ]; then
-            DEBUG_ARGS+=("-Ddebug=${DEBUG_PORT}")
+            DEBUG_ARGS+=("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${DEBUG_PORT}")
             echo "JDWP remote debug enabled on port ${DEBUG_PORT}"
         fi
-        nohup mvn quarkus:dev \
-            -Dquarkus.dev-services.enabled=false \
-            -Dquarkus.observability.enabled=false \
-            -Dquarkus.http.host=0.0.0.0 \
-            -Dquarkus.http.port="$PORT" \
-            -Dquarkus.test.continuous-testing=disabled \
-            -Dmaven.test.skip=true \
-            -Dquarkus.oidc.enabled=true \
-            -Dquarkus.oidc.auth-server-url="http://localhost:${KEYCLOAK_PORT}/realms/qoc" \
-            -Dquarkus.oidc.client-id="qoc-engine" \
-            -Dquarkus.oidc.credentials.secret="${QOC_OIDC_CLIENT_SECRET:-qoc-engine-secret}" \
-            -Dquarkus.oidc.token.issuer="http://localhost:${KEYCLOAK_PORT}/realms/qoc" \
-            -Dquarkus.oidc.token.audience="qoc-engine" \
-            -Dengine.security.mode="oidc" \
-            -Dengine.permission.default="deny" \
-            "${DEBUG_ARGS[@]}" \
+        nohup java "${DEBUG_ARGS[@]}" -jar "$HOST_JAR" \
+            --server.port="$PORT" \
+            --server.address=0.0.0.0 \
+            --qoc.security.oidc.issuer-uri="http://localhost:${KEYCLOAK_PORT}/realms/qoc" \
+            --engine.security.mode=oidc \
+            --engine.permission.default=deny \
             > "$LOG_FILE" 2>&1 &
         echo "PID: $!"
         echo "Logs: $LOG_FILE"
@@ -203,7 +193,7 @@ case "$ACTION" in
         fi
         ;;
     down)
-        pkill -f "quarkus.http.port=$PORT" 2>/dev/null || true
+        pkill -f "server.port=$PORT" 2>/dev/null || true
         stop_keycloak
         echo "Stopped secure instance on port $PORT."
         ;;

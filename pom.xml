@@ -23,7 +23,6 @@
         <module>engine-addons/provenance</module>
         <module>engine-addons/agent-authoring</module>
         <module>engine-all</module>
-        <module>quarkus</module>
         <module>cli</module>
         <module>workflow-runner</module>
         <module>workflow-runner-utils</module>

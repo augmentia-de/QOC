@@ -28,7 +28,7 @@ Aufruf:
     ./run/build.sh engine-only-native-core --clean
     ./run/build.sh native-full --docker-native --native-xmx=12g
     ./run/build.sh jvm --frontend --skip-jacoco
-    ./run/build.sh test-quarkus
+    ./run/build.sh test-host
 
 Varianten:
   jvm                         Full-App als JVM-Fast-Jar (Standard)
@@ -41,7 +41,7 @@ Varianten:
   engine-only-native-full     Engine-only native, alle Addons
   test                        Komplette Maven-Testsuite
   test-engine                 Engine-Tests
-  test-quarkus                Quarkus-Tests inkl. Abhängigkeiten
+  test-host                   Spring-Host-Tests inkl. Abhängigkeiten
   test-ui                     React/Vitest-Tests
   ui                          React-UI bauen und in Quarkus kopieren
   coverage                    Engine-Tests + Coverage-Prüfung
@@ -69,7 +69,7 @@ Hinweise:
     zwischen Full und Engine-only keine alten Workflow-Klassen im target
     zurückbleiben. --clean ist für Test-/Coverage-Varianten gedacht.
   * Native Varianten überspringen Tests. Für die volle Testabdeckung
-    "test", "test-quarkus" oder "verify" verwenden.
+    "test", "test-host" oder "verify" verwenden.
   * "--frontend" ist im Docker-Native-Builder nicht verfügbar (kein npm).
   * "--docker-native" baut bei fehlendem Image zuerst:
     deploy/docker-dev-native/deploy.sh build
@@ -172,7 +172,7 @@ case "$VARIANT" in
     engine-only|engine) VARIANT="engine-only" ;;
     native-core|native-standard|native-full) ;;
     engine-only-native-core|engine-only-native-standard|engine-only-native-full) ;;
-    test|test-engine|test-quarkus|test-ui|ui|coverage|clean|install|verify) ;;
+    test|test-engine|test-host|test-ui|ui|coverage|clean|install|verify) ;;
     *)
         echo "Unbekannte Variante: $VARIANT" >&2
         echo >&2
@@ -192,7 +192,7 @@ case "$VARIANT" in
 esac
 
 case "$VARIANT" in
-    test|test-engine|test-quarkus|test-ui|verify|coverage) IS_TEST=1 ;;
+    test|test-engine|test-host|test-ui|verify|coverage) IS_TEST=1 ;;
     *) IS_TEST=0 ;;
 esac
 
@@ -277,8 +277,12 @@ fi
 echo ""
 
 case "$VARIANT" in
-    jvm|engine-only|native-core|native-standard|native-full|\
+    native-core|native-standard|native-full|\
     engine-only-native-core|engine-only-native-standard|engine-only-native-full)
+        echo "Native-Builds werden vom Spring-Host nicht unterstützt (JVM-Jar)." >&2
+        exit 2
+        ;;
+    jvm|engine-only)
         if [[ "$DOCKER_NATIVE" -eq 1 ]]; then
             DOCKER_CMD=("$DOCKER" run --rm --entrypoint mvn
                 -u "$(id -u):$(id -g)"
@@ -358,17 +362,17 @@ case "$VARIANT" in
         CMD+=(test "${MVN_ARGS[@]}")
         run_cmd "${CMD[@]}"
         ;;
-    test-quarkus)
+    test-host)
         echo "[1/2] Abhängigkeiten bauen (ohne Tests)..."
-        CMD=("$MVN" -B -pl quarkus -am)
+        CMD=("$MVN" -B -pl qoc-spring-host -am)
         if [[ "$CLEAN" -eq 1 ]]; then
             CMD+=(clean)
         fi
         CMD+=(install -DskipTests -Djacoco.skip=true)
         run_cmd "${CMD[@]}"
         echo ""
-        echo "[2/2] Quarkus-Modultests..."
-        CMD=("$MVN" -B -pl quarkus test "${MVN_ARGS[@]}")
+        echo "[2/2] Spring-Host-Tests..."
+        CMD=("$MVN" -B -pl qoc-spring-host test "${MVN_ARGS[@]}")
         run_cmd "${CMD[@]}"
         ;;
     verify)

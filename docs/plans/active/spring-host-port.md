@@ -93,9 +93,10 @@ Reihenfolge nach Risiko: UI/Config → Test/Health → Messages → Permissions/
       `quarkus`-Modul bleibt unverändert und baut weiter seinen Host).
 - [x] Spring-Host hängt nur noch von `qoc-legacy-web` ab – kein
       `io.quarkus`-Artefakt mehr auf seinem Klassenpfad.
-- [ ] `quarkus`-Modul aus dem Build entfernen. Verbleibend nur dort: A2A-Server-Authentifizierung
-      (der A2A-Server läuft als Vert.x-Route der Quarkus-Referenzimplementierung)
-      und Native-Reflection-Config. Rate-Limit, ACP und OIDC sind portiert.
+- [x] `quarkus`-Modul aus dem Build entfernt (Reactor). A2A-Server läuft auf Spring MVC,
+      Rate-Limit, ACP und OIDC sind portiert; Native-Reflection-Config entfällt auf dem JVM-Host.
+- [x] Startskripte auf das Spring-Boot-Jar umgestellt (`start-host.sh`,
+      `start-secure.sh`, `start-native.sh`).
 - [ ] Startskripte, Dockerfile, README, Architektur-Doku auf Spring umstellen.
 - **Abnahme:** `mvn verify` grün ohne Quarkus-Artefakt auf dem Klassenpfad.
 

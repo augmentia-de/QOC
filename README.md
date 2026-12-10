@@ -11,8 +11,9 @@ context, calls models, executes tools, streams results, persists sessions, and
 enforces permissions. It is not a new agent UI or product surface; it is the
 engine that makes an agent runnable.
 
-It is built as a library (`engine`) plus a Quarkus outer skin (`quarkus`,
-HTTP/SSE) and runs as a JVM application, a native image, or a container.
+It is built as a library (`engine`) plus a Spring Boot host (`qoc-spring-host`,
+HTTP/SSE) on the migrated application layer (`qoc-legacy-web`) and runs as a JVM
+application or a container.
 
 The authoritative source of truth is [`docs/spec/`](./docs/spec/README.md), not
 the code.
@@ -129,15 +130,19 @@ qoc/
 ├── engine-addons/   optional tool/SPI families (web, worktree, memory, …)
 ├── team/            optional team bounded context (api, impl, quarkus)
 ├── workflow-runner/ workflow definitions, nodes, gates, factory workflows
-├── quarkus/         outer skin: REST/SSE, CDI wiring, configuration, web UI
+├── qoc-spring-host/ Spring Boot host: REST/SSE, security, configuration
+├── qoc-legacy-web/  application layer (Engine facade, resources, services)
+├── qoc-runtime-spring/ Spring AI runtime adapters (provider, features, agent)
+├── qoc-workflow-spring/ spring-ai-graph bridge
+├── qoc-persistence-jdbc/ Spring AI Session journal + store wiring
 ├── apps/            reactflow UI, TUI and idea-loop demo
 ├── run/         build, CI, E2E, inventory and config profiles
 ├── deploy/          Docker, Compose, systemd, runtime AGENTS
 └── docs/            specification, guides, analyses, diagrams
 ```
 
-Dependency direction: `quarkus` → `engine` → `engine.core`. The core knows no
-Quarkus, Jackson, or HTTP types.
+Dependency direction: `qoc-spring-host` → `qoc-legacy-web` → `engine` → `engine.core`.
+The core knows no Spring, Jackson, or HTTP types.
 
 ---
 
@@ -171,12 +176,12 @@ Without `OPENAI_API_KEY` the application starts with the placeholder
 ./start.sh
 ```
 
-`start.sh` loads `.env`, maps `OPENAI_*` to the engine variables, and runs
-`mvn -pl quarkus quarkus:dev`. Alternatively:
+`start.sh` loads `.env`, maps `OPENAI_*` to the engine variables, and runs the
+Spring host. Alternatively:
 
 ```bash
 export OPENAI_API_KEY="sk-..."
-mvn -pl quarkus quarkus:dev
+./start-host.sh up
 ```
 
 - Dev mode: <http://127.0.0.1:8080>
@@ -205,7 +210,7 @@ curl -N "http://127.0.0.1:8080/api/event?session=$SID&after=0&live=true"
 ## HTTP API (excerpt)
 
 All endpoints live under `/api`. The full surface is defined in
-[`HttpApi.java`](./quarkus/src/main/java/de/augmentia/oc/engine/http/HttpApi.java).
+[`HttpApi.java`](./qoc-legacy-web/src/main/java/de/augmentia/oc/engine/http/HttpApi.java).
 
 ### Sessions
 
@@ -265,8 +270,9 @@ All endpoints live under `/api`. The full surface is defined in
 ## Configuration
 
 The most important variables (full list in
-[`quarkus/src/main/resources/application.properties`](./quarkus/src/main/resources/application.properties)
-and [`.env.example`](./.env.example)):
+[`qoc-spring-host/src/main/resources/application.yml`](./qoc-spring-host/src/main/resources/application.yml),
+[`docs/migration/config-mapping.md`](./docs/migration/config-mapping.md) and
+[`.env.example`](./.env.example)):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -298,7 +304,7 @@ mvn verify
 mvn package
 
 # start
-java -jar quarkus/target/quarkus-app/quarkus-run.jar
+java -jar qoc-spring-host/target/qoc-spring-host-1.0.0-SNAPSHOT.jar
 ```
 
 ### Build helper
@@ -311,7 +317,7 @@ arguments and wraps the Maven/UI commands:
 ./run/build.sh jvm --skip-tests      # full app, JVM
 ./run/build.sh engine-only           # no workflow runner/API/UI, core HITL stays
 ./run/build.sh engine-only-native-core --docker-native
-./run/build.sh test-quarkus
+./run/build.sh test-host
 ./run/build.sh coverage
 ```
 
@@ -367,8 +373,8 @@ PostgreSQL settings above when switching from SQLite.
 
 ### systemd
 
-Prerequisites: user `qoc`, directory `/var/lib/qoc`, fast-jar at
-`/opt/qoc/quarkus-run.jar`, and environment file `/etc/qoc/env`.
+Prerequisites: user `qoc`, directory `/var/lib/qoc`, the Spring Boot jar at
+`/opt/qoc/qoc-spring-host.jar`, and environment file `/etc/qoc/env`.
 
 ```bash
 sudo install -m 644 deploy/gcp-vm/qoc.service /etc/systemd/system/qoc.service
@@ -397,8 +403,9 @@ qoc/
 ├── team/                        optional team modules (api, impl, quarkus)
 ├── workflow-runner/             workflows, nodes, gates
 ├── workflow-runner-utils/       additional deterministic nodes
-├── quarkus/                     Quarkus outer skin
-│   └── src/main/java/de/augmentia/oc/engine/http/   REST/SSE, wiring
+├── qoc-spring-host/             Spring Boot host
+│   └── src/main/java/de/augmentia/qoc/host/        REST/SSE, security, wiring
+├── qoc-legacy-web/              application layer (Engine, resources, services)
 ├── apps/reactflow/              web UI (chat and workflow editor)
 ├── apps/tui/                    terminal client
 ├── apps/idea-loop-app/          idea-loop demo app
@@ -468,10 +475,10 @@ implementations.
 
 ## Deployment options
 
-- **Development:** `./start.sh` or `mvn -pl quarkus quarkus:dev`
+- **Development:** `./start.sh` or `./start-host.sh up`
 - **JVM container:** `deploy/Dockerfile` with `deploy/docker-compose.yml`
 - **Native image:** `deploy/Dockerfile.native` mit dem Profil `native` in `deploy/docker-compose.yml`
-- **Bare metal:** `java -jar quarkus/target/quarkus-app/quarkus-run.jar`
+- **Bare metal:** `java -jar qoc-spring-host/target/qoc-spring-host-1.0.0-SNAPSHOT.jar`
 - **systemd:** `deploy/gcp-vm/qoc.service` with the preparation script `deploy/gcp-vm/qoc-prepare.sh`
 
 Persistent data lives under `/data` in containers: SQLite database, workspace,

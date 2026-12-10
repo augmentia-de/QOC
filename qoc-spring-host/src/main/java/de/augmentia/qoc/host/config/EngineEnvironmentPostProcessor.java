@@ -1,7 +1,5 @@
 package de.augmentia.qoc.host.config;
 
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -20,13 +18,12 @@ import java.util.Map;
  * after the system environment, so explicit properties still win and env vars still
  * override configuration files.</p>
  */
-public final class EngineEnvironmentPostProcessor implements EnvironmentPostProcessor {
+public final class EngineEnvironmentPostProcessor {
 
     static final String PREFIX = "ENGINE_";
     static final String SOURCE_NAME = "engineEnvironmentVariables";
 
-    @Override
-    public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+    public static void apply(ConfigurableEnvironment environment) {
         Map<String, Object> mapped = map(environment.getSystemEnvironment());
         if (mapped.isEmpty()) return;
         environment.getPropertySources().addAfter(
