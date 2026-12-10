@@ -66,6 +66,25 @@ public class LegacyBridgeConfiguration {
         return new com.fasterxml.jackson.databind.ObjectMapper();
     }
 
+    /**
+     * The legacy domain types use Jackson 2 annotations and custom
+     * deserializers (for example {@code AgentSkillPolicyDeserializer}), which
+     * Jackson 3 ignores. JSON therefore goes through a Jackson 2 converter
+     * first, so legacy request bodies keep working.
+     */
+    @Bean
+    public org.springframework.web.servlet.config.annotation.WebMvcConfigurer legacyJsonConverter(
+            com.fasterxml.jackson.databind.ObjectMapper legacyObjectMapper) {
+        return new org.springframework.web.servlet.config.annotation.WebMvcConfigurer() {
+            @Override
+            public void extendMessageConverters(
+                    java.util.List<org.springframework.http.converter.HttpMessageConverter<?>> converters) {
+                converters.add(0, new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                        legacyObjectMapper));
+            }
+        };
+    }
+
 
     /**
      * Placeholder for the LangChain4j model injected by the legacy provider

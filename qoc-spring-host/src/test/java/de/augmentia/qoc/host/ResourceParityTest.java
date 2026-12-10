@@ -94,6 +94,14 @@ class ResourceParityTest {
     }
 
     @Test
+    void agentStoreEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/agents", null, Map.of());
+        assertJsonParity("GET", "/api/agents/build", null, Map.of());
+        assertJsonParity("POST", "/api/agents/permission-check",
+                "{\"id\":\"x\",\"name\":\"x\",\"tools\":[\"shell\",\"read\"]}", Map.of());
+    }
+
+    @Test
     void workspaceFileEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/files", null, Map.of("path", "."));
         assertJsonParity("GET", "/api/file", null, Map.of("path", "pom.xml"));
