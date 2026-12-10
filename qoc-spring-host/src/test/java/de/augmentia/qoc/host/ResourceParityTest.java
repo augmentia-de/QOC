@@ -130,6 +130,10 @@ class ResourceParityTest {
     void mcpEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/mcp", null, Map.of());
         assertJsonParity("GET", "/api/mcp/unknown/status", null, Map.of());
+        assertJsonParity("GET", "/api/mcp-client/tools", null, Map.of());
+        assertJsonParity("GET", "/api/mcp-client/servers", null, Map.of());
+        assertJsonParity("POST", "/mcp", "{\"id\":1,\"method\":\"initialize\"}", Map.of());
+        assertJsonParity("POST", "/mcp", "{\"id\":2,\"method\":\"tools/list\"}", Map.of());
     }
 
     @Test
