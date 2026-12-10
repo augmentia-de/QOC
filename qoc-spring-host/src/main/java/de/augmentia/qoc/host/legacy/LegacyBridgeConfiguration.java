@@ -90,29 +90,11 @@ public class LegacyBridgeConfiguration {
         };
     }
 
-    /**
-     * After all MVC configurers ran, the converter list is normalized: one
-     * Jackson 2 converter with the legacy mapper first, no Jackson 3 JSON
-     * converter. The legacy domain types need Jackson 2 modules and custom
-     * deserializers.
-     */
-    @org.springframework.context.event.EventListener(
-            org.springframework.context.event.ContextRefreshedEvent.class)
-    public void normalizeJsonConverters(org.springframework.context.event.ContextRefreshedEvent event,
+
+    @Bean
+    public LegacyJsonConverterNormalizer legacyJsonConverterNormalizer(
             com.fasterxml.jackson.databind.ObjectMapper legacyObjectMapper) {
-        var adapter = event.getApplicationContext().getBeanProvider(
-                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.class)
-                .getIfAvailable();
-        if (adapter == null) return;
-        java.util.List<org.springframework.http.converter.HttpMessageConverter<?>> converters =
-                new java.util.ArrayList<>(adapter.getMessageConverters());
-        converters.removeIf(converter -> converter
-                instanceof org.springframework.http.converter.json.MappingJackson2HttpMessageConverter);
-        converters.removeIf(converter -> converter.getClass().getSimpleName()
-                .equals("JacksonJsonHttpMessageConverter"));
-        converters.add(0, new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
-                legacyObjectMapper));
-        adapter.setMessageConverters(converters);
+        return new LegacyJsonConverterNormalizer(legacyObjectMapper);
     }
 
     /**
