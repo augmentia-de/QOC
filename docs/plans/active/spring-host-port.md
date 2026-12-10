@@ -104,7 +104,9 @@ Die Legacy-Brücke bedient bereits alle Ressourcen. Nativ portiert:
 `HealthController`, `WorkflowRedirectController`, `SessionMessageController`,
 `ExternalUiController`, `UiConfigController`, `TestServiceController`,
 `PermissionController`, `QuestionController`, `SchemaController`,
-`NodeTypesController` (die ersten mit Parity-Test aus der Quarkus-Testklasse).
+`NodeTypesController`, `HitlController`, `CatalogController`.
+Der **Parity-Harness** (`ResourceParityTest`) vergleicht pro Gruppe die native
+Spring-Route mit der Legacy-Brücke (Status, Content-Type, normalisiertes JSON).
 Die übrigen Gruppen werden nach dem Muster in
 [`spring-migration.md`](spring-migration.md) übernommen; jede Portierung
 ersetzt die Legacy-Route automatisch (Handler-Mapping-Reihenfolge).

@@ -81,6 +81,24 @@ class ResourceParityTest {
         assertJsonParity("GET", "/api/node-types", null, Map.of());
     }
 
+    @Test
+    void catalogEndpointsHaveTheSameContract() throws Exception {
+        for (String path : new String[]{"/api/tool", "/api/a2a", "/api/skill", "/api/model",
+                "/api/provider", "/api/integration", "/api/credential", "/api/workspace"}) {
+            assertJsonParity("GET", path, null, Map.of());
+        }
+    }
+
+    @Test
+    void hitlSummaryHasTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/hitl/summary", null, Map.of());
+    }
+
+    @Test
+    void hitlPermissionsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/hitl/permissions", null, Map.of());
+    }
+
     // ------------------------------------------------------------------
 
     private void assertJsonParity(String method, String path, String body,
@@ -145,6 +163,6 @@ class ResourceParityTest {
     private static boolean volatileField(String name, JsonNode value) {
         if (name.equals("createdAt") || name.equals("updatedAt") || name.equals("time")) return true;
         return name.endsWith("At") || (name.equals("id") && value.isTextual()
-                && value.asText().matches("(q|msg|ses|call|agt|mdl|prv)_.*"));
+                && value.asText().matches("[a-z]{2,4}_[0-9a-f]{16,}"));
     }
 }
