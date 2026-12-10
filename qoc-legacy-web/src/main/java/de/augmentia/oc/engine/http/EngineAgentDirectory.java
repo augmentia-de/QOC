@@ -47,7 +47,8 @@ public class EngineAgentDirectory implements AgentDirectory {
         if (name == null) return Optional.empty();
         EngineConfig.AgentConfig config = catalogue.config(name);
         return Optional.of(new AgentInfo(id, name, "",
-                config == null ? List.of() : config.toolAllow(), persistent(name)));
+                config == null ? List.of() : config.toolAllow(), persistent(name),
+                config == null ? "" : config.system()));
     }
 
     @Override
@@ -63,7 +64,8 @@ public class EngineAgentDirectory implements AgentDirectory {
             }
             EngineConfig.AgentConfig config = catalogue.config(agent.name());
             out.add(new AgentInfo(id, agent.name(), "",
-                    config == null ? List.of() : config.toolAllow(), persistent(agent.name())));
+                    config == null ? List.of() : config.toolAllow(), persistent(agent.name()),
+                    config == null ? "" : config.system()));
         }
         return List.copyOf(out);
     }
@@ -101,6 +103,42 @@ public class EngineAgentDirectory implements AgentDirectory {
             store().save(spec.name(), toWorkflowAgent(spec, id, tools, roles, permissions, who));
         }
         return id;
+    }
+
+    @Override
+    public boolean update(AgentId id, String prompt, List<String> requestedTools, Principal principal) {
+        if (id == null) return false;
+        Principal who = principal == null ? Principal.anonymous() : principal;
+        String name = catalogue.nameOf(id);
+        if (name == null) return false;
+        EngineConfig.AgentConfig current = catalogue.config(name);
+        if (current == null) return false;
+        boolean creator = who.id().equals(creators.get(id.value()));
+        if (!creator && !capabilities.mayRemove(who)) return false;
+        List<String> tools = capabilities.clampTools(requestedTools, who);
+        String effectivePrompt = prompt == null ? current.system() : prompt;
+        EngineConfig.AgentConfig updated = new EngineConfig.AgentConfig(
+                name, effectivePrompt, current.hidden(), current.mode(), current.model(),
+                current.maxSteps(), tools, current.toolDeny(), current.permissions(),
+                current.mcpServers(), current.rolesAllowed(), current.verifyOnStop(),
+                current.dataPolicyRules());
+        catalogue.define(name, updated, catalogue.agentSkills(name));
+        AgentStorePort store = store();
+        if (store != null) {
+            for (WorkflowDefinition.Agent stored : store.listAll()) {
+                if (!stored.name().equalsIgnoreCase(name)) continue;
+                store.save(stored.id(), new WorkflowDefinition.Agent(
+                        stored.id(), stored.name(), stored.version(), stored.category(),
+                        stored.model(), stored.temperature(), stored.maxTokens(), stored.topP(),
+                        tools, stored.guardrailsInput(), stored.guardrailsOutput(), stored.hooks(),
+                        stored.jsonOutput(), stored.active(), effectivePrompt,
+                        stored.responseSchema(), stored.ownerId(), stored.rolesAllowed(),
+                        stored.mode(), stored.skills(), stored.maxTurns(), stored.maxCost(),
+                        stored.requiresHITL(), stored.permissions(), stored.dataPolicyRules()));
+                break;
+            }
+        }
+        return true;
     }
 
     @Override

@@ -38,7 +38,7 @@ public final class TeamDtos {
             Map<String, String> answers,
             PolicyDto policy,
             String workspaceHint,
-            Boolean persistAgents
+            Map<String, SlotOverrideDto> overrides
     ) {
         public TeamSpec toSpec() {
             try {
@@ -52,10 +52,15 @@ public final class TeamDtos {
                     }
                 }
                 TeamPolicy effective = policy == null ? TeamPolicy.defaults() : policy.toPolicy();
+                Map<String, TeamSpec.SlotOverride> slotOverrides = new LinkedHashMap<>();
+                if (overrides != null) {
+                    overrides.forEach((slot, value) -> {
+                        if (slot != null && value != null) slotOverrides.put(slot, value.toOverride());
+                    });
+                }
                 return new TeamSpec(project, name, description,
                         packId == null || packId.isBlank() ? Option.none() : Option.some(packId),
-                        mapped, names, answers, effective, workspaceHint,
-                        Boolean.TRUE.equals(persistAgents));
+                        mapped, names, answers, effective, workspaceHint, slotOverrides);
             } catch (IllegalArgumentException e) {
                 throw new TeamError.Invalid(e.getMessage());
             }
@@ -64,6 +69,22 @@ public final class TeamDtos {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record MemberDto(String agentId, String role, Boolean lead) {
+    }
+
+    /** Prompt and tool wishes for one pack slot; the host clamps the tools. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record SlotOverrideDto(String prompt, List<String> tools) {
+        public TeamSpec.SlotOverride toOverride() {
+            return new TeamSpec.SlotOverride(prompt, tools);
+        }
+    }
+
+    /** Editable part of one team member. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record MemberUpdateDto(String prompt, List<String> tools) {
+        public MemberUpdateDto {
+            if (tools == null) tools = List.of();
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -204,11 +225,12 @@ public final class TeamDtos {
             String name,
             String role,
             List<String> tools,
-            boolean persistent
+            boolean persistent,
+            String prompt
     ) {
         public static AgentOptionDto from(de.augmentia.qoc.team.port.AgentInfo info) {
             return new AgentOptionDto(info.id().value(), info.name(), info.role(),
-                    info.tools(), info.persistent());
+                    info.tools(), info.persistent(), info.prompt());
         }
     }
 

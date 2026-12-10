@@ -108,6 +108,20 @@ class ResourceParityTest {
     }
 
     @Test
+    void teamEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/teams", null, Map.of());
+        assertJsonParity("GET", "/api/teams/agents", null, Map.of());
+        assertJsonParity("GET", "/api/teams/packs/unknown", null, Map.of());
+    }
+
+    @Test
+    void memoryEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/memory/facts", null, Map.of());
+        assertJsonParity("GET", "/api/memory/export", null, Map.of());
+        assertJsonParity("GET", "/api/memory/retirements", null, Map.of());
+    }
+
+    @Test
     void sessionEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/session", null, Map.of());
         String sessionBody = mvc.perform(

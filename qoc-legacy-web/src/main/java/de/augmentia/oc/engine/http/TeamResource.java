@@ -18,6 +18,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -309,6 +310,27 @@ public class TeamResource {
             TeamAnswer answer = facade().delegate(teamId(id), prompt.requirePrompt(),
                     accessGuard.currentPrincipal());
             return Response.ok(TeamDtos.answerBody(answer)).build();
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
+    @PUT
+    @Path("/{id}/members/{agentId}")
+    public Response updateMember(@PathParam("id") String id,
+                                 @PathParam("agentId") String agentId,
+                                 TeamDtos.MemberUpdateDto update) {
+        try {
+            if (update == null) throw new TeamError.Invalid("request body is required");
+            de.augmentia.oc.engine.core.model.AgentId member;
+            try {
+                member = de.augmentia.oc.engine.core.model.AgentId.parse(agentId);
+            } catch (IllegalArgumentException e) {
+                throw new TeamError.Invalid("invalid agent id: " + agentId);
+            }
+            return Response.ok(TeamDtos.AgentOptionDto.from(
+                    facade().updateMember(teamId(id), member, update.prompt(), update.tools(),
+                            accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }
