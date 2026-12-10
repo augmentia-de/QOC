@@ -5,16 +5,19 @@ import de.augmentia.qoc.team.api.IdempotencyKey;
 import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamMember;
 import de.augmentia.qoc.team.api.TeamPolicy;
+import de.augmentia.qoc.team.api.TeamPreview;
 import de.augmentia.qoc.team.api.TeamResult;
 import de.augmentia.qoc.team.api.TeamSession;
 import de.augmentia.qoc.team.api.TeamSpec;
 import de.augmentia.qoc.team.api.TeamView;
 import de.augmentia.qoc.team.api.UndoResult;
+import de.augmentia.qoc.team.port.NewAgent;
 import de.augmentia.qoc.team.store.TeamStore;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +31,7 @@ class TeamProvisionerTest {
     private TeamSpec spec(de.augmentia.oc.engine.core.model.AgentId lead) {
         return new TeamSpec(TeamTestSupport.project(), "Core Team", "description", null,
                 List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", false);
+                TeamPolicy.defaults(), "", null);
     }
 
     @Test
@@ -64,7 +67,7 @@ class TeamProvisionerTest {
 
         TeamSpec changed = new TeamSpec(TeamTestSupport.project(), "Other", "description", null,
                 List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", false);
+                TeamPolicy.defaults(), "", null);
         assertThatThrownBy(() -> provisioner.apply(changed, key, TeamTestSupport.OWNER))
                 .isInstanceOf(TeamError.Conflict.class);
     }
@@ -102,7 +105,7 @@ class TeamProvisionerTest {
     private TeamSpec packSpec() {
         return new TeamSpec(TeamTestSupport.project(), "Pack Team", "", 
                 de.augmentia.oc.engine.core.model.Option.some("test-pack"),
-                List.of(), null, null, TeamPolicy.defaults(), "", false);
+                List.of(), null, null, TeamPolicy.defaults(), "", null);
     }
 
     @Test
@@ -117,32 +120,42 @@ class TeamProvisionerTest {
 
         TeamSpec noLead = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(first, "a", false), new TeamMember(second, "b", false)),
-                null, null, TeamPolicy.defaults(), "", false);
+                null, null, TeamPolicy.defaults(), "", null);
         assertThat(provisioner.preview(noLead, TeamTestSupport.OWNER).ok()).isFalse();
         assertThat(provisioner.preview(noLead, TeamTestSupport.OWNER).errors())
                 .anyMatch(e -> e.contains("exactly one"));
 
         TeamSpec missing = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(de.augmentia.oc.engine.core.model.AgentId.create(), "a", true)),
-                null, null, TeamPolicy.defaults(), "", false);
+                null, null, TeamPolicy.defaults(), "", null);
         assertThat(provisioner.preview(missing, TeamTestSupport.OWNER).errors())
                 .anyMatch(e -> e.contains("unknown agent"));
     }
 
     @Test
-    void persistenceRequiresApprovalFailClosed() {
+    void packAgentsArePersistentAndOverridesReachThePlan() {
         TeamTestSupport.MutableClock clock = new TeamTestSupport.MutableClock();
         TeamStore store = store(clock);
         TeamTestSupport.FakeDirectory directory = new TeamTestSupport.FakeDirectory();
-        var lead = directory.add("lead");
         TeamProvisioner provisioner = new TeamProvisioner(store, directory,
-                null, new TeamPackValidator(), null, null, clock);
-        TeamSpec persistent = new TeamSpec(TeamTestSupport.project(), "T", "", null,
-                List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", true);
-        assertThat(provisioner.preview(persistent, TeamTestSupport.OWNER).requiresApproval()).isTrue();
-        assertThatThrownBy(() -> provisioner.apply(persistent, null, TeamTestSupport.OWNER))
-                .isInstanceOf(TeamError.PolicyDenied.class);
+                TeamTestSupport.packs(), new TeamPackValidator(), null, null, clock);
+        TeamSpec spec = new TeamSpec(TeamTestSupport.project(), "Pack Team", "",
+                de.augmentia.oc.engine.core.model.Option.some("test-pack"),
+                List.of(), null, null, TeamPolicy.defaults(), "",
+                Map.of("lead", new TeamSpec.SlotOverride("Custom lead prompt",
+                        List.of("read", "write"))));
+
+        TeamPreview preview = provisioner.preview(spec, TeamTestSupport.OWNER);
+        assertThat(preview.requiresApproval()).isFalse();
+        assertThat(preview.agents()).anyMatch(a -> a.slot().equals("lead")
+                && a.prompt().equals("Custom lead prompt")
+                && a.tools().equals(List.of("read", "write")));
+        assertThat(preview.agents()).anyMatch(a -> a.slot().equals("dev")
+                && a.tools().equals(TeamProvisioner.DEFAULT_AGENT_TOOLS));
+
+        provisioner.apply(spec, new IdempotencyKey("pack-override"), TeamTestSupport.OWNER);
+        assertThat(directory.created).allMatch(NewAgent::persistent);
+        assertThat(directory.created).anyMatch(a -> a.persona().equals("Custom lead prompt"));
     }
 
     @Test

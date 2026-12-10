@@ -35,12 +35,14 @@ public record PackView(
     }
 
     /** One agent slot the pack plans; the lead slot is marked. */
-    public record SlotView(String slot, boolean lead, String name, String role, String model) {
+    public record SlotView(String slot, boolean lead, String name, String role, String model,
+                           String persona) {
         public SlotView {
             if (slot == null || slot.isBlank()) throw new IllegalArgumentException("slot must not be blank");
             if (name == null || name.isBlank()) name = slot;
             if (role == null) role = "";
             if (model == null || model.isBlank()) model = "auto";
+            if (persona == null) persona = "";
         }
     }
 

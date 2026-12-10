@@ -10,6 +10,7 @@ const form = {
   names: { lead: ' Tech Lead ' },
   members: [],
   workspaceHint: ' ',
+  slotEdits: {},
 }
 
 describe('buildTeamSpec', () => {
@@ -22,7 +23,21 @@ describe('buildTeamSpec', () => {
     expect(spec.answers).toEqual({ repo: 'owner/name' })
     expect(spec.names).toEqual({ lead: 'Tech Lead' })
     expect(spec.workspaceHint).toBeUndefined()
-    expect(spec.persistAgents).toBe(false)
+    expect(spec.persistAgents).toBeUndefined()
+    expect(spec.overrides).toBeUndefined()
+  })
+
+  it('sends slot overrides with trimmed prompt and parsed tools', () => {
+    const spec = buildTeamSpec({
+      ...form,
+      slotEdits: {
+        lead: { prompt: '  Lead prompt  ', tools: 'read, write, read' },
+        dev: { prompt: '  ', tools: '' },
+      },
+    }) as Record<string, Record<string, { prompt?: string; tools?: string[] }>>
+    expect(spec.overrides).toEqual({
+      lead: { prompt: 'Lead prompt', tools: ['read', 'write'] },
+    })
   })
 
   it('sends members only without a pack and filters incomplete rows', () => {

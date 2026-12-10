@@ -106,6 +106,24 @@ final class DefaultTeamFacade implements TeamFacade {
     }
 
     @Override
+    public AgentInfo updateMember(TeamId teamId, AgentId member, String prompt,
+                                  List<String> tools, Principal principal) {
+        requireEnabled();
+        Principal who = principal == null ? Principal.anonymous() : principal;
+        Team team = requireTeam(teamId, principal);
+        boolean belongs = store.members(team.id()).stream()
+                .anyMatch(entry -> entry.agentId().equals(member));
+        if (!belongs) throw new TeamError.NotFound("team member");
+        if (prompt == null) throw new TeamError.Invalid("prompt is required");
+        if (!agents.update(member, prompt, tools, who)) {
+            throw new TeamError.Forbidden("cannot edit this agent");
+        }
+        emit("team.member.updated", Map.of("team", team.id().value(),
+                "agent", member.value(), "principal", who.id()));
+        return agents.find(member).orElseThrow(() -> new TeamError.NotFound("team member"));
+    }
+
+    @Override
     public UndoResult undo(CreationId id, Principal principal) {
         requireEnabled();
         Principal who = principal == null ? Principal.anonymous() : principal;
@@ -315,7 +333,7 @@ final class DefaultTeamFacade implements TeamFacade {
         if (spec == null || !spec.policy().equals(TeamPolicy.defaults())) return spec;
         return new TeamSpec(spec.projectId(), spec.name(), spec.description(), spec.packId(),
                 spec.members(), spec.names(), spec.answers(), defaultPolicy, spec.workspaceHint(),
-                spec.persistAgents());
+                spec.overrides());
     }
 
     private void requireEnabled() {
@@ -384,7 +402,7 @@ final class DefaultTeamFacade implements TeamFacade {
     private static PackView packView(TeamPack pack) {
         List<PackView.SlotView> slots = pack.agents().stream()
                 .map(slot -> new PackView.SlotView(slot.slot(), slot.lead(), slot.name(),
-                        slot.role(), slot.model()))
+                        slot.role(), slot.model(), slot.persona()))
                 .toList();
         List<PackView.AskView> asks = pack.asks().stream()
                 .map(ask -> new PackView.AskView(ask.id(), ask.label(), ask.example()))

@@ -42,7 +42,7 @@ class TeamCollaborationTest {
                 List.of(new TeamMember(lead, "lead", true),
                         new TeamMember(architect, "architecture", false),
                         new TeamMember(tester, "testing", false)),
-                null, null, TeamPolicy.defaults(), "", false);
+                null, null, TeamPolicy.defaults(), "", null);
         return facade.apply(spec, null, TeamTestSupport.OWNER);
     }
 
@@ -52,7 +52,7 @@ class TeamCollaborationTest {
                 new TeamTestSupport.FakeMessages(), sink, clock, () -> false);
         TeamSpec spec = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", false);
+                TeamPolicy.defaults(), "", null);
         assertThatThrownBy(() -> disabled.preview(spec, TeamTestSupport.OWNER))
                 .isInstanceOf(TeamError.Disabled.class);
         assertThatThrownBy(() -> disabled.list(TeamTestSupport.project(), TeamTestSupport.OWNER))

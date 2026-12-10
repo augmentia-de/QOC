@@ -6,11 +6,14 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import {
   answersCoverAsks,
   buildTeamSpec,
+  DEFAULT_SLOT_TOOLS,
   membersAreComplete,
+  parseTools,
   previewVerdict,
   teamLabel,
   type AgentOption,
   type PackView,
+  type SlotEdit,
   type TeamPreviewResult,
   type TeamSpecForm,
 } from './teamsForm'
@@ -101,9 +104,12 @@ export default function TeamsPage() {
   const [description, setDescription] = useState('')
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [names, setNames] = useState<Record<string, string>>({})
+  const [slotEdits, setSlotEdits] = useState<Record<string, SlotEdit>>({})
   const [preview, setPreview] = useState<TeamPreviewResult | null>(null)
-  const [busy, setBusy] = useState<'pack' | 'preview' | 'apply' | 'undo' | 'hire' | null>(null)
+  const [busy, setBusy] = useState<'pack' | 'preview' | 'apply' | 'undo' | 'hire' | 'member' | null>(null)
   const [created, setCreated] = useState<TeamResult | null>(null)
+  // Inline editor for one member (prompt + tools), also for pack agents.
+  const [memberEdit, setMemberEdit] = useState<{ agentId: string; name: string; prompt: string; tools: string } | null>(null)
 
   // Detail state per selected team.
   const [detail, setDetail] = useState<TeamDetailView | null>(null)
@@ -218,6 +224,14 @@ export default function TeamsPage() {
       const view = await Teams.pack(clean) as PackView
       setPack(view)
       setAnswers({})
+      const edits: Record<string, SlotEdit> = {}
+      for (const slot of view.agents || []) {
+        edits[slot.slot] = {
+          prompt: slot.persona || '',
+          tools: DEFAULT_SLOT_TOOLS.join(', '),
+        }
+      }
+      setSlotEdits(edits)
       if (!name.trim()) setName(view.label || view.id)
     } catch (e) {
       setPack(null)
@@ -238,6 +252,7 @@ export default function TeamsPage() {
       ? Object.entries(selection).map(([agentId, value]) => ({ agentId, role: value.role, lead: value.lead }))
       : [],
     workspaceHint: mode === 'pack' ? (pack?.workspaceHint || '') : '',
+    slotEdits: mode === 'pack' ? slotEdits : {},
   })
 
   const toggleMember = (option: AgentOption, selected: boolean) => {
@@ -325,6 +340,23 @@ export default function TeamsPage() {
     }
   }
 
+  const saveMember = async () => {
+    if (!memberEdit || !detail) return
+    setBusy('member')
+    try {
+      await Teams.updateMember(detail.id, memberEdit.agentId, {
+        prompt: memberEdit.prompt,
+        tools: parseTools(memberEdit.tools),
+      })
+      setMemberEdit(null)
+      await loadDetail(detail.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const decideHire = async (hireId: string, accept: boolean) => {
     setBusy('hire')
     try {
@@ -397,6 +429,35 @@ export default function TeamsPage() {
                 </div>
                 <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
                   Hinweis: Tools und Permissions kommen aus dem Host bzw. Agent-Store, nicht aus dem Pack. Ein Pack liefert nur Slots, Rollen, Personas, Skills/Routinen und Asks.
+                </div>
+                <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                  {pack.agents.map((slot) => (
+                    <div key={slot.slot} style={{ padding: 8, border: '1px solid #333', borderRadius: 4, background: '#161616' }}>
+                      <div style={{ fontSize: 12, marginBottom: 4 }}>
+                        <strong>{slot.name}</strong>{slot.lead ? ' (Lead)' : ''}
+                        <span style={{ color: '#777' }}> · Slot „{slot.slot}“</span>
+                      </div>
+                      <label style={{ fontSize: 11, color: '#999', display: 'block' }}>
+                        Prompt
+                        <textarea
+                          aria-label={'Prompt ' + slot.slot}
+                          rows={3}
+                          value={slotEdits[slot.slot]?.prompt ?? ''}
+                          onChange={(e) => setSlotEdits((prev) => ({ ...prev, [slot.slot]: { prompt: e.target.value, tools: prev[slot.slot]?.tools ?? DEFAULT_SLOT_TOOLS.join(', ') } }))}
+                          style={{ ...inp, width: '100%', boxSizing: 'border-box', marginTop: 2, fontFamily: 'monospace', fontSize: 12 }}
+                        />
+                      </label>
+                      <label style={{ fontSize: 11, color: '#999', display: 'block', marginTop: 4 }}>
+                        Tools (Komma-getrennt, Host begrenzt sie)
+                        <input
+                          aria-label={'Tools ' + slot.slot}
+                          value={slotEdits[slot.slot]?.tools ?? ''}
+                          onChange={(e) => setSlotEdits((prev) => ({ ...prev, [slot.slot]: { prompt: prev[slot.slot]?.prompt ?? '', tools: e.target.value } }))}
+                          style={{ ...inp, width: '100%', boxSizing: 'border-box', marginTop: 2, fontSize: 12 }}
+                        />
+                      </label>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -499,21 +560,67 @@ export default function TeamsPage() {
                   {option ? <span style={{ color: '#999' }}> · {option.name}</span> : null}
                   {option && option.tools.length > 0 ? <span style={{ color: '#666' }}> · Tools: {option.tools.join(', ')}</span> : null}
                   {isExpert && member.agentId ? <span style={{ color: '#666', fontFamily: 'monospace' }}> · {member.agentId}</span> : null}
-                  {option ? (option.persistent ? (
+                  {option ? <span style={{ fontSize: 10, color: option.persistent ? '#5cb85c' : '#f0ad4e' }}>{option.persistent ? 'global' : 'session-lokal'}</span> : null}
+                  {member.agentId ? (
                     <button
-                      onClick={() => navigate('/agents?agent=' + encodeURIComponent(option.name))}
-                      title="Agent-Store: Tools, Modell und Rollen im Agent-Editor bearbeiten"
+                      onClick={() => setMemberEdit({
+                        agentId: member.agentId!,
+                        name: option?.name || member.role || 'Agent',
+                        prompt: option?.prompt || '',
+                        tools: (option?.tools?.length ? option.tools : DEFAULT_SLOT_TOOLS).join(', '),
+                      })}
+                      title="Prompt und Tools dieses Team-Agenten bearbeiten"
                       style={{ ...btn('#555'), fontSize: 11, padding: '2px 8px' }}
                     >
-                      Agent bearbeiten
+                      Prompt & Tools
                     </button>
-                  ) : (
-                    <span style={{ fontSize: 10, color: '#f0ad4e' }}>session-lokal – nicht im Agent-Store</span>
-                  )) : null}
+                  ) : null}
+                  {option?.persistent ? (
+                    <button
+                      onClick={() => navigate('/agents?agent=' + encodeURIComponent(option.name))}
+                      title="Agent-Store: Modell, Rollen und Berechtigungen im Agent-Editor bearbeiten"
+                      style={{ ...btn('#444'), fontSize: 11, padding: '2px 8px' }}
+                    >
+                      Agent-Editor
+                    </button>
+                  ) : null}
                 </div>
               )
             })}
           </div>
+          {memberEdit ? (
+            <div style={{ border: '1px solid #444', borderRadius: 4, padding: 10, marginBottom: 10, background: '#161616' }}>
+              <div style={{ fontSize: 12, marginBottom: 6 }}>
+                Bearbeite <strong>{memberEdit.name}</strong>
+                <span style={{ color: '#666', fontFamily: 'monospace', fontSize: 10 }}> · {memberEdit.agentId}</span>
+              </div>
+              <label style={{ fontSize: 11, color: '#999', display: 'block' }}>
+                Prompt
+                <textarea
+                  aria-label="Prompt"
+                  rows={5}
+                  value={memberEdit.prompt}
+                  onChange={(e) => setMemberEdit((prev) => prev ? { ...prev, prompt: e.target.value } : prev)}
+                  style={{ ...inp, width: '100%', boxSizing: 'border-box', marginTop: 2, fontFamily: 'monospace', fontSize: 12 }}
+                />
+              </label>
+              <label style={{ fontSize: 11, color: '#999', display: 'block', marginTop: 6 }}>
+                Tools (Komma-getrennt, Host begrenzt sie)
+                <input
+                  aria-label="Tools"
+                  value={memberEdit.tools}
+                  onChange={(e) => setMemberEdit((prev) => prev ? { ...prev, tools: e.target.value } : prev)}
+                  style={{ ...inp, width: '100%', boxSizing: 'border-box', marginTop: 2, fontSize: 12 }}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                <button onClick={() => void saveMember()} disabled={busy === 'member'} style={btn('#27ae60', busy === 'member')}>
+                  {busy === 'member' ? 'Speichert…' : 'Speichern'}
+                </button>
+                <button onClick={() => setMemberEdit(null)} style={btn('#555')}>Abbrechen</button>
+              </div>
+            </div>
+          ) : null}
           <div style={{ fontSize: 11, color: '#777', marginBottom: 10 }}>
             Routing: {detail.policy?.routingMode || 'auto'} · Hiring: {detail.policy?.hiringMode || 'ask'}
           </div>

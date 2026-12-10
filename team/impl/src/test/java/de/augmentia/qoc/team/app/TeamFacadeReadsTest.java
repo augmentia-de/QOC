@@ -50,7 +50,7 @@ class TeamFacadeReadsTest {
         TeamSpec spec = new TeamSpec(TeamTestSupport.project(), name, "", null,
                 List.of(new TeamMember(lead, "lead", true),
                         new TeamMember(dev, "dev", false)),
-                null, null, TeamPolicy.defaults(), "", false);
+                null, null, TeamPolicy.defaults(), "", null);
         return facade.apply(spec, null, TeamTestSupport.OWNER);
     }
 

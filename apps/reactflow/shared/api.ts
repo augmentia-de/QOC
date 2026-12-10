@@ -219,6 +219,13 @@ export const Teams = {
   hires: (teamId: string) => request('/teams/' + encodeURIComponent(teamId) + '/hires'),
   /** Catalogue agents the caller may use as members, with tools and persistence flag. */
   agents: (projectId: string) => request('/teams/agents?project=' + encodeURIComponent(projectId)),
+  /** Prompt and requested tools of one team member (tools are host-clamped). */
+  updateMember: (teamId: string, agentId: string, update: { prompt: string; tools: string[] }) =>
+    request('/teams/' + encodeURIComponent(teamId) + '/members/' + encodeURIComponent(agentId), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(update),
+    }),
   decideHire: (hireId: string, accept: boolean) =>
     request('/teams/hires/' + encodeURIComponent(hireId) + '/decision?accept=' + (accept ? 'true' : 'false'), {
       method: 'POST',

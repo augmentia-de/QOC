@@ -30,6 +30,18 @@ public interface AgentDirectory {
     /** Creates an agent; tools and rights are clamped to the caller's. */
     AgentId create(NewAgent agent, Principal principal);
 
+    /**
+     * Updates the prompt and the requested tools of an agent. The host clamps
+     * the tools to the caller's capabilities and refuses agents the caller may
+     * not touch. Returns {@code false} when the agent is unknown or refused.
+     *
+     * <p>The default refuses: a host that cannot edit agents stays fail-closed.</p>
+     */
+    default boolean update(AgentId id, String prompt, List<String> requestedTools,
+                           Principal principal) {
+        return false;
+    }
+
     /** Removes an agent when the caller may do so. */
     boolean remove(AgentId id, Principal principal);
 

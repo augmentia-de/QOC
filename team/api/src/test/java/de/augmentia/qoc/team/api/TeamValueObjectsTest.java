@@ -51,13 +51,13 @@ class TeamValueObjectsTest {
     @Test
     void specValidatesIdentityAndCopiesCollections() {
         ProjectId project = ProjectId.parse("prj_" + "a".repeat(64));
-        TeamSpec spec = new TeamSpec(project, "team", null, null, null, null, null, null, null, false);
+        TeamSpec spec = new TeamSpec(project, "team", null, null, null, null, null, null, null, null);
         assertThat(spec.policy()).isEqualTo(TeamPolicy.defaults());
         assertThat(spec.members()).isEmpty();
         assertThat(spec.packId().isEmpty()).isTrue();
-        assertThatThrownBy(() -> new TeamSpec(null, "team", "", null, null, null, null, null, null, false))
+        assertThatThrownBy(() -> new TeamSpec(null, "team", "", null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new TeamSpec(project, " ", "", null, null, null, null, null, null, false))
+        assertThatThrownBy(() -> new TeamSpec(project, " ", "", null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -109,7 +109,7 @@ class TeamValueObjectsTest {
 
     @Test
     void planRecordsAcceptMapsAndDefaults() {
-        PlannedAgent agent = new PlannedAgent(null, null, null, null, null);
+        PlannedAgent agent = new PlannedAgent(null, null, null, null, null, null);
         assertThat(agent.model()).isEqualTo("auto");
         assertThat(agent.tools()).isEmpty();
         CollaborationHint hint = new CollaborationHint(CollaborationHint.Kind.DIRECT, null, null);
@@ -126,7 +126,7 @@ class TeamValueObjectsTest {
     void optionalPackIdIsPreserved() {
         ProjectId project = ProjectId.parse("prj_" + "b".repeat(64));
         TeamSpec spec = new TeamSpec(project, "n", "d", Option.some("pack"),
-                List.of(), Map.of(), Map.of(), TeamPolicy.defaults(), "hint", false);
+                List.of(), Map.of(), Map.of(), TeamPolicy.defaults(), "hint", null);
         assertThat(spec.packId().orElse("")).isEqualTo("pack");
     }
 }

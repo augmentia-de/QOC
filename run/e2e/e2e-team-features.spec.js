@@ -51,7 +51,6 @@ function teamSpec(name, extra = {}) {
       maxDelegationsPerRequest: 64,
     },
     workspaceHint: '/tmp/qoc-e2e-team',
-    persistAgents: false,
     ...extra,
   };
 }
@@ -248,7 +247,7 @@ test('team chat: session binding, routing, discussion, delegation and hiring', a
       maxDelegationsPerRequest: 4,
     },
     workspaceHint: '/tmp/qoc-e2e-team-chat',
-    persistAgents: false,
+
   };
 
   let teamId = '';

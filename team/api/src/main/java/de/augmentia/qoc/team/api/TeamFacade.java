@@ -28,6 +28,14 @@ public interface TeamFacade {
     /** Takes a creation back inside the undo window. */
     UndoResult undo(CreationId creation, Principal principal);
 
+    /**
+     * Updates one team member: its prompt and the requested tools. The host
+     * clamps the tools to the caller's capabilities, so this never widens an
+     * agent beyond its operator.
+     */
+    AgentInfo updateMember(TeamId team, de.augmentia.oc.engine.core.model.AgentId member,
+                           String prompt, List<String> tools, Principal principal);
+
     // --- Reading ----------------------------------------------------------
 
     Optional<TeamView> find(TeamId id, Principal principal);

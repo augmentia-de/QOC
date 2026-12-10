@@ -132,7 +132,7 @@ class TeamNodeTest {
         AgentId lead = directory.add("lead");
         TeamSpec spec = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", false);
+                TeamPolicy.defaults(), "", null);
         TeamResult result = facade.apply(spec, null, TeamTestSupport.OWNER);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("team_id", result.teamId().value());
@@ -168,7 +168,7 @@ class TeamNodeTest {
         AgentId tester = directory.add("Tester");
         TeamSpec spec = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(lead, "lead", true), new TeamMember(tester, "testing", false)),
-                null, null, TeamPolicy.defaults(), "", false);
+                null, null, TeamPolicy.defaults(), "", null);
         TeamResult created = facade.apply(spec, null, TeamTestSupport.OWNER);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("team_id", created.teamId().value());
@@ -190,7 +190,7 @@ class TeamNodeTest {
         AgentId lead = directory.add("Lead");
         TeamSpec spec = new TeamSpec(TeamTestSupport.project(), "T", "", null,
                 List.of(new TeamMember(lead, "lead", true)), null, null,
-                TeamPolicy.defaults(), "", false);
+                TeamPolicy.defaults(), "", null);
         TeamResult created = facade.apply(spec, null, TeamTestSupport.OWNER);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("team_id", created.teamId().value());

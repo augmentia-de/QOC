@@ -16,9 +16,9 @@ const PACK = {
   instructions: 'Work in small increments.',
   workspaceHint: '/tmp/team-workspace',
   agents: [
-    { slot: 'lead', lead: true, name: 'TechLead', role: 'Tech Lead', model: 'auto' },
-    { slot: 'builder', lead: false, name: 'Builder', role: 'Implementation', model: 'auto' },
-    { slot: 'reviewer', lead: false, name: 'Reviewer', role: 'Review', model: 'auto' },
+    { slot: 'lead', lead: true, name: 'TechLead', role: 'Tech Lead', model: 'auto', persona: 'Plan and split the work.' },
+    { slot: 'builder', lead: false, name: 'Builder', role: 'Implementation', model: 'auto', persona: 'Implement in small steps.' },
+    { slot: 'reviewer', lead: false, name: 'Reviewer', role: 'Review', model: 'auto', persona: 'Review the diff.' },
   ],
   asks: [{ id: 'repo', label: 'Which repository?', example: 'owner/name' }],
   firstPrompts: ['Look around the repository'],
@@ -127,10 +127,19 @@ test('team wizard loads a pack, previews and creates a team with a valid project
   await expect(page.getByText(/Tools und Permissions kommen aus dem Host/)).toBeVisible();
   await page.getByLabel('Which repository?').fill('owner/repo');
 
+  // Each slot starts from the pack persona with the default tool set.
+  const leadPrompt = page.getByLabel('Prompt lead', { exact: true });
+  await expect(leadPrompt).toHaveValue('Plan and split the work.');
+  await leadPrompt.fill('Custom lead prompt');
+
   await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
   await expect(page.getByText('3 Agent(en) geplant')).toBeVisible();
   // The wizard prefers the engine-derived project id over its fallback.
   expect(previewBody.projectId).toBe(DERIVED_PROJECT);
+  expect(previewBody.overrides.lead).toEqual({
+    prompt: 'Custom lead prompt',
+    tools: ['read', 'write', 'edit'],
+  });
 
   await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
   await expect(page.getByText(/Team angelegt/)).toBeVisible();
@@ -236,19 +245,34 @@ test('team detail shows members and decides a hire proposal', async ({ page }) =
     await route.fulfill({ json: { hireId: 'hire-1', accepted: decisionAccepted, teamId: 'team-1', createdAgentIds: [] } });
   });
 
+  let memberUpdate: any = null;
+  await page.route('**/api/teams/team-1/members/*', async route => {
+    memberUpdate = route.request().postDataJSON();
+    await route.fulfill({
+      json: { id: 'agt_lead', name: 'TechLead', role: 'Tech Lead', tools: ['read', 'write'], persistent: true, prompt: 'Updated prompt' },
+    });
+  });
+
   await page.goto('/teams');
   await page.getByRole('button', { name: 'Detail', exact: true }).click();
   await expect(page.getByText('Tech Lead')).toBeVisible();
   await expect(page.getByText('Specialist')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Agent bearbeiten' })).toBeVisible();
-  await expect(page.getByText('session-lokal – nicht im Agent-Store')).toBeVisible();
+  // Every member is editable in place, session-local pack agents included.
+  await expect(page.getByRole('button', { name: 'Prompt & Tools' }).first()).toBeVisible();
+  await expect(page.getByText('session-lokal')).toBeVisible();
   await page.getByRole('button', { name: 'Ablehnen', exact: true }).click();
 
   await expect.poll(() => decisionAccepted).toBe(false);
 
+  await page.getByRole('button', { name: 'Prompt & Tools' }).first().click();
+  await page.getByLabel('Prompt', { exact: true }).fill('Updated prompt');
+  await page.getByLabel('Tools', { exact: true }).fill('read, write');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect.poll(() => memberUpdate).toEqual({ prompt: 'Updated prompt', tools: ['read', 'write'] });
+
   // The member link opens the existing agent editor by name.
   await page.route('**/api/agents', route => route.fulfill({ json: { agents: [] } }));
-  await page.getByRole('button', { name: 'Agent bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Agent-Editor' }).click();
   await expect(page).toHaveURL(/\/agents\?agent=TechLead$/);
 });
 

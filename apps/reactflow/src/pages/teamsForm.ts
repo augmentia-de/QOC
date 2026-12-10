@@ -9,6 +9,26 @@ export interface PackSlot {
   name: string
   role: string
   model: string
+  persona?: string
+}
+
+/** Tools a team agent gets unless the operator changes them. */
+export const DEFAULT_SLOT_TOOLS = ['read', 'write', 'edit']
+
+/** One editable pack slot: prompt text and a comma-separated tool list. */
+export interface SlotEdit {
+  prompt: string
+  tools: string
+}
+
+/** Parses "read, write,edit" into a de-duplicated tool list. */
+export function parseTools(value: string): string[] {
+  const seen = new Set<string>()
+  for (const part of value.split(',')) {
+    const tool = part.trim()
+    if (tool) seen.add(tool)
+  }
+  return [...seen]
 }
 
 export interface PackAsk {
@@ -46,6 +66,7 @@ export interface TeamSpecForm {
   names: Record<string, string>
   members: TeamMemberInput[]
   workspaceHint: string
+  slotEdits: Record<string, SlotEdit>
 }
 
 export interface TeamPreviewResult {
@@ -65,6 +86,7 @@ export interface AgentOption {
   role: string
   tools: string[]
   persistent: boolean
+  prompt?: string
 }
 
 /**
@@ -92,9 +114,9 @@ function cleanMap(values: Record<string, string>): Record<string, string> {
 
 /**
  * The spec sent to `POST /api/teams/preview` and `POST /api/teams`.
- * `persistAgents` is never set from the UI: without a wired approval source
- * the backend rejects it fail-closed (422), so the option would be a button
- * that is guaranteed to fail.
+ * Team agents are always persisted by the backend, so no persistence flag is
+ * sent. Per-slot prompt and tool wishes travel as `overrides`; the backend
+ * clamps the tools against the caller's capabilities.
  */
 export function buildTeamSpec(form: TeamSpecForm): Record<string, unknown> {
   const packId = trimmed(form.packId)
@@ -113,8 +135,15 @@ export function buildTeamSpec(form: TeamSpecForm): Record<string, unknown> {
     description: trimmed(form.description),
     answers: cleanMap(form.answers),
     names: cleanMap(form.names),
-    persistAgents: false,
   }
+  const overrides: Record<string, { prompt?: string; tools?: string[] }> = {}
+  for (const [slot, edit] of Object.entries(form.slotEdits || {})) {
+    const prompt = trimmed(edit?.prompt)
+    const tools = parseTools(edit?.tools || '')
+    if (!prompt && tools.length === 0) continue
+    overrides[slot] = { ...(prompt ? { prompt } : {}), ...(tools.length ? { tools } : {}) }
+  }
+  if (Object.keys(overrides).length > 0) spec.overrides = overrides
   if (packId) spec.packId = packId
   if (members.length > 0) spec.members = members
   const workspaceHint = trimmed(form.workspaceHint)

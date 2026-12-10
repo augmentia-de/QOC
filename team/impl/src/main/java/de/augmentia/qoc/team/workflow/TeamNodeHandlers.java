@@ -168,11 +168,26 @@ final class TeamNodeHandlers {
             Object pack = args.get("pack_id");
             String description = String.valueOf(args.getOrDefault("description", ""));
             String workspace = String.valueOf(args.getOrDefault("workspace_hint", ""));
-            boolean persist = Boolean.parseBoolean(String.valueOf(args.getOrDefault("persist_agents", "false")));
             return new TeamSpec(projectId(args), name, description,
                     pack == null || String.valueOf(pack).isBlank()
                             ? Option.none() : Option.some(String.valueOf(pack)),
-                    members, names, answers, policy, workspace, persist);
+                    members, names, answers, policy, workspace, overrides(args.get("overrides")));
+        }
+
+        /** {@code overrides: {slot: {prompt, tools[]}}} for pack agents. */
+        private static Map<String, TeamSpec.SlotOverride> overrides(Object value) {
+            if (!(value instanceof Map<?, ?> map) || map.isEmpty()) return Map.of();
+            Map<String, TeamSpec.SlotOverride> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getValue() instanceof Map<?, ?> slot)) continue;
+                List<String> tools = new ArrayList<>();
+                if (slot.get("tools") instanceof List<?> list) {
+                    for (Object tool : list) if (tool != null) tools.add(String.valueOf(tool));
+                }
+                out.put(String.valueOf(entry.getKey()),
+                        new TeamSpec.SlotOverride(str(slot.get("prompt"), ""), tools));
+            }
+            return out;
         }
 
         @SuppressWarnings("unchecked")

@@ -540,7 +540,7 @@ Implementierung und `qoc.team.enabled=false` mit `409 team_disabled`.
 | `apply` | serverseitiges Neu-Planen und Anlegen; Client sendet nur eine `TeamSpec`, keinen Ausführungsplan |
 | Idempotenz | `Idempotency-Key`-Header; gleicher Key + gleicher Body liefert die bestehende Creation, gleicher Key + anderer Body ist ein Konflikt |
 | Undo | innerhalb von 24 Stunden; entfernt nur Agenten ohne neue Arbeit, archiviert Team und Sessions, markiert Creation `undone` |
-| Persistenz | Agent-Persistenz (`persistAgents=true`) braucht Approval; ohne verdrahtete Approval-Quelle wird fail-closed abgelehnt |
+| Persistenz | Team-Agenten werden immer im Agent-Store persistiert; Tools werden auf den Aufrufer begrenzt |
 | Events | `team.applied`, `team.undone`, `team.delegated`, `team.hire.proposed`, `team.hire.decided`, `team.session.opened`; Log + Live-Feed |
 | Reconciler | schließt das Crash-Fenster zwischen Agent-Erstellung und Journal; `pending` wird `applied` oder `failed` |
 | Rollen | Team-Erstellung/Undo/Hire-Entscheidung nur für Admin, `qoc-admin`, `owner`, `team-owner` oder Claim `team_owner` |
@@ -572,7 +572,7 @@ still verkürzt.
 
 `TeamSpec` enthält Projekt, Name, Beschreibung, optional Pack oder explizite
 Mitglieder, Namen/Ask-Antworten, Policy, Workspace-Hinweis und
-`persistAgents`. `TeamPolicy`:
+Slot-Overrides (Prompt/Tools). `TeamPolicy`:
 
 | Feld | Default | Wirkung |
 |---|---|---|
@@ -630,20 +630,25 @@ Dependency-Zyklusprüfung. Ergebnisse werden als `team_delegation` persistiert.
 - `GET /api/teams` ohne Projekt-ID liefert alle sichtbaren Teams für die
   Chat-Auswahl; `GET /api/teams?project=...` filtert nach Projekt.
 - `GET /api/teams/agents?project=...` liefert die Katalog-Agenten, die der
-  Aufrufer als Mitglieder nutzen darf, inklusive Tools und
-  Persistenz-Flag; `GET /api/teams/packs/{id}` den Pack-Inhalt (Slots,
-  Asks, Skills/Routinen – bewusst ohne Tools und Permissions).
+  Aufrufer als Mitglieder nutzen darf, inklusive Tools, Prompt und
+  Persistenz-Flag; `GET /api/teams/packs/{id}` den Pack-Inhalt (Slots mit
+  Persona, Asks, Skills/Routinen – bewusst ohne Tools und Permissions).
+- `PUT /api/teams/{id}/members/{agentId}` ändert Prompt und Tool-Wunsch eines
+  Mitglieds. Der Host schneidet die Tools auf die Fähigkeiten des Aufrufers;
+  Agenten, die der Aufrufer nicht ändern darf, liefern `403`.
+- Team-Agenten werden immer im Agent-Store persistiert (kein Approval mehr)
+  und überleben einen Neustart; Skills/Routinen aus Packs bleiben host-gebunden.
 - Sichtbarkeit: wer den Lead oder mindestens ein Mitglied verwenden darf, darf
   das Team lesen; Zusammenarbeit prüft jeden Sprecher erneut.
 - Die React-Seite `/teams` bietet zwei Anlege-Modi: den Pack-Wizard (Pack
-  laden, Asks beantworten – mit Hinweis, dass Tools und Permissions aus dem
-  Host kommen, nicht aus dem Pack) und „Bestehende Agenten“ (Kandidaten aus
-  `GET /api/teams/agents` mit Tool-Chips, `global`/`session-lokal`-Kennzeichnung,
-  Rollenfeld und exklusivem Lead). Danach Vorschau, Anlegen, Undo sowie
-  Detailansicht mit Mitgliedern und offenen Hire-Vorschlägen; persistente
-  Mitglieder verlinken auf den Agent-Editor (`/agents?agent=<name>`),
-  Pack-Agenten bleiben `session-lokal`. `Chat öffnen` springt in die
-  Team-Session.
+  laden, Asks beantworten, pro Slot Prompt und Tools bearbeiten – mit Hinweis,
+  dass Berechtigungen aus dem Host kommen, nicht aus dem Pack) und
+  „Bestehende Agenten“ (Kandidaten aus `GET /api/teams/agents` mit
+  Tool-Chips, `global`/`session-lokal`-Kennzeichnung, Rollenfeld und exklusivem
+  Lead). Danach Vorschau, Anlegen, Undo sowie Detailansicht mit Mitgliedern und
+  offenen Hire-Vorschlägen. Jedes Mitglied ist über „Prompt & Tools“ inline
+  editierbar; persistente Agenten verlinken zusätzlich auf den Agent-Editor
+  (`/agents?agent=<name>`). `Chat öffnen` springt in die Team-Session.
 - `teamsEnabled` aus `/config.js` blendet Navigation und Route aus, wenn die
   Team-Implementierung fehlt oder `qoc.team.enabled=false` ist.
 
@@ -651,7 +656,7 @@ Dependency-Zyklusprüfung. Ergebnisse werden als `team_delegation` persistiert.
 
 | Node | Eingaben (Auszug) | Ergebnis |
 |---|---|---|
-| `team_apply` | `project_id`, `name`, `pack_id` oder `members`, `policy`, `workspace_hint`, `persist_agents` | `team_id`, `agent_ids`, `skill_ids`, `routine_ids`, `creation_id` |
+| `team_apply` | `project_id`, `name`, `pack_id` oder `members`, `policy`, `workspace_hint`, `overrides` | `team_id`, `agent_ids`, `skill_ids`, `routine_ids`, `creation_id` |
 | `team_discuss` | `team_id`, `prompt` | `text`, `contributors`, Token, `meta` |
 | `team_delegate` | `team_id`, `prompt` | `text`, `contributors`, Token, `meta` |
 | `team_hire` | `team_id`, `name`, `role`, `instructions`, `model`, `tools`, `reason`, `evidence` | `hire_id`, `accepted`, `team_id`, `agent_ids`; bei Ask pausiert der Node mit `AWAITING_APPROVAL` |
@@ -689,12 +694,11 @@ HTTP, kein Chat-Tool. Die Tools werden nur bei vorhandener Fassade und
   App-Klasse.
 - Grenzen: Die Teams-Seite deckt beide Anlege-Modi (Pack und bestehende
   Agenten), Detail, Hire-Entscheidungen und das Öffnen einer Team-Session ab.
-  Direktes Editieren/Archivieren im Team-Detail ist noch nicht in der UI:
-  persistente Mitglieder gehen über den Agent-Editor, Pack-Agenten sind
-  `session-lokal`; eine Team-Update-API (`updateMember` mit Lead-Invariante)
-  ist ein eigener Folgeslice. Packs mit Skills/Routinen brauchen Host-Ports;
-  `persistAgents` ist ohne Approval fail-closed; das optionale Decision-Model
-  für Routing ist im Quarkus-Wiring nicht gesetzt, daher greift die Heuristik.
+  Prompt und Tools jedes Mitglieds sind im Detail editierbar
+  (`PUT /api/teams/{id}/members/{agentId}`); persistente Agenten verlinken
+  zusätzlich auf den Agent-Editor. Packs mit Skills/Routinen brauchen
+  Host-Ports; das optionale Decision-Model für Routing ist im
+  Quarkus-Wiring nicht gesetzt, daher greift die Heuristik.
 
 ### 4.11 Wichtige Team-Optionen
 
@@ -712,7 +716,7 @@ HTTP, kein Chat-Tool. Die Tools werden nur bei vorhandener Fassade und
 | Maven-Profil `team` | – | `qoc-team` + `qoc-team-quarkus` in den Build |
 | Maven-Profil `native-team` | – | Team im Native-Image |
 | `Idempotency-Key` | – | Idempotenz beim `apply` |
-| `TeamSpec.persistAgents` | `false` | globale Agent-Persistenz; braucht Approval |
+| `TeamSpec.overrides` | leer | Prompt/Tools je Pack-Slot; Tools werden geclampt |
 | `TeamSpec.policy` | Host-Defaults | per Team überschreibbar |
 
 ---
@@ -923,9 +927,9 @@ Ausführung), `serverless` (partial), `worker` (design). Die Modus-Wahl läuft
 
 | Bereich | Status | Lücke |
 |---|---|---|
-| Team-UI | `implemented` | Pack-Wizard, Detail, Hire-Entscheidungen und Chat-Öffnen; offen: explizite Mitgliederauswahl, Editieren/Archivieren |
+| Team-UI | `implemented` | Pack-Wizard inkl. Prompt/Tool-Editor pro Slot, Detail mit Inline-Editor, Hire-Entscheidungen, Chat-Öffnen; offen: Archivieren |
 | Team-Packs mit Skills/Routinen | `partial` | Host-Ports im Quarkus-Wiring nicht gesetzt; Apply lehnt ab |
-| Team-Persistenz `persistAgents` | `partial` | Approval-Quelle nicht verdrahtet; fail-closed |
+| Team-Agent-Persistenz | `implemented` | Agenten werden immer persistiert; Tools bleiben auf den Aufrufer begrenzt |
 | Team-Routing mit Decision-Model | `partial` | Decision-Model im Quarkus-Wiring nicht injiziert; Heuristik aktiv |
 | ACP-Adapter | `partial` | Transport/Session-CRUD vorhanden; Event-/Permission-Bridges und Tests offen |
 | Remote Shell | `design` | SSH-Download/Upload nicht implementiert |

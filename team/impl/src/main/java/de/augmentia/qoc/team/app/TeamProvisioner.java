@@ -49,6 +49,9 @@ import java.util.UUID;
  */
 final class TeamProvisioner {
 
+    /** Tools a team agent gets unless the spec asks for others (host clamps them). */
+    static final List<String> DEFAULT_AGENT_TOOLS = List.of("read", "write", "edit");
+
     private final TeamStore store;
     private final AgentDirectory agents;
     private final TeamPackSource packs;
@@ -97,8 +100,8 @@ final class TeamProvisioner {
                 errors.addAll(result.errors());
                 for (TeamPack.PackAgent agent : pack.agents()) {
                     String name = spec.names().getOrDefault(agent.slot(), agent.name());
-                    planned.add(new PlannedAgent(agent.slot(), name, agent.role(), agent.model(),
-                            List.of()));
+                    PlannedAgent plannedAgent = plan(spec, agent, name);
+                    planned.add(plannedAgent);
                 }
                 for (TeamPack.PackSkill skill : pack.skills()) {
                     plannedSkills.add(new PlannedSkill(skill.owner(), skill.name()));
@@ -141,16 +144,22 @@ final class TeamProvisioner {
                     errors.add("agent is not usable by the caller: " + member.agentId().value());
                 } else {
                     planned.add(new PlannedAgent(member.role(), info.get().name(),
-                            member.role(), "auto", info.get().tools()));
+                            member.role(), "auto", info.get().tools(), info.get().prompt()));
                 }
             }
         }
 
-        boolean requiresApproval = spec.persistAgents();
-        String approvalReason = requiresApproval
-                ? "global agent persistence needs an owner approval" : "";
         return new TeamPreview(sha256(spec, planned), planned, plannedSkills, plannedRoutines,
-                warnings, errors, requiresApproval, approvalReason);
+                warnings, errors, false, "");
+    }
+
+    /** Prompt and requested tools for one pack slot; the host clamps the tools. */
+    private static PlannedAgent plan(TeamSpec spec, TeamPack.PackAgent agent, String name) {
+        TeamSpec.SlotOverride override = spec.overrides().get(agent.slot());
+        String prompt = override != null && override.hasPrompt() ? override.prompt() : agent.persona();
+        List<String> tools = override != null && !override.tools().isEmpty()
+                ? override.tools() : DEFAULT_AGENT_TOOLS;
+        return new PlannedAgent(agent.slot(), name, agent.role(), agent.model(), tools, prompt);
     }
 
     TeamResult apply(TeamSpec spec, IdempotencyKey key, Principal principal) {
@@ -160,11 +169,6 @@ final class TeamProvisioner {
         }
         TeamPreview preview = preview(spec, principal);
         if (!preview.ok()) throw new TeamError.Invalid(String.join("; ", preview.errors()));
-        if (preview.requiresApproval()) {
-            // Security decision: without a wired approval source the request is
-            // rejected, never silently downgraded.
-            throw new TeamError.PolicyDenied("approval required: " + preview.approvalReason());
-        }
 
         List<AgentId> made = new ArrayList<>();
         List<String> createdSkills = new ArrayList<>();
@@ -190,8 +194,11 @@ final class TeamProvisioner {
                 if (pack != null) {
                     for (TeamPack.PackAgent planned : pack.agents()) {
                         String name = spec.names().getOrDefault(planned.slot(), planned.name());
-                        AgentId id = agents.create(new NewAgent(name, planned.role(), planned.persona(),
-                                planned.soul(), planned.model(), List.of(), spec.persistAgents()), who);
+                        PlannedAgent plan = plan(spec, planned, name);
+                        // Team agents are always persisted so the team survives a
+                        // restart; tools are clamped by the host directory.
+                        AgentId id = agents.create(new NewAgent(name, planned.role(), plan.prompt(),
+                                planned.soul(), planned.model(), plan.tools(), true), who);
                         made.add(id);
                         bySlot.put(planned.slot(), id);
                         if (planned.lead()) leadId = id;
@@ -259,8 +266,11 @@ final class TeamProvisioner {
                 .append(spec.name()).append('\n')
                 .append(spec.description()).append('\n')
                 .append(spec.packId().orElse("")).append('\n')
-                .append(spec.persistAgents()).append('\n')
                 .append(spec.workspaceHint()).append('\n');
+        new java.util.TreeMap<>(spec.overrides()).forEach((slot, override) ->
+                canonical.append("o:").append(slot).append(':')
+                        .append(override.prompt()).append(':')
+                        .append(String.join(",", override.tools())).append('\n'));
         spec.members().stream().sorted((a, b) -> a.agentId().value().compareTo(b.agentId().value()))
                 .forEach(m -> canonical.append("m:").append(m.agentId().value()).append(':')
                         .append(m.role()).append(':').append(m.lead()).append('\n'));
