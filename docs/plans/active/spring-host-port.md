@@ -63,6 +63,7 @@ die Verdrahtung nach Spring gebracht, nicht die Fachlogik neu geschrieben.
 - [ ] Echte Request-Scope-Brücke (PrincipalContext/SessionAccessGuard laufen
       als Singleton, weil Engine sie beim Start anfasst).
 - [x] Capability-Rate-Limit als Servlet-Filter portiert.
+- [x] `TrustedProxyServletFilter` (PROXY-Modus, Identity-Header nur vom Trusted Peer).
 - [x] ACP-Startup als Spring-Listener portiert.
 - **Abnahme:** Auth-Mode-Matrix (`NONE`, `BASIC` ohne/mit Prinzipal,
       OIDC-Challenge) per MockMvc.

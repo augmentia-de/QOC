@@ -45,6 +45,13 @@ public class LegacyBridgeConfiguration {
     }
 
     @Bean
+    public TrustedProxyServletFilter trustedProxyServletFilter(
+            de.augmentia.oc.engine.http.security.SecurityConfig legacySecurityConfig,
+            de.augmentia.oc.engine.http.security.PrincipalContext legacyPrincipalContext) {
+        return new TrustedProxyServletFilter(legacySecurityConfig, legacyPrincipalContext);
+    }
+
+    @Bean
     public LegacySecurityFilter legacySecurityFilter(
             de.augmentia.oc.engine.http.security.PrincipalContext legacyPrincipalContext,
             de.augmentia.qoc.host.security.SecuritySettings settings,
