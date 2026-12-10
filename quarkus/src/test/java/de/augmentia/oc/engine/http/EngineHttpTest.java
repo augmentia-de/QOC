@@ -19,6 +19,33 @@ import static org.hamcrest.Matchers.nullValue;
 @QuarkusTest
 class EngineHttpTest {
 
+    @jakarta.inject.Inject
+    Engine engine;
+
+    @Test
+    void interruptiblyRegistersTheRunningThread() throws Exception {
+        de.augmentia.oc.engine.core.model.SessionId id =
+                de.augmentia.oc.engine.core.model.SessionId.create();
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean interrupted =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        Thread worker = new Thread(() -> engine.interruptibly(id, () -> {
+            entered.countDown();
+            try {
+                Thread.sleep(30_000);
+            } catch (InterruptedException e) {
+                interrupted.set(true);
+            }
+            return null;
+        }));
+        worker.start();
+        org.junit.jupiter.api.Assertions.assertTrue(
+                entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        org.junit.jupiter.api.Assertions.assertTrue(engine.interrupt(id));
+        worker.join(5_000);
+        org.junit.jupiter.api.Assertions.assertTrue(interrupted.get());
+    }
+
     @Test
     void healthEndpointsAreAvailableWithoutBusinessAuth() {
         given().get("/api/health/live")

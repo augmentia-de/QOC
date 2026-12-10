@@ -260,9 +260,9 @@ public final class Step {
                 Thread.currentThread().interrupt();
                 finishLogged[0] = true;
                 LOG.fine("step run finish tools=0 (interrupted)");
-                return new StepResult.Failed(new FailureKind.InvalidOutput(
-                        de.augmentia.oc.engine.core.contract.provider.InvalidOutputClassification.INCOMPLETE_STREAM),
-                        "tool execution interrupted");
+                // X-6: an interrupt is an abort, not a model-facing failure and
+                // never a retryable error.
+                throw new de.augmentia.oc.engine.core.error.Aborted("tool execution interrupted");
             } catch (de.augmentia.oc.engine.core.error.PausedException pe) {
                 finishLogged[0] = true;
                 LOG.fine("step run finish tools=0 (paused)");
@@ -271,6 +271,9 @@ public final class Step {
         } else if (!toolCalls.isEmpty()) {
             // Sequential execution when a question tool is present.
             for (int i = 0; i < toolCalls.size(); i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new de.augmentia.oc.engine.core.error.Aborted("tool execution interrupted");
+                }
                 ModelEvent.ToolCallRequested call = toolCalls.get(i);
                 try {
                     LOG.fine("tool call requested: " + call.name());

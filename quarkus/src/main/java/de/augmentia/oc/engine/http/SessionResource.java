@@ -283,8 +283,9 @@ public class SessionResource {
         if (teamChat != null && teamChat.isResolvable() && teamChat.get().handles(session)) {
             // No silent fallback: a team session is a team turn or an explicit error.
             try {
-                TeamChatResult result = teamChat.get().prompt(session, request.text(),
-                        accessGuard.currentPrincipal());
+                TeamChatResult result = engine.interruptibly(session,
+                        () -> teamChat.get().prompt(session, request.text(),
+                                accessGuard.currentPrincipal()));
                 return Response.ok(new PromptResponse("COMPLETED", result.finish(),
                         result.inputTokens(), result.outputTokens(), result.text(), null)).build();
             } catch (TeamError e) {

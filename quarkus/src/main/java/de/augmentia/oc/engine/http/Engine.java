@@ -2260,6 +2260,13 @@ commandLoader = new CommandLoader(workspacePath,
      */
     public PromptResult resume(SessionId id, de.augmentia.oc.engine.core.model.Principal principal) {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
+        // A resumed turn is user-stoppable like a fresh prompt; resume used to
+        // bypass the running registry, so the Stop button was a no-op.
+        return interruptibly(id, () -> resumeRegistered(id, principal));
+    }
+
+    private PromptResult resumeRegistered(SessionId id,
+                                          de.augmentia.oc.engine.core.model.Principal principal) {
         // Instance affinity / claim-based takeover.
         if (sessionWorkspaces != null) {
             String owner = sessionWorkspaces.instanceId(id);
@@ -3055,6 +3062,25 @@ commandLoader = new CommandLoader(workspacePath,
 
     public boolean interrupt(SessionId id) {
         return interruptAll(id, new java.util.HashSet<>()) > 0;
+    }
+
+    /**
+     * Runs a turn under the interrupt registry when it does not go through
+     * {@link #prompt} (team chat, resume). Reentrant for the same thread and
+     * session, so a nested call does not remove the outer registration.
+     */
+    public <T> T interruptibly(SessionId id, java.util.function.Supplier<T> work) {
+        if (id == null || work == null) throw new IllegalArgumentException("id and work must not be null");
+        Thread existing = running.putIfAbsent(id, Thread.currentThread());
+        boolean registered = existing == null;
+        if (existing != null && existing != Thread.currentThread()) {
+            throw new IllegalStateException("session is currently running");
+        }
+        try {
+            return work.get();
+        } finally {
+            if (registered) running.remove(id, Thread.currentThread());
+        }
     }
 
     private int interruptAll(SessionId id, java.util.Set<SessionId> visited) {

@@ -61,7 +61,12 @@ public final class QuestionTool {
             ToolOutcome result = execute(session, value);
             if (result instanceof ToolOutcome.Ok) return result;
             if (attempt < maxRetries) {
-                try { Thread.sleep(1000L * (attempt + 1)); } catch (InterruptedException ignored) { }
+                try {
+                    Thread.sleep(1000L * (attempt + 1));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return ReadTool.failure("question", "interrupted");
+                }
             }
         }
         return ReadTool.failure("question", "question was not answered after " + (maxRetries + 1) + " attempts");

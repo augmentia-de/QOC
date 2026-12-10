@@ -149,6 +149,45 @@ class ParallelToolExecutionTest {
         assertThat(maxActive.get()).isEqualTo(8);
     }
 
+    @Test
+    void interruptingTheCallerAbortsTheStep() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        ToolDefinition blocking = new ToolDefinition(ECHO, "echo", Schema.obj(Map.of()), Option.none(),
+                (input, context) -> {
+                    started.countDown();
+                    try {
+                        Thread.sleep(30_000);
+                    } catch (InterruptedException e) {
+                        // cancelled by the caller's interrupt
+                    }
+                    return new ToolOutcome.Ok(ToolResult.of("ok"));
+                }, null);
+
+        Step step = new Step(provider(List.of(
+                new ModelEvent.ToolCallRequested(CallId.create(), ECHO, JsonValue.of(Map.of())),
+                new ModelEvent.Finished(FinishReason.NORMAL, TokenCount.zero(), JsonValue.ofNull()))),
+                runtime(Map.of(ECHO, blocking)));
+
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread caller = new Thread(() -> {
+            try {
+                step.run(emptyPrepared(), context());
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+        caller.start();
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        caller.interrupt();
+        caller.join(5_000);
+
+        assertThat(caller.isAlive()).isFalse();
+        // X-6: the interrupt is an abort, not a retryable model error.
+        assertThat(failure.get())
+                .isInstanceOf(de.augmentia.oc.engine.core.error.Aborted.class);
+    }
+
     private static ToolDefinition blockingTool(ToolName name, CountDownLatch bothInFlight,
                                                AtomicInteger active, AtomicInteger maxActive) {
         return new ToolDefinition(name, name.value(), Schema.obj(Map.of()), Option.none(),
