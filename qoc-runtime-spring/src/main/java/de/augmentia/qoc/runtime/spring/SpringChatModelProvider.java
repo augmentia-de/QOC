@@ -25,6 +25,7 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.model.frame.ChatModelFrame;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.content.Media;
@@ -63,6 +64,7 @@ import java.util.stream.Stream;
 public final class SpringChatModelProvider implements ProviderAdapter {
 
     private static final String TEXT_BLOCK = "text-0";
+    private static final String REASONING_BLOCK = "reasoning-0";
 
     private final ChatModel chatModel;
 
@@ -213,57 +215,81 @@ public final class SpringChatModelProvider implements ProviderAdapter {
     static Stream<ModelEvent> toModelEvents(Stream<ChatResponse> responses) {
         List<ModelEvent> events = new ArrayList<>();
         StringBuilder text = new StringBuilder();
+        StringBuilder reasoning = new StringBuilder();
         boolean textStarted = false;
+        boolean reasoningStarted = false;
         Set<String> seenToolCalls = new LinkedHashSet<>();
         Map<String, CallId> callIds = new LinkedHashMap<>();
-        FinishReason finish = FinishReason.UNKNOWN;
-        TokenCount usage = TokenCount.zero();
+        List<ChatModelFrame.Content> frames = new ArrayList<>();
+        ChatResponse aggregated = null;
         boolean failed = false;
         try {
-        for (ChatResponse response : (Iterable<ChatResponse>) responses::iterator) {
-            if (response == null) continue;
-            Generation generation = response.getResult();
-            if (generation != null) {
-                AssistantMessage output = generation.getOutput();
-                String delta = output.getText();
-                if (delta != null && !delta.isEmpty()) {
-                    if (!textStarted) {
-                        textStarted = true;
-                        events.add(new ModelEvent.TextStarted(TEXT_BLOCK));
-                    }
-                    text.append(delta);
-                    events.add(new ModelEvent.TextDelta(TEXT_BLOCK, delta));
-                }
-                for (AssistantMessage.ToolCall call : output.getToolCalls()) {
-                    if (!seenToolCalls.add(call.id())) continue;
-                    CallId callId = callIds.computeIfAbsent(call.id(), ignored -> CallId.create());
-                    ToolName name = new ToolName(call.name());
-                    events.add(new ModelEvent.ToolInputStarted(callId, name));
-                    events.add(new ModelEvent.ToolInputEnded(callId, call.arguments()));
-                    events.add(new ModelEvent.ToolCallRequested(callId, name, parseArguments(call.arguments())));
-                }
-                finish = finishReason(generation);
-            }
-            Usage responseUsage = response.getMetadata().getUsage();
-            if (responseUsage != null) {
-                int input = responseUsage.getPromptTokens() == null ? 0 : responseUsage.getPromptTokens();
-                int output = responseUsage.getCompletionTokens() == null ? 0 : responseUsage.getCompletionTokens();
-                if (input > 0 || output > 0) {
-                    usage = TokenCount.of(input, output);
-                }
-            }
-        }
+            // spring-ai-agent normalizes the chunk stream into typed frames
+            // (text/reasoning deltas, complete tool calls) and aggregates the
+            // final response.
+            aggregated = org.springframework.ai.chat.model.frame.ChatModelFrames.consume(
+                    org.springframework.ai.chat.model.frame.ChatModelFrames.from(
+                            reactor.core.publisher.Flux.fromStream(responses)),
+                    frames::add);
         } catch (RuntimeException e) {
             failed = true;
             events.add(SpringFailureClassifier.classify(e));
         }
         if (!failed) {
+            for (ChatModelFrame.Content frame : frames) {
+                switch (frame) {
+                    case ChatModelFrame.TextDelta delta -> {
+                        if (!textStarted) {
+                            textStarted = true;
+                            events.add(new ModelEvent.TextStarted(TEXT_BLOCK));
+                        }
+                        text.append(delta.text());
+                        events.add(new ModelEvent.TextDelta(TEXT_BLOCK, delta.text()));
+                    }
+                    case ChatModelFrame.TextComplete ignored -> {
+                    }
+                    case ChatModelFrame.ReasoningDelta delta -> {
+                        String value = delta.text() != null ? delta.text() : delta.summary();
+                        if (value == null || value.isEmpty()) continue;
+                        if (!reasoningStarted) {
+                            reasoningStarted = true;
+                            events.add(new ModelEvent.ReasoningStarted(REASONING_BLOCK));
+                        }
+                        reasoning.append(value);
+                        events.add(new ModelEvent.ReasoningDelta(REASONING_BLOCK, value));
+                    }
+                    case ChatModelFrame.ReasoningComplete ignored -> {
+                    }
+                    case ChatModelFrame.ToolCallComplete complete -> {
+                        AssistantMessage.ToolCall call = complete.toolCall();
+                        if (!seenToolCalls.add(call.id())) continue;
+                        CallId callId = callIds.computeIfAbsent(call.id(), ignored -> CallId.create());
+                        ToolName name = new ToolName(call.name());
+                        events.add(new ModelEvent.ToolInputStarted(callId, name));
+                        events.add(new ModelEvent.ToolInputEnded(callId, call.arguments()));
+                        events.add(new ModelEvent.ToolCallRequested(callId, name, parseArguments(call.arguments())));
+                    }
+                }
+            }
+            if (reasoningStarted) {
+                events.add(new ModelEvent.ReasoningEnded(REASONING_BLOCK, reasoning.toString()));
+            }
             if (textStarted) {
                 events.add(new ModelEvent.TextEnded(TEXT_BLOCK, text.toString()));
             }
+            FinishReason finish = aggregated == null ? FinishReason.UNKNOWN : finishReason(aggregated.getResult());
+            TokenCount usage = aggregated == null ? TokenCount.zero() : usage(aggregated);
             events.add(new ModelEvent.Finished(finish, usage, JsonValue.ofNull()));
         }
         return events.stream();
+    }
+
+    private static TokenCount usage(ChatResponse response) {
+        Usage responseUsage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        if (responseUsage == null) return TokenCount.zero();
+        int input = responseUsage.getPromptTokens() == null ? 0 : responseUsage.getPromptTokens();
+        int output = responseUsage.getCompletionTokens() == null ? 0 : responseUsage.getCompletionTokens();
+        return TokenCount.of(input, output);
     }
 
     private static FinishReason finishReason(Generation generation) {
