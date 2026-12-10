@@ -55,7 +55,7 @@ public class LegacyBridgeConfiguration {
     public LegacySecurityFilter legacySecurityFilter(
             de.augmentia.oc.engine.http.security.PrincipalContext legacyPrincipalContext,
             de.augmentia.qoc.host.security.SecuritySettings settings,
-            @org.springframework.beans.factory.annotation.Value("${engine.password:}") String password,
+            @org.springframework.beans.factory.annotation.Value("${engine.auth.password:}") String password,
             @org.springframework.beans.factory.annotation.Value("${engine.system.token:disabled}") String systemToken,
             @org.springframework.beans.factory.annotation.Value("${engine.system.roles:system}") String systemRoles) {
         return new LegacySecurityFilter(legacyPrincipalContext, settings, password, systemToken, systemRoles);

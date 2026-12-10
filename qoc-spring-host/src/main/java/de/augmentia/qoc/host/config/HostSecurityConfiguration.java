@@ -58,7 +58,7 @@ public class HostSecurityConfiguration {
     public SecuritySettings securitySettings(
             @Value("${engine.security.mode:}") String mode,
             @Value("${engine.security.trusted-proxies:}") String trustedProxies,
-            @Value("${engine.password:}") String password) {
+            @Value("${engine.auth.password:}") String password) {
         return new SecuritySettings(mode, trustedProxies, password);
     }
 }
