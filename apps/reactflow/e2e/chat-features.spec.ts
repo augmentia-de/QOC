@@ -45,6 +45,27 @@ test('sends a prompt and renders the server response', async ({ page }) => {
   await expect(page.getByText('Antwort vom Server')).toBeVisible();
 });
 
+test('reload keeps the session agent instead of the process default', async ({ page }) => {
+  await mockChat(page);
+  const sessionWithAgent = { ...SESSION, agent: 'agt_skill' };
+  await page.route('**/api/session', route => route.fulfill({ json: { data: [sessionWithAgent] } }));
+  await page.route('**/api/session/s1', route => route.fulfill({ json: sessionWithAgent }));
+  await page.route('**/api/agent', route => route.fulfill({
+    json: { data: [{ id: 'agt_build', name: 'build' }, { id: 'agt_skill', name: 'skillloader' }] },
+  }));
+  await page.route('**/config.js', route => route.fulfill({
+    status: 200,
+    contentType: 'application/javascript',
+    body: 'window.QOC_AUTH = { defaultAgent: "build" };',
+  }));
+
+  await page.goto('/chat');
+  // The session agent wins over the configured default, also after a reload.
+  await expect(page.getByTestId('chat-agent-select')).toHaveValue('agt_skill');
+  await page.reload();
+  await expect(page.getByTestId('chat-agent-select')).toHaveValue('agt_skill');
+});
+
 test('shows a permission request and replies with ONCE', async ({ page }) => {
   await mockChat(page);
   let releasePrompt: (() => void) | undefined;

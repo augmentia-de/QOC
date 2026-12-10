@@ -1010,12 +1010,17 @@ const [openContributors, setOpenContributors] = useState(() => {
     if (!hasStart) errors.push('Missing start node');
     if (errors.length) { showToast('Cannot run:\n' + errors.join('\n')); return; }
     const def = { id: (workflowId || workflowName).trim() || 'untitled', name: workflowName.trim() || 'untitled', nodes, edges };
+    // Close the dialog before the synchronous run endpoint answers: a long
+    // workflow must not keep the editor blocked. The run stays observable on
+    // /runs; the toast reports the result when it arrives.
+    setShowRunOverlay(false);
     try {
       const { QocApi } = await import('./services/qocApi.ts');
       const res = await QocApi.workflows.run(def, runInput);
-      showToast('Ergebnis: ' + (res.result || 'OK') + '\\nOrder: ' + (res.order || []).join(', '));
-    } catch { showToast('Running workflow with ' + nodes.length + ' nodes and ' + edges.length + ' edges...'); }
-    setShowRunOverlay(false);
+      showToast('Ergebnis: ' + (res.result || 'OK') + '\nOrder: ' + (res.order || []).join(', '));
+    } catch (e) {
+      showToast('Run fehlgeschlagen: ' + (e instanceof Error ? e.message : String(e)));
+    }
   };
 
   const handleAutoLayout = async () => {

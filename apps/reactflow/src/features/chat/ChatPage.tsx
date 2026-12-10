@@ -254,6 +254,12 @@ export default function ChatPage() {
       // from /config.js (ENGINE_DEFAULT_AGENT), then the first catalogue entry.
       const configured = (typeof window !== 'undefined' ? (window as any).QOC_AUTH?.defaultAgent : undefined) as string | undefined
       const sessionAgent = sessionAgentRef.current
+      // A session may carry an agent the catalogue does not list (workflow-only
+      // agents, for example). Keep the real value selectable instead of
+      // silently showing the default.
+      if (sessionAgent && !options.some((o) => o.value === sessionAgent)) {
+        options.push({ value: sessionAgent, label: sessionAgent, category: '' })
+      }
       const preferred = sessionAgent && options.some((o) => o.value === sessionAgent) ? sessionAgent
         : configured && options.some((o) => o.value === configured) ? configured
           : options[0]?.value
@@ -288,7 +294,15 @@ export default function ChatPage() {
       } else {
         setCurrentTeam(null)
       }
-      if (sessionAgent && agents.some((o) => o.value === sessionAgent)) setAgent(sessionAgent)
+      if (sessionAgent) {
+        // The options may still be loading here (switchSession can run before
+        // loadSelectors). Selecting the real session agent immediately keeps
+        // the reload from showing the default agent.
+        setAgents((prev) => prev.some((o) => o.value === sessionAgent)
+          ? prev
+          : [...prev, { value: sessionAgent, label: sessionAgent, category: '' }])
+        setAgent(sessionAgent)
+      }
     } catch (e) {
       pushEvent('session: ' + (e instanceof Error ? e.message : String(e)))
       return false
@@ -548,7 +562,7 @@ export default function ChatPage() {
             </select>
           </>
         ) : (
-          <select value={agent} onChange={(e) => void changeAgent(e.target.value)} disabled={sending} style={{ ...selStyle, maxWidth: 260 }}>
+          <select data-testid="chat-agent-select" value={agent} onChange={(e) => void changeAgent(e.target.value)} disabled={sending} style={{ ...selStyle, maxWidth: 260 }}>
             {(() => {
               const groups = new Map<string, AgentOption[]>()
               for (const o of agents) { const cat = (o.category || '').trim() || 'Ohne Kategorie'; if (!groups.has(cat)) groups.set(cat, []); groups.get(cat)!.push(o) }

@@ -80,6 +80,44 @@ test('Runs page renders a run and resumes it', async ({ page }) => {
   await expect.poll(() => resumes).toBe(1);
 });
 
+test('Run dialog closes before the workflow response arrives', async ({ page }) => {
+  await page.route('**/api/node-types', route => route.fulfill({
+    json: {
+      data: [
+        { id: 'start', type: 'core', displayName: 'Start', ui: { category: 'core', fields: [] } },
+        { id: 'end', type: 'core', displayName: 'End', ui: { category: 'core', fields: [] } },
+      ],
+      nodeTypes: 2,
+      aliases: 0,
+      warnings: [],
+    },
+  }));
+  await page.route('**/api/workflows', route => route.fulfill({ json: { workflows: [] } }));
+  await page.route('**/api/agents**', route => route.fulfill({ json: { agents: [] } }));
+
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let runStarted = false;
+  await page.route('**/api/workflows/run', async route => {
+    runStarted = true;
+    await gate;
+    await route.fulfill({ json: { result: 'done', order: [] } });
+  });
+
+  await page.goto('/editor');
+  // Production build: no dev mock nodes, so create Start+End explicitly.
+  await page.getByTestId('toolbar-new').click();
+  await page.getByTestId('toolbar-run').click();
+  const overlay = page.getByTestId('run-overlay');
+  await expect(overlay).toBeVisible();
+  await overlay.getByRole('button', { name: 'Run', exact: true }).click();
+
+  // The dialog must close while the synchronous run endpoint is still open.
+  await expect.poll(() => runStarted).toBe(true);
+  await expect(overlay).toBeHidden();
+  release?.();
+});
+
 test('Editor reloads node types from the catalog endpoint', async ({ page }) => {
   let reloads = 0;
   await page.route('**/api/node-types', route => route.fulfill({
