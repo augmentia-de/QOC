@@ -6,7 +6,6 @@ import de.augmentia.oc.engine.core.port.runtime.Clock;
 import de.augmentia.oc.engine.core.wiring.Stores;
 import de.augmentia.qoc.persistence.spring.QocSessionJournal;
 import de.augmentia.qoc.persistence.spring.SpringPersistenceConfiguration;
-import org.flywaydb.core.Flyway;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.SessionRepository;
@@ -17,13 +16,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.SQLException;
-
 /**
  * Host wiring: one data source, the QOC schema, the Spring AI Session
  * repository and the QOC store bundle whose journal is the Spring Session log.
@@ -38,18 +32,14 @@ public class HostPersistenceConfiguration {
         return new SystemClock();
     }
 
-    /** Runs the QOC (and team) schema migrations once at startup. */
-    @Bean(initMethod = "migrate")
-    public Flyway flyway(DataSource dataSource) {
-        return Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load();
+    /** Migrates the schema when the data source is created, before any dependent bean. */
+    @Bean
+    public static DataSourceInitializer dataSourceInitializer() {
+        return new DataSourceInitializer();
     }
 
     @Bean
-    public SessionRepository sessionRepository(DataSource dataSource, Flyway flyway) {
-        initSessionSchema(dataSource);
+    public SessionRepository sessionRepository(DataSource dataSource) {
         return JdbcSessionRepository.builder().dataSource(dataSource).build();
     }
 
@@ -66,7 +56,7 @@ public class HostPersistenceConfiguration {
     }
 
     @Bean
-    public Stores qocStores(DataSource dataSource, QocSessionJournal journal, Clock clock, Flyway flyway) {
+    public Stores qocStores(DataSource dataSource, QocSessionJournal journal, Clock clock) {
         Stores legacy = SqlStores.create(dataSource, clock, null);
         return new Stores(legacy.sessions(), legacy.sessionReader(), legacy.conversation(), journal,
                 legacy.claims(), legacy.approvals(), legacy.instructions(), legacy.workspaces(),
@@ -83,14 +73,5 @@ public class HostPersistenceConfiguration {
     @ConditionalOnBean(ChatModel.class)
     public de.augmentia.oc.engine.core.port.runtime.DecisionModel decisionModel(ChatModel chatModel) {
         return new de.augmentia.qoc.runtime.spring.ChatModelDecisionModel(chatModel);
-    }
-
-    private static void initSessionSchema(DataSource dataSource) {
-        try (Connection connection = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, new ClassPathResource(
-                    "org/springframework/ai/session/jdbc/schema-postgresql.sql"));
-        } catch (SQLException e) {
-            throw new IllegalStateException("cannot initialize the Spring AI Session schema", e);
-        }
     }
 }
