@@ -60,6 +60,10 @@ class ResourceParityTest {
     @Autowired
     ObjectMapper json;
 
+    /** The legacy principal the servlet security filter sets for a local-mode request. */
+    @Autowired
+    de.augmentia.oc.engine.http.security.PrincipalContext legacyPrincipal;
+
     @Test
     void testServiceDecrementGetHasTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/test/decrement", null, Map.of("value", "10"));
@@ -86,6 +90,30 @@ class ResourceParityTest {
         for (String path : new String[]{"/api/tool", "/api/a2a", "/api/skill", "/api/model",
                 "/api/provider", "/api/integration", "/api/credential", "/api/workspace"}) {
             assertJsonParity("GET", path, null, Map.of());
+        }
+    }
+
+    @Test
+    void agentEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/agent", null, Map.of());
+        assertJsonParity("GET", "/api/agent/build", null, Map.of());
+    }
+
+    @Test
+    void sessionTaskEndpointsHaveTheSameContract() throws Exception {
+        String sessionBody = mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/session").contentType(MediaType.APPLICATION_JSON))
+                .andReturn().getResponse().getContentAsString();
+        String id = json.readTree(sessionBody).path("id").asText();
+        try {
+            assertJsonParity("GET", "/api/session/" + id + "/processes", null, Map.of());
+            assertJsonParity("GET", "/api/session/" + id + "/tasks", null, Map.of());
+            assertJsonParity("POST", "/api/session/" + id + "/processes/unknown/kill", null, Map.of());
+            assertJsonParity("POST", "/api/session/" + id + "/tasks/unknown/cancel", null, Map.of());
+        } finally {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .delete("/api/session/" + id));
         }
     }
 
@@ -119,7 +147,14 @@ class ResourceParityTest {
         HandlerExecutionChain chain = legacyMapping.getHandler(legacyRequest);
         assertThat(chain).as("legacy route for " + method + " " + path).isNotNull();
         MockHttpServletResponse legacyResponse = new MockHttpServletResponse();
-        legacyAdapter.handle(legacyRequest, legacyResponse, chain.getHandler());
+        // The native request runs through the security filter (local admin);
+        // the direct legacy invocation needs the same principal.
+        legacyPrincipal.set(de.augmentia.oc.engine.http.security.Principal.localAdmin());
+        try {
+            legacyAdapter.handle(legacyRequest, legacyResponse, chain.getHandler());
+        } finally {
+            legacyPrincipal.set(de.augmentia.oc.engine.http.security.Principal.anonymous());
+        }
 
         assertThat(nativeResult.getResponse().getStatus())
                 .as("status of " + method + " " + path)
