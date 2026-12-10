@@ -114,3 +114,26 @@ ersetzt die Legacy-Route automatisch (Handler-Mapping-Reihenfolge).
 - Neue native Ports werden im Host unter
   `de.augmentia.qoc.host.*` abgelegt, nie im `quarkus`-Modul.
 - Ein Parity-Test vergleicht Statuscode, Content-Type und fachliches JSON.
+
+
+---
+
+## A2A: Was spring-ai-agent bereitstellt (2026-12-10)
+
+| Modul | Klassen | Bedeutung |
+|---|---|---|
+| `spring-ai-agent-a2a-server` | `ConvertingAgent`, `ConvertingAgentBuilder`, `AgentExecutorAdapter` | Jeder Spring-`Agent` wird als A2A-`AgentExecutor` exponiert (inkl. Resume/Interrupt-Mapping). |
+| `spring-ai-agent-a2a-client` | `A2ARemoteAgent`, `A2ANativeRemoteAgent`, `A2AClientEvent` | Remote-A2A-Agent als Spring-`Agent` (mit Resume). |
+
+Was QOC davon bereits übernommen hatte: **nichts** – der Host nutzte direkt das A2A SDK
+(`QocAgentExecutor`, `A2AToolProvider`, `A2AAgentCardCache`). Die Module wurden
+lokal aus `../spring-ai-agent` gebaut und installiert.
+
+Jetzt genutzt:
+- [x] A2A-JSON-RPC-Transport auf Spring MVC (`A2AJsonRpcController`) über den
+      container-neutralen SDK-`JSONRPCHandler` + `DefaultRequestHandler`
+      (inkl. Agent-Card-Endpunkt, SSE für Streaming, JSON-RPC-Fehlerabbildung).
+- [x] `ConvertingAgent`/`AgentExecutorAdapter` verfügbar für den A2A-Server-Agent
+      (Executor-Brücke); QOC behält vorerst `QocAgentExecutor` für Engine-Streaming.
+- [ ] `A2ARemoteAgent` als Outbound-A2A-Client im Team-/Host-Modul einsetzen
+      (die Engine nutzt weiterhin ihren framework-freien A2A-Tool-Provider).
