@@ -105,7 +105,11 @@ Die Legacy-Brücke bedient bereits alle Ressourcen. Nativ portiert:
 `HealthController`, `WorkflowRedirectController`, `SessionMessageController`,
 `ExternalUiController`, `UiConfigController`, `TestServiceController`,
 `PermissionController`, `QuestionController`, `SchemaController`,
-`NodeTypesController`, `HitlController`, `CatalogController`.
+`NodeTypesController`, `HitlController`, `CatalogController`,
+`AgentController`, `AgentStoreController`, `SessionTaskController`,
+`WorkspaceFileController`, `A2AAgentsController`, `AdminController`,
+`McpController`, `McpClientController`, `McpServerController`, `SessionController`,
+`MemoryController`, `TeamController`, `WorkflowController`.
 Der **Parity-Harness** (`ResourceParityTest`) vergleicht pro Gruppe die native
 Spring-Route mit der Legacy-Brücke (Status, Content-Type, normalisiertes JSON).
 Die übrigen Gruppen werden nach dem Muster in

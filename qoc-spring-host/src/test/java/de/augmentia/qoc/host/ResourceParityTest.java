@@ -108,6 +108,15 @@ class ResourceParityTest {
     }
 
     @Test
+    void workflowEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/workflows", null, Map.of());
+        assertJsonParity("GET", "/api/workflows/runs", null, Map.of());
+        assertJsonParity("GET", "/api/hitl/tasks", null, Map.of());
+        assertJsonParity("POST", "/api/workflows/validate",
+                "{\"id\":\"wf-x\",\"name\":\"x\",\"nodes\":[],\"edges\":[]}", Map.of());
+    }
+
+    @Test
     void teamEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/teams", null, Map.of());
         assertJsonParity("GET", "/api/teams/agents", null, Map.of());
