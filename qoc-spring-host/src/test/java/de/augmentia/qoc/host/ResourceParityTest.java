@@ -108,6 +108,31 @@ class ResourceParityTest {
     }
 
     @Test
+    void sessionEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/session", null, Map.of());
+        String sessionBody = mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/session").contentType(MediaType.APPLICATION_JSON))
+                .andReturn().getResponse().getContentAsString();
+        String id = json.readTree(sessionBody).path("id").asText();
+        try {
+            assertJsonParity("GET", "/api/session/" + id, null, Map.of());
+            assertJsonParity("GET", "/api/session/" + id + "/running", null, Map.of());
+            assertJsonParity("GET", "/api/session/" + id + "/todo", null, Map.of());
+            assertJsonParity("GET", "/api/session/" + id + "/tree", null, Map.of());
+        } finally {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .delete("/api/session/" + id));
+        }
+    }
+
+    @Test
+    void mcpEndpointsHaveTheSameContract() throws Exception {
+        assertJsonParity("GET", "/api/mcp", null, Map.of());
+        assertJsonParity("GET", "/api/mcp/unknown/status", null, Map.of());
+    }
+
+    @Test
     void adminEndpointsHaveTheSameContract() throws Exception {
         assertJsonParity("GET", "/api/health/live", null, Map.of());
         assertJsonParity("GET", "/api/admin/ping", null, Map.of());
