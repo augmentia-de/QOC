@@ -46,10 +46,14 @@ d = {
   'version': '1.0.0',
   'status': 'draft',
   'nodes': [
-    {'id': 'start', 'type': 'agent', 'position': {'x': 0, 'y': 0}, 'data': {'title': 'Start', 'agentRef': 'build', 'requiresHumanApproval': False, 'assignee': 'human', 'maxIterations': 3, 'exitCondition': '', 'bodySteps': [], 'joinType': 'all', 'branches': [], 'defaultTarget': '', 'workflowRef': ''}},
+    {'id': 'start', 'type': 'start', 'position': {'x': 0, 'y': 0}, 'data': {'title': 'Start', 'agentRef': '', 'requiresHumanApproval': False, 'assignee': 'human', 'maxIterations': 3, 'exitCondition': '', 'bodySteps': [], 'joinType': 'all', 'branches': [], 'defaultTarget': '', 'workflowRef': ''}},
+    {'id': 'n_agent', 'type': 'agent', 'position': {'x': 150, 'y': 0}, 'data': {'title': 'Agent', 'agentRef': 'build', 'requiresHumanApproval': False, 'assignee': 'human', 'maxIterations': 3, 'exitCondition': '', 'bodySteps': [], 'joinType': 'all', 'branches': [], 'defaultTarget': '', 'workflowRef': ''}},
     {'id': 'end', 'type': 'end', 'position': {'x': 300, 'y': 0}, 'data': {'title': 'Done', 'agentRef': '', 'requiresHumanApproval': False, 'assignee': 'human', 'maxIterations': 3, 'exitCondition': '', 'bodySteps': [], 'joinType': 'all', 'branches': [], 'defaultTarget': '', 'workflowRef': ''}}
   ],
-  'edges': [{'id': 'e1', 'source': 'start', 'target': 'end', 'type': 'default'}],
+  'edges': [
+    {'id': 'e1', 'source': 'start', 'target': 'n_agent', 'type': 'default'},
+    {'id': 'e2', 'source': 'n_agent', 'target': 'end', 'type': 'default'}
+  ],
   'agents': [{'id': 'build', 'name': 'Build Agent', 'version': '1.0.0', 'category': '', 'model': 'deepseek-v4.1-flash', 'temperature': 0.3, 'maxTokens': 256, 'topP': 1.0, 'tools': [], 'guardrailsInput': [], 'guardrailsOutput': [], 'hooks': [], 'jsonOutput': False, 'active': True, 'systemPrompt': 'Reply in one sentence.'}]
 }
 json.dump(d, open('/tmp/e2e_save.json', 'w'))
