@@ -27,6 +27,23 @@ import javax.sql.DataSource;
 @Import(SpringPersistenceConfiguration.class)
 public class HostPersistenceConfiguration {
 
+    /**
+     * Removes Spring Boot's welcome-page mappings: the SPA is served by the
+     * application layer, and the welcome page would answer {@code POST /}
+     * with 405 instead of 404.
+     */
+    @Bean
+    public static org.springframework.beans.factory.config.BeanFactoryPostProcessor withoutWelcomePage() {
+        return beanFactory -> {
+            if (beanFactory instanceof org.springframework.beans.factory.support.BeanDefinitionRegistry registry) {
+                for (String name : new String[]{"welcomePageHandlerMapping",
+                        "welcomePageNotAcceptableHandlerMapping"}) {
+                    if (registry.containsBeanDefinition(name)) registry.removeBeanDefinition(name);
+                }
+            }
+        };
+    }
+
     @Bean
     public Clock clock() {
         return new SystemClock();
