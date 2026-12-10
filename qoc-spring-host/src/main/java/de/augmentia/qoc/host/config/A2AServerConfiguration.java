@@ -93,4 +93,18 @@ public class A2AServerConfiguration {
             Executor executor) {
         return new JSONRPCHandler(agentCard, requestHandler, executor);
     }
+
+    /**
+     * The A2A executor from spring-ai-agent: {@code AgentExecutorAdapter} runs
+     * any Spring Agent (here the QOC engine agent) as an A2A executor, with
+     * interrupt/resume mapping. Primary so the request handler picks it over
+     * the legacy {@code QocAgentExecutor}.
+     */
+    @Bean
+    @org.springframework.context.annotation.Primary
+    public AgentExecutor a2aAgentExecutorAdapter(
+            de.augmentia.qoc.runtime.spring.agent.QocEngineAgent qocEngineAgent) {
+        return new org.springframework.ai.agent.a2a.server.AgentExecutorAdapter(
+                org.springframework.ai.agent.a2a.server.ConvertingAgent.builder(qocEngineAgent).build());
+    }
 }

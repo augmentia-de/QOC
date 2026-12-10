@@ -2394,8 +2394,8 @@ commandLoader = new CommandLoader(workspacePath,
 
         InboxId inboxId = InboxId.create();
         CorrelationContext.set(inboxId.value(), id.value());
-        org.jboss.logmanager.MDC.put("correlation_id", inboxId.value());
-        org.jboss.logmanager.MDC.put("session_id", id.value());
+        org.slf4j.MDC.put("correlation_id", inboxId.value());
+        org.slf4j.MDC.put("session_id", id.value());
         InboxItem item = new InboxItem.UserItem(text, List.of(), List.of(), List.of(), Map.of());
         sessionService.enqueue(id, inboxId, item);
         Seq enqueuedSeq = journal.lastSeq(id.value());
@@ -2565,7 +2565,7 @@ commandLoader = new CommandLoader(workspacePath,
                 }
                 SessionError error = new SessionError.ProviderError("preflight", msg.toString(), null, null, null);
                 CorrelationContext.clear();
-        org.jboss.logmanager.MDC.clear();
+        org.slf4j.MDC.clear();
         return PromptResult.failed(error, false);
             }
         }
@@ -2706,7 +2706,7 @@ commandLoader = new CommandLoader(workspacePath,
             }
         }
         CorrelationContext.clear();
-        org.jboss.logmanager.MDC.clear();
+        org.slf4j.MDC.clear();
         return promptResult;
     }
 

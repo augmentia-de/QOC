@@ -137,3 +137,15 @@ Jetzt genutzt:
       (Executor-Brücke); QOC behält vorerst `QocAgentExecutor` für Engine-Streaming.
 - [ ] `A2ARemoteAgent` als Outbound-A2A-Client im Team-/Host-Modul einsetzen
       (die Engine nutzt weiterhin ihren framework-freien A2A-Tool-Provider).
+
+
+## spring-ai-agent-Nutzung (2026-12-10)
+
+| spring-ai-agent-Baustein | Verwendung in QOC |
+|---|---|
+| `Agent`/`AbstractAgent`/`AbstractAgentBuilder` | `QocEngineAgent` in `qoc-runtime-spring`: die QOC-Engine als Spring-Agent, mit `EngineAgentRuntime` im Host. |
+| `Feature`/`ExecutionPipeline` (Hooks, Interceptors) | `TurnBudgetFeature`, `ClaimFeature`, `ToolCallLeakFeature`, `OutputBoundingFeature`, `OutputBudgetFeature`, `PermissionGateFeature`, `HitlFeature`. |
+| `Graph`/`GraphWalker` | `SpringGraphBridge` kompiliert `WorkflowDefinition` → Spring Graph. |
+| `AgentExecutorAdapter` + `ConvertingAgent` (A2A) | A2A-Executor des Spring-Hosts um `QocEngineAgent`; der Legacy-`QocAgentExecutor` bleibt als Fallback. |
+| SDK `JSONRPCHandler` + `DefaultRequestHandler` | A2A-JSON-RPC-Transport auf Spring MVC (`A2AJsonRpcController`). |
+| `CheckpointFeature`/`CheckpointStore` | verfügbar (Modul gebaut), noch nicht verdrahtet – es braucht einen Graph-/ChatClient-Agent, damit die Node-/Turn-Hooks greifen. |
