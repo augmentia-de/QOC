@@ -5,6 +5,7 @@ const API_BASE = process.env.E2E_API_URL ?? 'http://localhost:8090';
 
 function workflow(name) {
   return {
+    id: name,
     name,
     nodes: [
       { id: 'start', type: 'start', position: { x: 0, y: 0 }, data: { title: 'Start' } },
@@ -107,8 +108,20 @@ test('agent config survives load, edit, save and reload', async ({ page, request
   await dialog.getByLabel('Name').fill('Roundtrip Agent Renamed');
   await dialog.getByLabel('Category').fill('example-edit');
   await dialog.getByLabel(/Max Turns/).fill('9');
+  // Controlled inputs commit asynchronously; wait for the rendered value so
+  // the Save click cannot race ahead of React's state update.
+  await expect(dialog.getByLabel('Name')).toHaveValue('Roundtrip Agent Renamed');
+  await expect(dialog.getByLabel('Category')).toHaveValue('example-edit');
+  await expect(dialog.getByLabel(/Max Turns/)).toHaveValue('9');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
+
+  // The dialog writes into the node data on save; wait until the canvas
+  // reflects it before persisting, otherwise the toolbar save can race.
+  await expect(page
+    .locator('[data-testid="workflow-canvas"]')
+    .getByText('Roundtrip Agent Renamed', { exact: true })
+    .first()).toBeVisible();
 
   await page.getByTestId('toolbar-save').click();
 

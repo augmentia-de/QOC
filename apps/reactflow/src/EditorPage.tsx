@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AgentConfigOverlay } from './components/AgentConfigOverlay.tsx';
 import { DecisionConfigOverlay, argsToForm, formToMcpArgs } from './components/DecisionConfigOverlay.tsx';
 import { NodeConfigPanel } from './components/NodeConfigPanel.tsx';
@@ -316,6 +316,7 @@ const [openContributors, setOpenContributors] = useState(() => {
   const setWorkflowName = useWorkflowStore((s) => s.setWorkflowName);
   const setWorkflowId = useWorkflowStore((s) => s.setWorkflowId);
   const [agents, setAgents] = useState([]);
+  const seededAgentNodeRef = useRef<string | null>(null);
   const [agentRef, setAgentRef] = useState('');
   const [agentEditMode, setAgentEditMode] = useState(false);
   const [agentModel, setAgentModel] = useState('');
@@ -574,6 +575,11 @@ const [openContributors, setOpenContributors] = useState(() => {
 
   useEffect(() => {
     if (!selectedNode || selectedNode.type !== 'agent') return;
+    // Re-seed only when a different node is selected. The agent catalogue can
+    // refresh asynchronously (Api.agents.list); re-running the effect then
+    // would discard edits the user already made in the open dialog.
+    if (seededAgentNodeRef.current === selectedNode.id) return;
+    seededAgentNodeRef.current = selectedNode.id;
     const d = (selectedNode.data || {}) as any;
     setAgentRef(d.agentRef || '');
     // Prefer workflow-stored (custom) values; fall back to ref only for missing fields.
@@ -931,13 +937,19 @@ const [openContributors, setOpenContributors] = useState(() => {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const id = importWorkflow(reader.result);
+        const raw = typeof reader.result === 'string' ? reader.result : '';
+        const parsed = raw ? JSON.parse(raw) : {};
+        // An imported file keeps its explicit id. Without one the editor stays
+        // "unsaved": the backend save falls back to the workflow name instead
+        // of an arbitrary generated id.
+        const explicitId = parsed && typeof parsed.id === 'string' ? parsed.id : '';
+        const id = importWorkflow(raw);
         const wf = loadWorkflow(id);
         if (wf) {
           setNodes(wf.nodes || []);
           setEdges((wf.edges || []).map((e: any) => ({ ...e, type: e.type || 'labeled', data: { ...(e.data || {}), condition: e.condition || e.data?.condition || '' } })));
           setWorkflowName(wf.name || '');
-          setWorkflowId(wf.id || id);
+          setWorkflowId(explicitId);
         }
         setShowListOverlay(false);
       } catch (e) {
