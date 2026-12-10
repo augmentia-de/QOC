@@ -29,6 +29,13 @@ public interface TeamFacade {
     UndoResult undo(CreationId creation, Principal principal);
 
     /**
+     * Deletes a team the caller owns. With {@code deleteAgents} the member
+     * agents are removed as well; agents the host refuses to remove stay in
+     * the catalogue and are reported as kept.
+     */
+    TeamDeletion delete(TeamId team, boolean deleteAgents, Principal principal);
+
+    /**
      * Updates one team member: its prompt and the requested tools. The host
      * clamps the tools to the caller's capabilities, so this never widens an
      * agent beyond its operator.

@@ -38,6 +38,9 @@ public interface TeamStore {
 
     void archive(TeamId id, Instant at);
 
+    /** Removes the team and its team-scoped rows; creations stay as history. */
+    void delete(TeamId id);
+
     // --- creations (provisioning journal) ---------------------------------
 
     Optional<TeamCreation> creation(CreationId id);

@@ -129,4 +129,12 @@ class TeamChatApiTest {
         given().get("/api/teams/no-such-team/hires")
                 .then().statusCode(404);
     }
+
+    @Test
+    void deleteRequiresAKnownTeam() {
+        Assumptions.assumeTrue(implementationPresent());
+        given().delete("/api/teams/no-such-team")
+                .then().statusCode(404)
+                .body("code", equalTo("team_not_found"));
+    }
 }

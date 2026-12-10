@@ -14,6 +14,7 @@ import de.augmentia.qoc.team.api.TeamView;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
@@ -128,6 +129,21 @@ public class TeamResource {
             return facade().find(teamId(id), accessGuard.currentPrincipal())
                     .map(view -> Response.ok(TeamDtos.TeamViewDto.from(view)).build())
                     .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+        } catch (TeamError e) {
+            return TeamErrors.http(e);
+        }
+    }
+
+    /**
+     * Deletes a team the caller owns. {@code agents=true} removes the member
+     * agents too; the response reports which agents were removed and kept.
+     */
+    @DELETE
+    @Path("/{id}")
+    public Response delete(@PathParam("id") String id, @QueryParam("agents") boolean agents) {
+        try {
+            return Response.ok(TeamDtos.TeamDeletionDto.from(
+                    facade().delete(teamId(id), agents, accessGuard.currentPrincipal()))).build();
         } catch (TeamError e) {
             return TeamErrors.http(e);
         }

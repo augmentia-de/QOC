@@ -215,6 +215,11 @@ export const Teams = {
     request('/teams/' + encodeURIComponent(teamId) + '/undo?creation=' + encodeURIComponent(creationId), {
       method: 'POST',
     }),
+  /** Deletes a team; with deleteAgents its member agents are removed too. */
+  remove: (teamId: string, deleteAgents: boolean) =>
+    request('/teams/' + encodeURIComponent(teamId) + '?agents=' + (deleteAgents ? 'true' : 'false'), {
+      method: 'DELETE',
+    }),
   /** Pending hire proposals of one team: the owner's inbox. */
   hires: (teamId: string) => request('/teams/' + encodeURIComponent(teamId) + '/hires'),
   /** Catalogue agents the caller may use as members, with tools and persistence flag. */

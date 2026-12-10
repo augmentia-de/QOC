@@ -73,6 +73,25 @@ class TeamProvisionerTest {
     }
 
     @Test
+    void duplicateActiveTeamNameInSameProjectConflicts() {
+        TeamTestSupport.MutableClock clock = new TeamTestSupport.MutableClock();
+        TeamStore store = store(clock);
+        TeamTestSupport.FakeDirectory directory = new TeamTestSupport.FakeDirectory();
+        var lead = directory.add("lead");
+        TeamProvisioner provisioner = new TeamProvisioner(store, directory,
+                null, new TeamPackValidator(), null, null, clock);
+        provisioner.apply(spec(lead), null, TeamTestSupport.OWNER);
+
+        TeamSpec sameName = new TeamSpec(TeamTestSupport.project(), "CORE TEAM", "other", null,
+                List.of(new TeamMember(lead, "lead", true)), null, null,
+                TeamPolicy.defaults(), "", null);
+        assertThatThrownBy(() -> provisioner.apply(sameName, null, TeamTestSupport.OWNER))
+                .isInstanceOf(TeamError.Conflict.class)
+                .hasMessageContaining("already exists");
+        assertThat(store.list(TeamTestSupport.project())).hasSize(1);
+    }
+
+    @Test
     void failedCreationCompensatesAgents() {
         TeamTestSupport.MutableClock clock = new TeamTestSupport.MutableClock();
         TeamStore store = store(clock);

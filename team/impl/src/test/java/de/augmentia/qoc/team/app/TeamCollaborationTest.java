@@ -79,6 +79,31 @@ class TeamCollaborationTest {
     }
 
     @Test
+    void deleteRemovesTeamAndOptionallyItsAgents() {
+        var first = createTeam("Disposable");
+        var withoutAgents = facade.delete(first.teamId(), false, TeamTestSupport.OWNER);
+        assertThat(withoutAgents.deletedAgentIds()).isEmpty();
+        assertThat(facade.find(first.teamId(), TeamTestSupport.OWNER)).isEmpty();
+        assertThat(directory.find(lead)).isPresent();
+
+        var second = createTeam("Disposable Two");
+        var withAgents = facade.delete(second.teamId(), true, TeamTestSupport.OWNER);
+        assertThat(withAgents.deletedAgentIds()).hasSize(3);
+        assertThat(withAgents.keptAgentIds()).isEmpty();
+        assertThat(directory.find(lead)).isEmpty();
+        assertThat(sink.events).contains("team.deleted");
+    }
+
+    @Test
+    void deleteRequiresTeamOwner() {
+        var team = createTeam("Guarded");
+        directory.mayCreate = false;
+        assertThatThrownBy(() -> facade.delete(team.teamId(), false, TeamTestSupport.OWNER))
+                .isInstanceOf(TeamError.Forbidden.class);
+        assertThat(facade.find(team.teamId(), TeamTestSupport.OWNER)).isPresent();
+    }
+
+    @Test
     void forgedSpeakerIsRejected() {
         var team = createTeam("Forged");
         CollaborationHint forged = new CollaborationHint(CollaborationHint.Kind.DIRECT,

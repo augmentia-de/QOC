@@ -10,6 +10,7 @@ import de.augmentia.qoc.team.api.CreationId;
 import de.augmentia.qoc.team.api.HireId;
 import de.augmentia.qoc.team.api.IdempotencyKey;
 import de.augmentia.qoc.team.api.TeamCreation;
+import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamId;
 import de.augmentia.qoc.team.api.TeamPolicy;
 import de.augmentia.qoc.team.api.TeamResult;
@@ -146,6 +147,23 @@ final class JdbcTeamStore implements TeamTx {
     @Override
     public void archive(TeamId id, Instant at) {
         update("update team set archived_at = ? where id = ?", text(at), id.value());
+    }
+
+    @Override
+    public void delete(TeamId id) {
+        if (id == null) throw new IllegalArgumentException("id must not be null");
+        // Explicit deletes instead of relying on ON DELETE CASCADE: SQLite
+        // connections do not always enforce foreign keys. team_creation stays
+        // as the provisioning history.
+        inTransaction(tx -> {
+            update("delete from team_member where team_id = ?", id.value());
+            update("delete from team_session where team_id = ?", id.value());
+            update("delete from team_delegation where team_id = ?", id.value());
+            update("delete from team_hire where team_id = ?", id.value());
+            update("delete from team_policy_denial where team_id = ?", id.value());
+            update("delete from team where id = ?", id.value());
+            return null;
+        });
     }
 
     @Override
@@ -443,10 +461,27 @@ final class JdbcTeamStore implements TeamTx {
                 ps.executeUpdate();
             }
         } catch (SQLException e) {
+            if (teamNameConflict(e)) {
+                throw new TeamError.Conflict(
+                        "a team with this name already exists in this project");
+            }
             throw new IllegalStateException("database write failed", e);
         } finally {
             close(c, own);
         }
+    }
+
+    /**
+     * The (project, lower(name)) index is the only unique constraint a team
+     * save can violate; the check is a race backstop for callers that already
+     * pre-checked the name.
+     */
+    private static boolean teamNameConflict(SQLException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null && message.contains("team_project_name")) return true;
+        }
+        return false;
     }
 
     private static void bind(PreparedStatement ps, List<String> args) throws SQLException {

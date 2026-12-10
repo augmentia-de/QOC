@@ -185,6 +185,18 @@ final class TeamProvisioner {
                         return existing;
                     }
                 }
+                // The database enforces one active team per (project, name).
+                // Check inside the transaction so the caller gets a typed
+                // conflict instead of a raw unique-constraint 500, and so no
+                // agents are created for a team that cannot be stored.
+                String wantedName = spec.name() == null ? "" : spec.name().trim();
+                boolean nameTaken = tx.list(spec.projectId()).stream()
+                        .anyMatch(team -> !team.archived()
+                                && team.name().equalsIgnoreCase(wantedName));
+                if (nameTaken) {
+                    throw new TeamError.Conflict(
+                            "a team named '" + wantedName + "' already exists in this project");
+                }
                 TeamId teamId = new TeamId(UUID.randomUUID().toString());
                 TeamPack pack = spec.packId().isPresent()
                         ? packs.find(spec.packId().orElse("")).orElse(null)

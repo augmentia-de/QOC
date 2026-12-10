@@ -276,6 +276,57 @@ test('team detail shows members and decides a hire proposal', async ({ page }) =
   await expect(page).toHaveURL(/\/agents\?agent=TechLead$/);
 });
 
+test('team detail deletes a team and can remove its agents', async ({ page }) => {
+  await mockTeamsConfig(page);
+  await page.route('**/api/teams', route => route.fulfill({ json: [TEAM] }));
+  await page.route('**/api/teams/team-1', route => route.fulfill({
+    json: {
+      id: 'team-1',
+      projectId: DERIVED_PROJECT,
+      name: 'Coding Team',
+      description: 'Plans, builds and reviews changes.',
+      leadAgentId: 'agt_lead',
+      members: [
+        { agentId: 'agt_lead', role: 'Tech Lead', lead: true },
+        { agentId: 'agt_builder', role: 'Implementation', lead: false },
+      ],
+      policy: { routingMode: 'auto', hiringMode: 'ask' },
+      createdAt: '2026-12-09T10:00:00Z',
+    },
+  }));
+  await page.route('**/api/teams/agents**', route => route.fulfill({
+    json: [
+      { id: 'agt_lead', name: 'TechLead', role: 'Tech Lead', tools: ['read'], persistent: true },
+      { id: 'agt_builder', name: 'Builder', role: 'Implementation', tools: ['read'], persistent: false },
+    ],
+  }));
+  await page.route('**/api/teams/team-1/hires', route => route.fulfill({ json: [] }));
+
+  let deleteQuery = '';
+  await page.route(/\/api\/teams\/team-1\?agents=/, async route => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    deleteQuery = new URL(route.request().url()).search;
+    await route.fulfill({
+      json: { teamId: 'team-1', deletedAgentIds: ['agt_lead', 'agt_builder'], keptAgentIds: [] },
+    });
+  });
+
+  await page.goto('/teams');
+  await page.getByRole('button', { name: 'Detail', exact: true }).click();
+  await page.getByRole('button', { name: 'Team löschen', exact: true }).click();
+
+  const dialog = page.getByTestId('delete-team-dialog');
+  await expect(dialog).toBeVisible();
+  // The dialog lists the team's agents before anything is deleted.
+  await expect(dialog.getByText(/TechLead/)).toBeVisible();
+  await expect(dialog.getByText(/Builder/)).toBeVisible();
+  await dialog.getByLabel('Agenten ebenfalls löschen').check();
+  await page.getByTestId('delete-team-confirm').click();
+
+  await expect.poll(() => deleteQuery).toBe('?agents=true');
+  await expect(page.getByText(/Team gelöscht/)).toBeVisible();
+});
+
 test('open team chat navigates to the chat with the team session', async ({ page }) => {
   await mockTeamsConfig(page);
   await page.route('**/api/teams', route => route.fulfill({ json: [TEAM] }));

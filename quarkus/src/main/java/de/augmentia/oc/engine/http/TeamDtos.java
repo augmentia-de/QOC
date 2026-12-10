@@ -7,6 +7,7 @@ import de.augmentia.qoc.team.api.CollaborationHint;
 import de.augmentia.qoc.team.api.HireDecision;
 import de.augmentia.qoc.team.api.HireProposal;
 import de.augmentia.qoc.team.api.TeamError;
+import de.augmentia.qoc.team.api.TeamDeletion;
 import de.augmentia.qoc.team.api.TeamMember;
 import de.augmentia.qoc.team.api.TeamPolicy;
 import de.augmentia.qoc.team.api.TeamResult;
@@ -248,6 +249,18 @@ public final class TeamDtos {
                             .map(de.augmentia.oc.engine.core.model.AgentId::value).toList(),
                     result.createdSkillIds(), result.createdRoutineIds(),
                     result.creationId().value());
+        }
+    }
+
+    /** Stable HTTP view of a team deletion; all IDs are strings. */
+    public record TeamDeletionDto(
+            String teamId,
+            List<String> deletedAgentIds,
+            List<String> keptAgentIds
+    ) {
+        public static TeamDeletionDto from(TeamDeletion deletion) {
+            return new TeamDeletionDto(deletion.teamId(), deletion.deletedAgentIds(),
+                    deletion.keptAgentIds());
         }
     }
 

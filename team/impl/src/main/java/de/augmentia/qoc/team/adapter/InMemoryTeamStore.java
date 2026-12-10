@@ -136,6 +136,22 @@ final class InMemoryTeamStore implements TeamTx {
     }
 
     @Override
+    public void delete(TeamId id) {
+        if (id == null) throw new IllegalArgumentException("id must not be null");
+        lock.lock();
+        try {
+            teams.remove(id.value());
+            members.remove(id.value());
+            sessions.entrySet().removeIf(e -> e.getValue().teamId().equals(id));
+            delegations.entrySet().removeIf(e -> e.getValue().teamId().equals(id));
+            hires.entrySet().removeIf(e -> e.getValue().teamId().equals(id));
+            denials.keySet().removeIf(key -> key.startsWith(id.value() + "|"));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
     public Optional<TeamCreation> creation(CreationId id) {
         lock.lock();
         try {

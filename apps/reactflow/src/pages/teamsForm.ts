@@ -180,3 +180,17 @@ export function previewVerdict(preview: TeamPreviewResult | null): {
 export function teamLabel(team: { name?: string; id: string }): string {
   return trimmed(team.name) || team.id
 }
+
+/** Idempotency key bound to the exact spec it was created for. */
+export interface ApplyKey {
+  spec: string
+  key: string
+}
+
+/**
+ * Reuse the key while the spec is unchanged (double click, retry after a
+ * network error); rotate it as soon as the user edits the spec.
+ */
+export function nextApplyKey(previous: ApplyKey | null, specText: string, makeKey: () => string): ApplyKey {
+  return previous && previous.spec === specText ? previous : { spec: specText, key: makeKey() }
+}

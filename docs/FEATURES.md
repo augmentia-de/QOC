@@ -540,8 +540,9 @@ Implementierung und `qoc.team.enabled=false` mit `409 team_disabled`.
 | `apply` | serverseitiges Neu-Planen und Anlegen; Client sendet nur eine `TeamSpec`, keinen Ausführungsplan |
 | Idempotenz | `Idempotency-Key`-Header; gleicher Key + gleicher Body liefert die bestehende Creation, gleicher Key + anderer Body ist ein Konflikt |
 | Undo | innerhalb von 24 Stunden; entfernt nur Agenten ohne neue Arbeit, archiviert Team und Sessions, markiert Creation `undone` |
+| Delete | `DELETE /api/teams/{id}?agents=true|false`; löscht Team und team-scoped Zeilen (Mitglieder, Session-Bindungen, Delegationen, Hires, Denials); mit `agents=true` zusätzlich die Mitglieds-Agenten, nicht entfernbare bleiben und werden in der Antwort gemeldet |
 | Persistenz | Team-Agenten werden immer im Agent-Store persistiert; Tools werden auf den Aufrufer begrenzt |
-| Events | `team.applied`, `team.undone`, `team.delegated`, `team.hire.proposed`, `team.hire.decided`, `team.session.opened`; Log + Live-Feed |
+| Events | `team.applied`, `team.undone`, `team.deleted`, `team.delegated`, `team.hire.proposed`, `team.hire.decided`, `team.session.opened`; Log + Live-Feed |
 | Reconciler | schließt das Crash-Fenster zwischen Agent-Erstellung und Journal; `pending` wird `applied` oder `failed` |
 | Rollen | Team-Erstellung/Undo/Hire-Entscheidung nur für Admin, `qoc-admin`, `owner`, `team-owner` oder Claim `team_owner` |
 

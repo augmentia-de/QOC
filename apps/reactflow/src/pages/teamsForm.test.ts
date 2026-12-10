@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersCoverAsks, buildTeamSpec, membersAreComplete, previewVerdict, teamLabel } from './teamsForm'
+import { answersCoverAsks, buildTeamSpec, membersAreComplete, nextApplyKey, previewVerdict, teamLabel } from './teamsForm'
 
 const form = {
   projectId: ' prj_x ',
@@ -121,5 +121,16 @@ describe('teamLabel', () => {
   it('prefers the name and falls back to the id', () => {
     expect(teamLabel({ name: 'Coding Team', id: 't1' })).toBe('Coding Team')
     expect(teamLabel({ name: '  ', id: 't1' })).toBe('t1')
+  })
+})
+
+describe('nextApplyKey', () => {
+  it('reuses the key for an unchanged spec and rotates it on edits', () => {
+    let made = 0
+    const makeKey = () => `key-${++made}`
+    const first = nextApplyKey(null, '{"name":"A"}', makeKey)
+    expect(first.key).toBe('key-1')
+    expect(nextApplyKey(first, '{"name":"A"}', makeKey)).toBe(first)
+    expect(nextApplyKey(first, '{"name":"B"}', makeKey).key).toBe('key-2')
   })
 })

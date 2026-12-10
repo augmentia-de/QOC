@@ -14,6 +14,7 @@ import de.augmentia.qoc.team.api.IdempotencyKey;
 import de.augmentia.qoc.team.api.PackView;
 import de.augmentia.qoc.team.api.TeamAnswer;
 import de.augmentia.qoc.team.api.TeamCreation;
+import de.augmentia.qoc.team.api.TeamDeletion;
 import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamFacade;
 import de.augmentia.qoc.team.api.TeamId;
@@ -124,8 +125,7 @@ final class DefaultTeamFacade implements TeamFacade {
     }
 
     @Override
-    public UndoResult undo(CreationId id, Principal principal) {
-        requireEnabled();
+    public UndoResult undo(CreationId id, Principal principal) {        requireEnabled();
         Principal who = principal == null ? Principal.anonymous() : principal;
         TeamCreation creation = store.creation(id).orElseThrow(() -> new TeamError.NotFound("creation"));
         Team team = store.find(creation.teamId()).orElseThrow(() -> new TeamError.NotFound("team"));
@@ -158,6 +158,35 @@ final class DefaultTeamFacade implements TeamFacade {
         emit("team.undone", Map.of("team", creation.teamId().value(),
                 "creation", id.value(), "principal", who.id()));
         return new UndoResult(true, removed, kept);
+    }
+
+    @Override
+    public TeamDeletion delete(TeamId id, boolean deleteAgents, Principal principal) {
+        requireEnabled();
+        Principal who = principal == null ? Principal.anonymous() : principal;
+        Team team = requireTeam(id, principal);
+        if (!agents.mayCreateTeam(team.projectId(), who)) {
+            throw new TeamError.Forbidden("only a team owner may delete a team");
+        }
+        List<TeamMember> members = store.members(team.id());
+        store.inTransaction(tx -> {
+            tx.delete(team.id());
+            return null;
+        });
+        List<String> removed = new ArrayList<>();
+        List<String> kept = new ArrayList<>();
+        if (deleteAgents) {
+            for (TeamMember member : members) {
+                if (agents.remove(member.agentId(), who)) {
+                    removed.add(member.agentId().value());
+                } else {
+                    kept.add(member.agentId().value());
+                }
+            }
+        }
+        emit("team.deleted", Map.of("team", team.id().value(),
+                "agentsDeleted", removed.size(), "principal", who.id()));
+        return new TeamDeletion(team.id().value(), removed, kept);
     }
 
     // --- reading ----------------------------------------------------------

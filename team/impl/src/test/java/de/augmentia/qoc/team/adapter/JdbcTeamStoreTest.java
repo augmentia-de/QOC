@@ -8,6 +8,7 @@ import de.augmentia.qoc.team.api.CreationId;
 import de.augmentia.qoc.team.api.HireId;
 import de.augmentia.qoc.team.api.IdempotencyKey;
 import de.augmentia.qoc.team.api.TeamCreation;
+import de.augmentia.qoc.team.api.TeamError;
 import de.augmentia.qoc.team.api.TeamId;
 import de.augmentia.qoc.team.api.TeamPolicy;
 import de.augmentia.qoc.team.api.TeamResult;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JdbcTeamStoreTest {
 
@@ -89,6 +91,44 @@ class JdbcTeamStoreTest {
 
         store.archive(team.id(), Instant.now());
         assertThat(store.find(team.id()).orElseThrow().archived()).isTrue();
+    }
+
+    @Test
+    void duplicateActiveNameIsATypedConflict() {
+        store.save(team());
+        Team second = new Team(new TeamId("team-2"), project, "team", "desc", lead,
+                TeamPolicy.defaults(), "", Instant.now(), Option.none());
+        assertThatThrownBy(() -> store.save(second))
+                .isInstanceOf(TeamError.Conflict.class);
+    }
+
+    @Test
+    void deleteRemovesTeamScopedRowsButKeepsCreations() {
+        Team team = team();
+        store.save(team);
+        store.saveMember(team.id(), lead, "lead", true);
+        SessionId session = SessionId.create();
+        store.saveSession(new TeamSessionRow(session, team.id(), Instant.now(), Option.none()));
+        store.saveDelegation(new TeamDelegation("d-1", team.id(), lead, AgentId.create(),
+                null, null, "do it", "running", "", 0, 0, "", Instant.now(), Instant.now()));
+        store.saveHire(new TeamHire(new HireId("h-1"), team.id(), "owner", "new", "dev",
+                "instructions", "auto", List.of("read"), Map.of(), "pending", null,
+                Instant.now(), null, null));
+        store.saveDenial(team.id(), "dev", "new", Instant.now());
+        TeamResult result = new TeamResult(team.id(), List.of(lead), List.of(), List.of(),
+                new CreationId("creation-1"));
+        store.saveCreation(new TeamCreation(result.creationId(), team.id(), "sha", result,
+                "applied", Instant.now(), Instant.now().plusSeconds(3600)));
+
+        store.delete(team.id());
+
+        assertThat(store.find(team.id())).isEmpty();
+        assertThat(store.members(team.id())).isEmpty();
+        assertThat(store.session(session)).isEmpty();
+        assertThat(store.delegation("d-1")).isEmpty();
+        assertThat(store.hire(new HireId("h-1"))).isEmpty();
+        assertThat(store.denial(team.id(), "dev")).isEmpty();
+        assertThat(store.creation(result.creationId())).isPresent();
     }
 
     @Test

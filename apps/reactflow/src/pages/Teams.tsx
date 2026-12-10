@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sessions, Teams, Workspace } from '../services/qocApi'
 import { useUiMode } from '../uiMode'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteTeamDialog, type DeleteTeamTarget } from '../components/DeleteTeamDialog'
 import {
   answersCoverAsks,
   buildTeamSpec,
   DEFAULT_SLOT_TOOLS,
   membersAreComplete,
+  nextApplyKey,
   parseTools,
   previewVerdict,
   teamLabel,
@@ -106,8 +108,12 @@ export default function TeamsPage() {
   const [names, setNames] = useState<Record<string, string>>({})
   const [slotEdits, setSlotEdits] = useState<Record<string, SlotEdit>>({})
   const [preview, setPreview] = useState<TeamPreviewResult | null>(null)
-  const [busy, setBusy] = useState<'pack' | 'preview' | 'apply' | 'undo' | 'hire' | 'member' | null>(null)
+  const [busy, setBusy] = useState<'pack' | 'preview' | 'apply' | 'undo' | 'hire' | 'member' | 'delete' | null>(null)
   const [created, setCreated] = useState<TeamResult | null>(null)
+  const [notice, setNotice] = useState('')
+  // Idempotency-Key of the current wizard spec; reused until the spec changes
+  // and cleared after a successful apply.
+  const applyKey = useRef<{ spec: string; key: string } | null>(null)
   // Inline editor for one member (prompt + tools), also for pack agents.
   const [memberEdit, setMemberEdit] = useState<{ agentId: string; name: string; prompt: string; tools: string } | null>(null)
 
@@ -116,6 +122,7 @@ export default function TeamsPage() {
   const [detailError, setDetailError] = useState('')
   const [hires, setHires] = useState<HireEntry[]>([])
   const [undoTarget, setUndoTarget] = useState<{ teamId: string; creationId: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTeamTarget | null>(null)
 
   // Project of the new team: the engine derives one per workspace
   // (`location.project.id` of GET /api/workspace) once a session exists.
@@ -299,7 +306,13 @@ export default function TeamsPage() {
     setBusy('apply')
     setError('')
     try {
-      const result = await Teams.create(buildTeamSpec(form()), uuid()) as TeamResult
+      const currentSpec = buildTeamSpec(form())
+      // A fresh key per click would defeat idempotency: the second click
+      // creates another team that collides with the name index.
+      const key = nextApplyKey(applyKey.current, JSON.stringify(currentSpec), uuid)
+      applyKey.current = key
+      const result = await Teams.create(currentSpec, key.key) as TeamResult
+      applyKey.current = null
       setCreated(result)
       setPreview(null)
       await loadTeams()
@@ -369,6 +382,47 @@ export default function TeamsPage() {
     }
   }
 
+  const openDeleteTeam = () => {
+    if (!detail) return
+    setNotice('')
+    setDeleteTarget({
+      id: detail.id,
+      name: teamLabel({ name: detail.name, id: detail.id }),
+      agents: (detail.members || [])
+        .filter((member) => !!member.agentId)
+        .map((member) => {
+          const option = detailOptions.find((candidate) => candidate.id === member.agentId)
+          return { id: member.agentId!, name: option?.name, role: member.role, lead: member.lead }
+        }),
+    })
+  }
+
+  const deleteTeam = async (deleteAgents: boolean) => {
+    if (!deleteTarget) return
+    setBusy('delete')
+    setError('')
+    setNotice('')
+    try {
+      const result = await Teams.remove(deleteTarget.id, deleteAgents) as {
+        deletedAgentIds?: string[]
+        keptAgentIds?: string[]
+      }
+      setDeleteTarget(null)
+      setDetail(null)
+      setCreated(null)
+      await loadTeams()
+      const removed = result?.deletedAgentIds?.length ?? 0
+      const kept = result?.keptAgentIds?.length ?? 0
+      setNotice(deleteAgents
+        ? `Team gelöscht. ${removed} Agent(en) entfernt${kept > 0 ? `, ${kept} behalten (keine Berechtigung oder noch im Einsatz)` : ''}.`
+        : 'Team gelöscht. Die Agenten bleiben im Katalog.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const verdict = previewVerdict(preview)
   const canApply = preview !== null && verdict.blockers.length === 0 && verdict.approval === null
 
@@ -380,6 +434,7 @@ export default function TeamsPage() {
       </p>
 
       {error ? <div style={{ padding: 10, marginBottom: 12, background: '#3a1f1f', border: '1px solid #8b3a3a', borderRadius: 4, color: '#ffb4b4' }}>{error}</div> : null}
+      {notice ? <div style={{ padding: 10, marginBottom: 12, background: '#12281a', border: '1px solid #2a5a3a', borderRadius: 4, color: '#9fdfb0' }}>{notice}</div> : null}
 
       <div style={{ display: 'grid', gap: 8, marginBottom: 24 }}>
         {loading ? <p style={{ color: '#999' }}>Lade Teams…</p>
@@ -547,7 +602,10 @@ export default function TeamsPage() {
         <div style={{ background: '#1e1e1e', borderRadius: 6, border: '1px solid #333', padding: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <h2 style={{ fontSize: 14, color: '#5bc0de', margin: 0 }}>{teamLabel({ name: detail.name, id: detail.id })}</h2>
-            <button onClick={() => setDetail(null)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>×</button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button onClick={openDeleteTeam} style={btn('#c0392b')}>Team löschen</button>
+              <button onClick={() => setDetail(null)} style={{ background: 'none', border: 'none', color: '#999', cursor: 'pointer', fontSize: 16 }}>×</button>
+            </div>
           </div>
           {detail.description ? <p style={{ color: '#999', fontSize: 12, marginTop: 0 }}>{detail.description}</p> : null}
           <div style={{ fontSize: 12, display: 'grid', gap: 4, marginBottom: 10 }}>
@@ -647,6 +705,13 @@ export default function TeamsPage() {
         message={undoTarget ? 'Team-Erstellung rückgängig machen? Beide erstellten Agenten ohne neue Arbeit werden entfernt, Sessions archiviert.' : null}
         onConfirm={() => { void undoCreation() }}
         onCancel={() => setUndoTarget(null)}
+      />
+
+      <DeleteTeamDialog
+        team={deleteTarget}
+        busy={busy === 'delete'}
+        onConfirm={(deleteAgents) => { void deleteTeam(deleteAgents) }}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   )
