@@ -103,8 +103,8 @@ Reihenfolge nach Risiko: UI/Config → Test/Health → Messages → Permissions/
 Die Legacy-Brücke bedient bereits alle Ressourcen. Nativ portiert:
 `HealthController`, `WorkflowRedirectController`, `SessionMessageController`,
 `ExternalUiController`, `UiConfigController`, `TestServiceController`,
-`PermissionController`, `QuestionController` (jeweils mit Parity-Test aus
-der Quarkus-Testklasse).
+`PermissionController`, `QuestionController`, `SchemaController`,
+`NodeTypesController` (die ersten mit Parity-Test aus der Quarkus-Testklasse).
 Die übrigen Gruppen werden nach dem Muster in
 [`spring-migration.md`](spring-migration.md) übernommen; jede Portierung
 ersetzt die Legacy-Route automatisch (Handler-Mapping-Reihenfolge).
