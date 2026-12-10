@@ -151,8 +151,12 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
         }
-        if (result instanceof org.reactivestreams.Publisher<?> publisher) {
-            streamServerSentEvents(publisher, response);
+        if (result instanceof java.util.concurrent.Flow.Publisher<?> flowPublisher) {
+            streamServerSentEvents(flowPublisher, response);
+            return;
+        }
+        if (result instanceof org.reactivestreams.Publisher<?> reactivePublisher) {
+            streamServerSentEvents(org.reactivestreams.FlowAdapters.toFlowPublisher(reactivePublisher), response);
             return;
         }
         if (result instanceof Response jaxRs) {
@@ -178,17 +182,17 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
      * written as {@code data:} lines. The servlet thread blocks until the
      * stream completes, fails or the timeout expires.
      */
-    private void streamServerSentEvents(org.reactivestreams.Publisher<?> publisher,
+    private void streamServerSentEvents(java.util.concurrent.Flow.Publisher<?> publisher,
             HttpServletResponse response) throws IOException {
         java.io.PrintWriter writer = response.getWriter();
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicBoolean committed = new java.util.concurrent.atomic.AtomicBoolean();
         java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicReference<org.reactivestreams.Subscription> subscription =
+        java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Flow.Subscription> subscription =
                 new java.util.concurrent.atomic.AtomicReference<>();
-        publisher.subscribe(new org.reactivestreams.Subscriber<Object>() {
+        publisher.subscribe(new java.util.concurrent.Flow.Subscriber<Object>() {
             @Override
-            public void onSubscribe(org.reactivestreams.Subscription value) {
+            public void onSubscribe(java.util.concurrent.Flow.Subscription value) {
                 subscription.set(value);
                 value.request(1);
             }
@@ -226,7 +230,7 @@ public final class JaxRsHandlerAdapter implements HandlerAdapter {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        org.reactivestreams.Subscription active = subscription.get();
+        java.util.concurrent.Flow.Subscription active = subscription.get();
         if (active != null && done.getCount() > 0) {
             active.cancel();
         }
