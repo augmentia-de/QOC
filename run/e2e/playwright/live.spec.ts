@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { LIVE_MODE, boot } from './helpers/ui';
 
+const API_BASE = process.env.E2E_API_URL ?? 'http://localhost:8090';
+
 /**
  * Opt-in suite against a real backend and a real LLM.
  *
  * Prerequisites:
- *   - QOC host on http://localhost:8090 (Vite proxies /api there)
+ *   - QOC host reachable via E2E_API_URL (default http://localhost:8090;
+ *     the Vite dev server behind E2E_UI_URL must proxy /api to it)
  *   - real provider configured: OPENAI_API_KEY, optionally OPENAI_BASE_URL
  *     and OPENAI_MODEL
  *   - run with `E2E_LIVE=1`
@@ -20,7 +23,7 @@ test.describe('Live LLM', () => {
     await boot(page);
     // Create the session before the chat page mounts, so the session select
     // already contains it.
-    const sessionResponse = await page.request.post('http://localhost:8090/api/session', { data: {} });
+    const sessionResponse = await page.request.post(`${API_BASE}/api/session`, { data: {} });
     expect(sessionResponse.ok()).toBeTruthy();
     const session = await sessionResponse.json() as { id: string };
 
@@ -34,7 +37,7 @@ test.describe('Live LLM', () => {
     // message is durable instead of reading once.
     await expect.poll(async () => {
       const messages = await page.request.get(
-        `http://localhost:8090/api/session/${session.id}/messages`);
+        `${API_BASE}/api/session/${session.id}/messages`);
       return messages.ok() ? await messages.text() : '';
     }, { timeout: 90_000 }).toContain('AssistantMessage');
   });
@@ -60,7 +63,11 @@ test.describe('Live LLM', () => {
       ],
       agents: [],
     };
-    const run = await page.request.post('http://localhost:8090/api/workflows/run', {
+    // Persist first: the JDBC-backed workflow store snapshots a version on
+    // run and rejects a workflow that has never been saved.
+    const saved = await page.request.put(`${API_BASE}/api/workflows/${definition.id}`, { data: definition });
+    expect(saved.ok()).toBeTruthy();
+    const run = await page.request.post(`${API_BASE}/api/workflows/run`, {
       data: { workflow: definition, input: 'Sage kurz hallo.' },
     });
 
