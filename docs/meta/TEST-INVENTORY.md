@@ -7,9 +7,9 @@
 <!-- test-inventory:start -->
 | Module | Test files | Tests | Disabled |
 |---|---:|---:|---:|
-| `engine` | 208 | 1301 | 0 |
+| `engine` | 209 | 1305 | 0 |
 | `workflow-runner` | 95 | 489 | 0 |
-| `quarkus` | 81 | 242 | 0 |
+| `quarkus` | 82 | 253 | 0 |
 | `cli` | 2 | 17 | 0 |
 | `engine-addon-web` | 5 | 35 | 0 |
 | `engine-addon-undo` | 4 | 32 | 0 |
@@ -22,7 +22,7 @@
 | `engine-addon-agent-authoring` | 1 | 4 | 0 |
 | `workflow-runner-utils` | 4 | 16 | 0 |
 | `qoc-team-api` | 1 | 10 | 0 |
-| `qoc-team` | 15 | 83 | 0 |
+| `qoc-team` | 15 | 88 | 0 |
 | `qoc-team-quarkus` | 1 | 3 | 0 |
-| **Total** | **430** | **2327** | **0** |
+| **Total** | **432** | **2347** | **0** |
 <!-- test-inventory:end -->

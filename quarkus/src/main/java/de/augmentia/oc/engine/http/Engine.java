@@ -4,16 +4,12 @@ import de.augmentia.oc.engine.adapter.sql.McpServerPersistence;
 import de.augmentia.oc.engine.http.tool.QuarkusToolContext;
 
 import de.augmentia.oc.engine.core.contract.provider.ModelEvent;
-import de.augmentia.oc.engine.runtime.provider.client.HttpProviderAdapter;
-import de.augmentia.oc.engine.core.contract.provider.OutcomePayload;
 import de.augmentia.oc.engine.core.contract.provider.ModelInfo;
 import de.augmentia.oc.engine.core.contract.provider.Modality;
-import de.augmentia.oc.engine.core.contract.provider.Choice;
 import de.augmentia.oc.engine.core.contract.tool.Hooks;
 import de.augmentia.oc.engine.core.contract.tool.ToolContext;
 import de.augmentia.oc.engine.core.contract.tool.ToolDefinition;
 import de.augmentia.oc.engine.core.contract.tool.ToolCall;
-import de.augmentia.oc.engine.core.contract.tool.ToolOutcome;
 import de.augmentia.oc.engine.core.contract.tool.ToolResult;
 import de.augmentia.oc.engine.core.contract.tool.ToolSnapshot;
 import de.augmentia.oc.engine.core.event.ContractCodec;
@@ -23,7 +19,6 @@ import de.augmentia.oc.engine.core.json.JsonValue;
 import de.augmentia.oc.engine.core.json.Schema;
 import de.augmentia.oc.engine.core.eval.PromptLoader;
 import de.augmentia.oc.engine.core.model.*;
-import de.augmentia.oc.engine.core.model.Content;
 import de.augmentia.oc.engine.core.contract.permission.PermissionRequest;
 import de.augmentia.oc.engine.core.contract.permission.Reply;
 import de.augmentia.oc.engine.core.model.ProjectId;
@@ -70,10 +65,7 @@ import de.augmentia.oc.engine.runtime.tool.subagent.TaskTool;
 import de.augmentia.oc.engine.runtime.tool.fs.WriteTool;
 import de.augmentia.oc.engine.runtime.tool.registry.ToolRegistry;
 import de.augmentia.oc.engine.runtime.permission.engine.PermissionEngine;
-import de.augmentia.oc.engine.runtime.tool.mcp.McpInstructions;
 import de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager;
-import de.augmentia.oc.engine.runtime.tool.mcp.McpResourceTools;
-import de.augmentia.oc.engine.runtime.tool.meta.QuestionTool;
 import de.augmentia.oc.engine.runtime.tool.meta.SessionTools;
 import de.augmentia.oc.engine.runtime.tool.meta.TodoTool;
 import de.augmentia.oc.engine.core.port.runtime.Clock;
@@ -102,7 +94,6 @@ import de.augmentia.oc.engine.runtime.tool.skill.SkillTool;
 import de.augmentia.oc.engine.runtime.tool.structured.SubmitResult;
 import de.augmentia.oc.engine.runtime.step.Step;
 import de.augmentia.oc.engine.runtime.step.StepResult;
-import de.augmentia.oc.engine.runtime.step.SubmittedResult;
 import de.augmentia.oc.engine.core.contract.permission.PermissionGate;
 import de.augmentia.oc.engine.core.eval.PermissionCheck;
 import de.augmentia.oc.engine.runtime.tool.runtime.ToolAuthorizer;
@@ -133,6 +124,94 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import de.augmentia.oc.engine.adapter.StorageFactory;
+import de.augmentia.oc.engine.adapter.memory.InMemoryHumanTasks;
+import de.augmentia.oc.engine.adapter.memory.RuntimeState;
+import de.augmentia.oc.engine.adapter.security.HmacToolTokenService;
+import de.augmentia.oc.engine.adapter.sql.DbHealthSql;
+import de.augmentia.oc.engine.adapter.sql.SqlHumanTasks;
+import de.augmentia.oc.engine.adapter.sqlite.SqliteHumanTasks;
+import de.augmentia.oc.engine.core.contract.permission.AskMode;
+import de.augmentia.oc.engine.core.contract.permission.DataPolicy;
+import de.augmentia.oc.engine.core.contract.provider.FailureKind;
+import de.augmentia.oc.engine.core.contract.provider.GenerationOptions;
+import de.augmentia.oc.engine.core.contract.provider.ModelContent;
+import de.augmentia.oc.engine.core.contract.provider.ModelMessage;
+import de.augmentia.oc.engine.core.contract.provider.ModelRequest;
+import de.augmentia.oc.engine.core.contract.provider.ProviderAdapter;
+import de.augmentia.oc.engine.core.error.Aborted;
+import de.augmentia.oc.engine.core.eval.CacheAffinity;
+import de.augmentia.oc.engine.core.eval.DataPolicyRules;
+import de.augmentia.oc.engine.core.eval.TurnPolicy;
+import de.augmentia.oc.engine.core.eval.VerifyRule;
+import de.augmentia.oc.engine.core.json.JsonSchema;
+import de.augmentia.oc.engine.core.json.JsonValues;
+import de.augmentia.oc.engine.core.json.Result;
+import de.augmentia.oc.engine.core.model.EngineResult;
+import de.augmentia.oc.engine.core.model.Fact;
+import de.augmentia.oc.engine.core.model.MemoryPurgeContext;
+import de.augmentia.oc.engine.core.model.MemoryQuery;
+import de.augmentia.oc.engine.core.model.MemoryScope;
+import de.augmentia.oc.engine.core.model.Message;
+import de.augmentia.oc.engine.core.model.ModelId;
+import de.augmentia.oc.engine.core.model.ModelRef;
+import de.augmentia.oc.engine.core.model.ProviderId;
+import de.augmentia.oc.engine.core.model.SavedApproval;
+import de.augmentia.oc.engine.core.model.SessionError;
+import de.augmentia.oc.engine.core.model.SessionId;
+import de.augmentia.oc.engine.core.noop.NoOpMemoryStore;
+import de.augmentia.oc.engine.core.port.human.ApprovalSource;
+import de.augmentia.oc.engine.core.port.human.HitlChannel;
+import de.augmentia.oc.engine.core.port.human.QuestionSource;
+import de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook;
+import de.augmentia.oc.engine.core.port.store.HumanTaskStore;
+import de.augmentia.oc.engine.core.port.store.MemoryStore;
+import de.augmentia.oc.engine.core.port.store.PendingApprovalStore;
+import de.augmentia.oc.engine.core.port.store.ProvenanceStore;
+import de.augmentia.oc.engine.core.port.store.SessionWorkspaceStore;
+import de.augmentia.oc.engine.core.port.store.ToolResultCache;
+import de.augmentia.oc.engine.core.wiring.AddonLoader;
+import de.augmentia.oc.engine.core.wiring.ExtensionPorts;
+import de.augmentia.oc.engine.core.wiring.StorageConfig;
+import de.augmentia.oc.engine.core.wiring.StorageKind;
+import de.augmentia.oc.engine.core.wiring.Stores;
+import de.augmentia.oc.engine.core.wiring.ToolDependencies;
+import de.augmentia.oc.engine.guardrail.CompositeHooks;
+import de.augmentia.oc.engine.guardrail.GuardrailHooks;
+import de.augmentia.oc.engine.http.port.ExtensionPortContributor;
+import de.augmentia.oc.engine.http.security.PrincipalContext;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentProvider;
+import de.augmentia.oc.engine.http.spi.WorkflowAgentView;
+import de.augmentia.oc.engine.http.spi.WorkflowLifecycle;
+import de.augmentia.oc.engine.runtime.QocEngine;
+import de.augmentia.oc.engine.runtime.callback.AgentResolver;
+import de.augmentia.oc.engine.runtime.callback.TracerProvider;
+import de.augmentia.oc.engine.runtime.compaction.CompactionResult;
+import de.augmentia.oc.engine.runtime.hitl.HitlChannels;
+import de.augmentia.oc.engine.runtime.hitl.LoggingHitlChannel;
+import de.augmentia.oc.engine.runtime.memory.MemoryArtifactPurgeHook;
+import de.augmentia.oc.engine.runtime.memory.MemoryConsolidator;
+import de.augmentia.oc.engine.runtime.resilience.DecisionSupport;
+import de.augmentia.oc.engine.runtime.resilience.DefaultErrorClassifier;
+import de.augmentia.oc.engine.runtime.resilience.DefaultPreflightChecker;
+import de.augmentia.oc.engine.runtime.resilience.ErrorClassifier;
+import de.augmentia.oc.engine.runtime.resilience.LlmTriageService;
+import de.augmentia.oc.engine.runtime.resilience.NoOpTriageService;
+import de.augmentia.oc.engine.runtime.resilience.PreflightChecker;
+import de.augmentia.oc.engine.runtime.resilience.RetryPolicy;
+import de.augmentia.oc.engine.runtime.resilience.TriageService;
+import de.augmentia.oc.engine.runtime.resilience.WebhookAlerter;
+import de.augmentia.oc.engine.runtime.skill.Skill;
+import de.augmentia.oc.engine.runtime.skill.SkillRoots;
+import de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpClient;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpDiscoveryClient;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpRegistrar;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpServerStatus;
+import de.augmentia.oc.engine.runtime.tool.mcp.McpTool;
+import de.augmentia.oc.engine.runtime.tool.subagent.InMemorySubagentSessionRegistry;
+import de.augmentia.oc.engine.runtime.tool.subagent.SubagentSessionRegistry;
+import de.augmentia.oc.engine.runtime.tool.validation.ValidationHook;
 
 /** Wiring of the engine for the Quarkus outer skin (M14). */
 @ApplicationScoped
@@ -154,7 +233,7 @@ public class Engine {
     EmailHitlChannel emailHitlChannel;
 
     @Inject
-    de.augmentia.oc.engine.core.contract.provider.ProviderAdapter provider;
+    ProviderAdapter provider;
 
     @Inject
     EventBus eventBus;
@@ -163,13 +242,13 @@ public class Engine {
     AgentCatalogue agentCatalogue;
 
     @Inject
-    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.spi.WorkflowAgentProvider> workflowAgentProviderInstance;
+    jakarta.enterprise.inject.Instance<WorkflowAgentProvider> workflowAgentProviderInstance;
 
     @Inject
-    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.spi.WorkflowLifecycle> workflowLifecycleInstance;
+    jakarta.enterprise.inject.Instance<WorkflowLifecycle> workflowLifecycleInstance;
 
     @Inject
-    de.augmentia.oc.engine.http.security.PrincipalContext principalContext;
+    PrincipalContext principalContext;
 
     static final Logger LOG = Logger.getLogger(Engine.class);
 
@@ -518,15 +597,15 @@ public class Engine {
     private SessionStore sessions;
     private SessionService sessionService;
     private SessionTreeService sessionTreeService;
-    private de.augmentia.oc.engine.runtime.QocEngine qocEngine;
+    private QocEngine qocEngine;
 
     @jakarta.inject.Inject
     QuarkusAddonRegistry addonRegistry;
 
     @jakarta.inject.Inject
-    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook> memoryPurgeHooks;
+    jakarta.enterprise.inject.Instance<MemoryPurgeHook> memoryPurgeHooks;
 
-    public de.augmentia.oc.engine.runtime.QocEngine qocEngine() { return qocEngine; }
+    public QocEngine qocEngine() { return qocEngine; }
 
     public java.util.Map<String, Long> resilienceMetrics() {
         if (qocEngine == null) return java.util.Map.of();
@@ -549,34 +628,34 @@ public String generateText(String prompt) {
     try {
     String modelId = (config == null || config.model() == null || config.model().isBlank())
             ? "gpt-4o-mini" : config.model();
-    de.augmentia.oc.engine.core.model.ModelRef modelRef =
-            new de.augmentia.oc.engine.core.model.ModelRef(
-                    de.augmentia.oc.engine.core.model.ProviderId.create(),
-                    de.augmentia.oc.engine.core.model.ModelId.create());
-    de.augmentia.oc.engine.core.model.SessionId genSession = de.augmentia.oc.engine.core.model.SessionId.create();
-    java.util.Map<String, String> cacheHeaders = de.augmentia.oc.engine.core.eval.CacheAffinity.headers(
-            de.augmentia.oc.engine.core.eval.CacheAffinity.affinity(genSession,
-                    de.augmentia.oc.engine.core.model.Option.none(),
-                    de.augmentia.oc.engine.core.model.Option.none()));
-    java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> events = streamHelper(
-            new de.augmentia.oc.engine.core.contract.provider.ModelRequest(
+    ModelRef modelRef =
+            new ModelRef(
+                    ProviderId.create(),
+                    ModelId.create());
+    SessionId genSession = SessionId.create();
+    java.util.Map<String, String> cacheHeaders = CacheAffinity.headers(
+            CacheAffinity.affinity(genSession,
+                    Option.none(),
+                    Option.none()));
+    java.util.List<ModelEvent> events = streamHelper(
+            new ModelRequest(
                     modelRef, java.util.List.of(),
-                    java.util.List.of(new de.augmentia.oc.engine.core.contract.provider.ModelMessage.User(
-                            java.util.List.of(new de.augmentia.oc.engine.core.contract.provider.ModelContent.Text(prompt)))),
+                    java.util.List.of(new ModelMessage.User(
+                            java.util.List.of(new ModelContent.Text(prompt)))),
                     java.util.List.of(),
-                    de.augmentia.oc.engine.core.model.Option.none(),
-                    new de.augmentia.oc.engine.core.contract.provider.GenerationOptions(
-                            de.augmentia.oc.engine.core.model.Option.none(),
-                            de.augmentia.oc.engine.core.model.Option.some(Math.max(1, helperLlmMaxTokens)),
-                            de.augmentia.oc.engine.core.model.Option.none(), java.util.List.of()),
+                    Option.none(),
+                    new GenerationOptions(
+                            Option.none(),
+                            Option.some(Math.max(1, helperLlmMaxTokens)),
+                            Option.none(), java.util.List.of()),
                     java.util.Map.of(), cacheHeaders,
-                    de.augmentia.oc.engine.core.model.Option.none()));
+                    Option.none()));
     StringBuilder sb = new StringBuilder();
     String ended = null;
-    for (de.augmentia.oc.engine.core.contract.provider.ModelEvent e : events) {
-        if (e instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextDelta d) {
+    for (ModelEvent e : events) {
+        if (e instanceof ModelEvent.TextDelta d) {
             sb.append(d.text());
-        } else if (e instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextEnded te) {
+        } else if (e instanceof ModelEvent.TextEnded te) {
             ended = te.text();
         }
     }
@@ -592,13 +671,13 @@ public String generateText(String prompt) {
      * call after {@code engine.helper-llm.timeout-seconds} instead of pinning the
      * request thread indefinitely.
      */
-    private java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> streamHelper(
-            de.augmentia.oc.engine.core.contract.provider.ModelRequest request) {
+    private java.util.List<ModelEvent> streamHelper(
+            ModelRequest request) {
         long timeout = Math.max(1, helperLlmTimeoutSeconds);
         java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors
                 .newVirtualThreadPerTaskExecutor();
         try {
-            java.util.concurrent.Future<java.util.List<de.augmentia.oc.engine.core.contract.provider.ModelEvent>> future =
+            java.util.concurrent.Future<java.util.List<ModelEvent>> future =
                     executor.submit(() -> provider.stream(request).toList());
             try {
                 return future.get(timeout, java.util.concurrent.TimeUnit.SECONDS);
@@ -616,8 +695,8 @@ public String generateText(String prompt) {
         }
     }
 
-    private de.augmentia.oc.engine.core.wiring.Stores storesField;
-    private de.augmentia.oc.engine.core.wiring.StorageConfig storageConfigField;
+    private Stores storesField;
+    private StorageConfig storageConfigField;
     private ContextBuilder contextBuilder;
     private CommandLoader commandLoader;
     SkillCatalog skillCatalog = SkillCatalog.empty();
@@ -625,12 +704,12 @@ public String generateText(String prompt) {
     private Step step;
 
     // Resilience components (Phase 1)
-    private de.augmentia.oc.engine.runtime.resilience.PreflightChecker preflightChecker;
-    private de.augmentia.oc.engine.runtime.resilience.ErrorClassifier errorClassifier;
-    private de.augmentia.oc.engine.runtime.resilience.RetryPolicy retryPolicy;
-    private de.augmentia.oc.engine.runtime.resilience.LoopDetector loopDetector;
-    private de.augmentia.oc.engine.runtime.resilience.TriageService triageService;
-    private de.augmentia.oc.engine.runtime.resilience.WebhookAlerter webhookAlerter;
+    private PreflightChecker preflightChecker;
+    private ErrorClassifier errorClassifier;
+    private RetryPolicy retryPolicy;
+    private LoopDetector loopDetector;
+    private TriageService triageService;
+    private WebhookAlerter webhookAlerter;
     private ToolSnapshot toolSnapshot;
     private ToolRegistry registry;
     private InstructionLoader instructionLoader = InstructionLoader.none();
@@ -640,14 +719,14 @@ public String generateText(String prompt) {
     private UndoSupport undoSupport;
     private final java.util.concurrent.atomic.AtomicReference<ToolRuntime> toolRuntimeRef =
             new java.util.concurrent.atomic.AtomicReference<>();
-    private de.augmentia.oc.engine.core.port.store.SessionWorkspaceStore sessionWorkspaces;
-    private de.augmentia.oc.engine.core.port.store.ToolResultCache toolResultCache;
+    private SessionWorkspaceStore sessionWorkspaces;
+    private ToolResultCache toolResultCache;
     private String instanceId;
     private final java.util.Map<SessionId, String> pausedPrompts = new java.util.concurrent.ConcurrentHashMap<>();
     @Inject
     private Hooks toolHooks = noopHooks();
     @Inject
-    private de.augmentia.oc.engine.guardrail.GuardrailHooks guardrailHooks;
+    private GuardrailHooks guardrailHooks;
     @Inject
     ToolAuthorizer toolAuthorizer;
     private ToolAuthorizer effectiveAuthorizer;
@@ -685,8 +764,8 @@ public String generateText(String prompt) {
     private final java.util.concurrent.ConcurrentHashMap<SessionId, Thread> running =
             new java.util.concurrent.ConcurrentHashMap<>();
     /** Runtime-owned registry of parent/child subagent sessions. */
-    private final de.augmentia.oc.engine.runtime.tool.subagent.SubagentSessionRegistry subagentRegistry =
-            new de.augmentia.oc.engine.runtime.tool.subagent.InMemorySubagentSessionRegistry();
+    private final SubagentSessionRegistry subagentRegistry =
+            new InMemorySubagentSessionRegistry();
     /** Bounded prompt admission: overload degrades to BUSY instead of OOM. */
     private java.util.concurrent.Semaphore promptSlots;
     private java.util.concurrent.Semaphore helperLlmSlots;
@@ -765,7 +844,7 @@ public String generateText(String prompt) {
     @ConfigProperty(name = "engine.memory.enabled", defaultValue = "false")
     boolean memoryEnabled;
 
-    private de.augmentia.oc.engine.core.port.store.MemoryStore sharedMemoryStore;
+    private MemoryStore sharedMemoryStore;
     private ScheduledExecutorService memoryMaintenance;
     private ProjectionDriftMonitor projectionDriftMonitor;
 
@@ -854,35 +933,35 @@ public String generateText(String prompt) {
         return memoryEnabled;
     }
 
-    public synchronized de.augmentia.oc.engine.core.port.store.MemoryStore memoryStore() {
+    public synchronized MemoryStore memoryStore() {
         if (sharedMemoryStore == null) sharedMemoryStore = createMemoryStore();
         return sharedMemoryStore;
     }
 
     /** Hard-deletes memory data and lets host hooks purge linked artifacts. */
-    public int purgeMemory(de.augmentia.oc.engine.core.model.MemoryScope scope) {
-        de.augmentia.oc.engine.core.port.store.MemoryStore store = memoryStore();
+    public int purgeMemory(MemoryScope scope) {
+        MemoryStore store = memoryStore();
         if (store == null) return 0;
-        java.util.List<de.augmentia.oc.engine.core.model.Fact> facts = java.util.List.of();
+        java.util.List<Fact> facts = java.util.List.of();
         try {
-            facts = store.query(new de.augmentia.oc.engine.core.model.MemoryQuery(
+            facts = store.query(new MemoryQuery(
                     null, null, null, null, Integer.MAX_VALUE, scope, true));
         } catch (RuntimeException e) {
             LOG.warnf("cannot capture memory facts before purge: %s", e.getMessage());
         }
         int deleted = store.deleteAll(scope);
-        de.augmentia.oc.engine.core.model.MemoryPurgeContext context =
-                new de.augmentia.oc.engine.core.model.MemoryPurgeContext(scope, facts);
+        MemoryPurgeContext context =
+                new MemoryPurgeContext(scope, facts);
         try {
-            de.augmentia.oc.engine.core.port.store.ProvenanceStore provenance =
+            ProvenanceStore provenance =
                     qocEngine == null ? null : qocEngine.provenanceStore();
-            new de.augmentia.oc.engine.runtime.memory.MemoryArtifactPurgeHook(
+            new MemoryArtifactPurgeHook(
                     toolResultCache, toolOutput, provenance).purge(context);
         } catch (RuntimeException e) {
             LOG.warnf("built-in memory artifact purge failed: %s", e.getMessage());
         }
         if (memoryPurgeHooks != null) {
-            for (de.augmentia.oc.engine.core.port.runtime.MemoryPurgeHook hook : memoryPurgeHooks) {
+            for (MemoryPurgeHook hook : memoryPurgeHooks) {
                 try {
                     hook.purge(context);
                 } catch (RuntimeException e) {
@@ -893,122 +972,41 @@ public String generateText(String prompt) {
         return deleted;
     }
 
-    public de.augmentia.oc.engine.core.port.store.MemoryStore createMemoryStore() {
-        if (!memoryEnabled) return null; // NoOpMemoryStore via ExtensionPorts default
-        String backend = memoryBackend == null ? "auto" : memoryBackend.trim().toLowerCase();
-        if ("auto".equals(backend)) {
-            backend = memoryMode ? "memory" : "sql";
-        }
-        de.augmentia.oc.engine.core.model.MemoryConflictPolicy conflictPolicy;
-        try {
-            conflictPolicy = de.augmentia.oc.engine.core.model.MemoryConflictPolicy
-                    .parse(memoryConflictPolicy);
-        } catch (IllegalArgumentException e) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Invalid memory conflict policy; using retire-on-conflict: "
-                            + e.getMessage());
-            conflictPolicy = de.augmentia.oc.engine.core.model.MemoryConflictPolicy.RETIRE_ON_CONFLICT;
-        }
-        de.augmentia.oc.engine.core.port.store.MemoryStore store;
-        if ("memory".equals(backend) || "inmemory".equals(backend)) {
-            store = createInMemoryMemoryStore(conflictPolicy);
-        } else if (dataSource == null) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Memory backend 'sql' requested but no dataSource; falling back to in-memory");
-            store = createInMemoryMemoryStore(conflictPolicy);
-        } else {
-            try {
-                if (memoryMode) {
-                    store = createInMemoryMemoryStore(conflictPolicy);
-                } else if (de.augmentia.oc.engine.adapter.sql.SqlBackend.isSqlite(dataSource)) {
-                    store = new de.augmentia.oc.engine.adapter.sqlite.SqliteMemoryStore(
-                            dataSource, conflictPolicy);
-                } else {
-                    store = new de.augmentia.oc.engine.adapter.sql.SqlMemoryStore(
-                            dataSource, conflictPolicy);
-                }
-            } catch (RuntimeException e) {
-                java.util.logging.Logger.getLogger(Engine.class.getName())
-                        .warning("Memory store creation failed: " + e.getMessage());
-                store = createInMemoryMemoryStore(conflictPolicy);
-            }
-        }
-        if (metrics != null) {
-            store = new de.augmentia.oc.engine.runtime.memory.MetricsMemoryStore(store, metrics);
-        }
-        if (memoryMaxFacts <= 0 && memoryMaxTier < 0) return store;
-        return new de.augmentia.oc.engine.runtime.memory.BoundedMemoryStore(
-                store, memoryMaxFacts, memoryMaxTier);
+    public MemoryStore createMemoryStore() {
+        return EnginePortFactories.memoryStore(
+                new EnginePortFactories.MemorySettings(
+                        memoryEnabled, memoryBackend, memoryMode, memoryConflictPolicy,
+                        memoryInMemoryNamespace == null ? "" : memoryInMemoryNamespace.orElse(""),
+                        memoryMaxFacts, memoryMaxTier),
+                dataSource, metrics);
     }
 
-    private de.augmentia.oc.engine.core.port.store.MemoryStore createInMemoryMemoryStore(
-            de.augmentia.oc.engine.core.model.MemoryConflictPolicy conflictPolicy) {
-        String namespace = memoryInMemoryNamespace == null ? ""
-                : memoryInMemoryNamespace.orElse("").trim();
-        if (namespace.isEmpty()) {
-            return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore(conflictPolicy);
-        }
-        return new de.augmentia.oc.engine.adapter.memory.InMemoryMemoryStore(
-                conflictPolicy,
-                de.augmentia.oc.engine.adapter.memory.MemoryStoreState.shared(namespace));
+    public ProvenanceStore createProvenanceStore() {
+        return EnginePortFactories.provenanceStore(
+                provenanceEnabled, provenanceBackend, memoryMode, dataSource);
     }
 
-    public de.augmentia.oc.engine.core.port.store.ProvenanceStore createProvenanceStore() {
-        if (!provenanceEnabled) return null; // NoOpProvenanceStore via ExtensionPorts default
-        String backend = provenanceBackend == null ? "auto" : provenanceBackend.trim().toLowerCase();
-        de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory factory = null;
-        for (de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory candidate
-                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
-                        de.augmentia.oc.engine.core.port.store.ProvenanceStoreFactory.class)) {
-            if (candidate != null && candidate.enabled()) {
-                factory = candidate;
-                break;
-            }
-        }
-        if (factory == null) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Provenance addon not present; provenance disabled");
-            return null;
-        }
-        try {
-            return factory.create(backend, memoryMode, dataSource);
-        } catch (RuntimeException e) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("Provenance store creation failed: " + e.getMessage());
-            return null;
-        }
+    public DataPolicy createDataPolicy() {
+        return EnginePortFactories.dataPolicy(
+                dataPolicyEnabled, dataPolicyRules == null ? "" : dataPolicyRules.orElse(""));
     }
 
-    public de.augmentia.oc.engine.core.contract.permission.DataPolicy createDataPolicy() {
-        if (!dataPolicyEnabled) return null; // NoOpDataPolicy via ExtensionPorts default
-        String rulesPath = dataPolicyRules.orElse("");
-        if (rulesPath.isBlank()) return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
-        try {
-            return de.augmentia.oc.engine.core.eval.DataPolicyRules.load(java.nio.file.Path.of(rulesPath));
-        } catch (RuntimeException e) {
-            java.util.logging.Logger.getLogger(Engine.class.getName())
-                    .warning("DataPolicy rules load failed: " + e.getMessage());
-            return de.augmentia.oc.engine.core.noop.NoOpDataPolicy.INSTANCE;
-        }
-    }
-
-    private de.augmentia.oc.engine.core.wiring.ExtensionPorts buildExtensionPorts() {
-        de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder builder =
-                new de.augmentia.oc.engine.core.wiring.ExtensionPorts.Builder();
+    private ExtensionPorts buildExtensionPorts() {
+        ExtensionPorts.Builder builder =
+                new ExtensionPorts.Builder();
         builder.provenance(createProvenanceStore());
         builder.memory(memoryStore());
-        builder.decision(decisionEnabled
-                ? new de.augmentia.oc.engine.runtime.provider.client.TypeSafeDecisionAdapter(
-                        decisionBaseUrl, decisionModel,
-                        decisionApiKey.orElse(null), decisionTimeoutSeconds, decisionMaxRetries)
-                : new de.augmentia.oc.engine.core.noop.NoOpDecisionModel());
+        builder.decision(EnginePortFactories.decisionModel(
+                decisionEnabled, decisionBaseUrl, decisionModel,
+                decisionApiKey == null ? null : decisionApiKey.orElse(null),
+                decisionTimeoutSeconds, decisionMaxRetries));
         builder.dataPolicy(createDataPolicy());
         builder.agentAuthoring(agentCatalogue == null ? null : new AgentCatalogueAuthoringPort(agentCatalogue));
         return builder.build();
     }
 
     @jakarta.inject.Inject
-    jakarta.enterprise.inject.Instance<de.augmentia.oc.engine.http.port.ExtensionPortContributor> extensionPortContributors;
+    jakarta.enterprise.inject.Instance<ExtensionPortContributor> extensionPortContributors;
 
     @PostConstruct
     void wire() {
@@ -1045,33 +1043,33 @@ public String generateText(String prompt) {
             }
         } else {
             dataSource = dataSourceInstance.get();
-            if (!de.augmentia.oc.engine.adapter.sql.DbHealthSql.isHealthy(dataSource, 3)) {
+            if (!DbHealthSql.isHealthy(dataSource, 3)) {
                 throw new IllegalStateException(
                         "Storage mode " + storageKind + " requires an active datasource");
             }
             LOG.info("Storage mode: " + dbKind);
         }
-        de.augmentia.oc.engine.core.wiring.StorageKind kind;
+        StorageKind kind;
         if (memoryMode) {
-            kind = de.augmentia.oc.engine.core.wiring.StorageKind.MEMORY;
+            kind = StorageKind.MEMORY;
         } else if ("sqlite".equalsIgnoreCase(storageKind) || "sqlite".equalsIgnoreCase(dbKind)) {
-            kind = de.augmentia.oc.engine.core.wiring.StorageKind.SQLITE;
+            kind = StorageKind.SQLITE;
         } else {
-            kind = de.augmentia.oc.engine.core.wiring.StorageKind.POSTGRES;
+            kind = StorageKind.POSTGRES;
         }
-        if (kind == de.augmentia.oc.engine.core.wiring.StorageKind.SQLITE) Sqlite.enableWal(dataSource);
+        if (kind == StorageKind.SQLITE) Sqlite.enableWal(dataSource);
 
         // Shared RuntimeState for in-memory adapters (null for DB backends).
         // Minimal mode: only direct-execution state is kept; optional stores are no-ops.
-        de.augmentia.oc.engine.adapter.memory.RuntimeState memoryState = null;
-        if (kind == de.augmentia.oc.engine.core.wiring.StorageKind.MEMORY) {
-            memoryState = new de.augmentia.oc.engine.adapter.memory.RuntimeState();
+        RuntimeState memoryState = null;
+        if (kind == StorageKind.MEMORY) {
+            memoryState = new RuntimeState();
         }
 
-        de.augmentia.oc.engine.core.wiring.StorageConfig storageConfig =
-                new de.augmentia.oc.engine.core.wiring.StorageConfig(kind);
-        de.augmentia.oc.engine.core.wiring.Stores stores =
-                de.augmentia.oc.engine.adapter.StorageFactory.create(
+        StorageConfig storageConfig =
+                new StorageConfig(kind);
+        Stores stores =
+                StorageFactory.create(
                         storageConfig, memoryState, dataSource, clock, null);
 
         journal = stores.journal();
@@ -1079,8 +1077,8 @@ public String generateText(String prompt) {
         storageConfigField = storageConfig;
         conversation = stores.conversation();
         sessions = (SessionStore) stores.sessions();
-        sessionWorkspaces = sessions instanceof de.augmentia.oc.engine.core.port.store.SessionWorkspaceStore
-                ? (de.augmentia.oc.engine.core.port.store.SessionWorkspaceStore) sessions : null;
+        sessionWorkspaces = sessions instanceof SessionWorkspaceStore
+                ? (SessionWorkspaceStore) sessions : null;
         storageSnapshots = stores.snapshots();
         toolResultCache = stores.toolCache();
         instanceId = java.util.UUID.randomUUID().toString();
@@ -1101,10 +1099,10 @@ public String generateText(String prompt) {
                 () -> Path.of(config.workspace()));
         sessionRetention = new SessionRetention(sessions, journal, clock, sessionRetentionDays);
         ApprovalStore permissionApprovals = stores.approvals();
-        de.augmentia.oc.engine.core.port.human.ApprovalSource effectiveApproval =
+        ApprovalSource effectiveApproval =
                 asyncApprovalEnabled && durableApprovalSource != null
                         ? durableApprovalSource : approvalSource;
-        de.augmentia.oc.engine.core.contract.permission.AskMode askMode =
+        AskMode askMode =
                 parseAskMode(permissionAskMode);
         permissionEngine = new PermissionEngine(Option.some(permissionApprovals),
                 Option.some(effectiveApproval), Option.some((PolicySource) () -> List.of()), Option.none(), askMode);
@@ -1167,7 +1165,7 @@ commandLoader = new CommandLoader(workspacePath,
                     .setAttribute("action", request.action())
                     .startSpan();
             try (Scope pscope = pspan.makeCurrent()) {
-            java.util.List<de.augmentia.oc.engine.core.model.SavedApproval> savedApprovals =
+            java.util.List<SavedApproval> savedApprovals =
                     info == null ? java.util.List.of() : storesField.approvals().list(info.projectId());
             PermissionCheck check = new PermissionCheck(request, agent, agentRules, sessionRules,
                     savedApprovals, List.of());
@@ -1255,8 +1253,8 @@ commandLoader = new CommandLoader(workspacePath,
 
         // Create QocEngine (BaseEngine) for workflow delegation
         // Use Quarkus's stores for QocEngine (shared data)
-        de.augmentia.oc.engine.runtime.QocEngine.EngineConfig qocConfig =
-                new de.augmentia.oc.engine.runtime.QocEngine.EngineConfig(
+        QocEngine.EngineConfig qocConfig =
+                new QocEngine.EngineConfig(
                         retryDelay1Seconds, retryDelay2Seconds, retryMaxAttempts,
                         preflightEnabled, preflightTtlSeconds, preflightTimeoutSeconds,
                         preflightDnsEnabled, preflightHttpCheckEnabled,
@@ -1265,13 +1263,13 @@ commandLoader = new CommandLoader(workspacePath,
                         stepTimeoutSeconds, Math.max(1, maxTurnToolCalls), Math.max(0, maxTurnTokens),
                         Math.max(1, maxTurnWallMinutes),
                         modelContextLimit, compactionThreshold);
-        qocEngine = de.augmentia.oc.engine.runtime.QocEngine.create(
+        qocEngine = QocEngine.create(
                 storesField, storageConfigField, clock, recoveryEnabled,
                 provider,
                 qocConfig,
                 new QuarkusEventPublisher(eventBus),
-                new de.augmentia.oc.engine.runtime.callback.AgentResolver() {
-                    public String nameOf(de.augmentia.oc.engine.core.model.AgentId agent) {
+                new AgentResolver() {
+                    public String nameOf(AgentId agent) {
                         String n = agentCatalogue.nameOf(agent);
                         if (n != null) return n;
                         if (agent != null && agent.value() != null && agent.value().startsWith("wf:")) {
@@ -1279,7 +1277,7 @@ commandLoader = new CommandLoader(workspacePath,
                         }
                         return agent == null ? null : agent.value();
                     }
-                    public de.augmentia.oc.engine.runtime.QocEngine.AgentConfig config(String name) {
+                    public QocEngine.AgentConfig config(String name) {
                         String lookup = name;
                         if (lookup != null && lookup.startsWith("wf:")) {
                             lookup = lookup.substring(3);
@@ -1289,33 +1287,33 @@ commandLoader = new CommandLoader(workspacePath,
                         if (cfg != null) {
                             java.util.List<String> tools = (cfg.toolAllow() == null || cfg.toolAllow().contains("*"))
                                     ? java.util.List.of() : java.util.List.copyOf(cfg.toolAllow());
-                            return new de.augmentia.oc.engine.runtime.QocEngine.AgentConfig(
+                            return new QocEngine.AgentConfig(
                                     name, cfg.model(), 0.3, 4096, 1.0,
                                     cfg.system() == null ? "" : cfg.system(),
                                     tools,
                                     java.util.List.of(), java.util.List.of(), java.util.List.of(), false,
-                                    de.augmentia.oc.engine.core.model.Option.none());
+                                    Option.none());
                         }
                         // 2. Workflow agent store (DB) -- workflow-managed agents.
                         try {
                             if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
-                                de.augmentia.oc.engine.http.spi.WorkflowAgentView a =
+                                WorkflowAgentView a =
                                         workflowAgentProviderInstance.get().find(lookup);
                                 if (a != null) {
                                         java.util.List<String> tools = a.tools() == null ? java.util.List.of() : a.tools();
-                                        de.augmentia.oc.engine.core.model.Option<de.augmentia.oc.engine.core.json.Schema> schemaOpt =
-                                                de.augmentia.oc.engine.core.model.Option.none();
+                                        Option<Schema> schemaOpt =
+                                                Option.none();
                                         if (a.responseSchema() != null && !a.responseSchema().isEmpty()) {
                                             try {
-                                                de.augmentia.oc.engine.core.json.Result<de.augmentia.oc.engine.core.json.Schema> parsed =
-                                                        de.augmentia.oc.engine.core.json.JsonSchema.parse(
-                                                                de.augmentia.oc.engine.core.json.JsonValues.fromJava(a.responseSchema()));
-                                                if (parsed instanceof de.augmentia.oc.engine.core.json.Result.Ok<de.augmentia.oc.engine.core.json.Schema> ok) {
-                                                    schemaOpt = de.augmentia.oc.engine.core.model.Option.some(ok.value());
+                                                Result<Schema> parsed =
+                                                        JsonSchema.parse(
+                                                                JsonValues.fromJava(a.responseSchema()));
+                                                if (parsed instanceof Result.Ok<Schema> ok) {
+                                                    schemaOpt = Option.some(ok.value());
                                                 }
                                             } catch (RuntimeException ignored) {}
                                         }
-                                        return new de.augmentia.oc.engine.runtime.QocEngine.AgentConfig(
+                                        return new QocEngine.AgentConfig(
                                                 name,
                                                 a.model() == null || a.model().isBlank() ? null : a.model(),
                                                 a.temperature(),
@@ -1337,7 +1335,7 @@ commandLoader = new CommandLoader(workspacePath,
                         return null;
                     }
                 },
-                new de.augmentia.oc.engine.runtime.callback.TracerProvider() {
+                new TracerProvider() {
                     public Object startSpan(String name, java.util.Map<String, String> attributes) {
                         return tracer().spanBuilder(name).startSpan();
                     }
@@ -1345,21 +1343,21 @@ commandLoader = new CommandLoader(workspacePath,
                         if (span instanceof io.opentelemetry.api.trace.Span s) s.end();
                     }
                 },
-                new de.augmentia.oc.engine.core.wiring.ToolDependencies(
+                new ToolDependencies(
                         fileSystem,
-                        new de.augmentia.oc.engine.adapter.process.JdkProcessRunner(),
-                        new de.augmentia.oc.engine.adapter.net.JdkHttpTransport(),
+                        new JdkProcessRunner(),
+                        new JdkHttpTransport(),
                         workspacePath,
                         sink -> {
                             // Register MCP tools into QocEngine's ToolRegistry
                             try {
-                                de.augmentia.oc.engine.runtime.tool.mcp.McpServerManager mgr = mcp.manager();
+                                McpServerManager mgr = mcp.manager();
                                 for (String serverName : mgr.serverNames()) {
-                                    if (mgr.status(serverName) != de.augmentia.oc.engine.runtime.tool.mcp.McpServerStatus.CONNECTED) continue;
-                                    de.augmentia.oc.engine.runtime.tool.mcp.McpClient client = mgr.client(serverName);
+                                    if (mgr.status(serverName) != McpServerStatus.CONNECTED) continue;
+                                    McpClient client = mgr.client(serverName);
                                     if (client == null) continue;
-                                    for (de.augmentia.oc.engine.runtime.tool.mcp.McpRegistrar.McpToolSpec tool : mgr.discovered(serverName)) {
-                                        sink.accept(de.augmentia.oc.engine.runtime.tool.mcp.McpTool.definition(
+                                    for (McpRegistrar.McpToolSpec tool : mgr.discovered(serverName)) {
+                                        sink.accept(McpTool.definition(
                                                 serverName, tool.name(), tool.description(), tool.inputSchema(), client));
                                     }
                                 }
@@ -1381,52 +1379,52 @@ commandLoader = new CommandLoader(workspacePath,
         qocEngine.setContextBuilder(contextBuilder);
         qocEngine.setMetrics(metrics);
         qocEngine.setHumanTasks(humanTaskStore());
-        java.util.List<de.augmentia.oc.engine.core.port.human.HitlChannel> hitlChannels =
+        java.util.List<HitlChannel> hitlChannels =
                 new java.util.ArrayList<>();
-        hitlChannels.add(new de.augmentia.oc.engine.runtime.hitl.LoggingHitlChannel());
+        hitlChannels.add(new LoggingHitlChannel());
         if (emailHitlChannel != null && emailHitlChannel.isConfigured()) {
             hitlChannels.add(emailHitlChannel);
         }
-        qocEngine.setHitlChannels(new de.augmentia.oc.engine.runtime.hitl.HitlChannels(hitlChannels));
+        qocEngine.setHitlChannels(new HitlChannels(hitlChannels));
         qocEngine.setContextBuilderForWorkspaceFactory(workspace -> {
             java.nio.file.Path ws = workspace.toAbsolutePath().normalize();
-            de.augmentia.oc.engine.adapter.fs.NioInstructionLoader instructionLoader =
-                    new de.augmentia.oc.engine.adapter.fs.NioInstructionLoader(
+            NioInstructionLoader instructionLoader =
+                    new NioInstructionLoader(
                             java.nio.file.Path.of(System.getProperty("user.home", "."),
                                     ".config", "opencode"),
                             Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_GLOBAL", "false")),
                             Boolean.parseBoolean(System.getProperty("ENGINE_INSTRUCTIONS_LOAD_ANCESTORS", "true")),
                             32768);
-            de.augmentia.oc.engine.runtime.skill.SkillCatalog skillCatalog =
-                    de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
+            SkillCatalog skillCatalog =
+                    SkillCatalog.empty();
             if (skillsEnabledProperty) {
                 java.util.List<java.nio.file.Path> skillRoots =
-                        de.augmentia.oc.engine.runtime.skill.SkillRoots.resolve(
+                        SkillRoots.resolve(
                                 ws, skillsWorkspaceOnly, skillsLoadWorkspace,
                                 skillsLoadGlobal, skillsLoadQocConfig,
                                 qocConfigDirProperty.orElse(""), config.skillPaths(),
                                 skillsRootsProperty.orElse(""));
                 if (!skillRoots.isEmpty()) {
                     try {
-                        skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.of(
-                                new de.augmentia.oc.engine.runtime.skill.SkillScanner(
-                                        new de.augmentia.oc.engine.adapter.fs.NioFileSystem(ws))
-                                        .loadRoots(skillRoots, new de.augmentia.oc.engine.runtime.skill.SkillParser()),
+                        skillCatalog = SkillCatalog.of(
+                                new SkillScanner(
+                                        new NioFileSystem(ws))
+                                        .loadRoots(skillRoots, new SkillParser()),
                                 config.skillAllow(), config.skillDeny(), config.skillMax());
                     } catch (RuntimeException ignored) {
-                        skillCatalog = de.augmentia.oc.engine.runtime.skill.SkillCatalog.empty();
+                        skillCatalog = SkillCatalog.empty();
                     }
                 }
             }
-            de.augmentia.oc.engine.runtime.context.ContextBuilder cb = new de.augmentia.oc.engine.runtime.context.ContextBuilder(
+            ContextBuilder cb = new ContextBuilder(
                     storesField.conversation(), skillCatalog, instructionLoader,
-                    de.augmentia.oc.engine.core.model.Option.none(),
-                    de.augmentia.oc.engine.runtime.skill.SkillFilterOptions.defaults(),
-                    de.augmentia.oc.engine.runtime.context.ContextBuilder.leastPrivilegeDefaults());
+                    Option.none(),
+                    SkillFilterOptions.defaults(),
+                    ContextBuilder.leastPrivilegeDefaults());
             cb.setDecisionModel(qocEngine.decisionModel());
             cb.setMemoryEmbeddingProvider(memoryEmbeddingProvider);
             if (qocEngine.memoryStore() != null
-                    && qocEngine.memoryStore() != de.augmentia.oc.engine.core.noop.NoOpMemoryStore.INSTANCE) {
+                    && qocEngine.memoryStore() != NoOpMemoryStore.INSTANCE) {
                 cb.setMemoryStore(qocEngine.memoryStore());
             }
             return cb;
@@ -1437,7 +1435,7 @@ commandLoader = new CommandLoader(workspacePath,
         qocEngine.setToolSnapshotFactory(this::buildEphemeralBaseSnapshot);
         if (toolTokenEnabled && toolTokenSigningKey != null && !toolTokenSigningKey.isBlank()
                 && !"disabled".equalsIgnoreCase(toolTokenSigningKey)) {
-            qocEngine.toolTokenService = new de.augmentia.oc.engine.adapter.security.HmacToolTokenService(toolTokenSigningKey);
+            qocEngine.toolTokenService = new HmacToolTokenService(toolTokenSigningKey);
         }
         qocEngine.setWorkflowMaxSteps(workflowMaxSteps);
         qocEngine.setWorkflowNodeMaxRepetitions(workflowNodeMaxRepetitions);
@@ -1445,18 +1443,18 @@ commandLoader = new CommandLoader(workspacePath,
         // the same durable question tool the agent itself uses, so the answer
         // can arrive via web UI or email reply.
         qocEngine.setQuestionAsker((sessionId, questionText) -> {
-            de.augmentia.oc.engine.core.port.human.QuestionSource.Question question =
-                    new de.augmentia.oc.engine.core.port.human.QuestionSource.Question(
+            QuestionSource.Question question =
+                    new QuestionSource.Question(
                             "Step limit reached",
                             questionText,
                             java.util.List.of(
-                                    new de.augmentia.oc.engine.core.port.human.QuestionSource.Option(
+                                    new QuestionSource.Option(
                                             "Yes", "Agent continues with further steps"),
-                                    new de.augmentia.oc.engine.core.port.human.QuestionSource.Option(
+                                    new QuestionSource.Option(
                                             "No", "Turn ends with a closing message")),
                             false);
             try {
-                de.augmentia.oc.engine.core.port.human.QuestionSource.Answer answer =
+                QuestionSource.Answer answer =
                         questionSource.ask(sessionId, java.util.List.of(question));
                 String picked = answer.selected().stream().findFirst().orElse("").trim();
                 return picked.equalsIgnoreCase("ja") || picked.equalsIgnoreCase("yes");
@@ -1465,13 +1463,13 @@ commandLoader = new CommandLoader(workspacePath,
                 return false;
             }
         });
-        qocEngine.setPreflightContext(new de.augmentia.oc.engine.runtime.resilience.PreflightChecker.PreflightContext(
+        qocEngine.setPreflightContext(new PreflightChecker.PreflightContext(
                 config == null ? null : config.url(),
                 providerApiKey,
-                () -> memoryMode || de.augmentia.oc.engine.adapter.sql.DbHealthSql.isHealthy(dataSource, 3),
+                () -> memoryMode || DbHealthSql.isHealthy(dataSource, 3),
                 workspacePath));
         // Resilience components
-        preflightChecker = new de.augmentia.oc.engine.runtime.resilience.DefaultPreflightChecker(
+        preflightChecker = new DefaultPreflightChecker(
                 java.net.http.HttpClient.newBuilder()
                         .connectTimeout(java.time.Duration.ofSeconds(Math.max(1, preflightTimeoutSeconds)))
                         .build(),
@@ -1479,15 +1477,15 @@ commandLoader = new CommandLoader(workspacePath,
                 java.time.Duration.ofSeconds(Math.max(0, preflightTtlSeconds)),
                 preflightDnsEnabled,
                 preflightHttpCheckEnabled);
-        errorClassifier = new de.augmentia.oc.engine.runtime.resilience.DefaultErrorClassifier(loopDetectionThreshold);
-        retryPolicy = new de.augmentia.oc.engine.runtime.resilience.RetryPolicy.Default();
-        de.augmentia.oc.engine.runtime.resilience.LoopDetector baseLoopDetector =
-                new de.augmentia.oc.engine.runtime.resilience.LoopDetector.Default();
-        de.augmentia.oc.engine.runtime.resilience.TriageService baseTriageService =
+        errorClassifier = new DefaultErrorClassifier(loopDetectionThreshold);
+        retryPolicy = new RetryPolicy.Default();
+        LoopDetector baseLoopDetector =
+                new LoopDetector.Default();
+        TriageService baseTriageService =
                 triageEnabled
-                        ? new de.augmentia.oc.engine.runtime.resilience.LlmTriageService(provider, modelRef)
-                        : new de.augmentia.oc.engine.runtime.resilience.NoOpTriageService();
-        de.augmentia.oc.engine.runtime.resilience.DecisionSupport decisionSupport =
+                        ? new LlmTriageService(provider, modelRef)
+                        : new NoOpTriageService();
+        DecisionSupport decisionSupport =
                 discoverDecisionSupport();
         if (decisionSupport != null) {
             loopDetector = decisionSupport.wrapLoop(baseLoopDetector, qocEngine.decisionModel());
@@ -1497,7 +1495,7 @@ commandLoader = new CommandLoader(workspacePath,
             triageService = baseTriageService;
         }
         if (permissionEngine != null) permissionEngine.setDecisionModel(qocEngine.decisionModel());
-        webhookAlerter = new de.augmentia.oc.engine.runtime.resilience.WebhookAlerter.Default(webhookUrl, webhookFormat);
+        webhookAlerter = new WebhookAlerter.Default(webhookUrl, webhookFormat);
         modelRef = new ModelRef(ProviderId.create(), ModelId.create());
         titleGenerator = new TitleGenerator(provider, modelRef);
         step = new Step(provider, toolRuntime);
@@ -1570,12 +1568,12 @@ commandLoader = new CommandLoader(workspacePath,
 
     private void runMemoryMaintenance() {
         try {
-            de.augmentia.oc.engine.core.port.store.MemoryStore store = memoryStore();
+            MemoryStore store = memoryStore();
             if (store == null) return;
             java.time.Instant cutoff = Instant.now().minus(
                     java.time.Duration.ofDays(Math.max(1, memoryRetirementRetentionDays)));
-            for (de.augmentia.oc.engine.core.model.MemoryScope scope : store.scopes()) {
-                de.augmentia.oc.engine.runtime.memory.MemoryConsolidator.consolidate(store, scope);
+            for (MemoryScope scope : store.scopes()) {
+                MemoryConsolidator.consolidate(store, scope);
                 store.purgeRetirementsBefore(cutoff, scope);
             }
         } catch (RuntimeException e) {
@@ -1862,7 +1860,7 @@ commandLoader = new CommandLoader(workspacePath,
         List<PermissionRequest> inMemory = permissionEngine.pending().list(id);
         if (approvalSource == null) return inMemory;
         List<PermissionRequest> merged = new ArrayList<>(inMemory);
-        for (de.augmentia.oc.engine.core.port.store.PendingApprovalStore.PendingApproval durable : approvalSource.pending(id.value())) {
+        for (PendingApprovalStore.PendingApproval durable : approvalSource.pending(id.value())) {
             boolean present = inMemory.stream().anyMatch(request ->
                     request.id().value().equals(durable.id()));
             if (present) continue;
@@ -2016,13 +2014,13 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     /** Runs one manual compaction pass (keeps the last messages). */
-    public de.augmentia.oc.engine.runtime.compaction.CompactionResult compact(SessionId id) {
+    public CompactionResult compact(SessionId id) {
         if (id == null) throw new IllegalArgumentException("session id must not be null");
         if (running.containsKey(id)) throw new IllegalStateException("session is currently running");
         SessionInfo info = sessions.info(id)
                 .orElseThrow(() -> new IllegalArgumentException("unknown session: " + id));
         if (!compaction.hasWork(id)) {
-            return new de.augmentia.oc.engine.runtime.compaction.CompactionResult.NothingToDo();
+            return new CompactionResult.NothingToDo();
         }
         ModelRef model = preparedModel(info, modelInfo());
         Seq throughSeq = journal.lastSeq(id.value());
@@ -2120,7 +2118,7 @@ commandLoader = new CommandLoader(workspacePath,
 
     /** Liveness is process-local; readiness also checks DB and workspace. */
     public boolean ready() {
-        if (!memoryMode && !de.augmentia.oc.engine.adapter.sql.DbHealthSql.isHealthy(dataSource, 2)) {
+        if (!memoryMode && !DbHealthSql.isHealthy(dataSource, 2)) {
             LOG.warnf("readiness: database check failed");
             return false;
         }
@@ -2218,7 +2216,7 @@ commandLoader = new CommandLoader(workspacePath,
                 span.recordException(e);
                 span.setStatus(StatusCode.ERROR, e.getMessage());
                 throw e;
-            } catch (de.augmentia.oc.engine.core.error.Aborted e) {
+            } catch (Aborted e) {
                 span.setAttribute("outcome", "CANCELLED");
                 metrics.promptCancelled();
                 LOG.infof("prompt cancelled session=%s reason=%s", id.value(), e.getMessage());
@@ -2314,7 +2312,7 @@ commandLoader = new CommandLoader(workspacePath,
                                   Option<Schema> responseSchema, de.augmentia.oc.engine.core.model.Principal principal) {
         if (responseSchema == null) responseSchema = Option.none();
         if (principal == null) {
-            de.augmentia.oc.engine.http.security.PrincipalContext pc = principalContext;
+            PrincipalContext pc = principalContext;
             if (pc != null && pc.get() != null) {
                 de.augmentia.oc.engine.http.security.Principal pp = pc.get();
                 java.util.Map<String, Object> safeClaims = new java.util.LinkedHashMap<>();
@@ -2364,7 +2362,7 @@ commandLoader = new CommandLoader(workspacePath,
         double relationConfidence = 0.0;
         Delivery delivery = Delivery.QUEUE;
         if (decisionPromptRelationEnabled && agentOverride == null && qocEngine.isActive(id)) {
-            de.augmentia.oc.engine.runtime.QocEngine.PromptRelationResult classified =
+            QocEngine.PromptRelationResult classified =
                     qocEngine.classifyPromptRelationDetailed(id, text);
             relation = classified.relation();
             relationConfidence = classified.confidence();
@@ -2441,9 +2439,9 @@ commandLoader = new CommandLoader(workspacePath,
         // Subagents must not ask the user questions; the orchestrator handles
         // them if they arise anyway.
         if (subagentDepths.containsKey(id)) {
-            java.util.Map<de.augmentia.oc.engine.core.model.ToolName, de.augmentia.oc.engine.core.contract.tool.ToolDefinition> filtered =
+            java.util.Map<ToolName, ToolDefinition> filtered =
                     new java.util.LinkedHashMap<>();
-            for (de.augmentia.oc.engine.core.contract.tool.ToolDefinition def : agentToolSnapshot.list()) {
+            for (ToolDefinition def : agentToolSnapshot.list()) {
                 if (!"question".equalsIgnoreCase(def.effectiveName())) {
                     filtered.put(def.name(), def);
                 }
@@ -2455,19 +2453,19 @@ commandLoader = new CommandLoader(workspacePath,
         // from the DB agent store (if this agent originates from there).
         // Wire ValidationHook (basic file checks after edit/write/patch) into
         // the hook chain per the "move repeated checks into the build" learning.
-        de.augmentia.oc.engine.runtime.tool.validation.ValidationHook validationHook =
-                new de.augmentia.oc.engine.runtime.tool.validation.ValidationHook();
+        ValidationHook validationHook =
+                new ValidationHook();
         Hooks effectiveHooks = (guardrailHooks != null)
-                ? new de.augmentia.oc.engine.guardrail.CompositeHooks(guardrailHooks, validationHook)
-                : new de.augmentia.oc.engine.guardrail.CompositeHooks(toolHooks, validationHook);
+                ? new CompositeHooks(guardrailHooks, validationHook)
+                : new CompositeHooks(toolHooks, validationHook);
         // Resolve per-agent built-in guardrails from the workflow agent store (if any).
-        de.augmentia.oc.engine.http.spi.WorkflowAgentView storeAgent = null;
+        WorkflowAgentView storeAgent = null;
         try {
             if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
                 var provider = workflowAgentProviderInstance.get();
                 storeAgent = provider.find(agentName);
                 if (storeAgent == null) {
-                    for (de.augmentia.oc.engine.http.spi.WorkflowAgentView cand : provider.list()) {
+                    for (WorkflowAgentView cand : provider.list()) {
                         if (cand == null) continue;
                         if (agentName.equalsIgnoreCase(cand.id()) || agentName.equalsIgnoreCase(cand.name())
                                 || agentName.toLowerCase().contains(String.valueOf(cand.id()).toLowerCase())
@@ -2485,15 +2483,15 @@ commandLoader = new CommandLoader(workspacePath,
                 Hooks builtIn = qocEngine.guardrailsFor(
                         gi == null ? java.util.List.of() : gi,
                         go == null ? java.util.List.of() : go);
-                effectiveHooks = new de.augmentia.oc.engine.guardrail.CompositeHooks(effectiveHooks, builtIn);
+                effectiveHooks = new CompositeHooks(effectiveHooks, builtIn);
             }
         }
 
         // Resolve data policy from the store agent's dataPolicyRules path (if any).
-        de.augmentia.oc.engine.core.contract.permission.DataPolicy resolvedDataPolicy = null;
+        DataPolicy resolvedDataPolicy = null;
         if (storeAgent != null && storeAgent.dataPolicyRules() != null && !storeAgent.dataPolicyRules().isBlank()) {
             try {
-                resolvedDataPolicy = de.augmentia.oc.engine.core.eval.DataPolicyRules.load(
+                resolvedDataPolicy = DataPolicyRules.load(
                         java.nio.file.Path.of(storeAgent.dataPolicyRules()));
             } catch (RuntimeException ignored) {}
         }
@@ -2522,9 +2520,9 @@ commandLoader = new CommandLoader(workspacePath,
                             PromptLoader.get("mode-plan-enter"), Option.none(), Map.of("mode", "plan"))));
         }
 
-        var liveSink = (java.util.function.Consumer<de.augmentia.oc.engine.core.contract.provider.ModelEvent>) event ->
+        var liveSink = (java.util.function.Consumer<ModelEvent>) event ->
                 eventBus.publishLive(id.value(), Json.encode(ContractCodec.encode(event,
-                        de.augmentia.oc.engine.core.contract.provider.ModelEvent.class)));
+                        ModelEvent.class)));
 
         int llmCallNo = llmCallCounts.computeIfAbsent(id, k -> new java.util.concurrent.atomic.AtomicInteger()).getAndIncrement();
         java.util.concurrent.atomic.AtomicReference<String> llmResponseSummary =
@@ -2541,23 +2539,23 @@ commandLoader = new CommandLoader(workspacePath,
         // still apply. A token budget of 0 disables the token limit.
         int stepBudget = agent.maxSteps() <= 0 || agent.maxSteps() == Integer.MAX_VALUE
                 ? Integer.MAX_VALUE : agent.maxSteps() + 1;
-        de.augmentia.oc.engine.core.eval.TurnPolicy turnPolicy =
-                new de.augmentia.oc.engine.core.eval.TurnPolicy(
+        TurnPolicy turnPolicy =
+                new TurnPolicy(
                         stepBudget,
                         Math.max(1, maxTurnToolCalls), Math.max(0, maxTurnTokens),
                         java.time.Duration.ofMinutes(Math.max(1, maxTurnWallMinutes)));
         int totalToolCalls = 0;
         long totalTokens = 0;
-        java.util.List<de.augmentia.oc.engine.core.contract.tool.ToolCall> recentToolCalls = new java.util.ArrayList<>();
+        java.util.List<ToolCall> recentToolCalls = new java.util.ArrayList<>();
         java.time.Instant turnStarted = clock.now();
         int retryAttempts = 0;
 
         // Phase 1: Pre-flight checks
         if (preflightEnabled && preflightChecker != null) {
-            var preflightCtx = new de.augmentia.oc.engine.runtime.resilience.PreflightChecker.PreflightContext(
+            var preflightCtx = new PreflightChecker.PreflightContext(
                     config != null ? config.url() : null,
                     providerApiKey,
-                    () -> memoryMode || de.augmentia.oc.engine.adapter.sql.DbHealthSql.isHealthy(dataSource, 3),
+                    () -> memoryMode || DbHealthSql.isHealthy(dataSource, 3),
                     workspacePath);
             var preflightResult = preflightChecker.check(preflightCtx);
             if (!preflightResult.passed()) {
@@ -2567,7 +2565,7 @@ commandLoader = new CommandLoader(workspacePath,
                 }
                 LOG.warn(msg.toString());
                 if (webhookAlerter != null) {
-                    webhookAlerter.alert(new de.augmentia.oc.engine.runtime.resilience.WebhookAlerter.Alert(
+                    webhookAlerter.alert(new WebhookAlerter.Alert(
                             id.value(), "preflight", msg.toString(), null, List.of(), java.time.Instant.now()));
                 }
                 SessionError error = new SessionError.ProviderError("preflight", msg.toString(), null, null, null);
@@ -2578,28 +2576,28 @@ commandLoader = new CommandLoader(workspacePath,
         }
 
         // Delegate core execution to QocEngine (BaseEngine) — no second loop
-        de.augmentia.oc.engine.runtime.QocEngine.AgentConfig qocConfig = null;
+        QocEngine.AgentConfig qocConfig = null;
         if (agentName != null) {
             EngineConfig.AgentConfig cfg = agentCatalogue.config(agentName);
             if (cfg != null) {
-                qocConfig = new de.augmentia.oc.engine.runtime.QocEngine.AgentConfig(
+                qocConfig = new QocEngine.AgentConfig(
                         agentName, cfg.model(), 0.3, cfg.maxSteps() > 0 ? cfg.maxSteps() : 4096, 1.0,
                         null, java.util.List.of(), java.util.List.of(), java.util.List.of(),
                         java.util.List.of(), false,
-                        de.augmentia.oc.engine.core.model.Option.none());
+                        Option.none());
             }
         }
         if (qocConfig == null) {
-            qocConfig = new de.augmentia.oc.engine.runtime.QocEngine.AgentConfig(
+            qocConfig = new QocEngine.AgentConfig(
                     agentName == null ? "build" : agentName, null, 0.3, 4096, 1.0, null,
                     java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(), false,
-                    de.augmentia.oc.engine.core.model.Option.none());
+                    Option.none());
         }
 
-        de.augmentia.oc.engine.core.model.EngineResult qocResult =
+        EngineResult qocResult =
                 qocEngine.runPrompt(id, agentName == null ? "build" : agentName, text, qocConfig, false,
                         null, null, principal,
-                        new de.augmentia.oc.engine.runtime.QocEngine.ExecutionOverrides(
+                        new QocEngine.ExecutionOverrides(
                                 agent, model, runStep, agentToolSnapshot, contextBuilder, skillSelection));
 
         // Map EngineResult to Quarkus types. The sealed result is the source of
@@ -2615,7 +2613,7 @@ commandLoader = new CommandLoader(workspacePath,
         };
 
         TurnOutcome outcome;
-        if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Completed completed) {
+        if (qocResult instanceof EngineResult.Completed completed) {
             outcome = switch (mappedFinish) {
                 case CONTENT_FILTER -> new TurnOutcome.Refused("content_filter",
                         "provider stopped the turn because of a content filter");
@@ -2624,25 +2622,25 @@ commandLoader = new CommandLoader(workspacePath,
                         completed.inputTokens(), completed.outputTokens(),
                         completed.text(), completed.structured());
             };
-        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Failed failed) {
+        } else if (qocResult instanceof EngineResult.Failed failed) {
             outcome = new TurnOutcome.Failed(
-                    new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                    new SessionError.Unknown(
                             "engine", failed.errorMessage()),
                     failed.retryable());
-        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Cancelled) {
+        } else if (qocResult instanceof EngineResult.Cancelled) {
             outcome = new TurnOutcome.Cancelled();
-        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Paused paused) {
+        } else if (qocResult instanceof EngineResult.Paused paused) {
             pausedPrompts.put(id, text);
             if (sessionWorkspaces != null) {
                 try { sessionWorkspaces.setPausedPrompt(id, text); }
                 catch (RuntimeException e) { LOG.debugf("cannot persist paused prompt: %s", e.getMessage()); }
             }
             outcome = new TurnOutcome.Paused(paused.approvalId(), paused.approvalUrl(), paused.text());
-        } else if (qocResult instanceof de.augmentia.oc.engine.core.model.EngineResult.Busy busy) {
+        } else if (qocResult instanceof EngineResult.Busy busy) {
             outcome = new TurnOutcome.Busy(busy.errorMessage());
         } else {
             outcome = new TurnOutcome.Failed(
-                    new de.augmentia.oc.engine.core.model.SessionError.Unknown(
+                    new SessionError.Unknown(
                             "engine", "unknown EngineResult variant"),
                     false);
         }
@@ -2733,31 +2731,31 @@ commandLoader = new CommandLoader(workspacePath,
     private final java.util.concurrent.locks.ReentrantLock subagentUsageLock =
             new java.util.concurrent.locks.ReentrantLock();
 
-    private static String providerErrorType(de.augmentia.oc.engine.core.contract.provider.FailureKind kind) {
+    private static String providerErrorType(FailureKind kind) {
         if (kind == null) return "provider.unknown";
         return switch (kind) {
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.Transport t -> "provider.transport";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.RateLimited ignored -> "provider.rate-limited";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.ProviderInternal ignored -> "provider.internal";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.Timeout ignored -> "provider.timeout";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.Authentication ignored -> "provider.auth";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.QuotaExceeded ignored -> "provider.quota";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.ContentPolicy ignored -> "provider.content-filter";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.UnsupportedOperation ignored -> "provider.unsupported";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.NoRoute ignored -> "provider.no-route";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.UnknownProvider ignored -> "provider.unknown";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidOutput ignored -> "provider.invalid-output";
-            case de.augmentia.oc.engine.core.contract.provider.FailureKind.InvalidRequest ignored -> "provider.invalid-request";
+            case FailureKind.Transport t -> "provider.transport";
+            case FailureKind.RateLimited ignored -> "provider.rate-limited";
+            case FailureKind.ProviderInternal ignored -> "provider.internal";
+            case FailureKind.Timeout ignored -> "provider.timeout";
+            case FailureKind.Authentication ignored -> "provider.auth";
+            case FailureKind.QuotaExceeded ignored -> "provider.quota";
+            case FailureKind.ContentPolicy ignored -> "provider.content-filter";
+            case FailureKind.UnsupportedOperation ignored -> "provider.unsupported";
+            case FailureKind.NoRoute ignored -> "provider.no-route";
+            case FailureKind.UnknownProvider ignored -> "provider.unknown";
+            case FailureKind.InvalidOutput ignored -> "provider.invalid-output";
+            case FailureKind.InvalidRequest ignored -> "provider.invalid-request";
             default -> "provider.unknown";
         };
     }
 
-    private static de.augmentia.oc.engine.core.contract.permission.AskMode parseAskMode(String value) {
-        if (value == null || value.isBlank()) return de.augmentia.oc.engine.core.contract.permission.AskMode.DENY;
+    private static AskMode parseAskMode(String value) {
+        if (value == null || value.isBlank()) return AskMode.DENY;
         return switch (value.trim().toLowerCase()) {
-            case "allow" -> de.augmentia.oc.engine.core.contract.permission.AskMode.ALLOW;
-            case "interactive" -> de.augmentia.oc.engine.core.contract.permission.AskMode.INTERACTIVE;
-            default -> de.augmentia.oc.engine.core.contract.permission.AskMode.DENY;
+            case "allow" -> AskMode.ALLOW;
+            case "interactive" -> AskMode.INTERACTIVE;
+            default -> AskMode.DENY;
         };
     }
 
@@ -2785,7 +2783,7 @@ commandLoader = new CommandLoader(workspacePath,
         if (config == null) {
             try {
                 if (workflowAgentProviderInstance != null && workflowAgentProviderInstance.isResolvable()) {
-                    de.augmentia.oc.engine.http.spi.WorkflowAgentView wa =
+                    WorkflowAgentView wa =
                             workflowAgentProviderInstance.get().find(name);
                     if (wa != null && wa.permissions() != null && !wa.permissions().isEmpty()) {
                         rules.addAll(wa.permissions());
@@ -2798,14 +2796,14 @@ commandLoader = new CommandLoader(workspacePath,
         Option<String> system = config == null ? Option.none() : Option.of(config.system());
         String mode = config == null ? "all" : config.mode();
         // Subagents always run in deny mode (no questions)
-        de.augmentia.oc.engine.core.contract.permission.AskMode askMode =
+        AskMode askMode =
                 "subagent".equalsIgnoreCase(mode)
-                        ? de.augmentia.oc.engine.core.contract.permission.AskMode.DENY
+                        ? AskMode.DENY
                         : null; // inherit global
         if (askMode != null && permissionEngine != null) {
             permissionEngine.registerAgentAskMode(id, askMode);
         }
-        List<de.augmentia.oc.engine.core.eval.VerifyRule> verifyOnStop =
+        List<VerifyRule> verifyOnStop =
                 config == null ? List.of() : config.verifyOnStop();
         return AgentProfile.forAgent(id, system, maxSteps, rules, name, askMode, verifyOnStop);
     }
@@ -2985,7 +2983,7 @@ commandLoader = new CommandLoader(workspacePath,
             try {
                 String subagentPrompt = "You are a subagent. Do not ask the user questions; "
                         + "make reasonable assumptions and report your result back.\n\n" + prompt;
-                result = runPrompt(child, subagentPrompt, agent, de.augmentia.oc.engine.core.model.Option.none(), principal);
+                result = runPrompt(child, subagentPrompt, agent, Option.none(), principal);
                 requireSubagentCompleted(agentName, result);
 
                 // Token accumulation: add subagent usage to parent session.
@@ -3130,7 +3128,7 @@ commandLoader = new CommandLoader(workspacePath,
         agentCatalogue.reload();
         Path workspacePath = Path.of(config.workspace()).toAbsolutePath().normalize();
         List<Path> skillRoots = skillsEnabledProperty
-                ? de.augmentia.oc.engine.runtime.skill.SkillRoots.resolve(
+                ? SkillRoots.resolve(
                         workspacePath, skillsWorkspaceOnly, skillsLoadWorkspace,
                         skillsLoadGlobal, skillsLoadQocConfig,
                         qocConfigDirProperty.orElse(""), config.skillPaths(),
@@ -3203,7 +3201,7 @@ commandLoader = new CommandLoader(workspacePath,
         }
         // A project folder may only be switched to a subdirectory of the
         // allowed base workspace.
-        if (allowedBase != null && !de.augmentia.oc.engine.runtime.tool.fs.FileAccess.isUnder(allowedBase, normalized)) {
+        if (allowedBase != null && !FileAccess.isUnder(allowedBase, normalized)) {
             throw new IllegalArgumentException("workspace must be inside " + allowedBase + ": " + normalized);
         }
         if (!java.nio.file.Files.isDirectory(normalized)) {
@@ -3249,7 +3247,7 @@ commandLoader = new CommandLoader(workspacePath,
     }
 
     /** Returns the full agent definition in {@code settings.json} shape. */
-    public de.augmentia.oc.engine.core.json.JsonValue.Obj agentConfig(String name) {
+    public JsonValue.Obj agentConfig(String name) {
         return agentCatalogueService().agentConfig(name);
     }
 
@@ -3306,7 +3304,7 @@ commandLoader = new CommandLoader(workspacePath,
     public List<java.util.Map<String, Object>> availableTools() {
         if (toolSnapshot == null) return List.of();
         List<java.util.Map<String, Object>> result = new ArrayList<>();
-        for (de.augmentia.oc.engine.core.contract.tool.ToolDefinition def : toolSnapshot.list()) {
+        for (ToolDefinition def : toolSnapshot.list()) {
             result.add(Map.of("name", def.effectiveName(),
                     "namespace", def.options().namespace().orElse("")));
         }
@@ -3316,8 +3314,8 @@ commandLoader = new CommandLoader(workspacePath,
     public List<String> a2aToolNames() {
         if (a2aConfig == null) return List.of();
         List<String> result = new ArrayList<>();
-        for (de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.A2AEndpoint ep : a2aConfig.endpoints()) {
-            result.add(de.augmentia.oc.engine.runtime.tool.a2a.A2AToolProvider.toolName(ep, null));
+        for (A2AToolProvider.A2AEndpoint ep : a2aConfig.endpoints()) {
+            result.add(A2AToolProvider.toolName(ep, null));
         }
         return result;
     }
@@ -3355,7 +3353,7 @@ commandLoader = new CommandLoader(workspacePath,
 
     /** @param includeHidden include skills hidden from the prompt */
     public List<SkillDto> skills(boolean includeHidden) {
-        List<de.augmentia.oc.engine.runtime.skill.Skill> skills =
+        List<Skill> skills =
                 includeHidden ? skillCatalog.all() : skillCatalog.listed();
         return skills.stream()
                 .map(skill -> new SkillDto(skill.id().value(), skill.name(),
@@ -3386,7 +3384,7 @@ commandLoader = new CommandLoader(workspacePath,
         String effectiveRedirect = redirectUri == null || redirectUri.isBlank()
                 ? "http://127.0.0.1:8080/api/mcp/" + name + "/callback"
                 : redirectUri;
-        return mcp.manager().client(name) instanceof de.augmentia.oc.engine.runtime.tool.mcp.McpDiscoveryClient discovery
+        return mcp.manager().client(name) instanceof McpDiscoveryClient discovery
                 ? discovery.authorizationUrl(effectiveClient, effectiveRedirect, "state-" + System.currentTimeMillis())
                 : null;
     }
@@ -3429,12 +3427,12 @@ commandLoader = new CommandLoader(workspacePath,
      * Whether the agent produced any message after {@code since}. Used by the
      * team undo window: an agent that already worked is archived, not removed.
      */
-    public boolean hasTurnsSince(de.augmentia.oc.engine.core.model.AgentId agent,
+    public boolean hasTurnsSince(AgentId agent,
                                  java.time.Instant since) {
         if (agent == null || since == null) return false;
         for (SessionInfo info : listSessions()) {
             if (!agent.equals(info.agent())) continue;
-            for (de.augmentia.oc.engine.core.model.Message message : messages(info.id())) {
+            for (Message message : messages(info.id())) {
                 if (message.time().isAfter(since)) return true;
             }
         }
@@ -3533,14 +3531,14 @@ commandLoader = new CommandLoader(workspacePath,
         return agentCatalogueService;
     }
 
-    private de.augmentia.oc.engine.core.port.store.HumanTaskStore humanTaskStore() {
-        de.augmentia.oc.engine.core.wiring.StorageKind kind = storageConfigField == null
-                ? de.augmentia.oc.engine.core.wiring.StorageKind.MEMORY
+    private HumanTaskStore humanTaskStore() {
+        StorageKind kind = storageConfigField == null
+                ? StorageKind.MEMORY
                 : storageConfigField.defaultKind();
         return switch (kind) {
-            case MEMORY -> new de.augmentia.oc.engine.adapter.memory.InMemoryHumanTasks();
-            case SQLITE -> new de.augmentia.oc.engine.adapter.sqlite.SqliteHumanTasks(dataSource);
-            case POSTGRES -> new de.augmentia.oc.engine.adapter.sql.SqlHumanTasks(dataSource);
+            case MEMORY -> new InMemoryHumanTasks();
+            case SQLITE -> new SqliteHumanTasks(dataSource);
+            case POSTGRES -> new SqlHumanTasks(dataSource);
         };
     }
 
@@ -3590,16 +3588,16 @@ commandLoader = new CommandLoader(workspacePath,
                 Option.none(), Option.none());
     }
 
-    private static String text(List<de.augmentia.oc.engine.core.contract.provider.ModelEvent> events) {
+    private static String text(List<ModelEvent> events) {
         StringBuilder text = new StringBuilder();
         for (var event : events) {
-            if (event instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextEnded ended) {
+            if (event instanceof ModelEvent.TextEnded ended) {
                 text.append(ended.text());
             }
         }
         if (text.isEmpty()) {
             for (var event : events) {
-                if (event instanceof de.augmentia.oc.engine.core.contract.provider.ModelEvent.TextDelta delta) {
+                if (event instanceof ModelEvent.TextDelta delta) {
                     text.append(delta.text());
                 }
             }
@@ -3647,10 +3645,10 @@ commandLoader = new CommandLoader(workspacePath,
      * engine-addon-decision jar provides it; without the jar (native-core)
      * resilience stays heuristic-only.
      */
-    private static de.augmentia.oc.engine.runtime.resilience.DecisionSupport discoverDecisionSupport() {
-        for (de.augmentia.oc.engine.runtime.resilience.DecisionSupport support
-                : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
-                        de.augmentia.oc.engine.runtime.resilience.DecisionSupport.class)) {
+    private static DecisionSupport discoverDecisionSupport() {
+        for (DecisionSupport support
+                : AddonLoader.load(
+                        DecisionSupport.class)) {
             if (support != null && support.enabled()) return support;
         }
         return null;
@@ -3661,7 +3659,7 @@ commandLoader = new CommandLoader(workspacePath,
      * provides it; without the jar (native-core) no undo tools exist.
      */
     private static UndoSupport discoverUndoSupport() {
-        for (UndoSupport support : de.augmentia.oc.engine.core.wiring.AddonLoader.load(
+        for (UndoSupport support : AddonLoader.load(
                 UndoSupport.class)) {
             if (support != null && support.enabled()) return support;
         }
@@ -3687,8 +3685,8 @@ commandLoader = new CommandLoader(workspacePath,
     private java.util.List<ToolDefinition> workspaceToolDefinitions(Path root, boolean includeWorktree) {
         java.util.List<ToolDefinition> defs = new java.util.ArrayList<>();
         NioFileSystem nio = new NioFileSystem(root);
-        de.augmentia.oc.engine.adapter.fs.CachedFileSystem fs =
-                new de.augmentia.oc.engine.adapter.fs.CachedFileSystem(nio);
+        CachedFileSystem fs =
+                new CachedFileSystem(nio);
         FileAccess access = new FileAccess(fs, root, root);
         defs.add(ReadTool.definition(fs, access, permissionGate, toolOutput));
         defs.add(WriteTool.definition(fs, access, permissionGate));
@@ -3718,17 +3716,17 @@ commandLoader = new CommandLoader(workspacePath,
             Object firecrawl = firecrawlClass.getConstructor(transportClass, String.class, String.class)
                     .newInstance(transport, firecrawlKey, firecrawlEndpoint);
             Object firecrawlDefinition = firecrawlClass.getMethod("definition", firecrawlClass).invoke(null, firecrawl);
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) firecrawlDefinition);
+            registry.register((ToolDefinition) firecrawlDefinition);
 
             Object transport2 = jdkTransportClass.getDeclaredConstructor().newInstance();
             Object webFetch = webFetchClass.getConstructor(transportClass).newInstance(transport2);
             Object webFetchDefinition = webFetchClass.getMethod("definition", webFetchClass).invoke(null, webFetch);
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) webFetchDefinition);
+            registry.register((ToolDefinition) webFetchDefinition);
 
             Object transport3 = jdkTransportClass.getDeclaredConstructor().newInstance();
             Object secureRest = secureRestClass.getConstructor(transportClass).newInstance(transport3);
             Object secureRestDefinition = secureRestClass.getMethod("definition", secureRestClass).invoke(null, secureRest);
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) secureRestDefinition);
+            registry.register((ToolDefinition) secureRestDefinition);
         } catch (ReflectiveOperationException | LinkageError ignored) {
             LOG.debugf("Web addon not available: %s", ignored);
         }
@@ -3748,9 +3746,9 @@ commandLoader = new CommandLoader(workspacePath,
             java.lang.reflect.Method list = worktreeClass.getMethod("list", worktreeClass);
             java.lang.reflect.Method remove = worktreeClass.getMethod("remove", worktreeClass);
 
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) create.invoke(null, worktree));
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) list.invoke(null, worktree));
-            registry.register((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) remove.invoke(null, worktree));
+            registry.register((ToolDefinition) create.invoke(null, worktree));
+            registry.register((ToolDefinition) list.invoke(null, worktree));
+            registry.register((ToolDefinition) remove.invoke(null, worktree));
             return true;
         } catch (ReflectiveOperationException | LinkageError ignored) {
             LOG.debugf("Worktree addon not available: %s", ignored);
@@ -3758,7 +3756,7 @@ commandLoader = new CommandLoader(workspacePath,
         }
     }
 
-    private boolean addWorktreeToolDefinitions(java.util.List<de.augmentia.oc.engine.core.contract.tool.ToolDefinition> defs,
+    private boolean addWorktreeToolDefinitions(java.util.List<ToolDefinition> defs,
                                              ProcessRunner processRunner, java.nio.file.Path root) {
         try {
             Class<?> worktreeClass = Class.forName("de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool");
@@ -3772,9 +3770,9 @@ commandLoader = new CommandLoader(workspacePath,
             java.lang.reflect.Method list = worktreeClass.getMethod("list", worktreeClass);
             java.lang.reflect.Method remove = worktreeClass.getMethod("remove", worktreeClass);
 
-            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) create.invoke(null, worktree));
-            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) list.invoke(null, worktree));
-            defs.add((de.augmentia.oc.engine.core.contract.tool.ToolDefinition) remove.invoke(null, worktree));
+            defs.add((ToolDefinition) create.invoke(null, worktree));
+            defs.add((ToolDefinition) list.invoke(null, worktree));
+            defs.add((ToolDefinition) remove.invoke(null, worktree));
             return true;
         } catch (ReflectiveOperationException | LinkageError ignored) {
             LOG.debugf("Worktree addon not available: %s", ignored);
@@ -3785,7 +3783,7 @@ commandLoader = new CommandLoader(workspacePath,
     private void publishShellLifecycle(ProcessRegistry.Snapshot snapshot, boolean started) {
         if (snapshot == null || snapshot.session() == null) return;
         try {
-            de.augmentia.oc.engine.core.model.SessionId sessionId = snapshot.session();
+            SessionId sessionId = snapshot.session();
             ShellInfo shell = new ShellInfo(snapshot.id(), snapshot.command(),
                     snapshot.state().name().toLowerCase(), snapshot.exit());
             SessionEvent event = started

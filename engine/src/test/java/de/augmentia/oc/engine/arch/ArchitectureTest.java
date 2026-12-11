@@ -103,24 +103,35 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule noGenericExceptions = NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 
+    /**
+     * Addon implementation classes. Packages that are shared between the core
+     * and an addon (for example {@code runtime.tool.contrib} or
+     * {@code runtime.tool.meta}) are enumerated class by class; only packages
+     * that belong entirely to one addon are matched by prefix.
+     */
     private static final java.util.Set<String> ADDON_PACKAGES = java.util.Set.of(
             "de.augmentia.oc.engine.runtime.tool.web.",
-            "de.augmentia.oc.engine.runtime.tool.meta.",
-            "de.augmentia.oc.engine.runtime.tool.undo.",
-            "de.augmentia.oc.engine.runtime.tool.agent.",
+            "de.augmentia.oc.engine.runtime.tool.email.",
             "de.augmentia.oc.engine.runtime.tool.memory.",
-            "de.augmentia.oc.engine.runtime.tool.email.");
+            "de.augmentia.oc.engine.runtime.tool.agent.",
+            "de.augmentia.oc.engine.runtime.tool.undo.");
 
     private static final java.util.Set<String> ADDON_CLASSES = java.util.Set.of(
+            "de.augmentia.oc.engine.runtime.tool.contrib.WebToolContributor",
+            "de.augmentia.oc.engine.runtime.tool.contrib.WorktreeToolContributor",
+            "de.augmentia.oc.engine.runtime.tool.meta.WorktreeTool",
+            "de.augmentia.oc.engine.runtime.guardrail.BuiltInGuardrailContributor",
             "de.augmentia.oc.engine.runtime.guardrail.BuiltInGuardrails",
             "de.augmentia.oc.engine.runtime.guardrail.GuardrailRulesLoader",
+            "de.augmentia.oc.engine.runtime.guardrail.PiiRedactionHook",
             "de.augmentia.oc.engine.runtime.guardrail.YamlGuardrail",
-            "de.augmentia.oc.engine.runtime.resilience.DecisionTriageService",
             "de.augmentia.oc.engine.runtime.resilience.DecisionLoopDetector",
+            "de.augmentia.oc.engine.runtime.resilience.DecisionTriageService",
+            "de.augmentia.oc.engine.runtime.resilience.DefaultDecisionSupport",
             "de.augmentia.oc.engine.adapter.memory.InMemoryProvenanceStore",
             "de.augmentia.oc.engine.adapter.sql.AbstractJdbcProvenanceStore",
-            "de.augmentia.oc.engine.adapter.sql.SqlProvenanceStore",
             "de.augmentia.oc.engine.adapter.sql.DefaultProvenanceStoreFactory",
+            "de.augmentia.oc.engine.adapter.sql.SqlProvenanceStore",
             "de.augmentia.oc.engine.adapter.sqlite.SqliteProvenanceStore");
 
     private static final com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass>
@@ -137,16 +148,19 @@ class ArchitectureTest {
             };
 
     /**
-     * QocEngine must not statically reference any addon implementation so the
+     * No runtime class may statically reference an addon implementation so the
      * core engine jar stays free of addon classes (native-core profile).
      *
-     * <p>Some addon implementations share a package with core SPI types (for
+     * <p>The addon implementations themselves are excluded as subjects: they
+     * may depend on each other, but no core runtime class may pull them in.
+     * Some addon implementations share a package with core SPI types (for
      * example the guardrail registry), therefore the moved classes are listed
      * explicitly where a whole-package rule would overreach.</p>
      */
     @ArchTest
-    static final ArchRule qocEngineDoesNotDependOnAddons = noClasses()
-            .that().haveFullyQualifiedName("de.augmentia.oc.engine.runtime.QocEngine")
+    static final ArchRule runtimeDoesNotDependOnAddons = noClasses()
+            .that().resideInAPackage("de.augmentia.oc.engine.runtime..")
+            .and(com.tngtech.archunit.base.DescribedPredicate.not(ADDON_IMPLEMENTATIONS))
             .should().dependOnClassesThat(ADDON_IMPLEMENTATIONS);
 
     /** Top-level port types are interfaces; nested records are fine. */

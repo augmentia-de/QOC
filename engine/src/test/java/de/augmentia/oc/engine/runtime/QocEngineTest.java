@@ -52,6 +52,18 @@ class QocEngineTest {
     }
 
     @Test
+    void createWithoutStorageConfigFallsBackToMemoryAndDefaultPorts() {
+        FixedClock clock = new FixedClock(NOW);
+
+        QocEngine engine = QocEngine.create(stores(clock), null, clock, false);
+
+        assertThat(engine.storageConfig().defaultKind()).isEqualTo(StorageKind.MEMORY);
+        assertThat(engine.extensionPorts()).isNotNull();
+        assertThat(engine.humanTasks()).isNotNull();
+        assertThat(engine.provider()).isNull();
+    }
+
+    @Test
     void engineConfigNormalizesInvalidValues() {
         QocEngine.EngineConfig cfg = new QocEngine.EngineConfig(
                 0, -1, 0, true, 0, 0, true, true, 0,
